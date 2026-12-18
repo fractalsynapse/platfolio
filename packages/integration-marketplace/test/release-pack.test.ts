@@ -55,3 +55,24 @@ test('looks up official attestations by the exact retained tarball without crede
     await rm(output, { recursive: true, force: true });
   }
 });
+
+
+test('binds the native Server descriptor into the exact npm tarball', async () => {
+  const output = await mkdtemp(join(tmpdir(), 'platfolio-native-pack-'));
+  const digest = 'sha256:' + 'a'.repeat(64);
+  const descriptor = {
+    publisherKeyId: 'ed25519-' + 'a'.repeat(43),
+    targets: [{ platform: 'debian-x86_64', launcher: 'https://artifacts.example.test/installer.sh', launcherDigest: digest,
+      artifact: 'https://artifacts.example.test/runner.deb', artifactDigest: digest, protocol: 'server-runner-profile-v1' }],
+  };
+  try {
+    const version = '0.0.0-rehearsal';
+    const packed = await packIntegration('server', version, '0'.repeat(40), output, descriptor);
+    const bytes = await readFile(join(output, packed.file));
+    const { evidence } = await inspectIntegrationTarball({ name: '@platfolio/server', version }, bytes, packed.integrity);
+    assert.deepEqual(evidence.manifest.platfolioIntegration.nativeDistribution, descriptor);
+    await assert.rejects(packIntegration('cloudflare', version, '0'.repeat(40), output, descriptor));
+  } finally {
+    await rm(output, { recursive: true, force: true });
+  }
+});

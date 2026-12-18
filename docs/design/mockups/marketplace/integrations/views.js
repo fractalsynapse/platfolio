@@ -4,7 +4,9 @@ function path(view, id = '', context = route.context) {
 
 function link(view, label, options = {}) {
   const { id, context, kind, glyph, current } = options;
-  return `<a href="${path(view, id, context)}"${kind ? ` class="button ${kind}"` : ''}${current ? ' aria-current="page"' : ''}>${glyph ? icon(glyph) : ''}${escapeText(label)}</a>`;
+  const event = options.event ?? (!context && route.context === 'public' && route.event === 'spoke' &&
+    ['catalog', 'detail', 'choose'].includes(view) ? 'spoke' : '');
+  return `<a href="${path(view, id, context)}${event ? '?event=' + encodeURIComponent(event) : ''}"${kind ? ` class="button ${kind}"` : ''}${current ? ' aria-current="page"' : ''}>${glyph ? icon(glyph) : ''}${escapeText(label)}</a>`;
 }
 
 function button(action, label, kind = '', id = '') {
@@ -20,11 +22,23 @@ function notice(tone, title, text = '') {
   return `<div class="notice ${tone}">${icon(glyph)}<div><strong>${escapeText(title)}</strong>${text ? `<p>${escapeText(text)}</p>` : ''}</div></div>`;
 }
 
+const marks = {
+  railway: ['railway-logo-light.webp', 'railway-logo-dark.webp'],
+  github: ['github-mark-light.svg', 'github-mark-dark.svg'],
+  cloudflare: ['cloudflare-lockup.png'],
+  codex: ['codex-lockup-light.svg', 'codex-lockup-dark.svg'],
+};
+
+function providerArtwork(name) {
+  const [light, dark] = marks[name] ?? [];
+  if (!light) return escapeText(name);
+  const file = (source, theme) => `<img class="provider-${theme}" src="../../assets/${source}" alt="">`;
+  return file(light, dark ? 'light' : 'any') + (dark ? file(dark, 'dark') : '');
+}
+
 function logo(release, size = '') {
-  const image = release.mark === 'railway'
-    ? '<img class="railway-light" src="../../assets/railway-logo-light.webp" alt=""><img class="railway-dark" src="../../assets/railway-logo-dark.webp" alt="">'
-    : escapeText(release.mark);
-  return `<span aria-hidden="true" class="mark ${release.tint ?? ''} ${size}">${image}</span>`;
+  const wordmark = ['cloudflare', 'codex'].includes(release.mark);
+  return `<span aria-hidden="true" class="mark ${release.tint ?? ''} ${size} ${wordmark ? 'provider-wordmark' : ''} ${release.mark === 'cloudflare' ? 'provider-on-white' : ''}">${providerArtwork(release.mark)}</span>`;
 }
 
 function facts(items) {
@@ -54,13 +68,17 @@ function contextShell(body) {
   const publicView = context.kind === 'public';
   const admin = context.kind === 'reviewer';
   const publishing = ['publishing', 'submit', 'submitted'].includes(route.view);
-  const connecting = ['connections', 'connected'].includes(route.view);
-  const domains = ['domains', 'domain-review', 'domain-verified'].includes(route.view);
+  const spokeTask = context.kind === 'spoke' && route.view === 'journey';
+  const supporting = spokeTask && route.id === 'codex-worker';
+  const connecting = ['connections', 'connected'].includes(route.view) ||
+    context.kind === 'hub' && ['workspace-domains', 'journey', 'server-runners'].includes(route.view);
+  const apps = (spokeTask && !supporting) || context.kind === 'spoke' &&
+    ['domains', 'domain-review', 'domain-verified', 'workspace-domains'].includes(route.view);
   const sideItems = admin ? [
     ['Review queue', 'queue', 'shield', true],
   ] : [
-    ...(context.kind === 'spoke' ? [['Apps', 'domains', 'apps', domains]] : []),
-    ['Marketplace', 'catalog', 'marketplace', !publishing && !connecting && !domains],
+    ...(context.kind === 'spoke' ? [['Apps', 'domains', 'apps', apps], ['Support', 'journeys', 'connections', supporting]] : []),
+    ['Marketplace', 'catalog', 'marketplace', !publishing && !connecting && !apps && !supporting],
     ['Publishing', 'publishing', 'publish', publishing],
     ['Connections', 'connections', 'connections', connecting],
   ];
@@ -100,25 +118,46 @@ function contextShell(body) {
 
 function badge(release) {
   return release.official ? status('Official', 'success', 'shield') :
-    release.local ? status('Local package', 'attention') : status('Spokes only', 'info');
+    release.local ? status('Local package', 'attention') : status('Community', 'info');
+}
+
+function catalogRole() {
+  return route.context === 'public' ? route.event === 'spoke' ? 'spoke' : 'hub' : contexts[route.context].kind;
+}
+
+function supportsCatalog(release) {
+  const role = catalogRole();
+  return role === 'spoke' || role === 'hub' && release.official && release.hub;
+}
+
+function releasableCapabilities(release) {
+  const role = catalogRole();
+  return release.capabilities.filter(([, , targets = ['spoke']]) => targets.includes(role));
 }
 
 function card(id, release) {
   const activation = getActivation(id);
   return `<article class="card"><div class="card-top">${logo(release)}${badge(release)}</div>
     <div><h2>${link('detail', release.title, { id })}</h2><code>${escapeText(release.name)}</code></div>
-    <p>${escapeText(release.summary)}</p><div class="card-bottom">
+    <p>${escapeText(catalogRole() === 'hub' ? releasableCapabilities(release)[0]?.[1] : release.summary)}</p><div class="card-bottom">
     <small>${escapeText(release.category)}</small>
     ${activation?.enabled ? status('Enabled', 'success', 'check') : `<small>v${escapeText(release.version)}</small>`}
     </div></article>`;
 }
 
+function catalogCategories(release) {
+  const hub = catalogRole() === 'hub';
+  const extra = hub && release.name === '@platfolio/github' ? ['Identity'] : hub ? [] : release.categories ?? [];
+  return [release.category, ...extra];
+}
+
 function catalogResults() {
   const matches = Object.entries(releases).filter(([id, release]) => {
-    const known = catalogVisible(id, release);
-    const text = [release.title, release.name, release.publisher, release.summary, release.category].join(' ').toLowerCase();
+    const known = catalogVisible(id, release) && supportsCatalog(release);
+    const details = releasableCapabilities(release).flatMap(([name, summary]) => [name, summary]);
+    const text = [release.title, release.name, release.publisher, ...details].join(' ').toLowerCase();
     return known && text.includes(filters.query.trim().toLowerCase()) &&
-      (!filters.category || filters.category === release.category) &&
+      (!filters.category || catalogCategories(release).includes(filters.category)) &&
       (!filters.publisher || filters.publisher === (release.official ? 'official' : 'community'));
   });
   return `<div class="results-line"><small role="status">${matches.length} integration${matches.length === 1 ? '' : 's'}</small>
@@ -129,27 +168,36 @@ function catalogResults() {
 
 function catalog() {
   const context = contexts[route.context];
+  const present = new Set(Object.entries(releases)
+    .filter(([id, release]) => catalogVisible(id, release) && supportsCatalog(release))
+    .flatMap(([, release]) => catalogCategories(release)));
+  const availableCategories = categories.filter(category => present.has(category));
   const importAction = context.kind === 'spoke' ? link('import', 'Add from npm', { kind: 'primary', glyph: 'box' }) : '';
   return header('Marketplace', 'Find platforms to deploy and integrations to use in Platfolio.', importAction) +
     catalogueTabs('catalog') +
-    `<div class="stack">${notice('info', context.kind === 'spoke' ? 'Available in this workspace' : 'Hub installation policy',
+    `${context.kind === 'public' ? `<nav class="tabs" aria-label="Browse integrations for">
+      ${link('catalog', 'Hub', { event: 'hub', current: catalogRole() === 'hub' })}
+      ${link('catalog', 'Private workspaces', { event: 'spoke', current: catalogRole() === 'spoke' })}</nav>` : ''}
+    <div class="stack">${notice('info', context.kind === 'spoke' ? 'Available in this workspace' : context.kind === 'hub' ? 'Available on this hub' : 'Browse approved integrations',
       context.kind === 'spoke' ? 'Browse reviewed releases or validate any compatible npm package for local use.' :
-      'Hub teams can enable only approved releases from the @platfolio npm organization. Community listings are available for spokes.')}
+      context.kind === 'hub' ? 'This catalog shows approved Platfolio integrations that can run on the hub.' :
+      'Check each listing for the installations and capabilities it supports.')}
     <section class="section" aria-labelledby="integration-list"><div class="section-heading"><h2 id="integration-list">Browse integrations</h2>${targetSelector()}</div>
     <div class="toolbar">
       <label class="search">${icon('search')}<input type="search" aria-label="Search integrations" id="search" placeholder="Search by name, package or publisher" value="${escapeText(filters.query)}"></label>
-      <select id="category" aria-label="Category"><option value="">All categories</option>${categories.map(category =>
+      <select id="category" aria-label="Category"><option value="">All categories</option>${availableCategories.map(category =>
         `<option${filters.category === category ? ' selected' : ''}>${escapeText(category)}</option>`).join('')}</select>
       <select id="publisher" aria-label="Publisher"><option value="">All publishers</option><option value="official"${filters.publisher === 'official' ? ' selected' : ''}>Official</option>
       <option value="community"${filters.publisher === 'community' ? ' selected' : ''}>Community</option></select>
     </div><div id="results">${catalogResults()}</div></section>
-    <p>Built an integration? ${link('submit', 'Submit an npm release for review', { context: context.kind === 'public' ? 'hub' : route.context })}.</p></div>`;
+    <div class="actions">${context.kind === 'public' ? '' : link('journeys', 'Explore integration tasks', { kind: 'secondary' })}
+    ${link('submit', 'Submit an npm release for review', { context: context.kind === 'public' ? 'hub' : route.context })}</div></div>`;
 }
 
 function targetSelector() {
   if (route.context !== 'spoke') return '';
   return `<label class="scope-field"><span id="platform-picker-label">Platform</span>
-    <select id="catalog-target" aria-labelledby="platform-picker-label">${['Starter Web', 'Workbench', 'Entire workspace'].map(target =>
+    <select id="catalog-target" aria-labelledby="platform-picker-label">${['Starter Web', 'Starter Worker', 'Entire workspace'].map(target =>
       `<option${currentTarget() === target ? ' selected' : ''}>${target}</option>`).join('')}</select></label>`;
 }
 
@@ -164,31 +212,47 @@ function platforms() {
 
 function installed() {
   const records = Object.entries(state.activations[route.context] ?? {}).flatMap(([id, scopes]) =>
-    Object.values(scopes).map(activation => ({ id, release: releases[id], activation })));
+    Object.values(scopes).filter(activation => !activation.superseded).map(activation => ({ id, release: releases[id], activation })));
   const action = route.context === 'spoke' ? link('import', 'Add from npm', { kind: 'primary', glyph: 'box' }) : link('catalog', 'Browse integrations', { kind: 'primary' });
   return header('Marketplace', 'Manage the integration releases in this scope.', action) + catalogueTabs('installed') +
     section('Installed integrations', records.length ? `<div class="panel divided">${records.map(({ id, release, activation }) => {
       return `<div class="record"><div class="record-description">${logo(release)}<div><h3>${escapeText(release.title)}</h3>
       <p><code>${escapeText(release.name)}@${escapeText(release.version)}</code> · ${escapeText(activation.target)}</p></div></div>
-      <div class="record-evidence">${activation.enabled ? status('Enabled', 'success', 'check') : status('Disabled')}
+      <div class="record-evidence">${activation.enabled && contexts[route.context].kind === 'hub' && state.withdrawn[id] ? status('Approval withdrawn', 'attention') : activation.enabled ? status('Enabled', 'success', 'check') : status('Disabled')}
       ${button('manage-target', 'Manage', 'secondary', JSON.stringify([id, activation.target]))}</div></div>`;
     }).join('')}</div>` : `<div class="panel panel-pad stack"><p>No integrations are installed in this scope.</p><div>${link('catalog', 'Browse integrations', { kind: 'secondary' })}</div></div>`);
 }
 
 function detail(release, id) {
   const activation = getActivation(id);
+  if (catalogRole() === 'hub' && !supportsCatalog(release)) {
+    if (route.context === 'public') return header('Available in private workspaces',
+      'Switch the public catalog to private workspaces to view this integration.',
+      link('catalog', 'Browse private workspace integrations', { event: 'spoke', kind: 'primary' }));
+    return header('Integration unavailable on this hub', 'Browse integrations that can run on this hub team.',
+      link('catalog', 'Browse hub integrations', { kind: 'primary' })) +
+      notice('info', 'Private workspace integrations', 'Open the marketplace inside your private workspace to find integrations available there.');
+  }
   const isPublic = route.context === 'public';
   const blocked = !canEnable(release, id) && !isPublic;
   const canConnect = activation?.enabled;
-  const mainAction = isPublic ? link('choose', 'Choose where to enable', { id, kind: 'primary' }) :
-    blocked ? '' : canConnect ? link(connectionDestination(id), connectionLabel(id), { id, kind: 'primary' }) :
-      link('enable', activation ? 'Review re-enable' : 'Review enable', { id, kind: 'primary' });
+  const tasks = Object.entries(integrationJourneys).filter(([, example]) =>
+    releases[example.provider]?.name === release.name && (example.context === catalogRole()));
+  const firstTask = tasks.find(([, example]) => example.context === contexts[route.context].kind);
+  const firstSpokeTask = tasks.find(([, example]) => example.context === 'spoke');
+  let mainAction = '';
+  if (isPublic) mainAction = link('choose', 'Choose where to use', { id, kind: 'primary' });
+  else if (blocked && firstSpokeTask) mainAction = link('journey', 'Open private workspace', { id: firstSpokeTask[0], context: 'spoke', kind: 'primary' });
+  else if (canConnect && firstTask) mainAction = link('journey', firstTask[1].label, { id: firstTask[0], kind: 'primary' });
+  else if (canConnect) mainAction = link(connectionDestination(id), connectionLabel(id), { id, kind: 'primary' });
+  else if (!blocked) mainAction = link('enable', activation ? 'Review re-enable' : 'Review enable', { id, kind: 'primary' });
   const inherited = canConnect && activation.target !== currentTarget();
   const otherAction = !canConnect ? '' : inherited ?
     button('manage-target', 'Manage workspace activation', 'secondary', JSON.stringify([id, activation.target])) :
-    link('disable', 'Review disable', { id, kind: 'secondary' });
-  const topNotice = blocked ? notice('attention', 'Unavailable on the hub',
-    'Only approved @platfolio releases can be enabled on hub teams. This release can run in a compatible private workspace.') :
+    link('manage', 'Manage integration', { id, kind: 'secondary' });
+  const topNotice = blocked ? notice('info', 'Use in a private workspace',
+    release.official ? 'This capability runs in the private workspace where you use it.'
+      : 'Hub teams can enable approved @platfolio releases. This community package can run in a compatible spoke.') :
     canConnect ? notice('success', `Enabled for ${activation.target}`,
       getConnection(id) ? 'The provider connection is available to eligible tasks in this scope.' : 'Connect a provider account before using capabilities that need access.') :
       activation ? notice('info', 'Integration disabled', 'New operations cannot use this integration. Its release pin and connection records are retained.') : '';
@@ -197,22 +261,26 @@ function detail(release, id) {
       <p><code>${escapeText(release.name)}</code> · ${escapeText(release.publisher)}</p></div></div><div class="actions">${mainAction}${otherAction}</div></div>
     <div class="split"><div class="stack">${targetSelector()}${topNotice}
       <p>${escapeText(release.summary)}</p>
-      ${section('Capabilities', capabilityRows(release))}
+      ${section('Capabilities', capabilityRows(release, catalogRole()))}
+      ${release.name === '@platfolio/github' && !isPublic ? section('Platfolio sign-in', `<div class="panel panel-pad stack"><p>Configure the GitHub identity provider for this installation.</p><div>${link('github-sso', 'Manage GitHub sign-in', { kind: 'secondary' })}</div></div>`) : ''}
+      ${tasks.length ? section('Start a task', `<div class="panel divided">${tasks.map(([task, example]) =>
+        `<div class="record"><div><h3>${link('journey', example.label, { id: task, context: example.context })}</h3>
+          <p>${example.context === 'hub' ? 'Hub team' : 'Private workspace'}</p></div></div>`).join('')}</div>`) : ''}
       ${section('Release details', `<div class="panel panel-pad">${facts([
         ['Version', `<code>${escapeText(release.version)}</code>`],
         ['Bundle digest', `<code>${releaseDigest(release)}</code>`],
-        ['Review status', release.official ? 'Approved for hub and spokes' : release.local ? 'Validated by this workspace' : 'Approved for spokes'],
+        ['Review status', release.official ? 'Approved official package' : release.local ? 'Validated by this workspace' : 'Approved for spokes'],
       ])}</div>`)}
     </div><aside class="panel panel-pad" aria-label="Package and scope"><h2>Integration details</h2>${facts([
       ['Publisher', escapeText(release.publisher)], ['Category', escapeText(release.category)],
-      ['Package source', 'npm'], ['Available on', release.official ? 'Hub and private workspaces' : 'Private workspaces'],
+      ['Package source', 'npm'], ['Available on', release.hub ? 'Hub and private workspaces' : 'Private workspaces'],
       ['Current team', escapeText(contexts[route.context].team ?? 'Choose a team to enable')],
       ['Connection scope', escapeText(release.scope)],
     ])}</aside></div>`;
 }
 
 function chooseScope(release, id) {
-  const choices = release.official ? ['hub', 'hub-alt', 'spoke'] : ['spoke'];
+  const choices = release.hub ? ['hub', 'hub-alt', 'spoke'] : ['spoke'];
   return header(`Choose where to enable ${release.title}`, 'Select a team or private workspace you own.') +
     section('Eligible destinations', `<div class="panel divided">${choices.map(key => {
       const context = contexts[key];
@@ -221,26 +289,28 @@ function chooseScope(release, id) {
     }).join('')}</div>`) + `<p class="detail-tools">${link('detail', 'Back to integration', { id })}</p>`;
 }
 
-function capabilityRows(release) {
-  return `<div class="panel divided">${release.capabilities.map(([name, purpose]) =>
-    `<div class="record"><div><h3>${escapeText(name)}</h3><p>${escapeText(purpose)}</p></div></div>`).join('')}</div>`;
+function capabilityRows(release, selectedRole) {
+  const capabilities = release.capabilities.map(([name, purpose, roles = ['spoke']]) => ({ name, purpose, roles }));
+  return `<div class="panel divided">${capabilities.filter(({ roles }) => !selectedRole || roles.includes(selectedRole)).map(({ name, purpose, roles }) =>
+    `<div class="record"><div><h3>${escapeText(name)}</h3><p>${escapeText(purpose)}</p></div>
+      ${status(roles.length > 1 ? 'Hub and spoke' : roles[0] === 'hub' ? 'Hub' : 'Spoke')}</div>`).join('')}</div>`;
 }
 
 function enable(release, id) {
   if (!canEnable(release, id)) return detail(release, id);
   const spoke = route.context === 'spoke';
-  const scope = getActivation(id)?.target ?? (spoke ? 'Starter Web' : contexts[route.context].team);
+  const scope = currentTarget();
   return `<nav class="crumb eyeline" aria-label="Marketplace breadcrumb">${link('catalog', 'Marketplace')} / ${link('detail', release.title, { id })} / Enable</nav>` +
     header(`Enable ${release.title}`, `${release.name}@${release.version} · Review capabilities and activation scope.`) +
     `<div class="split"><form class="stack" data-form="enable">
       ${section('Activation scope', spoke ?
         `<div class="panel panel-pad"><label class="field"><span id="platform-label">Hosted platform</span><select name="target" aria-labelledby="platform-label" aria-describedby="platform-help">
         <option${scope === 'Starter Web' ? ' selected' : ''}>Starter Web</option>
-        <option${scope === 'Workbench' ? ' selected' : ''}>Workbench</option>
+        <option${scope === 'Starter Worker' ? ' selected' : ''}>Starter Worker</option>
         <option${scope === 'Entire workspace' ? ' selected' : ''}>Entire workspace</option>
         </select><small id="platform-help">Platform scope applies to its eligible environments.</small></label></div>` :
         `<div class="panel panel-pad"><strong>${escapeText(scope)}</strong><p>Hub team · Team-wide activation</p><input type="hidden" name="target" value="${escapeText(scope)}"></div>`)}
-      ${section('Requested capabilities', capabilityRows(release))}
+      ${section('Requested capabilities', capabilityRows(release, contexts[route.context].kind))}
       ${notice('info', 'Provider access is a separate step', 'Connect an account or resource from the task where you need it. Credentials are scoped to the connection.')}
       <div class="actions form-actions"><button class="button primary" type="submit">Enable ${escapeText(release.title)}</button>${link('detail', 'Cancel', { id, kind: 'secondary' })}</div>
     </form><aside class="panel panel-pad"><h2>Release to enable</h2>${facts([
@@ -249,6 +319,7 @@ function enable(release, id) {
       ['Validation', release.official ? 'Approved official release' : release.local ? 'Manifest and compatibility verified' : 'Catalog review and compatibility verified'],
       ['Provider endpoint', escapeText(release.destination)],
       ['Execution', release.official ? 'Trusted installation runtime' : 'Isolated integration runner'],
+      ['Provider authorization', 'Separate from package activation'],
     ])}</aside></div>`;
 }
 
@@ -273,21 +344,24 @@ function importPreview() {
 
 function disable(release, id) {
   const activation = getActivation(id);
-  if (!activation?.enabled || activation.target !== currentTarget()) return detail(release, id);
+  if (!activation?.enabled) return detail(release, id);
+  const target = currentTarget();
+  const affected = Object.values(integrationJourneys).filter(example => releases[example.provider]?.name === release.name && example.context === contexts[route.context].kind);
   const connection = getConnection(id);
   const impact = connection ? connection.label : 'No active provider connections';
   return header(`Disable ${release.title}`, 'Review which tasks lose access before disabling the package.') +
     `<div class="split"><form class="stack" data-form="disable">
       ${notice('attention', 'New operations will stop using this integration', 'In-flight work can finish with its current release. Tasks that need this capability will need another integration or a re-enable.')}
       ${section('Affected resources', `<div class="panel divided">
-        <div class="record"><div><h3>${escapeText(activation.target)}</h3><p>${route.context === 'spoke' ? 'Hosted platform · This private workspace' : 'Hub team activation'}</p></div>${status('Integration access ends', 'attention')}</div>
+        <div class="record"><div><h3>${escapeText(target)}</h3><p>${route.context === 'spoke' ? 'Hosted platform · This private workspace' : 'Hub team activation'}</p></div>${status('Integration access ends', 'attention')}</div>
         <div class="record"><div><h3>${escapeText(impact)}</h3><p>${connection ? 'Saved connection retained for re-enable or separate revocation' : 'No saved provider connection in this scope'}</p></div></div>
+        ${affected.map(example => `<div class="record"><h3>${escapeText(example.label)}</h3>${status('New calls stop', 'attention')}</div>`).join('')}
         ${connection?.domain ? `<div class="record"><div><h3>${escapeText(connection.domain)}</h3><p>Existing DNS records remain. Automated DNS changes stop.</p></div>${status('DNS automation stops', 'attention')}</div>` : ''}
       </div>`)}
       <label class="confirm"><input type="checkbox" required> <span>I reviewed the affected resources and want to disable this integration.</span></label>
       <div class="actions form-actions"><button class="button danger" type="submit">Disable ${escapeText(release.title)}</button>${link('detail', 'Cancel', { id, kind: 'secondary' })}</div>
       </form><aside class="panel panel-pad"><h2>Release to disable</h2>${facts([
-        ['Package', `<code>${escapeText(release.name)}@${escapeText(release.version)}</code>`], ['Activation scope', escapeText(activation.target)],
+        ['Package', `<code>${escapeText(release.name)}@${escapeText(release.version)}</code>`], ['Activation scope', escapeText(target)],
         ['Retained', 'Release pin, audit history and provider connection records'],
       ])}</aside></div>`;
 }

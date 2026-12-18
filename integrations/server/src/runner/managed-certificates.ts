@@ -1,0 +1,96 @@
+import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { Client, crypto } from 'acme-client';
+import type { RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { atomicFile } from './config.ts';
+
+export type CertificateMaterial = { certificate: string; key: string };
+type Target = Model['ServerRunnerProfileTarget'];
+type DnsCommand = { action: 'present'; challengeValue: string } | { action: 'read' | 'remove'; proofId: string };
+export type ManagedCertificateDns = (command: DnsCommand) => Promise<Model['ServerRunnerDnsChallengeReceipt']>;
+const renewBefore = 30 * 86400_000;
+
+function check(material: CertificateMaterial, suffix: string, now: number) {
+  const leaf = new X509Certificate(material.certificate);
+  if (!leaf.checkHost('platfolio-check.' + suffix, { subject: 'never' }) ||
+      !leaf.checkPrivateKey(createPrivateKey(material.key)) ||
+      Date.parse(leaf.validFrom) > now || Date.parse(leaf.validTo) <= now) throw new Error('The wildcard certificate or key is invalid');
+  return leaf;
+}
+
+async function optional(file: string) {
+  try { return await readFile(file, 'utf8'); }
+  catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
+}
+
+export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now()) {
+  if (target.tls.mode === 'existing_certificate') {
+    const slot = /^[a-z][a-z0-9_-]{0,62}$/;
+    if (!slot.test(target.tls.certificateSlot) || !slot.test(target.tls.keySlot)) throw new Error('Invalid certificate slot');
+    const [certificate, key] = await Promise.all([target.tls.certificateSlot, target.tls.keySlot].map(name =>
+      readFile(join('/etc/platfolio-server-runner/provided-tls', name), 'utf8')));
+    const material = { certificate: certificate!, key: key! };
+    check(material, target.workspaceDomain, now);
+    return material;
+  }
+  if (!target.acmeAuthority || target.challengeOwner !== '_acme-challenge.' + target.workspaceDomain) {
+    throw new Error('The runner needs a reviewed ACME authority and challenge hostname');
+  }
+  const current = await optional(join(directory, 'active-certificate.json'));
+  if (current) {
+    const existing = JSON.parse(current) as CertificateMaterial;
+    try {
+      const certificate = check(existing, target.workspaceDomain, now);
+      if (Date.parse(certificate.validTo) - now > renewBefore) return existing;
+    } catch { /* An expired certificate must not block recovery. */ }
+  }
+  const accountPath = join(directory, 'acme-account.pem');
+  let account = await optional(accountPath);
+  if (!account) {
+    account = (await crypto.createPrivateEcdsaKey()).toString();
+    await atomicFile(accountPath, account);
+  }
+  const [key, csr] = await crypto.createCsr({ altNames: ['*.' + target.workspaceDomain] });
+  const client = new Client({ directoryUrl: target.acmeAuthority.directory, accountKey: account,
+    backoffAttempts: 8, backoffMin: 1000, backoffMax: 10_000 });
+  if (await client.getTermsOfServiceUrl() !== target.acmeAuthority.agreement) {
+    throw new Error('Review the certificate authority agreement again');
+  }
+  const proofs = new Map<string, string>();
+  let certificate: string;
+  try {
+    certificate = await client.auto({
+      csr, termsOfServiceAgreed: true, challengePriority: ['dns-01'], skipChallengeVerification: true,
+      async challengeCreateFn(authz, challenge, value) {
+        if (challenge.type !== 'dns-01' || authz.identifier.value !== target.workspaceDomain ||
+            !/^[A-Za-z0-9_-]{43}$/.test(value)) throw new Error('The ACME challenge is outside the approved scope');
+        const result = await dns({ action: 'present', challengeValue: value });
+        proofs.set(value, result.proofId);
+        for (let attempt = 0; attempt < 24; attempt++) {
+          if ((await dns({ action: 'read', proofId: result.proofId })).state === 'observed') return;
+          await delay(5000);
+        }
+        throw new Error('The DNS-01 challenge has not propagated');
+      },
+      async challengeRemoveFn(_authz, _challenge, value) {
+        const proof = proofs.get(value);
+        if (!proof) return;
+        await dns({ action: 'remove', proofId: proof });
+        proofs.delete(value);
+      },
+    });
+  } finally {
+    await Promise.allSettled([...proofs.values()].map(proofId => dns({ action: 'remove', proofId })));
+  }
+  const candidate = { certificate, key: key.toString() };
+  check(candidate, target.workspaceDomain, Date.now());
+  return candidate;
+}
+
+export async function activateRunnerCertificate(directory: string, material: CertificateMaterial, verifyListener: (certificate: X509Certificate) => Promise<boolean>) {
+  if (!await verifyListener(new X509Certificate(material.certificate))) return false;
+  await atomicFile(join(directory, 'active-certificate.json'), JSON.stringify(material));
+  return true;
+}

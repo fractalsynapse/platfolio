@@ -72,6 +72,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   get registryHandovers() { return this.inner.registryHandovers; }
   get serviceDrafts() { return this.inner.serviceDrafts; }
   get serviceAdvertisements() { return this.inner.serviceAdvertisements; }
+  get serverRunners() { return this.inner.serverRunners; }
   get marketplacePairings() { return this.inner.marketplacePairings; }
   get serviceRelay() { return this.inner.serviceRelay; }
   get serviceRequests() { return this.inner.serviceRequests; }

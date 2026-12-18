@@ -1,3 +1,5 @@
+import { publicNativeDistribution } from './server-native-release.ts';
+import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { paginateById, scopedCursor, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -47,6 +49,7 @@ export interface IntegrationMarketplaceOptions {
   registryRequest?: typeof fetch;
   hubCatalog?: RemoteCatalog | undefined;
   privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
+  verifyNative?(manifest: RuntimeIntegrationManifest): Promise<boolean>;
   verifyProvenance?(submission: IntegrationSubmission): Promise<IntegrationSubmission['verified']>;
 }
 
@@ -76,7 +79,7 @@ function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integratio
   const { manifest } = release.evidence;
   const { name, version, platfolioIntegration } = manifest;
   const id = catalogId(name);
-  const legacy = integrationCatalog.get(id);
+  const legacy = integrationCatalog.get(id === 'server' ? 'ssh' : id);
   const displayedName = (official.get(name) ?? name).slice(0, 120);
   const capabilities = platfolioIntegration.capabilities.map(capability => capability.name);
   const permissions = [...new Set(platfolioIntegration.capabilities.flatMap(capability =>
@@ -89,16 +92,20 @@ function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integratio
 
 function publicRelease(release: PublishedIntegrationRelease): Schemas['IntegrationPackageRelease'] {
   const { manifest, bundleDigest } = release.evidence;
+  const nativeDistribution = publicNativeDistribution(manifest);
   return {
     id: release.id, package: manifest.name, version: manifest.version, bundleDigest,
     sdk: manifest.platfolioIntegration.sdk, capabilities: manifest.platfolioIntegration.capabilities.map(({ name }) => name),
     placement: release.placement, publisher: release.publisher, publishedAt: release.publishedAt,
+    ...(nativeDistribution ? { nativeDistribution } : {}),
   };
 }
 
 function submissionView(record: IntegrationSubmission): Schemas['IntegrationSubmission'] {
   const { manifest, bundleDigest } = record.release.evidence;
+  const nativeDistribution = publicNativeDistribution(manifest);
   return {
+    ...(nativeDistribution ? { nativeDistribution } : {}),
     id: record.id, package: manifest.name, version: manifest.version, bundleDigest,
     status: record.status, submittedAt: record.submittedAt, proofStatus: record.verified ? 'verified' : 'pending',
     ...(record.status === 'published' || record.status === 'withdrawn' ? { releaseId: record.release.id } : {}),
@@ -139,6 +146,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       const entry = catalogEntry(release);
       items.set(entry.id, entry);
     }
+    if (items.has('server')) items.delete('ssh');
     return [...items.values()];
   }
 
@@ -302,6 +310,12 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     let verified: IntegrationSubmission['verified'];
     if (input.action === 'approve_and_publish' && record.status === input.expectedStatus &&
         record.release.evidence.bundleDigest === input.expectedDigest) {
+      const manifest = record.release.evidence.manifest;
+      const native = publicNativeDistribution(manifest);
+      if (native && input.expectedNativeDescriptorDigest !== native.descriptorDigest) return { status: 412 };
+      if (native && !await options.verifyNative?.(manifest).catch(() => false)) {
+        return { status: 422, reason: 'Verify the native installer and launcher signatures against the approved publisher.' };
+      }
       if (record.challenge) {
         const { name, version } = record.release.evidence.manifest;
         if (await verifyNpmControlChallenge({ name, version }, record.challenge, record.release.evidence.integrity, request)
@@ -342,7 +356,10 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       expiresAt: new Date(Date.now() + 60 * 60_000).toISOString(),
     });
     if (!saved) return { status: 409 };
+    const nativeDistribution = publicNativeDistribution(release.evidence.manifest);
+    const nativeTrusted = nativeDistribution && await options.verifyNative?.(release.evidence.manifest).catch(() => false);
     return { status: 201, body: {
+      ...(nativeDistribution ? { nativeDistribution, nativePublisherTrust: nativeTrusted ? 'trusted' : 'operator_trust_required' } : {}),
       id: saved.id, package: input.package, version: input.version, tarballIntegrity: release.evidence.integrity,
       bundleDigest: release.evidence.bundleDigest, sdk: release.evidence.manifest.platfolioIntegration.sdk,
       capabilities: release.evidence.manifest.platfolioIntegration.capabilities.map(({ name }) => name), expiresAt: saved.expiresAt,
@@ -387,7 +404,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       async getIntegration({ path }: { path: Query }) {
         const id = String(path.integrationId);
         const remote = await options.hubCatalog?.('/integrations/' + encodeURIComponent(id), {}).catch(() => undefined);
-        return remote ?? (await localCatalog()).find(item => item.id === id);
+        if (remote) return remote;
+        return (await localCatalog()).find(item => item.id === id || id === 'ssh' && item.id === 'server');
       },
       async listIntegrationPackageReleases({ path, query }: { path: Query; query: Query }) {
         const id = String(path.integrationId);

@@ -17,7 +17,9 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "bin": { "platfolio-compose-agent": "dist/compose-agent.mjs" },
+  "bin": {
+    "platfolio-compose-agent": "dist/compose-agent.mjs"
+  },
   "exports": {
     "import": "./dist/index.mjs"
   },
@@ -29,6 +31,22 @@
     "sdk": "^1.0.0",
     "entry": "./dist/index.mjs",
     "capabilities": [
+      {
+        "name": "installation",
+        "targets": [
+          {
+            "role": "hub",
+            "process": "api"
+          }
+        ],
+        "permissions": [
+          {
+            "operation": "manage-installation",
+            "resource": "server-runner",
+            "access": "write"
+          }
+        ]
+      },
       {
         "name": "hosting",
         "targets": [
@@ -45,7 +63,49 @@
           }
         ]
       }
-    ]
+    ],
+    "nativeDistribution": {
+      "publisherKeyId": "ed25519-Zb3kZlzjDA_LBlZAWT99jofFT7u4MyTrkCjN6vwIS78",
+      "targets": [
+        {
+          "platform": "debian-x86_64",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/configured-installer.sh",
+          "launcherDigest": "sha256:35fa8be6b069594714312ac3a50629c3ca6b04305ffbbe28ec52318c0c2bd7e5",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/platfolio-server-runner-x86_64.deb",
+          "artifactDigest": "sha256:8aae947f66a18f64b0c233ff7094ace72498845cf81d230e8b683cb39f567b1b",
+          "protocol": "server-runner-profile-v1"
+        },
+        {
+          "platform": "debian-arm64",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/configured-installer.sh",
+          "launcherDigest": "sha256:35fa8be6b069594714312ac3a50629c3ca6b04305ffbbe28ec52318c0c2bd7e5",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/platfolio-server-runner-arm64.deb",
+          "artifactDigest": "sha256:86c80cca39b249b79024d62c59f24ed9ed135b4c9a36f626d535e6748d366aa0",
+          "protocol": "server-runner-profile-v1"
+        },
+        {
+          "platform": "rhel-x86_64",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/configured-installer.sh",
+          "launcherDigest": "sha256:35fa8be6b069594714312ac3a50629c3ca6b04305ffbbe28ec52318c0c2bd7e5",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/platfolio-server-runner-x86_64.rpm",
+          "artifactDigest": "sha256:2e45b8a2b00cd49d4fa8edf3888593283001e98881f6d6ef9a6f4ebd73ba1e4a",
+          "protocol": "server-runner-profile-v1"
+        },
+        {
+          "platform": "rhel-arm64",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/configured-installer.sh",
+          "launcherDigest": "sha256:35fa8be6b069594714312ac3a50629c3ca6b04305ffbbe28ec52318c0c2bd7e5",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.2/platfolio-server-runner-arm64.rpm",
+          "artifactDigest": "sha256:77791e8bec8bb68d537524effad226570ed4c3ea1c1ff1a61a0ff89b5106e8d1",
+          "protocol": "server-runner-profile-v1"
+        }
+      ]
+    }
+  },
+  "devDependencies": {
+    "@platfolio/api-contract": "workspace:*",
+    "@platfolio/workspaces": "workspace:*",
+    "acme-client": "5.4.0"
   },
   "dependencies": {
     "zod": "^4.6.7"

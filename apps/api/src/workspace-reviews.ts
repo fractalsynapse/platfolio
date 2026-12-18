@@ -1,3 +1,7 @@
+import type { ManagedRunnerReview, managedRunnerReviews } from './managed-runner-reviews.ts';
+import type { WorkspaceFabricReview } from './server-fabric-workspace-reviews.ts';
+import type { bindServerRunners } from './server-runners.ts';
+import type { ServerSpokeReview } from './server-spoke-reviews.ts';
 import type { bindIntegrationMarketplace, IntegrationReview } from './integration-marketplace.ts';
 import type { ListingDecisionReview } from '../../../packages/deployments/src/marketplace-listing-decisions.ts';
 import type { ReleasePublicationReview } from '@platfolio/deployments/release-publications';
@@ -37,7 +41,7 @@ export type ManagedUpdateServices = {
   hub: ReturnType<typeof bindManagedWorkspaceUpdates> | undefined;
 };
 
-export type StoredReviewDocument = LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
+export type StoredReviewDocument = ManagedRunnerReview | WorkspaceFabricReview | ServerSpokeReview | LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
   ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
@@ -45,7 +49,7 @@ const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(inpu
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -128,6 +132,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       return { status: 200, body };
     }
     if ('kind' in review) {
+      if (review.kind === 'server-spoke' || review.kind === 'managed-server-runner-rollout' || review.kind === 'server-fabric-workspace') {
+        const membership = await store.getTeamMember(stored.teamId, personId);
+        if (review.plan.scope.installationId !== installationId || !membership.ok || membership.value.role !== 'owner') return { status: 404 };
+        return { status: 200, body: review.plan };
+      }
       if (review.kind === 'integration-activation') return await integrations?.readPlan(review, operator) ?? { status: 404 };
       if (review.kind === 'managed-update-local') return await managedUpdates?.local?.authenticatedPlan(review, stored, operator) ?? { status: 404 };
       if (review.kind === 'registry-handover') {
@@ -169,6 +178,21 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'managed-update-local') {
       if (!managedUpdates?.local) return { status: 404 };
       const blocker = await managedUpdates.local.canApprove(review, stored, operator);
+      if (blocker) return blocker;
+    }
+    if ('kind' in review && review.kind === 'managed-server-runner-rollout') {
+      if (!managedRunners) return { status: 404 };
+      const blocker = await managedRunners.canApprove(review, operator, input.acceptedAcmeAgreements);
+      if (blocker) return blocker;
+    }
+    if ('kind' in review && review.kind === 'server-fabric-workspace') {
+      if (!serverSpokes) return { status: 404 };
+      const blocker = await serverSpokes.fabric.canApprove(review, operator);
+      if (blocker) return blocker;
+    }
+    if ('kind' in review && review.kind === 'server-spoke') {
+      if (!serverSpokes) return { status: 404 };
+      const blocker = await serverSpokes.canApprove(review, operator);
       if (blocker) return blocker;
     }
     if ('kind' in review && review.kind === 'integration-activation') {

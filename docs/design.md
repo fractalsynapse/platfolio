@@ -149,6 +149,8 @@ The app overview starts with the selected environment, currently applied release
 
 ### 5. Connect services and prove readiness
 
+Start provider setup at the first blocked task, using Marketplace for activation and Connections for resource authorization. Show whether the task runs on the hub or in a private workspace, and return there after consent. [First-party integration journeys](design/30-integration-journeys.md)
+
 Show **Connections** as a list of independent provider, vault, marketplace, and identity connections. Each row says who authorized the connection, what it can access, whether it is still valid, and the next action. Begin consent from a named action and return to that action after authorization. For app domains, copy the provider's exact DNS type, name, and value. Report DNS recognition and certificate issuance separately. For secrets, show names and placement status to the appropriate team, with a write-only value field and an explicit verification step. Keep hosted provider credentials and local vault records out of search, previews, and feedback captures. [DNS design](design/12-domains-and-dns.md) · [Shared services](design/21-shared-services-phase-two.md)
 
 ## UI, OpenAPI, and MCP design together

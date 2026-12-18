@@ -31,7 +31,8 @@ if (submissionId && submission && (status === 'in_review' || status === 'publish
   const expectedStatus = String(form?.get('expectedStatus') ?? '') as components['schemas']['IntegrationDecision']['expectedStatus'];
   const decision = await client.POST('/administration/integration-reviews/{submissionId}/decisions', {
     params: { path: { submissionId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-    body: { action, expectedStatus, expectedDigest: String(form?.get('expectedDigest') ?? ''), reason: String(form?.get('reason') ?? '').trim() },
+    body: { action, expectedStatus, expectedDigest: String(form?.get('expectedDigest') ?? ''), reason: String(form?.get('reason') ?? '').trim(),
+      ...(submission.nativeDistribution ? { expectedNativeDescriptorDigest: String(form?.get('expectedNativeDescriptorDigest') ?? '') } : {}) },
   }).catch(() => undefined);
   if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
   error = decision?.error?.detail ?? 'Platfolio couldn’t record the review decision.';
@@ -47,6 +48,11 @@ if (submissionId && submission && (status === 'in_review' || status === 'publish
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <input type="hidden" name="expectedStatus" value={status} />
         <input type="hidden" name="expectedDigest" value={submission.bundleDigest} />
+        {submission.nativeDistribution && <>
+          <input type="hidden" name="expectedNativeDescriptorDigest" value={submission.nativeDistribution.descriptorDigest} />
+          <p>Native publisher <code>{submission.nativeDistribution.publisherKeyId}</code></p>
+          <ul>{submission.nativeDistribution.targets.map(target => <li>{target.target} · <code>{target.artifactDigest}</code></li>)}</ul>
+        </>}
         <label>Reason <textarea name="reason" maxlength="4000" required></textarea></label>
         <div class="workspace-actions">
           {status === 'published' ? <button class="button secondary" name="action" value="withdraw">Withdraw</button> : <>

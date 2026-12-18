@@ -44,6 +44,8 @@ const [result, teams] = await Promise.all([client.GET('/operations/{operationId}
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
+const serverSpoke = operation.serverSpoke;
+const fabricPlacement = operation.serverFabricPlacement;
 const managed = operation.workspaceUpdate;
 const managedHub = Boolean(managed && Astro.locals.gateway.has('workspace-launch'));
 const managedBack = managedHub && operation.evidence.find(({ link }) => link?.rel === 'return_to_spoke')?.link?.href;
@@ -382,7 +384,29 @@ const publicationTitle = publicationComplete ? 'Service contract published' : 'P
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 const managedReview = managed && reviewed ? reviewed.data : undefined;
 ---
-{managed ? <InstallationAdministration title="Private workspace update">
+{(serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
+  <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} {...(serverSpoke ? { description: serverSpoke.origins.site } : {})} />
+  <section class="workspace-block workspace-full">
+    <p><StatusChip tone={ready ? 'success' : operation.state === 'uncertain' ? 'attention' : 'info'}>{operation.state}</StatusChip></p>
+    {fabricPlacement && <p>{fabricPlacement.state === 'offering' ? 'Waiting for a reviewed runner to claim the deployment.' :
+      fabricPlacement.state === 'reconciling' ? 'Waiting for the original runner to verify the placement.' : 'Placement round ' + fabricPlacement.round}
+      {fabricPlacement.runnerId && <> · <a href={base + '/connections/server-runners/' + encodeURIComponent(fabricPlacement.runnerId)}>Runner details</a></>}
+    </p>}
+    <OperationProgress {working} {revision} watch={operation.state === 'uncertain'} />
+    {operation.blockers.map(item => <p class="workspace-notice" role="status">{item.message}</p>)}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {ready && <p>The runner verified the site, API, identity and registry from the server. Open the workspace from the LAN or VPN.</p>}
+    <div class="workspace-actions">
+      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site}>Open private workspace</a>}
+      {serverSpoke && <a href={base + '/spokes/' + encodeURIComponent(operation.scope.spokeId!)}>Workspace details</a>}
+    </div>
+    {team.role === 'owner' && (operation.cancellable || operation.retryable) && <form class="workspace-actions" method="post">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      {operation.cancellable && <button type="submit" name="action" value="cancel" class="button secondary">Cancel operation</button>}
+      {operation.retryable && <button type="submit" name="action" value="retry" class="button secondary">Check reconciliation</button>}
+    </form>}
+  </section>
+</Workspace> : managed ? <InstallationAdministration title="Private workspace update">
   <ManagedWorkspaceUpdateProgress {operation} plan={managedReview} hub={managedHub} {revision} {error} />
 </InstallationAdministration> : federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>

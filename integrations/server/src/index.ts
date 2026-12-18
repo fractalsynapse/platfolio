@@ -33,4 +33,17 @@ function connect(input: ServerConnection, runner: ServerRunner) {
   };
 }
 
-export default defineRuntimeIntegration(() => ({ hosting: { connect, openSshServerRunner } }));
+function workspaceOrigins(name: string, suffix: string) {
+  const origins = [name, name + '-api', name + '-identity', name + '-registry'].map(label => {
+    if (!/^[a-z][a-z0-9-]{0,61}[a-z0-9]$/.test(label) || label.length + 1 + suffix.length > 253) {
+      throw new Error('Use a shorter DNS-compatible workspace name for this host');
+    }
+    return new URL('https://' + label + '.' + suffix).origin;
+  });
+  return { site: origins[0]!, api: origins[1]!, identity: origins[2]!, registry: origins[3]! };
+}
+
+export default defineRuntimeIntegration(() => ({
+  installation: { workspaceOrigins },
+  hosting: { connect, openSshServerRunner },
+}));

@@ -72,6 +72,12 @@ A hub team owner chooses **Launch private workspace** from the team’s **Overvi
 
 The [shared installation provisioning draft](architecture.md#shared-installation-provisioning-draft) keeps this launch and resume workflow as one wrapper around the provisioning capability that CI also uses for the hub. The selected release, role, target, and authority travel together through provisioning and verification.
 
+A hub team with the approved Server integration can launch a private workspace on its own Linux host. In **Connections → Server runners**, the team owner issues a one-time setup code. The operator installs from the destination server, then the team owner confirms the fingerprint and approves the registration. A fresh verified heartbeat makes the server selectable in **Launch private workspace**. After launch, the operator retrieves the first-sign-in credential from a private terminal on the server. [Server runner setup and requirements](MAINTAINING.md#private-server-runner) · [Runner mockups](design/mockups/README.md#hub-server-runners-draft)
+
+The [draft Server fabric workflow](design/31-server-runner-fabric.md) adds a DNS connection choice, a configured zero-argument installer and ordered rollout waves. Each host has a one-use enrollment credential inside its protected download and a durable pending approval record. Automatic placement for a new workload uses reviewed capacity requirements and grants one eligible runner a fenced lease.
+
+The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports
@@ -94,7 +100,9 @@ Repository CI retains authority for installation updates. [Pairing contract](des
 
 ### Discover an integration and reuse its connection
 
-Browse a central integration catalog by purpose, including **Hosting**, **Source control and CI**, **DNS and domains**, **Container registries**, **Identity**, **Backup storage**, and **Support and AI**. Surface the relevant category and compatible choices inside the task that needs them. Railway, GitHub, Cloudflare, and the Server SSH integration have different jobs and availability. Show what an integration does, which environments it supports, who maintains it, and the access it needs before connection. Keep service listings in the platform marketplace, where teams look for something to deploy or use.
+Use the [first-party integration journeys](design/30-integration-journeys.md) for the task-specific entry points, verification, and [hub and spoke mockups](design/mockups/README.md#first-party-integration-journeys). Marketplace shows activation. Connections shows provider authorization. The task itself offers the next action and returns to the original scope after authorization.
+
+Browse a central integration catalog by purpose, including **Hosting**, **Source control and CI**, **DNS and domains**, **Container registries**, **Identity**, **Backup storage**, and **Support and AI**. Surface the relevant category and compatible choices inside the task that needs them. Railway, GitHub, Cloudflare, Codex, and Server have different jobs and availability. Show what an integration does, which environments it supports, who maintains it, and the access it needs before connection. Keep service listings in the platform marketplace, where teams look for something to deploy or use.
 
 In a spoke task, prefer a verified existing connection that covers the team, resource, and action. Offer setup only if a usable one is missing. Infrequent steps guide the owner through consent and verification, then return to the current app and environment. Set up each connection once per required account or permission boundary and reuse it across eligible apps. Different teams or environments can require separate grants. The spoke holds its own connection configuration and secrets through its approved custody path. The hub catalog distributes integration descriptions and compatibility information. **Done when** the action resumes with a verified, appropriately scoped connection and another eligible app can reuse it.
 

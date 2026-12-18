@@ -1,0 +1,174 @@
+import { createHash, createPublicKey, sign, verify, randomUUID, type KeyObject } from 'node:crypto';
+import { z } from 'zod';
+import type { components } from '@platfolio/api-contract/product-types';
+
+export type RunnerSchemas = components['schemas'];
+export const runnerDigest = (data: Uint8Array | string) => 'sha256:' + createHash('sha256').update(data).digest('hex');
+function canonicalJson(value: unknown) {
+  return JSON.stringify(value, (_key, current) =>
+    current && typeof current === 'object' && !Array.isArray(current) ? Object.fromEntries(
+      Object.keys(current).sort().map(key => [key, current[key]])) : current);
+}
+export const runnerDocumentDigest = (value: unknown) => runnerDigest(canonicalJson(value));
+export const runnerFingerprint = (key: string) => 'SHA256:' + createHash('sha256').update(Buffer.from(key, 'base64url')).digest('base64url');
+
+export async function fetchNativeRunnerAsset(scope: URL, asset: URL, signal: AbortSignal, request: typeof fetch = fetch) {
+  const prefix = scope.pathname.replace(/\/$/, '') + '/';
+  if (scope.protocol !== 'https:' || scope.username || scope.password || scope.search || scope.hash ||
+      asset.origin !== scope.origin || !asset.pathname.startsWith(prefix) || asset.username || asset.password || asset.search || asset.hash) {
+    throw new Error('The native asset is outside the configured release origin');
+  }
+  const githubRelease = scope.origin === 'https://github.com' &&
+    prefix.startsWith('/fractalsynapse/platfolio/releases/download/');
+  const response = await request(asset, { redirect: githubRelease ? 'manual' : 'error', signal });
+  if (!githubRelease || response.status !== 302) return response;
+  const location = response.headers.get('location');
+  await response.body?.cancel();
+  const destination = location && URL.parse(location);
+  if (!destination || destination.origin !== 'https://release-assets.githubusercontent.com' ||
+      !destination.pathname.startsWith('/github-production-release-asset/') || destination.username || destination.password || destination.hash) {
+    throw new Error('The native release redirect is outside GitHub’s release asset service');
+  }
+  return request(destination, { redirect: 'error', signal });
+}
+
+export function runnerPublicKey(raw: string) {
+  const bytes = Buffer.from(raw, 'base64url');
+  if (bytes.length !== 32 || bytes.toString('base64url') !== raw) throw new Error('Invalid runner public key');
+  return createPublicKey({ key: Buffer.concat([Buffer.from('302a300506032b6570032100', 'hex'), bytes]), type: 'spki', format: 'der' });
+}
+
+export function runnerRawKey(key: KeyObject) {
+  if (key.asymmetricKeyType !== 'ed25519') throw new Error('Expected Ed25519 runner key');
+  return (key.type === 'public' ? key : createPublicKey(key)).export({ format: 'jwk' }).x!;
+}
+
+const proofType = 'platfolio-server-runner-proof+jwt';
+const jobType = 'platfolio-server-runner-job+jwt';
+const proofClaims = z.strictObject({
+  iss: z.uuid(), sub: z.uuid(), aud: z.string().max(300), hubId: z.string().max(160), teamId: z.string().max(160),
+  iat: z.number().int(), exp: z.number().int(), jti: z.uuid(), method: z.enum(['GET', 'POST']),
+  path: z.string().startsWith('/').max(600), bodyDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+  requestKey: z.string().min(16).max(160).optional(),
+});
+type ProofTarget = { method: 'GET' | 'POST'; path: string; body: string; requestKey?: string };
+
+function readToken(token: string, type: string, size: number) {
+  if (token.length > size) return;
+  const [header, body, signature, extra] = token.split('.');
+  if (!header || !body || !signature || extra !== undefined || ![header, body, signature].every(value => /^[\w-]+$/.test(value))) return;
+  try {
+    const protectedHeader = z.strictObject({ alg: z.literal('Ed25519'), typ: z.literal(type), kid: z.string().max(120).optional() })
+      .parse(JSON.parse(Buffer.from(header, 'base64url').toString('utf8')));
+    const bytes = Buffer.from(signature, 'base64url');
+    if (bytes.length !== 64 || bytes.toString('base64url') !== signature) return;
+    return { header: protectedHeader, payload: JSON.parse(Buffer.from(body, 'base64url').toString('utf8')) as unknown,
+      signed: Buffer.from(header + '.' + body), signature: bytes };
+  } catch { return; }
+}
+
+function writeToken(type: string, payload: object, key: KeyObject, kid?: string) {
+  const header = Buffer.from(JSON.stringify({ alg: 'Ed25519', typ: type, ...(kid ? { kid } : {}) })).toString('base64url');
+  const body = header + '.' + Buffer.from(canonicalJson(payload)).toString('base64url');
+  return body + '.' + sign(null, Buffer.from(body), key).toString('base64url');
+}
+
+export function writeRunnerProof(target: ProofTarget, scope: RunnerSchemas['ServerRunnerScope'], runner: string,
+  api: string, key: KeyObject, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return writeToken(proofType, { ...scope, iss: runner, sub: runner, aud: api, iat, exp: iat + 60, jti: randomUUID(),
+    method: target.method, path: target.path, bodyDigest: runnerDigest(target.body),
+    ...(target.requestKey ? { requestKey: target.requestKey } : {}) }, key);
+}
+
+export function readRunnerProof(token: string, target: ProofTarget, hub: string, api: string, now: number) {
+  const parsed = readToken(token, proofType, 4096);
+  const proof = proofClaims.safeParse(parsed?.payload);
+  if (!parsed || !proof.success || parsed.header.kid) return;
+  const claims = proof.data;
+  const timestamp = Math.floor(now / 1000);
+  if (claims.hubId !== hub || claims.aud !== api || claims.iss !== claims.sub || claims.iat > timestamp ||
+      claims.exp <= timestamp || claims.exp - claims.iat > 60 || claims.method !== target.method ||
+      claims.path !== target.path || claims.requestKey !== target.requestKey || claims.bodyDigest !== runnerDigest(target.body)) return;
+  return { ...parsed, claims };
+}
+
+export function verifyRunnerProof(proof: { signed: Uint8Array; signature: Uint8Array }, key: string) {
+  return verify(null, proof.signed, runnerPublicKey(key), proof.signature);
+}
+
+export function signRunnerJob(job: RunnerSchemas['ServerRunnerJob'], key: KeyObject) {
+  return writeToken(jobType, job, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyRunnerJob(envelope: string, key: string) {
+  const job = readToken(envelope, jobType, 131072);
+  return job && job.header.kid === runnerFingerprint(key) && verify(null, job.signed, runnerPublicKey(key), job.signature)
+    ? job.payload : undefined;
+}
+
+const installationProofType = 'platfolio-server-runner-installation-proof+jwt';
+const assignmentType = 'platfolio-server-fabric-assignment+jwt';
+const installFormat = 'platfolio-server-install-profile-v1';
+const installationProofClaims = proofClaims.omit({ hubId: true }).extend({
+  installationId: z.string().min(1).max(160),
+  installationRole: z.enum(['hub', 'spoke']),
+  targetId: z.string().min(1).max(160),
+  installProfileDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+});
+
+export function writeInstallationRunnerProof(target: ProofTarget,
+  receipt: Pick<RunnerSchemas['ServerRunnerProfileReceipt'], 'scope' | 'targetId' | 'runnerId' | 'installProfileDigest'>,
+  api: string, key: KeyObject, now = Date.now()) {
+  const iat = Math.floor(now / 1000);
+  return writeToken(installationProofType, { ...receipt.scope, targetId: receipt.targetId,
+    installProfileDigest: receipt.installProfileDigest, iss: receipt.runnerId, sub: receipt.runnerId, aud: api,
+    iat, exp: iat + 60, jti: randomUUID(), method: target.method, path: target.path, bodyDigest: runnerDigest(target.body),
+    ...(target.requestKey ? { requestKey: target.requestKey } : {}) }, key);
+}
+
+export function readInstallationRunnerProof(token: string, target: ProofTarget,
+  issuer: Omit<RunnerSchemas['ServerRunnerIssuerScope'], 'teamId'>, api: string, now: number) {
+  const parsed = readToken(token, installationProofType, 4096);
+  const proof = installationProofClaims.safeParse(parsed?.payload);
+  if (!parsed || !proof.success || parsed.header.kid) return;
+  const claims = proof.data;
+  const timestamp = Math.floor(now / 1000);
+  if (claims.installationId !== issuer.installationId || claims.installationRole !== issuer.installationRole ||
+      claims.aud !== api || claims.iss !== claims.sub || claims.iat > timestamp || claims.exp <= timestamp ||
+      claims.exp - claims.iat > 60 || claims.method !== target.method || claims.path !== target.path ||
+      claims.requestKey !== target.requestKey || claims.bodyDigest !== runnerDigest(target.body)) return;
+  return { ...parsed, claims };
+}
+
+const profileTranscript = (body: Uint8Array) => Buffer.concat([Buffer.from(installFormat), Buffer.of(0), body]);
+
+export function signRunnerInstallProfile(payload: RunnerSchemas['ServerRunnerInstallProfilePayload'],
+  key: KeyObject): RunnerSchemas['ServerRunnerInstallProfile'] {
+  const bytes = Buffer.from(canonicalJson(payload));
+  return { format: installFormat, signerId: 'ed25519-' + runnerFingerprint(runnerRawKey(key)).slice('SHA256:'.length),
+    payload: bytes.toString('base64url'), installProfileDigest: runnerDigest(bytes),
+    signature: sign(null, profileTranscript(bytes), key).toString('base64url') };
+}
+
+export function verifyRunnerInstallProfile(profile: RunnerSchemas['ServerRunnerInstallProfile'], trustedKey: string) {
+  if (profile.format !== installFormat || profile.payload.length > 65536 ||
+      profile.signerId !== 'ed25519-' + runnerFingerprint(trustedKey).slice('SHA256:'.length)) return;
+  const bytes = Buffer.from(profile.payload, 'base64url');
+  const signature = Buffer.from(profile.signature, 'base64url');
+  if (bytes.toString('base64url') !== profile.payload || signature.length !== 64 ||
+      signature.toString('base64url') !== profile.signature || runnerDigest(bytes) !== profile.installProfileDigest ||
+      !verify(null, profileTranscript(bytes), runnerPublicKey(trustedKey), signature)) return;
+  return JSON.parse(bytes.toString('utf8')) as unknown;
+}
+
+export function signFabricAssignment(assignment: RunnerSchemas['ServerFabricAssignment'], key: KeyObject) {
+  return writeToken(assignmentType, assignment, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyFabricAssignment(envelope: string, key: string) {
+  const assignment = readToken(envelope, assignmentType, 65536);
+  if (assignment && assignment.header.kid === runnerFingerprint(key) && verify(null, assignment.signed, runnerPublicKey(key), assignment.signature)) {
+    return assignment.payload;
+  }
+}

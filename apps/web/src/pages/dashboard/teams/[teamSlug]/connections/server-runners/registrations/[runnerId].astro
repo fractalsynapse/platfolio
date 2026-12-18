@@ -1,0 +1,63 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, runnerId: Astro.params.runnerId! };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const current = await client.GET('/teams/{teamId}/server-runner-registrations/{runnerId}', { params: { path } }).catch(() => null);
+if (current?.response.status === 404) return Astro.rewrite('/404');
+if (!current?.data) return sessionUnavailable();
+const { data: runner } = current;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && runner.state === 'pending') {
+  const values = await Astro.request.formData().catch(() => null);
+  const digest = String(values?.get('digest') ?? '');
+  const approve = values?.get('action') === 'approve';
+  const decision = await client.POST('/teams/{teamId}/server-runner-registrations/{runnerId}/decision', {
+    params: { path, header: { 'Idempotency-Key': String(values?.get('key') ?? '') } },
+    body: approve ? { action: 'approve', expectedDigest: digest, keyFingerprint: String(values?.get('fingerprint') ?? '').trim() }
+      : { action: 'reject', expectedDigest: digest, reason: String(values?.get('reason') ?? '').trim() },
+  }).catch(() => null);
+  if (decision?.data) return redirect(approve ? base + '/' + encodeURIComponent(runner.runnerId) : base);
+  if (decision?.response.status === 403 && decision.error?.code === 'verification_required') {
+    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+  }
+  error = decision?.error?.title ?? 'Platfolio couldn’t record the decision.';
+}
+---
+<Workspace title="Review runner registration" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Review registration</span></nav>
+  <WorkspaceHeading title="Review runner registration" description="Match the runner’s identity fingerprint with the one shown in the server terminal." />
+  <section class="workspace-block workspace-full">
+    <h2>Server checks</h2>
+    <WorkspaceFacts>{[
+      ['Host', runner.host.hostname], ['Operating system', runner.host.distribution + ' ' + runner.host.distributionVersion],
+      ['Runner version', runner.host.runnerVersion], ['Fingerprint', runner.keyFingerprint], ['Private domain', runner.host.workspaceDomain],
+      ...Object.entries(runner.preflight).map(([check, result]) => [check, result]),
+    ].map(([label, value]) => <div><dt>{label}</dt><dd>{value}</dd></div>)}</WorkspaceFacts>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {runner.state === 'pending' ? <div class="workspace-launch-layout">
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="approve" /><input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="digest" value={runner.reviewDigest} />
+        <label>Fingerprint from server terminal <input name="fingerprint" required autocomplete="off" /></label>
+        <button type="submit" class="button primary">Approve runner</button>
+      </form>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="reject" /><input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="digest" value={runner.reviewDigest} />
+        <label>Reason for rejection <input name="reason" required maxlength="400" /></label>
+        <button type="submit" class="button secondary">Reject runner</button>
+      </form>
+    </div> : <p>{runner.state === 'approved' ? 'This runner was approved.' : runner.reason ?? 'This request was rejected.'}</p>}
+  </section>
+</Workspace>

@@ -5,6 +5,73 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Draft — Temporary DNS consent for Server fabric bootstrap
+
+Propose browser OAuth consent for one DNS-01 certificate operation on a
+reviewed hub runner target. Spokes can keep ongoing DNS credentials in their
+own Vault. The hub needs no durable provider grant to bootstrap a fleet.
+
+### Added — Automatic private workspace placement
+
+Review a Server fabric and resource reservation before launching a private
+workspace. The winning runner pulls the approved job over HTTPS and runs it
+through its local Docker executor. The placement holds during reconciliation.
+
+### Draft — Marketplace DNS and Server runner fabrics
+
+Propose Connections-backed runner TLS defaults and overrides, zero-argument
+installer downloads, durable registration approval, fleet telemetry, and
+automatic placement of reviewed new workloads.
+
+### Added — Configured Server runner enrollment
+
+Prepare signed per-host downloads for reviewed enrollment waves. Track pending
+approval separately from download expiry. The Server integration owns the native
+runner and packaging. Add scoped DNS-01 and fenced capacity reservation foundations.
+
+### Added — Automatic TLS for private Server runners
+
+The Linux installer can issue a wildcard certificate through Cloudflare DNS-01
+and schedule renewal on the runner host. Renewals update the HTTPS listener
+while the private workspace services keep running.
+
+### Added — Private Server runner
+
+Enroll and approve a Linux server on the hub, then launch, update, and roll back
+a pinned private workspace through the server’s outbound runner. Build Debian
+and RHEL packages from the same runner and local deployment engine.
+
+### Draft — Private Server runner contracts
+
+Propose matched browser routes, runner enrollment and job APIs, and scoped MCP
+inventory reads and plan previews for Server-hosted private workspaces.
+
+### Added — Private Server runner mockups
+
+Show the proposed Linux installer, team registration and approval, server
+inventory, and private workspace launch and update from the hub.
+
+### Added — Integration provider and credential mockups
+
+Show role-filtered marketplace listings, provider artwork, automated DNS and
+provider switching, GitHub sign-in for Platfolio, and Server SSH key management.
+
+### Added — Integration store walkthroughs
+
+Add storefront, scoped activation and management, provider work, and publisher
+review mockups for the integration marketplace.
+
+### Added — First-party integration journey reference
+
+Document where to enable Railway, GitHub, Cloudflare, Codex, and Server, how
+to connect the required resource, and how to verify each capability. The
+interactive mockups cover both the hub and the private workspace.
+
+### Fixed — Show one Server integration after publication
+
+The Server package replaces the planned SSH servers listing when a release is
+available. Existing SSH integration links and searches lead to Server.
+
 ### Fixed — Remove workspaces installed from signed packages
 
 Workspace removal uses the installed package attestation, even after the team
@@ -999,6 +1066,15 @@ and MCP API keys as a fallback to OAuth.
 The route-based mockups cover the public site in light and dark, including anonymous sign-in,
 the marketplace, private launch, and the shared 404. The sitemap, product OpenAPI, and MCP
 contracts are available as drafts for the signed-in design and contract review.
+
+## [0.13.2]
+
+### Added — Signed Server installers and scoped Cloudflare challenges
+
+`@platfolio/server` adds hub workspace placement and signed, configured
+Debian and RHEL installers for approved Server runners. `@platfolio/cloudflare`
+adds exact TXT record creation, readback and cleanup for DNS-01. This tag ships
+the two npm integrations through the integration-only release workflow.
 
 ## [0.13.1]
 

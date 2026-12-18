@@ -34,11 +34,24 @@
           {
             "role": "spoke",
             "process": "installation-worker"
+          },
+          {
+            "role": "hub",
+            "process": "api"
+          },
+          {
+            "role": "spoke",
+            "process": "api"
           }
         ],
         "permissions": [
           {
             "operation": "manage-dns",
+            "resource": "dns-zone",
+            "access": "write"
+          },
+          {
+            "operation": "manage-acme-challenge",
             "resource": "dns-zone",
             "access": "write"
           }

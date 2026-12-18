@@ -16,6 +16,7 @@ interface HubOptions {
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
   runtimeIntegrations?: 'on' | 'off' | undefined;
+  serverRunner?: { installers?: string; bootstrap: string } | undefined;
   integrationReviewer?: string | undefined;
   mail?: HubMailSettings | undefined;
 }
@@ -40,7 +41,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer }: HubOptions = {}) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer, serverRunner }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
   if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
@@ -60,6 +61,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     throw new Error('Recover this publication only on the staging hub with its private registry.');
   }
   if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
+  if (serverRunner && (target !== 'staging' || runtimeIntegrations !== 'on')) throw new Error('Configure the Server runner on the staging hub with runtime integrations enabled.');
   if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   const integrationSettings = runtimeIntegrations ? { PLATFOLIO_INTEGRATION_MARKETPLACE: runtimeIntegrations } : {};
@@ -77,6 +79,12 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     resolveArtifact, (manifest) => {
       const runtime = installationRuntimeVariables({ site: siteOrigin, api: apiOrigin, identity: identityOrigin,
         internalApi: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!) }, profile.role);
+      if (serverRunner) {
+        if (serverRunner.installers) manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS = serverRunner.installers;
+        manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
+        manifest.spec.services.site!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
+        manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_SERVER_RUNNER_SIGNING_KEY', source: 'preserve' });
+      }
       const vault = manifest.spec.services.openbao!;
       const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
       vault.env.BAO_LOCAL_CONFIG = openBaoConfig(vaultHost, 'hub-' + environment);
