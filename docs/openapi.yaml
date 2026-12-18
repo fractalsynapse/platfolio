@@ -6811,7 +6811,8 @@ paths:
       operationId: listSharedServerFleetDelegationDecisions
       summary: Deliver verified fleet decisions to the addressed installation
       description: >-
-        The linking Hub is the relay for its active managed installation links. Derive the recipient from its signed
+        The linking Hub is the relay for active verified marketplace links to managed or explicitly paired spokes.
+        Derive the recipient from its signed
         existing InstallationGrant and active team mapping. Page addressed offer, acceptance and revocation decisions
         through an authority-bound cursor. Local Hub consumers read the same journal through their own scoped adapter.
         The relay exchanges signed decisions and public issuer identities, without private keys or provider credentials.
@@ -6850,7 +6851,7 @@ paths:
       operationId: recordSharedServerFleetDelegationDecision
       summary: Relay an exact interactive fleet decision from a linked installation
       description: >-
-        Bind the source to the active managed installation link, exact body digest and idempotency key. Accept only the
+        Bind the source to the active verified marketplace installation link, exact body digest and idempotency key. Accept only the
         participant's signed receipt of an applied interactive plan. Countersign acceptance over the exact unrevoked
         owner offer digest and revisions. Require the fleet owner to verify both approvals against its current ledger
         and linking authority before accepting scoped work. Revocation fences new operations and readies outstanding
