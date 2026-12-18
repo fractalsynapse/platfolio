@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.16
+version: 0.1.17
 governance:
   state: locked
   approval:
@@ -460,16 +460,6 @@ routes:
       spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
       holds its private connection secrets. Link to the owning installation's Server runner inventory on both roles.
-  server-runner-installer:
-    label: Server runner installer
-    path: /install/server-runner.sh
-    role: hub
-    access: public
-    navigation: false
-    operations: []
-    description: Public static shell bootstrap for the released installer. No team or setup-code parameters.
-      Resolve the target hub from explicit public installer configuration. Verify signed release artifacts
-      before privileged installation. Enrollment happens through the separate authenticated runner channel.
   server-runners:
     label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners
@@ -481,7 +471,7 @@ routes:
       hub: [ listServerRunners, listServerRunnerRegistrations ]
     description: Show the team's fabrics, approved and revoked servers, and pending registrations in one inventory.
       Display eligibility, heartbeat, observed capacity and the first actionable blocker. Existing hub inventory
-      stays reachable. Offer TLS settings, Add server runner and fleet setup at the addressed installation.
+      stays reachable. Offer TLS settings and Server fabrics as the enrollment entry for the addressed installation.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings
@@ -501,14 +491,14 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ listServerFabrics, createServerFabric, listServerRunnerDiscovery, prepareServerRunnerDiscoveryInstallers,
+    operations: [ listServerFabrics, listServerRunnerDiscovery, prepareServerRunnerDiscoveryInstallers,
       decideDiscoveredServerRunner ]
     description: >-
       Show the team's default runner fleet and named fabrics, including pending fingerprints and verified hosts.
       Download one or more team-scoped installers using a default fleet or a selected named fabric. Supply no
       OS, architecture, hostname, interface, address, subnet, or VPN/LAN choice for discovery. Show those facts
-      as reported by the runner and approve the exact evidence before allowing workloads. Preserve the legacy
-      fabric settings and preconfigured rollout path for existing deployments.
+      as reported by the runner and approve the exact evidence before allowing workloads. Keep the existing
+      fabric and rollout records available for inventory, TLS and workload management.
   server-runner-fabric:
     label: Server fabric
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics/{fabricId}
@@ -516,9 +506,9 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerFabric, updateServerFabric, planServerRunnerRollout, planServerFabricPlacement ]
-    description: Show each host's readiness, current placements, observed capacity and TLS. Review setup for
-      one host or an ordered rollout. Show CPU, memory, disk and GPUs with sample freshness. Preview automatic placement
+    operations: [ getServerFabric, planServerRunnerRollout, planServerFabricPlacement ]
+    description: Show each host's readiness, current placements, observed capacity and TLS. Review changes for
+      already registered hosts or an ordered rollout. Show CPU, memory, disk and GPUs with sample freshness. Preview automatic placement
       candidates and capacity exclusions under the exact workload and service plan.
   server-runner-rollout:
     label: Server rollout
@@ -546,17 +536,6 @@ routes:
       For hub DNS-01, after the target fingerprint is approved, let the owner authorize the exact DNS operation in
       the provider browser and return here. Show authorization expiry, retry or cancellation, pending TXT cleanup,
       and the observed certificate separately from the registration. Later waves retain their own authorization gates.
-  server-runner-setup:
-    label: Add server runner
-    path: /dashboard/teams/{teamSlug}/connections/server-runners/setup
-    parent: server-runners
-    role: hub
-    access: team_owner
-    navigation: false
-    operations: [ getServerRunnerSetup, issueServerRunnerSetupCode ]
-    description: Deliver a one-use setup code after fresh browser step-up. Keep the code separate from the
-      installer command and URL. Reset only the team's current unused code. Preserve a saved launch draft
-      through setup and return to the original team and destination choice after verification.
   server-runner-registration:
     label: Review runner registration
     path: /dashboard/teams/{teamSlug}/connections/server-runners/registrations/{runnerId}
