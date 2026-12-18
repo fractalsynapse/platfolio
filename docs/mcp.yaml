@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.30
+version: 0.1.31
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -102,6 +102,7 @@ bindings:
     exposedToProductClients: false
     authorization: Exact fleet runner proof for work, placement and observations. Verified installation delegation for workload submission and readback.
     contributions: Only tools in the approved product manifest can be advertised. Resolve the active package and scoped role for each tool invocation. Bootstrap installers, runner state changes, consent, update assignments and fleet apply use their own interactive or machine bindings.
+    execution: Recipe bytes and sealed application inputs require the exact runner placement lease and stay off MCP. The existing deployment preview and approval workflows keep their existing operator boundaries.
     peerTrust: Runner observations carry public peer identity and signed per-runner route revisions carry approved peer trust. Neither transport is an MCP tool.
     delegation: Fleet access lists inbound offers in the owner browser. Offer delivery, countersigned acceptance and revocation use verified installation bindings. MCP can preview changes and returns the existing interactive review continuation. It exposes neither the installation inbox nor signed approval proofs.
   serverRunnerInstallProtocol:

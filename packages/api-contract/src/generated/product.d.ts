@@ -3027,6 +3027,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/recipe": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch the exact approved deployment recipe
+         * @description Resolve the resource indicated by the signed lease plan’s recipe link. Bind the response to the current acknowledged lease, deployment operation and originating installation. Verify the retained recipe against the exact approved service plan digest. Include named input references without their values. Reject any changed, revoked, cross-installation, or superseded lease.
+         */
+        get: operations["readSharedServerFleetRecipe"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/inputs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resolve and seal only the reviewed workload inputs
+         * @description Bind the request to the acknowledged runner lease, operation, approved recipe digest, and exact input references. Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host X25519 key bound by the runner’s signed request. The fleet relays the sealed bytes and receives no plaintext. Refuse new input delivery after revocation or expiry. Stable idempotency permits replay of the same sealed envelope.
+         */
+        post: operations["resolveSharedServerFleetInputs"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/workloads/{workloadId}": {
         parameters: {
             query?: never;
@@ -6093,6 +6133,58 @@ export interface components {
             servicePlanDigest: components["schemas"]["Digest"];
             plan: components["schemas"]["Link"];
             scopedInputRefs: components["schemas"]["ContributionNames"];
+        };
+        /** @description Bind canonical recipe bytes to the approved service plan digest and the lease. Workspace launches reuse the signed Server workspace installer and its existing verified job protocol. */
+        SharedServerFleetRecipe: {
+            operationId: components["schemas"]["Id"];
+            placementId: components["schemas"]["Id"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            recipe: components["schemas"]["SharedServerFleetAppRecipe"];
+        };
+        /** @description Allow only the reviewed digest-pinned services, literal settings, local volumes and private ingress targets. A runner generates Compose from this data. The recipe cannot enable host mounts, arbitrary Docker options, registry authentication, or credential values. The app identity and named volumes remain stable across successors. */
+        SharedServerFleetAppRecipe: {
+            /** @constant */
+            kind: "app_environment";
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            appId: components["schemas"]["Id"];
+            environment: components["schemas"]["Slug"];
+            releaseId: components["schemas"]["Id"];
+            services: {
+                name: components["schemas"]["Slug"];
+                image: string;
+                command?: string;
+                cpuMillis: number;
+                memoryBytes: number;
+                environment: {
+                    [key: string]: string;
+                };
+                privatePort?: number;
+                healthPath?: string;
+                volumes: {
+                    name: components["schemas"]["Slug"];
+                    target: string;
+                }[];
+            }[];
+            inputs: {
+                ref: components["schemas"]["Id"];
+                service: components["schemas"]["Slug"];
+                variable: string;
+            }[];
+        };
+        /** @description An X25519 public key generated for this placement attempt and signed into the runner’s request proof. The work plan determines the allowed reference and service mapping. */
+        SharedServerFleetInputRequest: {
+            servicePlanDigest: components["schemas"]["Digest"];
+            ephemeralPublicKey: string;
+            inputRefs: components["schemas"]["ContributionNames"];
+        };
+        /** @description Only the runner that generated the input key can open the payload. Retain no decrypted payload in the runner journal, fleet control plane, proxy, or logs. */
+        SharedServerFleetInputEnvelope: {
+            operationId: components["schemas"]["Id"];
+            placementId: components["schemas"]["Id"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @description Authenticated sealed input values with the originating scope, lease assignment ID, recipient key and exact recipe digest in the authenticated transcript. */
+            sealedInputs: string;
         };
         SharedServerFleetWorkload: {
             id: components["schemas"]["Id"];
@@ -15675,6 +15767,85 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedServerFleetExecutionPlan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readSharedServerFleetRecipe: {
+        parameters: {
+            query: {
+                placementId: components["schemas"]["Id"];
+            };
+            header: {
+                "Platfolio-Placement-Lease": string;
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetRecipe"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    resolveSharedServerFleetInputs: {
+        parameters: {
+            query: {
+                placementId: components["schemas"]["Id"];
+            };
+            header: {
+                "Platfolio-Placement-Lease": string;
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetInputRequest"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetInputEnvelope"];
                 };
             };
             400: components["responses"]["Invalid"];

@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.19
+version: 0.1.20
 governance:
   state: locked
   approval:
@@ -484,7 +484,8 @@ routes:
     navigation: false
     contributionOwner: '@platfolio/server'
     operations: [ getSharedServerFleetPlan, getPlan, approvePlan, applyPlan ]
-    description: Show the exact authorized change, candidate exclusions, scope, and impact. Only an interactive owner can approve and apply.
+    description: Show the exact authorized change, candidate exclusions, scope, and impact. For workload changes, retain the
+      confirmed recipe digest and predecessor and show input references without values. Only an interactive owner can approve and apply.
   server-fleet-update:
     label: Fleet update
     path: /dashboard/teams/{teamSlug}/connections/server-runners/updates/{rolloutId}
