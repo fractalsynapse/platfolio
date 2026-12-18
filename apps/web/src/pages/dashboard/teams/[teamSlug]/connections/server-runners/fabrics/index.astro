@@ -107,15 +107,7 @@ if (Astro.request.method === 'POST') {
     if (result?.data) return redirect(Astro.url.pathname);
     error = result?.error?.detail ?? 'Platfolio couldn’t record the decision. Refresh the reported facts and confirm the terminal fingerprint.';
   }
-  if (action === 'legacy-fabric') {
-    const result = await client.POST('/teams/{teamId}/server-fabrics', { params,
-      body: { name: String(form?.get('name') ?? '').trim(), network: form?.get('network') === 'lan' ? 'lan' : 'vpn',
-        privateRanges: String(form?.get('ranges') ?? '').split(/[\s,]+/).filter(Boolean) },
-    }).catch(() => null);
-    if (result?.data) return redirect(base + '/fabrics/' + encodeURIComponent(result.data.id));
-    if (result?.error?.code === 'verification_required') return stepUp();
-    error = result?.error?.detail ?? 'Platfolio couldn’t create the legacy fabric. Check its name and private IP ranges.';
-  }
+
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS and host readiness', ready: 'Verified and ready',
@@ -177,15 +169,5 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners
     </li>)}</ul> : <p>Servers join the default fleet when they register.</p>}
     {fabrics.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
-    <details>
-      <summary>Legacy fabric settings</summary>
-      <form method="post" class="workspace-form">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <p><label>Name <input name="name" required maxlength="100" /></label></p>
-        <p><label>Network <select name="network"><option value="vpn">VPN</option><option value="lan">LAN</option></select></label></p>
-        <p><label>Private IP ranges <input name="ranges" required /></label></p>
-        <button type="submit" name="action" value="legacy-fabric" class="button secondary">Create legacy fabric</button>
-      </form>
-    </details>
   </section>}
 </Workspace>

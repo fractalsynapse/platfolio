@@ -103,8 +103,8 @@ From **Server fabrics**, download one installer per server. Select a named fabri
 only when the team wants a group separate from its default fleet. The download
 contains the issuer, team, optional named group, one-use enrollment credential
 and signed package matrix. It has no input fields for server details or network
-topology. The launcher detects the locally installed OS, version and CPU
-architecture, selects the verified native package and takes zero arguments.
+topology. The launcher detects the native package manager and CPU architecture,
+selects the verified DEB or RPM package and takes zero arguments.
 
 Run the download from the server’s own sudo session. The runner discovers its
 hostname, usable private addresses and local listener. It generates a key
@@ -123,48 +123,11 @@ for the ensuing certificate step. Existing target-specific installers and
 approved runner bindings can finish under their signed profiles. Discovery
 requires a new signed Server native release that includes the launcher protocol.
 
-## Download and enroll a configured runner
-
-1. In the owning installation, choose a **Server fabric** and host. Save the
-   hostname, private listener address, certificate suffix and expected package
-   target. Review the resolved TLS policy, exact Server package, and rollout
-   waves. Show any missing grant before offering a download.
-2. On the open wave, choose **Download installer** for a host or the selected
-   hosts. Each download pairs the same verified Server launcher with a signed,
-   immutable per-host profile and that host's one-use enrollment credential.
-   The browser offers one generated command such as `sudo ./platfolio-runner-cp1.sh`
-   that runs the downloaded installer with **zero arguments**. Automation can distribute and invoke
-   the same files. Package, issuer, team, host, certificate settings and
-   enrollment are preconfigured. Trust the approved issuer and native
-   publisher, and verify the launcher, profile and package pins before any
-   privileged change. Treat the download as a secret until redemption. Deliver
-   it over an authenticated operator channel and consume the credential from
-   protected local storage. Keep the credential out of commands, URLs and logs.
-3. The bootstrap credential lets the named target submit one key-proved
-   registration. It binds the download to the issuer, team, rollout, target and
-   signed profile. An unused download can expire with its profile after at most
-   24 hours. A reset replaces only that host's unused download. A successful
-   redemption consumes the credential and creates a durable **Pending approval**
-   record. There is no approval countdown. Days later, an owner can still
-   approve or reject the same fingerprint while the saved reviewed state is
-   valid. A cancellation or change to reviewed authority requires reconciliation
-   or a new review. The runner polls with its locally generated key. Approval
-   confirms that fingerprint through an independent operator channel. A fleet
-   can supply an independently established public-key fingerprint in its
-   interactive rollout review and preapprove only that proven match.
-4. An approved runner configures the service, resolves the selected TLS policy,
-   and checks Compose, registry, storage and ingress. The UI shows pending,
-   checking, ready and blocked states. Healthy hosts enter the placement pool
-   only after the required checks pass. Existing trusted runners use their own
-   key for approved configuration and package changes.
-
-The legacy hub installer stays reachable during migration for existing callers.
-The managed download is the product setup entry. Its UI, launcher and runner
-assembly are provider-neutral and expose a zero-argument install on Debian and
-RHEL. Server owns the enrollment protocol and package. DNS adapters supply the
-separate capability and the owning installation invokes it. The earlier
-Cloudflare-specific switch belongs to the legacy path. [Existing runner setup
-and inventory mockups](../design-index.md#hub-server-runners-draft)
+Previously reviewed rollout records and approved runner bindings remain available
+for inventory, TLS, and workload management. The matched removal revision
+`95a179c35a93e6a9fa6cdd1a4da33ab61543cce9` retires the public installer and
+manual fabric creation and editing. Use the signed discovery download for new
+servers. See the [current discovery mockups](../design-index.md#hub-server-runners-draft).
 
 ## Package and trust boundaries
 

@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { loadSpec } from '@platfolio/api-contract';
@@ -13,7 +13,8 @@ import { managedWorkspaceJob } from '../../../integrations/server/src/runner/eng
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
-import { runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
+import { runnerLedger } from '../../../packages/workspaces/src/server-runner-state.ts';
+import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
@@ -37,7 +38,7 @@ async function serverAdapter(publisher: string) {
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-test('assembled hub enrolls an owner-approved runner, fences its jobs, and verifies a Server spoke by readback', async t => {
+test('assembled hub enrolls by discovery, verifies fleet placement, and retains enrolled runner compatibility', async t => {
   const identity = createIdentityFixture();
   const signingKey = generateKeyPairSync('ed25519');
   const publisher = runnerRawKey(signingKey.publicKey);
@@ -78,6 +79,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
     process.env.PLATFOLIO_DB_MIGRATE = 'true';
   }
   let adapterId: string;
+  let runnerStore: Store['serverRunners'];
   const gateway = await boot(config, request, [{
     id: 'server-adapter-fixture', requires: ['store'],
     async onBoot({ store }) {
@@ -85,6 +87,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       await store.runtimeIntegrations.retainPublication({ ...release, placement: 'hub_and_spokes', publisher: 'Platfolio',
         publishedAt: new Date().toISOString() });
       adapterId = release.id;
+      runnerStore = store.serverRunners;
     },
   }, productGateway(config, env, request)]);
   t.after(async () => {
@@ -114,15 +117,34 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   };
   assert.equal((await approve(activation.data!.id, activation.data!.digest)).response.status, 202);
   const managedKey = generateKeyPairSync('ed25519').privateKey;
-  const fabric = await rest.POST('/teams/{teamId}/server-fabrics', { headers: owner, params: write(),
-    body: { name: 'Private test fabric', network: 'vpn', privateRanges: ['10.10.10.0/24'] } });
-  assert.equal(fabric.response.status, 201, JSON.stringify(fabric.error));
+  const fabric = { id: randomUUID(), scope: { installationId: env.PLATFOLIO_INSTALLATION_ID, installationRole: 'hub', teamId: path.teamId },
+    settings: { name: 'Retained test fabric', network: 'vpn', privateRanges: ['10.10.10.0/24'] },
+    revision: 1, runnerCount: 0 } satisfies Model['ServerFabric'];
+  const existingCode = randomBytes(32).toString('base64url');
+  const verifier = runnerDigest(existingCode);
+  await runnerStore!.change(env.PLATFOLIO_INSTALLATION_ID, path.teamId, undefined, document => {
+    const ledger = runnerLedger(document);
+    ledger.setup = { revision: 1, verifier, expiresAt: Date.now() + 900_000, challenges: {} };
+    ledger.managed.fabrics[fabric.id] = fabric;
+    return { document: ledger, codeDigests: [verifier], result: undefined };
+  });
+  const fabricsPath = local + '/api/v2/teams/' + path.teamId + '/server-fabrics';
+  const retired = (url: string, method: string) => fetch(url, { method, headers: { ...owner, ...header() } });
+  for (const method of ['GET', 'POST']) {
+    const result = await retired(local + '/api/v2/teams/' + path.teamId + '/server-runner-setup', method);
+    assert.equal(result.status, 404);
+  }
+  const removedWrite = await retired(fabricsPath, 'POST');
+  const removedUpdate = await retired(fabricsPath + '/' + fabric.id, 'PUT');
+  assert.equal(removedWrite.status, 404);
+  assert.equal(removedUpdate.status, 404);
   assert.equal((await rest.GET('/teams/{teamId}/server-fabrics', { headers: auth('outsider'), params: { path } })).response.status, 404);
+  assert.deepEqual((await rest.GET('/teams/{teamId}/server-fabrics', { headers: owner, params: { path } })).data?.items, [fabric]);
   const newHost = { label: 'managed-one', hostname: 'managed-one.example.test', privateAddress: '10.10.10.101',
     workspaceDomain: 'managed.example.test', platform: 'debian-x86_64' as const };
   const rollout = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans', {
-    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() },
-    body: { action: 'enroll', expectedFabricRevision: fabric.data!.revision, expectedTlsPolicyRevision: 0,
+    headers: owner, params: { path: { ...path, fabricId: fabric.id }, header: header() },
+    body: { action: 'enroll', expectedFabricRevision: fabric.revision, expectedTlsPolicyRevision: 0,
       integrationReleaseId: adapterId!, targets: [newHost], waves: [[newHost.label]] },
   });
   assert.equal(rollout.response.status, 201, JSON.stringify(rollout.error));
@@ -228,14 +250,6 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(discoveryApplied.target.package.platform, 'debian-arm64');
   assert.equal(discoveryApplied.target.workspaceDomain, discovered.host.hostname);
 
-  assert.equal((await rest.POST('/teams/{teamId}/server-runner-setup', { headers: auth('owner', false), params: write(),
-    body: { expectedRevision: 0 } })).response.status, 403);
-  const issue = (expectedRevision: number) => rest.POST('/teams/{teamId}/server-runner-setup', { headers: owner, params: write(), body: { expectedRevision } });
-  const first = await issue(0);
-  assert.equal(first.response.status, 201);
-  const second = await issue(1);
-  assert.equal(second.response.status, 201);
-  const code = second.data!.code;
   const publicKey = runnerRawKey(runnerKey.publicKey);
   const host = { hostname: 'studio-node', distribution: 'debian', distributionVersion: '13', architecture: 'x86_64',
     runnerVersion: '0.1.0', workspaceDomain: 'lab.example.test' };
@@ -246,17 +260,17 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       ...runnerHeaders, Authorization: 'Bearer ' + credential, ...(requestKey ? { 'Idempotency-Key': requestKey } : {}),
     }, ...(body ? { body } : {}) });
   const enrollment = JSON.stringify({ signingPublicKey: publicKey, host, preflight });
-  assert.equal((await call('enrollment-challenges', enrollment, first.data!.code)).status, 401);
-  const challenge = await call('enrollment-challenges', enrollment, code);
+  assert.equal((await call('enrollment-challenges', enrollment, randomBytes(32).toString('base64url'))).status, 401);
+  const challenge = await call('enrollment-challenges', enrollment, existingCode);
   assert.equal(challenge.status, 201);
   const seed = await challenge.json() as Model['ServerRunnerEnrollmentChallenge'];
   const proof = JSON.stringify({ challengeId: seed.id, signature: sign(null, Buffer.from(seed.signingBytes, 'base64url'), runnerKey.privateKey).toString('base64url') });
   const serial = randomUUID();
-  const registration = await call('registrations', proof, code, serial);
+  const registration = await call('registrations', proof, existingCode, serial);
   assert.equal(registration.status, 201);
   const pending = await registration.json() as Model['ServerRunnerRegistrationReceipt'];
-  assert.deepEqual(await (await call('registrations', proof, code, serial)).json(), pending);
-  assert.equal((await call('registrations', proof, code, randomUUID())).status, 409);
+  assert.deepEqual(await (await call('registrations', proof, existingCode, serial)).json(), pending);
+  assert.equal((await call('registrations', proof, existingCode, randomUUID())).status, 409);
   const send = (endpoint: string, input?: object, requestKey = randomUUID(), method: 'GET' | 'POST' = 'POST') => {
     const body = input ? JSON.stringify(input) : '';
     const key = method === 'GET' ? undefined : requestKey;
@@ -308,32 +322,38 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const installCall = (pathname: string, method: 'POST' | 'GET', input?: object,
     requestKey: string | undefined = method === 'POST' ? randomUUID() : undefined) => {
     const body = input ? JSON.stringify(input) : '';
-    const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, managedReceipt, apiOrigin, managedKey);
+    const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, binding, apiOrigin, discoveryKey);
     return fetch(local + pathname, { method, headers: { ...runnerHeaders, Authorization: 'Bearer ' + proof,
       ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(body ? { body } : {}) });
   };
   const capacity = { observedAt: new Date().toISOString(), sampleWindowSeconds: 30, cpuCores: 10, cpuUsedMillis: 1000,
     memoryBytes: 64 * 1024 ** 3, memoryUsedBytes: 6 * 1024 ** 3, storageBytes: 512 * 1024 ** 3,
     storageUsedBytes: 32 * 1024 ** 3, availableStorageBytes: 480 * 1024 ** 3 };
-  const managedHeartbeat = await installCall(statusPath + '/heartbeats', 'POST', { bindingRevision: 1,
-    installProfileDigest: configured.profile.installProfileDigest, artifactDigest: digest, privateAddress: newHost.privateAddress, preflight, capacity,
+  const discoveredStatusPath = managedPath + '/bindings/' + pendingDiscovery.runnerId;
+  const managedHeartbeat = await installCall(discoveredStatusPath + '/heartbeats', 'POST', { bindingRevision: 1,
+    installProfileDigest: binding.installProfileDigest, artifactDigest: digest, privateAddress: discovered.host.listenerAddress, preflight, capacity,
     tls: { state: 'verified', checkedAt: new Date().toISOString(), validUntil: new Date(Date.now() + 86400_000).toISOString(), certificateFingerprint: digest } });
   assert.equal(managedHeartbeat.status, 200, await managedHeartbeat.clone().text());
+  const ready = await rest.GET(discoveryPath, { headers: owner, params: { path } });
+  assert.equal(ready.data?.items.find(row => row.id === binding.runnerId)?.state, 'ready');
+  const fleet = await rest.GET('/teams/{teamId}/server-fabrics/{fabricId}', { headers: owner,
+    params: { path: { ...path, fabricId: discovery!.profile.fabricId } } });
+  assert.equal(fleet.data?.members[0]?.runnerId, binding.runnerId);
   const placement = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/placement-plans', {
-    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() }, body: { expectedFabricRevision: fabric.data!.revision,
+    headers: owner, params: { path: { ...path, fabricId: discovery!.profile.fabricId }, header: header() }, body: { expectedFabricRevision: fleet.data!.fabric.revision,
       subject: { kind: 'workspace', name: 'fleet-lab', packageReleaseId: releaseId },
       resources: { cpuMillis: 2000, memoryBytes: 4 * 1024 ** 3, storageBytes: 8 * 1024 ** 3 } },
   });
   assert.equal(placement.response.status, 201, JSON.stringify(placement.error));
-  const before = await installCall(statusPath + '/placement-offers', 'GET');
+  const before = await installCall(discoveredStatusPath + '/placement-offers', 'GET');
   assert.equal(before.status, 200);
   assert.deepEqual((await before.json() as Model['ServerFabricOfferPage']).items, []);
   assert.equal((await approve(placement.data!.id, placement.data!.digest)).data?.serverFabricPlacement?.state, 'offering');
-  const offers = await installCall(statusPath + '/placement-offers', 'GET');
+  const offers = await installCall(discoveredStatusPath + '/placement-offers', 'GET');
   assert.equal(offers.status, 200);
   const [offer] = (await offers.json() as Model['ServerFabricOfferPage']).items;
   assert.ok(offer);
-  const reserved = await installCall(statusPath + '/placement-claims', 'POST', { bindingRevision: 1,
+  const reserved = await installCall(discoveredStatusPath + '/placement-claims', 'POST', { bindingRevision: 1,
     offerId: offer.id, round: offer.round, planDigest: offer.planDigest, capacity });
   assert.equal(reserved.status, 201, await reserved.clone().text());
   const { signedAssignment } = await reserved.json() as Model['ServerFabricPlacementLease'];
@@ -348,11 +368,11 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(managedJob.id, assignment.placementId);
   assert.equal(managedJob.reviewed.installer.packageReleaseId, releaseId);
   const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
-  const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId,
-    installProfileDigest: configured.profile.installProfileDigest,
-    privateKey: managedKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+  const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId: binding.targetId,
+    installProfileDigest: binding.installProfileDigest,
+    privateKey: discoveryKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
     settings: { hub: env.PLATFOLIO_SITE_ORIGIN, api: apiOrigin, teamId: path.teamId, jobKey: publisher, releaseKey: publisher,
-      domain: newHost.workspaceDomain, listenAddress: newHost.privateAddress, ownerEmail: 'owner@example.test',
+      domain: discovered.host.hostname, listenAddress: discovered.host.listenerAddress, ownerEmail: 'owner@example.test',
       certificate: '/mock/certificate.pem', certificateKey: '/mock/certificate-key.pem' } };
   assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ job: signedJob })), undefined);
   assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ assignment: signedAssignment, job: envelope })), undefined);
@@ -365,7 +385,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const result = await rest.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: placement.data!.id } } });
   assert.equal(result.response.status, 202, JSON.stringify(result.error));
   assert.equal(result.data?.serverFabricPlacement?.state, 'verified');
-  assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.managed.example.test');
+  assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.discovered.example.test');
 });
 
 test('a spoke signs its own authenticated discovery downloads and rejects out-of-scope fabric selection', async t => {

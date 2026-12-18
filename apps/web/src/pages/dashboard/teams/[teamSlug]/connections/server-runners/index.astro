@@ -29,7 +29,6 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
   <WorkspaceHeading title="Server runners" description="Register and review the private Linux servers that can host this team’s workspaces.">
     {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
     {fabrics?.data && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
-    {inventory?.data && <a class="button secondary" href={base + '/setup'}>Legacy installer</a>}
   </WorkspaceHeading>
   {!inventory?.data && !fabrics?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this installation.</p>}
   {hub && <>

@@ -6,18 +6,19 @@ deployment for spoke app environments.
 The release build bundles this workspace and sets its npm version from the
 stable Platfolio repository tag.
 
-## Enroll a hub Server runner
+## Enroll a Server runner
 
-Enable the approved Server release for the team. Open **Connections → Server
-runners → Server fabrics** in the hub and review a rollout for the private
-host. Download its configured installer and run it as root on that host without
-arguments. The download selects a signed DEB or RPM for the host’s package
-manager and CPU. It includes a signed profile and one-use enrollment credential.
+Enable the reviewed Server release in the team or workspace scope. Open
+**Connections → Server runners → Server fabrics** on the hub or spoke. Download
+one installer for each server and run `sudo sh ./platfolio-runner-1.sh` from
+that server’s local session. The download selects a signed DEB or RPM for the
+host’s package manager and CPU. It includes a signed profile and one-use
+enrollment credential.
 Use a systemd host on x86_64 or arm64 with Docker Engine and Docker Compose.
 The installer can install Docker from the host’s package repositories when they
-supply compatible packages. Compare the fingerprint reported
-by the local runner before approving it on the hub. Once its TLS and health
-checks pass, the runner can pull private workspace jobs over outbound HTTPS.
+supply compatible packages. Compare the fingerprint reported by the local
+runner before approving it in Server fabrics. Once its TLS and health checks
+pass, the runner can pull jobs for that installation over outbound HTTPS.
 
 ## Authorize an app environment
 

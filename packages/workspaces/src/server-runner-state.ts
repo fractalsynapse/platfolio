@@ -48,7 +48,7 @@ export function presentRunner(runner: Model['ServerRunner'], now: number): Model
   return runner;
 }
 
-export function serverRunnerState(store: Store['serverRunners'], hubId: string, hub: string, api: string, clock = Date.now) {
+export function serverRunnerState(store: Store['serverRunners'], hubId: string, api: string, clock = Date.now) {
   const scope = (teamId: string) => ({ hubId, teamId });
   const read = async (team: string) => runnerLedger(await store.read(hubId, team));
 
@@ -65,12 +65,6 @@ export function serverRunnerState(store: Store['serverRunners'], hubId: string, 
     });
   }
 
-  function setupView(team: string, teamName: string, current: Setup | undefined, used: boolean, now: number): Model['ServerRunnerSetup'] {
-    return { scope: scope(team), teamName, hub, api, bootstrapScript: hub + '/install/server-runner.sh', revision: current?.revision ?? 0,
-      state: !current ? 'none' : current.expiresAt <= now ? 'expired' : used ? 'used' : 'available',
-      ...(current ? { expiresAt: stamp(current.expiresAt) } : {}) };
-  }
-
   function challengeBytes(team: string, id: string, challenge: Challenge, revision: number) {
     return Buffer.from(JSON.stringify(['platfolio-server-runner-enrollment-v1', api, scope(team), id, stamp(challenge.expiresAt),
       challenge.salt, revision, challenge.input.signingPublicKey, runnerDocumentDigest(challenge.input)]));
@@ -78,23 +72,6 @@ export function serverRunnerState(store: Store['serverRunners'], hubId: string, 
 
   return {
     read, change,
-    async setup(team: string, name: string) {
-      const ledger = await read(team);
-      return setupView(team, name, ledger.setup, Boolean(ledger.setup && ledger.redeemed[ledger.setup.verifier]), clock());
-    },
-    async issue(team: string, name: string, owner: string, revision: number, requestKey: string): Promise<RunnerResult<Model['ServerRunnerSetupCode']>> {
-      return await change(team, owner, (ledger, now) => {
-        const key = runnerDocumentDigest(['issue', owner, requestKey]);
-        const previous = ledger.requests[key];
-        if (previous) return previous.digest === String(revision)
-          ? { status: 409, code: 'verification_required', reason: 'Reset the code to make a new copy available.' } as const : conflict;
-        if (revision !== (ledger.setup?.revision ?? 0)) return stale;
-        const code = randomBytes(32).toString('base64url');
-        ledger.setup = { revision: revision + 1, verifier: runnerDigest(code), expiresAt: now + expiry, challenges: {} };
-        ledger.requests[key] = { expiresAt: now + expiry, digest: String(revision) };
-        return { status: 201, body: { setup: setupView(team, name, ledger.setup, false, now), code } } as const;
-      }) ?? missing;
-    },
     async challenge(code: string, input: Model['ServerRunnerEnrollmentRequest'], teamName: (team: string) => Promise<string | undefined>):
       Promise<RunnerResult<Model['ServerRunnerEnrollmentChallenge']>> {
       const verifier = runnerDigest(code);

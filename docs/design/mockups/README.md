@@ -229,7 +229,7 @@ The **Server fabrics** discovery mockup covers both hub and spoke. It adapts to 
 [Pending approval, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-light) · [Pending approval, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-dark) ·
 [Verified, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-light) · [Verified, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-dark).
 
-The earlier screens record the legacy enrollment flow.
+The earlier screens below are superseded. Use the discovery mockups above for new enrollment.
 
 Open the [interactive Server runner preview](marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](../30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
 
