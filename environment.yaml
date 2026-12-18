@@ -1430,7 +1430,7 @@ variables:
     secret: true
     environments: [staging]
     deployedTo: railway:variable
-    note: "Hub-only base64url Ed25519 PKCS8 key for signed Server jobs. Retain it on the staging API service."
+    note: "Installation-local base64url Ed25519 PKCS8 key for Server runner profiles. Hub issuers also sign placement jobs. Keep the key on the issuing API service."
   - name: PLATFOLIO_SERVER_RUNNER_INSTALLERS
     kind: value
     secret: false
@@ -1442,7 +1442,7 @@ variables:
     secret: false
     environments: [staging]
     deployedTo: railway:variable
-    note: "Approved HTTPS package base address and the public publisher and hub job verification keys for the runner bootstrap."
+    note: "Approved HTTPS package base, public publisher key and issuer verification key for runner setup. Additional publishers are scoped to their own HTTPS release bases."
   - name: PLATFOLIO_SERVER_RUNNER_DNS_OAUTH
     kind: value
     secret: false

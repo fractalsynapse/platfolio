@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Discover Debian or RHEL, CPU and private listeners from a signed zero-argument installer.
+- Register over outbound HTTPS and apply the team-approved profile after fingerprint review.
+
 ## 0.13.2
 
 - Bundle the native runner source and Debian and RHEL packaging with the Server integration.

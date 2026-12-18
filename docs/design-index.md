@@ -242,6 +242,14 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 ### Hub Server runners (draft)
 
+The **Server fabrics** discovery mockup covers both hub and spoke. It adapts to 1440 px and 360 px.
+[Download blocker, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
+[Download, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·
+[Pending approval, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-light) · [Pending approval, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-dark) ·
+[Verified, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-light) · [Verified, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-dark).
+
+The earlier screens record the legacy enrollment flow.
+
 Open the [interactive Server runner preview](design/mockups/marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
 
 The [draft fabric DNS-01 authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds a short-lived provider consent on the existing rollout target page after fingerprint approval. Spokes keep ongoing DNS grants in their own Vault. The screens below show the earlier single-host setup. Review the proposed states alongside the matched [sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml).

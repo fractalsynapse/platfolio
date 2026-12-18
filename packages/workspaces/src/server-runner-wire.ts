@@ -1,5 +1,6 @@
 import { createHash, createPublicKey, sign, verify, randomUUID, type KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { BlockList, isIP } from 'node:net';
 import type { components } from '@platfolio/api-contract/product-types';
 
 export type RunnerSchemas = components['schemas'];
@@ -11,6 +12,36 @@ function canonicalJson(value: unknown) {
 }
 export const runnerDocumentDigest = (value: unknown) => runnerDigest(canonicalJson(value));
 export const runnerFingerprint = (key: string) => 'SHA256:' + createHash('sha256').update(Buffer.from(key, 'base64url')).digest('base64url');
+
+type RunnerNativePublisher = { id: string; origin: string; key: string };
+const configuredNativePublisher = z.object({ releaseOrigin: z.string(), releaseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
+const configuredRunnerTrust = configuredNativePublisher.extend({
+  jobKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+  additionalPublishers: z.array(configuredNativePublisher).max(4).optional(),
+});
+
+export function runnerNativeTrust(config: string | undefined) {
+  if (!config) return;
+  const { jobKey, additionalPublishers, ...initial } = configuredRunnerTrust.parse(JSON.parse(config));
+  const publishers = [initial, ...additionalPublishers ?? []].map(({ releaseKey: key, releaseOrigin: origin }): RunnerNativePublisher => {
+    runnerPublicKey(key);
+    const url = new URL(origin);
+    if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash) {
+      throw new Error('Invalid native Server release origin');
+    }
+    return { id: 'ed25519-' + runnerFingerprint(key).slice('SHA256:'.length), origin, key };
+  });
+  return { jobKey, publishers };
+}
+
+export function nativePublisherForAsset(publishers: readonly RunnerNativePublisher[], publisherId: string, asset: string) {
+  const url = new URL(asset);
+  return publishers.find(publisher => {
+    const scope = new URL(publisher.origin);
+    return publisher.id === publisherId && url.origin === scope.origin &&
+      url.pathname.startsWith(scope.pathname.replace(/\/$/, '') + '/');
+  });
+}
 
 export async function fetchNativeRunnerAsset(scope: URL, asset: URL, signal: AbortSignal, request: typeof fetch = fetch) {
   const prefix = scope.pathname.replace(/\/$/, '') + '/';
@@ -142,6 +173,48 @@ export function readInstallationRunnerProof(token: string, target: ProofTarget,
 }
 
 const profileTranscript = (body: Uint8Array) => Buffer.concat([Buffer.from(installFormat), Buffer.of(0), body]);
+
+// These limits validate listener facts, never identify the operator's network.
+const privateAddresses = new BlockList();
+privateAddresses.addSubnet('10.0.0.0', 8, 'ipv4');
+privateAddresses.addSubnet('172.16.0.0', 12, 'ipv4');
+privateAddresses.addSubnet('192.168.0.0', 16, 'ipv4');
+privateAddresses.addSubnet('fc00::', 7, 'ipv6');
+export function privateDiscoveryAddress(value: string) {
+  const family = isIP(value);
+  return family === 4 ? privateAddresses.check(value, 'ipv4') : family === 6 && !value.includes('%') && privateAddresses.check(value, 'ipv6');
+}
+
+export const defaultRunnerFleet = 'default-runner-fleet';
+export const runnerDiscoveryProtocol = 'server-runner-discovery-v1';
+type DiscoveryProfile = RunnerSchemas['ServerRunnerDiscoveryInstallerProfile'];
+export const runnerDiscoveryPlatforms = ['debian-x86_64', 'debian-arm64', 'rhel-x86_64', 'rhel-arm64'] as const;
+
+export function runnerDiscoveryMatrix(packages: DiscoveryProfile['packages']) {
+  const first = packages[0];
+  return Boolean(first && packages.length === runnerDiscoveryPlatforms.length &&
+    runnerDiscoveryPlatforms.every(platform => packages.some(pkg => pkg.platform === platform)) &&
+    packages.every(pkg => pkg.protocol === runnerDiscoveryProtocol && pkg.integrationReleaseId === first.integrationReleaseId &&
+      pkg.bundleDigest === first.bundleDigest && pkg.descriptorDigest === first.descriptorDigest && pkg.publisherKeyId === first.publisherKeyId &&
+      pkg.launcher === first.launcher && pkg.launcherDigest === first.launcherDigest));
+}
+
+export function runnerDiscoveryProfileBytes(profile: DiscoveryProfile) {
+  return Buffer.from(runnerDiscoveryProtocol + '\0' + canonicalJson(profile));
+}
+
+export function signRunnerDiscoveryProfile(profile: DiscoveryProfile, key: KeyObject) {
+  const bytes = runnerDiscoveryProfileBytes(profile);
+  return { profile, profileDigest: runnerDigest(bytes), signature: sign(null, bytes, key).toString('base64url') };
+}
+
+export function verifyRunnerDiscoveryProfile(installer: Pick<RunnerSchemas['ServerRunnerDiscoveryInstallerBatch']['installers'][number],
+  'profile' | 'profileDigest' | 'signature'>, issuerKey: string) {
+  const bytes = runnerDiscoveryProfileBytes(installer.profile);
+  const signature = Buffer.from(installer.signature, 'base64url');
+  return signature.length === 64 && signature.toString('base64url') === installer.signature &&
+    runnerDigest(bytes) === installer.profileDigest && verify(null, bytes, runnerPublicKey(issuerKey), signature);
+}
 
 export function signRunnerInstallProfile(payload: RunnerSchemas['ServerRunnerInstallProfilePayload'],
   key: KeyObject): RunnerSchemas['ServerRunnerInstallProfile'] {

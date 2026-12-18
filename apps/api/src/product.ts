@@ -1,7 +1,8 @@
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
-import { verifyNativeDistribution } from './server-native-release.ts';
+import { runnerNativeTrust } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { verifyRunnerPublishers } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
 import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
@@ -407,10 +408,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const acquisitions = bind('marketplace-spoke', () => bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin));
       const nativeRunnerTrust = (() => {
         try {
-          const value = JSON.parse(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseKey?: string; releaseOrigin?: string } | null;
-          if (value?.releaseKey && value.releaseOrigin) return {
-            key: value.releaseKey, verify: verifyNativeDistribution({ key: value.releaseKey, origin: value.releaseOrigin }, fetchKeys),
-          };
+          const trust = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
+          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, fetchKeys) };
         } catch {
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
@@ -454,7 +453,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
-              ...(nativeRunnerTrust ? { nativePublisher: nativeRunnerTrust.key } : {}),
+              ...(nativeRunnerTrust ? { nativePublishers: nativeRunnerTrust.publishers } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
               ...(oauth && integrationRuntime ? { oauth, dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, oauth.choices),

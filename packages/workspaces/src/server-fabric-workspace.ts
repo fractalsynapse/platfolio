@@ -1,3 +1,4 @@
+import { runnerFabric } from './server-runner-discovery.ts';
 import { expireFabricPlacements, recordFabricPlacement, type LiveFabricBinding } from './server-fabric-placement.ts';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
 import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob } from './server-runner-jobs.ts';
@@ -45,7 +46,7 @@ export function claimFabricWorkspaceJob(ledger: RunnerLedger, runner: Model['Ser
   const { workspace } = placement;
   const origins = workspace.origins[runner.id];
   if (!origins) return stale;
-  if (assignment.mode === 'execute' && (ledger.managed.fabrics[placement.review.fabricId]?.revision !== placement.review.fabricRevision ||
+  if (assignment.mode === 'execute' && (runnerFabric(ledger.managed, placement.review.fabricId)?.revision !== placement.review.fabricRevision ||
       adapter?.digest !== placement.review.integrationDigest || adapter.revision !== workspace.adapterRevision)) return stale;
   const work = ledger.jobs[assignment.placementId] ?? queueRunnerJob(ledger, {
     id: assignment.placementId, operationId: assignment.operationId, scope: runner.scope, spokeId: workspace.spokeId,
@@ -74,7 +75,7 @@ export function reportFabricWorkspaceJob(ledger: RunnerLedger, binding: LiveFabr
   const result = reportRunnerJob({ ...ledger, jobs: { ...ledger.jobs, [id]: job } }, runner, id, report, adapter, requestKey, now);
   if (!('body' in result) || job.sequence === previous.sequence) return result;
   if (!assignmentCurrent(attempt.assignment, runner, now)) return stale;
-  if (report.phase === 'started' && ledger.managed.fabrics[record.review.fabricId]?.revision !== record.review.fabricRevision) return stale;
+  if (report.phase === 'started' && runnerFabric(ledger.managed, record.review.fabricId)?.revision !== record.review.fabricRevision) return stale;
   const event: Model['ServerFabricPlacementEvent'] = { assignmentId: attempt.assignment.id, sequence: attempt.sequence + 1,
     state: job.state === 'succeeded' ? 'verified' : job.state === 'uncertain' ? 'uncertain' :
       report.phase === 'reconciled' ? 'cleaned_up' : report.phase === 'started' ? 'started' : 'running',

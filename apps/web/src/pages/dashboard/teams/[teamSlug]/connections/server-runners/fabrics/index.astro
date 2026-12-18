@@ -1,49 +1,191 @@
 ---
-import { randomUUID } from 'node:crypto';
+import { randomUUID, verify } from 'node:crypto';
 import Workspace from '../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
+import { productClient } from '../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+import { loadSpec } from '@platfolio/api-contract';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerNativeTrust, runnerPublicKey } from '@platfolio/workspaces/server-runner-wire';
+import { renderDiscoveryRunnerInstaller } from '../../../../../../../../../../integrations/server/src/runner/installer.ts';
+import runnerContract from '../../../../../../../../../../docs/openapi.yaml?raw';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
 if (scope.state !== 'ready') return sessionUnavailable();
 const { client, team, teams } = scope;
+const local = Astro.locals.identity;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
 const path = { teamId: team.id };
+const cursor = Astro.url.searchParams.get('runners');
+const [fabrics, registrations, installed] = await Promise.all([
+  client.GET('/teams/{teamId}/server-fabrics', { params: { path,
+    query: { ...(Astro.url.searchParams.has('cursor') ? { cursor: Astro.url.searchParams.get('cursor')! } : {}) } } }).catch(() => null),
+  client.GET('/teams/{teamId}/server-runner-discovery', { params: { path, query: cursor ? { cursor } : {} } }).catch(() => null),
+  Astro.locals.gateway.role === 'hub'
+    ? client.GET('/teams/{teamId}/integrations/installed', { params: { path, query: { limit: 100 } } }).catch(() => null)
+    : client.GET('/workspace/integrations/installed', { params: { query: { limit: 100 } } }).catch(() => null),
+]);
+const candidate = installed?.data?.items.find(row => row.package === '@platfolio/server');
+const release = candidate?.state === 'enabled' ? await client.GET('/integrations/{integrationId}/releases/{releaseId}', {
+  params: { path: { integrationId: 'server', releaseId: candidate.releaseId } },
+}).catch(() => null) : null;
+const reportedTargets = release?.data?.nativeDistribution?.targets ?? [];
+const discoveryRelease = runnerDiscoveryPlatforms.every(platform => reportedTargets.some(target =>
+  target.target === platform && target.protocol === runnerDiscoveryProtocol)) ? release?.data : undefined;
+const trust = (() => {
+  try { return runnerNativeTrust(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP); }
+  catch { /* This installation has not configured a native publisher. */ }
+})();
+const defaultFleetId = registrations?.data?.defaultFabricId;
+const namedFabrics = fabrics?.data?.items.filter(fabric => fabric.id !== defaultFleetId) ?? [];
+const ownerEmail = local.state === 'authenticated' ? local.session.verifiedPrimaryEmail : undefined;
+const needsEmail = Astro.locals.gateway.role === 'hub' && !ownerEmail;
+const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
-  const result = await client.POST('/teams/{teamId}/server-fabrics', {
-    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-    body: { name: String(form?.get('name') ?? '').trim(), network: form?.get('network') === 'lan' ? 'lan' : 'vpn',
-      privateRanges: String(form?.get('ranges') ?? '').split(/[\s,]+/).filter(Boolean) },
-  }).catch(() => null);
-  if (result?.data) return redirect(base + '/fabrics/' + encodeURIComponent(result.data.id));
-  if (result?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
-  error = result?.error?.detail ?? 'Platfolio couldn’t create the fabric. Check the name and private IP ranges.';
+  const action = form?.get('action');
+  const params = { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } };
+  if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
+  if (action === 'download' && discoveryRelease && trust?.jobKey && local.state === 'authenticated') {
+    const releaseClient = productClient(Astro.request, local.access, 45_000);
+    const fabricId = String(form?.get('fabricId') ?? '');
+    const result = await releaseClient.POST('/teams/{teamId}/server-runner-discovery/installers', {
+      params, body: { integrationReleaseId: discoveryRelease.id, count: 1, ...(fabricId ? { fabricId } : {}) },
+    }).catch(() => null);
+    if (result?.error?.code === 'verification_required') return stepUp();
+    const installer = result?.data?.installers[0];
+    if (installer) {
+      try {
+        const pin = installer.profile.packages[0]!;
+        const publisher = nativePublisherForAsset(trust.publishers, pin.publisherKeyId, pin.launcher);
+        if (!publisher) throw new Error('This installation does not trust the native publisher');
+        const url = new URL(pin.launcher);
+        const readAsset = async (asset: URL, limit: number) => {
+          const res = await fetchNativeRunnerAsset(new URL(publisher.origin), asset, AbortSignal.timeout(15_000));
+          const reader = res.body?.getReader();
+          if (!res.ok || !reader || Number(res.headers.get('Content-Length') ?? '0') > limit) throw new Error('Invalid launcher');
+          const chunks: Uint8Array[] = [];
+          let size = 0;
+          for (;;) {
+            const chunk = await reader.read();
+            if (chunk.done) break;
+            size += chunk.value.byteLength;
+            if (size > limit) { await reader.cancel(); throw new Error('Invalid launcher size'); }
+            chunks.push(chunk.value);
+          }
+          return Buffer.concat(chunks);
+        };
+        const [launcher, signature] = await Promise.all([readAsset(url, 65536), readAsset(new URL(url.href + '.sig'), 64)]);
+        if (signature.length !== 64 || !verify(null, launcher, runnerPublicKey(publisher.key), signature)) {
+          throw new Error('Invalid launcher signature');
+        }
+        const script = renderDiscoveryRunnerInstaller(installer, loadSpec(runnerContract), launcher.toString('utf8'),
+          { issuer: Astro.locals.browserOrigin, issuerKey: trust.jobKey, publisherKey: publisher.key,
+            ...(ownerEmail ? { ownerEmail } : {}) });
+        return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
+          'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });
+      } catch {
+        error = 'Platfolio couldn’t verify the signed launcher. Check the Server release and try a new download.';
+      }
+    } else error = result?.error?.detail ?? 'Platfolio couldn’t prepare this download. Request a fresh installer.';
+  }
+  if (action === 'approve' || action === 'reject') {
+    const expectedDigest = String(form?.get('reviewDigest') ?? '');
+    const runnerId = String(form?.get('runnerId') ?? '');
+    const row = registrations?.data?.items.find(item => item.id === runnerId);
+    const result = row && (row.state === 'pending_approval' || row.state === 'blocked') ?
+      await client.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
+        params: { ...params, path: { ...path, runnerId } },
+        body: action === 'approve'
+          ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+          : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
+      }).catch(() => null) : null;
+    if (result?.error?.code === 'verification_required') return stepUp();
+    if (result?.data) return redirect(Astro.url.pathname);
+    error = result?.error?.detail ?? 'Platfolio couldn’t record the decision. Refresh the reported facts and confirm the terminal fingerprint.';
+  }
+  if (action === 'legacy-fabric') {
+    const result = await client.POST('/teams/{teamId}/server-fabrics', { params,
+      body: { name: String(form?.get('name') ?? '').trim(), network: form?.get('network') === 'lan' ? 'lan' : 'vpn',
+        privateRanges: String(form?.get('ranges') ?? '').split(/[\s,]+/).filter(Boolean) },
+    }).catch(() => null);
+    if (result?.data) return redirect(base + '/fabrics/' + encodeURIComponent(result.data.id));
+    if (result?.error?.code === 'verification_required') return stepUp();
+    error = result?.error?.detail ?? 'Platfolio couldn’t create the legacy fabric. Check its name and private IP ranges.';
+  }
 }
-const fabrics = await client.GET('/teams/{teamId}/server-fabrics', { params: { path,
-  query: { ...(Astro.url.searchParams.has('cursor') ? { cursor: Astro.url.searchParams.get('cursor')! } : {}) } } }).catch(() => null);
+Astro.response.headers.set('Cache-Control', 'no-store');
+const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS and host readiness', ready: 'Verified and ready',
+  blocked: 'Needs attention', rejected: 'Rejected', revoked: 'Revoked' };
 ---
 <Workspace title="Server fabrics" {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fabrics</span></nav>
-  <WorkspaceHeading title="Server fabrics" description="Group Linux servers that your installation can reach over a VPN or LAN." />
+  <WorkspaceHeading title="Server fabrics" description="Enroll Linux servers that call home to this team. Approve each server before it can take work.">
+    <a class="button secondary" href={base + '/tls-settings'}>Runner TLS settings</a>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
   <section class="workspace-block workspace-full">
-    {!fabrics?.data ? <p class="workspace-notice" role="status">Fabric management is unavailable on this installation.</p> :
-      fabrics.data.items.length ? <ul>{fabrics.data.items.map(fabric => <li><a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners</li>)}</ul> :
-        <p>No server fabrics yet.</p>}
-    {fabrics?.data?.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
-  </section>
-  {fabrics?.data && <section class="workspace-block workspace-full">
-    <h2>Create a fabric</h2>
-    {error && <p class="workspace-error" role="alert">{error}</p>}
-    <form method="post" class="workspace-form">
+    <h2>Add a server</h2>
+    {!registrations?.data ? <p class="workspace-notice" role="status">Runner enrollment is unavailable on this installation.</p>
+    : !discoveryRelease ? <p class="workspace-notice" role="status">Enable a reviewed Server release with signed discovery installers. <a href={Astro.locals.gateway.role === 'hub' ? '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace' : '/dashboard/administration/integrations'}>Manage installed integrations</a></p>
+    : !trust?.jobKey ? <p class="workspace-notice" role="status">The installation operator must configure the Server publisher and issuer keys.</p>
+    : needsEmail ? <p class="workspace-notice" role="status"><a href="/dashboard/account/emails">Verify your primary email</a> to prepare a download.</p>
+    : <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <p><label>Name <input name="name" required maxlength="100" /></label></p>
-      <p><label>Network <select name="network"><option value="vpn">VPN</option><option value="lan">LAN</option></select></label></p>
-      <p><label>Private IP ranges <input name="ranges" required placeholder="10.10.10.0/24" /></label></p>
-      <button type="submit" class="button primary">Create fabric</button>
-    </form>
+      {namedFabrics.length > 0 && <p><label>Fleet <select name="fabricId"><option value="">Default fleet</option>{namedFabrics.map(fabric =>
+        <option value={fabric.id}>{fabric.settings.name}</option>)}</select></label></p>}
+      <p>Download a separate installer for each server. Run it from the server’s local sudo session.</p>
+      <pre><code>sudo sh ./platfolio-runner-1.sh</code></pre>
+      <button type="submit" name="action" value="download" class="button primary">Download installer</button>
+    </form>}
+  </section>
+  {registrations?.data && <section class="workspace-block workspace-full">
+    <h2>Registered servers</h2>
+    {registrations.data.items.length === 0 && <p>No servers have registered yet.</p>}
+    {registrations.data.items.map(row => <article class="workspace-block">
+      <h3>{row.host.hostname} · {labels[row.state]}</h3>
+      <WorkspaceFacts>
+        <div><dt>Fleet</dt><dd>{row.fabricId === defaultFleetId ? 'Default fleet' : namedFabrics.find(fabric => fabric.id === row.fabricId)?.settings.name ?? 'Named fabric'}</dd></div>
+        <div><dt>Host</dt><dd>{row.host.distribution} {row.host.distributionVersion} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
+        <div><dt>Listener</dt><dd>{row.host.listenerAddress ?? 'No unique private listener'}</dd></div>
+        <div><dt>Reported addresses</dt><dd class="workspace-wrap-code">{row.host.addresses.join(', ') || 'None'}</dd></div>
+        {row.proposedWorkspaceDomain && <div><dt>Certificate suffix</dt><dd>{row.proposedWorkspaceDomain}</dd></div>}
+        <div><dt>Fingerprint</dt><dd><code class="workspace-wrap-code">{row.fingerprint}</code></dd></div>
+      </WorkspaceFacts>
+      {row.firstBlocker && <p class="workspace-notice" role="status">{row.firstBlocker.message}</p>}
+      {(row.state === 'checking' || row.state === 'ready') && <a href={base + '/rollouts/' + encodeURIComponent(row.id) + '/targets/' + encodeURIComponent(row.id)}>View TLS and readiness</a>}
+      {(row.state === 'pending_approval' || row.state === 'blocked') && <form method="post" class="workspace-form">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="runnerId" value={row.id} />
+        <input type="hidden" name="reviewDigest" value={row.reviewDigest} />
+        {row.state === 'pending_approval' && <>
+          <p><label>Fingerprint shown on the server <input name="fingerprint" autocomplete="off" spellcheck="false" /></label></p>
+          <button type="submit" name="action" value="approve" class="button primary">Approve runner</button>
+        </>}
+        <p><label>Rejection reason <input name="reason" maxlength="300" /></label></p>
+        <button type="submit" name="action" value="reject" class="button secondary">Reject registration</button>
+      </form>}
+    </article>)}
+    {registrations.data.nextCursor && <a href={'?runners=' + encodeURIComponent(registrations.data.nextCursor)}>Next servers</a>}
+  </section>}
+  {fabrics?.data && <section class="workspace-block workspace-full">
+    <h2>Fleets</h2>
+    {fabrics.data.items.length > 0 ? <ul>{fabrics.data.items.map(fabric => <li>
+      <a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners
+    </li>)}</ul> : <p>Servers join the default fleet when they register.</p>}
+    {fabrics.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
+    <details>
+      <summary>Legacy fabric settings</summary>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <p><label>Name <input name="name" required maxlength="100" /></label></p>
+        <p><label>Network <select name="network"><option value="vpn">VPN</option><option value="lan">LAN</option></select></label></p>
+        <p><label>Private IP ranges <input name="ranges" required /></label></p>
+        <button type="submit" name="action" value="legacy-fabric" class="button secondary">Create legacy fabric</button>
+      </form>
+    </details>
   </section>}
 </Workspace>
