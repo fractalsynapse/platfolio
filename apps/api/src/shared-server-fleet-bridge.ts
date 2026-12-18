@@ -8,8 +8,9 @@ import {
 } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
-  readFleetRunnerProof, runnerDigest, runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetRoutes, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
+  readFleetRunnerProof, runnerDigest, runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, signFleetRoutes, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
 } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import type { DelegatedInputRequest } from './delegated-fleet-inputs.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 import { runnerIntegrationScope } from './server-native-release.ts';
@@ -29,7 +30,8 @@ type Handler = {
 export function sharedServerFleetBridge(contract: ProductContract, context: KernelContext,
   runtime: ReturnType<typeof runtimeIntegrations>, installationId: string, api: string, issuerKey: KeyObject,
   resolveInputs?: (lease: Model['ServerFabricAssignment'], recipe: Model['SharedServerFleetAppRecipe'],
-    input: Model['SharedServerFleetInputRequest']) => Promise<unknown>, clock = Date.now) {
+    input: Model['SharedServerFleetInputRequest']) => Promise<unknown>, clock = Date.now,
+  delegatedInputs?: (request: DelegatedInputRequest) => Promise<Response>) {
   const store = context.store.serverRunners;
   const state = serverRunnerState(store, installationId, api, clock);
   return names.map(name => {
@@ -42,6 +44,7 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
     const parameters = declaredParameters(contract.api, operation);
     const leaseHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Platfolio-Placement-Lease');
     if (['getSharedServerFleetExecutionPlan', 'readSharedServerFleetRecipe', 'resolveSharedServerFleetInputs'].includes(name) && !leaseHeader) throw new Error('The fleet plan route requires a signed lease');
+    const authorityHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Platfolio-Fleet-Input-Authority');
     const keyHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Idempotency-Key');
     return { method, path: operationPath(contract.base, operation), async request(request: Request, groups: Groups) {
       try {
@@ -54,6 +57,16 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         const body = await request.text();
         const url = new URL(request.url);
         const { fleetId, runnerId } = parametersResult.input.path as { fleetId: string; runnerId: string };
+        const payload: unknown = body ? JSON.parse(body) : undefined;
+        if (method === 'GET' ? body !== '' : !validateRequestBody(contract.api, name, payload).ok) return productProblem(400);
+        const authority = authorityHeader && request.headers.get(authorityHeader.name);
+        if (authority) {
+          const signedLease = leaseHeader && request.headers.get(leaseHeader.name);
+          if (!delegatedInputs || !signedLease || !requestKey || !validateAgainst(contract.api, authorityHeader.schema, authority).ok ||
+              !validateAgainst(contract.api, leaseHeader!.schema, signedLease).ok) return productProblem(403);
+          return await delegatedInputs({ fleetId, runnerId, placementId: String(parametersResult.input.query.placementId),
+            token, path: url.pathname + url.search, body, requestKey, authority, signedLease, input: payload as Model['SharedServerFleetInputRequest'] });
+        }
         const proof = readFleetRunnerProof(token, { method, path: url.pathname + url.search, body,
           ...(requestKey ? { requestKey } : {}) }, fleetId, runnerId, api, clock());
         if (!proof) return productProblem(401);
@@ -63,7 +76,6 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         const fleet = saved.sharedFleet;
         const row = saved.runners[runnerId];
         if (fleet?.id !== fleetId || !row || !verifyRunnerProof(proof, row.key)) return productProblem(401);
-        const payload: unknown = body ? JSON.parse(body) : undefined;
         let leasedPlan: { placementId: string; lease: Model['ServerFabricAssignment'] } | undefined;
         if (leaseHeader) {
           const envelope = request.headers.get(leaseHeader.name);
@@ -72,7 +84,6 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
           if (!validateAgainst(contract.api, { $ref: '#/components/schemas/ServerFabricAssignment' }, lease).ok) return productProblem(401);
           leasedPlan = { placementId: String(parametersResult.input.query.placementId), lease: lease as Model['ServerFabricAssignment'] };
         }
-        if (method === 'GET' ? body !== '' : !validateRequestBody(contract.api, name, payload).ok) return productProblem(400);
         const outcome = await runtime.use(runnerIntegrationScope(fleet.owner), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
           const release = await context.store.runtimeIntegrations.release(pin.releaseId);
           if (!release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds.includes(name)) return;
@@ -109,11 +120,29 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         if (name === 'getSharedServerFleetExecutionPlan' && leasedPlan?.lease.subject.kind === 'app_environment') {
           const plan = outcome.body as Model['SharedServerFleetExecutionPlan'];
           const href = new URL(url.pathname.replace(/\/plan$/, '/recipe') + url.search, api);
-          reply = { ...plan, plan: { rel: 'execution-recipe', href: href.href } };
+          const lease = leasedPlan.lease;
+          const workload = fleet.workloadOperations?.[lease.operationId];
+          const consumerApi = workload?.execution?.consumerApi;
+          let inputBroker: Model['SharedServerFleetExecutionPlan']['inputBroker'];
+          if (consumerApi && workload && plan.scopedInputRefs.length) {
+            const delegation = fleet.delegations[workload.delegationId];
+            if (!delegation || delegation.state !== 'active') return productProblem(412);
+            const broker = new URL(url.pathname.replace(/\/plan$/, '/inputs') + url.search, consumerApi);
+            const signedAuthority = signFleetTransport('inputs', { fleetId, delegationId: delegation.id, delegationRevision: delegation.revision,
+              consumer: lease.scope, audience: consumerApi, operationId: lease.operationId, placementId: lease.placementId,
+              assignmentId: lease.id, runnerId, runnerPublicKey: row.key, bindingRevision: lease.bindingRevision,
+              servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt,
+            }, issuerKey);
+            inputBroker = { link: { rel: 'input-broker', href: broker.href }, signedAuthority };
+          }
+          reply = { ...plan, plan: { rel: 'execution-recipe', href: href.href }, ...(inputBroker ? { inputBroker } : {}) };
         }
         if (name === 'resolveSharedServerFleetInputs') {
           if (!leasedPlan || !resolveInputs || !('recipe' in outcome.body)) return productProblem(503);
           const { recipe, servicePlanDigest } = outcome.body;
+          if (recipe.scope.installationId !== installationId || fleet.workloadOperations?.[leasedPlan.lease.operationId]?.execution?.consumerApi) {
+            return productProblem(403);
+          }
           const input = payload as Model['SharedServerFleetInputRequest'];
           if (input.servicePlanDigest !== servicePlanDigest ||
               runnerDocumentDigest([...input.inputRefs].sort()) !== runnerDocumentDigest(recipe.inputs.map(({ ref }) => ref).sort())) {

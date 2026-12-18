@@ -1,7 +1,7 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { createServiceRelayKey, openServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
-import { runnerDocumentDigest, verifyFabricAssignment, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { readFleetTransport, runnerDocumentDigest, runnerRawKey, verifyFabricAssignment, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { executeFleetApp, reconcileFleetApp } from './app-execution.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { fleetRunnerHttp } from './http.ts';
@@ -93,7 +93,27 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
       const recipient = await createServiceRelayKey();
       const input = { servicePlanDigest: response.servicePlanDigest, ephemeralPublicKey: recipient.public.publicKey,
         inputRefs: response.recipe.inputs.map(input => input.ref) };
-      const envelope = await call('resolveSharedServerFleetInputs', 'inputs', input, randomUUID(), placement()) as Model['SharedServerFleetInputEnvelope'];
+      const broker = advertised.inputBroker;
+      let resolveInputs = call;
+      let address = placement() as ReturnType<typeof placement> & { link?: string; authority?: string };
+      if (broker) {
+        const signed = readFleetTransport('inputs', broker.signedAuthority, issuerKey);
+        if (!validateAgainst(spec, { $ref: '#/components/schemas/DelegatedServerFleetInputAuthorityClaims' }, signed).ok) {
+          throw new Error('The delegated input broker was not signed by the fleet issuer');
+        }
+        const data = signed as Model['DelegatedServerFleetInputAuthorityClaims'];
+        const origin = new URL(data.audience);
+        if (origin.protocol !== 'https:' || origin.origin !== data.audience || data.fleetId !== binding.fleetId ||
+            data.runnerId !== binding.runnerId || data.bindingRevision !== binding.bindingRevision || data.runnerPublicKey !== runnerRawKey(key) ||
+            data.operationId !== lease.operationId || data.placementId !== lease.placementId || data.assignmentId !== lease.id ||
+            data.servicePlanDigest !== lease.servicePlanDigest || runnerDocumentDigest(data.consumer) !== runnerDocumentDigest(lease.scope) ||
+            Date.parse(data.expiresAt) <= Date.now() || Date.parse(data.expiresAt) > Date.parse(current.expiresAt)) {
+          throw new Error('The delegated input broker does not match this placement');
+        }
+        resolveInputs = fleetRunnerHttp(origin.origin, spec, binding, key);
+        address = { ...placement(), link: broker.link.href, authority: broker.signedAuthority };
+      }
+      const envelope = await resolveInputs('resolveSharedServerFleetInputs', 'inputs', input, randomUUID(), address) as Model['SharedServerFleetInputEnvelope'];
       const accepted = await openServiceBindingCredential(envelope.sealedInputs, recipient) as {
         operationId?: string; placementId?: string; assignmentId?: string; servicePlanDigest?: string;
         expiresAt?: string; teamId?: string; appId?: string; environment?: string; values?: Record<string, string>;

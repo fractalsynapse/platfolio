@@ -317,3 +317,18 @@ export function fleetDelegationSigner(envelope: string) {
   const publicKey = readToken(envelope, fleetDelegationType, 16384)?.header.publicKey;
   return typeof publicKey === 'string' ? publicKey : undefined;
 }
+
+type FleetTransportClaims = RunnerSchemas['DelegatedServerFleetApprovalClaims'] | RunnerSchemas['DelegatedServerFleetInputAuthorityClaims'];
+const fleetTransportTypes = {
+  approval: 'platfolio-server-fleet-apply+jwt',
+  inputs: 'platfolio-server-fleet-inputs+jwt',
+} as const;
+
+export function signFleetTransport(purpose: keyof typeof fleetTransportTypes, claims: FleetTransportClaims, key: KeyObject) {
+  return writeToken(fleetTransportTypes[purpose], claims, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function readFleetTransport(purpose: keyof typeof fleetTransportTypes, token: string, issuerKey: string) {
+  const envelope = readToken(token, fleetTransportTypes[purpose], 16384);
+  if (envelope?.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(envelope, issuerKey)) return envelope.payload;
+}

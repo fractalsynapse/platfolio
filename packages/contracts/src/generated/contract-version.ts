@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `2af1eb658339eb0c`.
- * MINOR 55.3.0 -> 55.4.0 (surface diff: 0 removed, 0 widened, 7 added, 0 reordered)
+ * Derived from the baseline digest `60a1dce604fa7705`.
+ * MAJOR 55.4.0 -> 56.0.0 (surface diff: 47 removed, 0 widened, 1 added, 2 reordered); acknowledged: Retire SSH app hosting worker commands and schemas in favor of authorized Server fleet leases
  */
-export const CONTRACT_VERSION: string = '55.4.0';
+export const CONTRACT_VERSION: string = '56.0.0';

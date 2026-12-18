@@ -720,6 +720,17 @@ Use the signed discovery download for new servers.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
   verifies detached signatures for those files against the configured native publisher.
 - Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Set `PLATFOLIO_SERVER_RUNNER_INSTALLERS` on the hub API to the resulting inventory entries. Configure private image access in the engine's root-owned Docker configuration when required.
+Reviewed Server fleet app deployments use the existing environment review and
+approval flow. A linked spoke reads the fleet’s eligible capacity through its
+Marketplace connection. The fleet owner validates both delegation approvals and
+the spoke’s signed receipt for the exact app plan. The runner retrieves the
+recipe from the fleet issuer. For an app with inputs, it presents the live lease
+to the spoke and receives values sealed by that spoke’s Vault worker. The
+spoke must have a verified API origin reachable from the runner.
+
+SSH app deployments are retired. Keep existing Compose projects and recovery
+records in place until the owner reviews their migration to the fleet.
+
 The managed Server download takes no arguments. It bundles the signed host profile
 and a one-use enrollment credential in a private artifact. The installer starts a
 systemd enrollment service. Owner approval is recorded separately from download

@@ -11,23 +11,23 @@ type AppPlan = Pick<Model['Plan'], 'id' | 'digest' | 'proposed' | 'serverFabricP
 type Recipe = Model['SharedServerFleetAppRecipe'];
 type Scope = Model['ServerRunnerIssuerScope'];
 
-const projectName = (recipe: Recipe) =>
+export const fleetAppWorkloadId = (recipe: Recipe) =>
   'app-' + runnerDocumentDigest([recipe.scope, recipe.appId, recipe.environment]).slice(7, 39);
-const recipeFor = (scope: Scope, plan: InfraPlan) => fleetAppRecipe(scope, 'release-' + runnerDocumentDigest(plan.planHash).slice(7, 39), plan);
+export const fleetRecipeFor = (scope: Scope, plan: InfraPlan) => fleetAppRecipe(scope, 'release-' + runnerDocumentDigest(plan.planHash).slice(7, 39), plan);
 
 function desired(fleet: SharedServerFleetJournal) {
   return fleet.desiredRolloutId ? fleet.rollouts[fleet.desiredRolloutId]?.desired.release : undefined;
 }
 
 function servingPlacement(fleet: SharedServerFleetJournal, recipe: Recipe) {
-  const workload = fleet.workloads[projectName(recipe)];
+  const workload = fleet.workloads[fleetAppWorkloadId(recipe)];
   const latest = workload && fleet.placements[workload.operationId];
   return latest?.verified ? latest : latest?.predecessor && fleet.placements[latest.predecessor.operationId];
 }
 
 export function reviewFleetApp(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, target: HostingTarget,
   plan: InfraPlan, bundleDigest: string, revision: number, now: number) {
-  const recipe = recipeFor(fleet.owner, plan);
+  const recipe = fleetRecipeFor(fleet.owner, plan);
   const release = desired(fleet);
   if (!recipe || !release || target.workspaceId !== fleet.id || target.id !== recipe.appId ||
       target.teamId !== fleet.owner.teamId || release.bundleDigest !== bundleDigest) return;
@@ -39,23 +39,28 @@ export function reviewFleetApp(fleet: SharedServerFleetJournal, managed: Managed
   const exposed = recipe.services.find(service => service.privatePort);
   const domain = domains.size === 1 ? [...domains][0] : undefined;
   if (exposed && (!domain || !exposed.privatePort || exposed.privatePort < 1024)) return;
-  const candidates: Placement['candidates'] = eligible.slice(0, 100).map(row => ({
-    runnerId: row.id, bindingRevision: row.bindingRevision, state: 'eligible',
-  }));
-  if (!candidates.length) return;
+  return reviewFleetAppCandidates(recipe, { fleetId: fleet.id, fleetRevision: fleet.revision, desiredRelease: release,
+    candidates: eligible.slice(0, 100).map(row => ({ runnerId: row.id, bindingRevision: row.bindingRevision, state: 'eligible' })),
+  }, revision, domain);
+}
+
+export function reviewFleetAppCandidates(recipe: Recipe, capacity: Pick<Model['DelegatedServerFleetCapacity'],
+  'fleetId' | 'fleetRevision' | 'candidates' | 'desiredRelease'>, revision: number, domain?: string) {
+  const { fleetId, fleetRevision, desiredRelease, candidates } = capacity;
+  if (!candidates.some(row => row.state === 'eligible')) return;
   const servicePlanDigest = runnerDocumentDigest(recipe);
-  const storageBytes = 2 * 1024 ** 3;
+  const exposed = recipe.services.find(service => service.privatePort);
   const resources = {
     cpuMillis: recipe.services.reduce((total, service) => total + service.cpuMillis, 0),
     memoryBytes: recipe.services.reduce((total, service) => total + service.memoryBytes, 0),
-    storageBytes,
+    storageBytes: 2 * 1024 ** 3,
   };
-  const placement: Placement = { fabricId: fleet.id, fabricRevision: fleet.revision, subject: {
+  const placement: Placement = { fabricId: fleetId, fabricRevision: fleetRevision, subject: {
     kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId,
-  }, policy: 'first_eligible', resources, servicePlanDigest, integrationDigest: bundleDigest,
+  }, policy: 'first_eligible', resources, servicePlanDigest, integrationDigest: desiredRelease.bundleDigest,
   candidates, serviceNames: recipe.services.map(service => service.name) };
-  return { placement, evidence: { server: { targetId: fleet.id, project: projectName(recipe), vaultRevision: revision + ':0',
-    planDigest: servicePlanDigest, bundleDigest,
+  return { placement, evidence: { server: { targetId: fleetId, project: fleetAppWorkloadId(recipe), vaultRevision: revision + ':0',
+    planDigest: servicePlanDigest, bundleDigest: desiredRelease.bundleDigest,
     ...(exposed && domain && exposed.privatePort ? { ingress: { service: exposed.name, port: exposed.privatePort,
       hostname: fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, domain) } } : {}) } } };
 }
@@ -69,7 +74,7 @@ export function canRollbackFleetApp(fleet: SharedServerFleetJournal, plan: AppPl
 
 export function queueFleetApp(fleet: SharedServerFleetJournal, target: HostingTarget, infra: InfraPlan, plan: AppPlan,
   api: string, rollback: boolean, now: number) {
-  const recipe = recipeFor(fleet.owner, infra);
+  const recipe = fleetRecipeFor(fleet.owner, infra);
   const placement = plan.serverFabricPlacement;
   const evidence = target.appIntegrations?.server;
   if (!recipe || !placement || !plan.proposed || !evidence || target.serverOperation?.id !== plan.id ||
@@ -79,7 +84,7 @@ export function queueFleetApp(fleet: SharedServerFleetJournal, target: HostingTa
   const prior = serving?.attempt?.assignment;
   if (prior && target.serverOperation.previous !== serving?.review.servicePlanDigest ||
       !prior && target.serverOperation.previous) return;
-  const result = submitFleetOffer(fleet, fleet.owner, { delegationId: fleet.id, workloadId: projectName(recipe),
+  const result = submitFleetOffer(fleet, fleet.owner, { delegationId: fleet.id, workloadId: fleetAppWorkloadId(recipe),
     operationId: plan.id, desiredPin: plan.proposed, planDigest: plan.digest, requirements: placement.resources,
     servicePlanDigest: placement.servicePlanDigest, ...(prior ? { successor: { placementId: prior.placementId,
       predecessorPlanDigest: serving!.planDigest, action: rollback ? 'rollback' : 'update' } } : {}),
@@ -90,7 +95,7 @@ export function queueFleetApp(fleet: SharedServerFleetJournal, target: HostingTa
 
 export async function observeFleetApp(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, target: HostingTarget,
   infra: InfraPlan, operationId: string | undefined, now: number, probe: (origin: string, healthPath: string) => Promise<boolean>) {
-  const recipe = recipeFor(fleet.owner, infra);
+  const recipe = fleetRecipeFor(fleet.owner, infra);
   if (!recipe || target.workspaceId !== fleet.id) return;
   const row = operationId ? fleet.placements[operationId] : servingPlacement(fleet, recipe);
   if (!row || row.review.subject.kind !== 'app_environment' || row.review.subject.appId !== target.id ||
@@ -107,12 +112,17 @@ export async function observeFleetApp(fleet: SharedServerFleetJournal, managed: 
   const hostname = domain && fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, domain);
   if (publicService && (!hostname || ingress && hostname !== ingress.hostname ||
       !await probe('https://' + hostname, publicService.healthPath ?? '/'))) return 'pending' as const;
+  return fleetAppSnapshot(recipe, assignment.placementId, assignment.id, observer.observedAt, hostname);
+}
+
+export function fleetAppSnapshot(recipe: Recipe, placementId: string, executionId: string, capturedAt: string, hostname?: string) {
+  const publicService = recipe.services.find(service => service.privatePort);
   const services = recipe.services.map(service => ({
-    name: service.name, environment: recipe.environment, externalId: assignment.placementId + '/' + service.name,
-    status: 'live' as const, deploymentId: assignment.id + '/' + service.name, image: service.image,
+    name: service.name, environment: recipe.environment, externalId: placementId + '/' + service.name,
+    status: 'live' as const, deploymentId: executionId + '/' + service.name, image: service.image,
     deployedDigest: service.image.slice(service.image.lastIndexOf('@') + 1), numReplicas: 1,
   }));
-  return { instanceId: recipe.appId, projectExternalId: assignment.placementId, capturedAt: observer.observedAt, services,
+  return { instanceId: recipe.appId, projectExternalId: placementId, capturedAt, services,
     domains: hostname && publicService ? [{ host: hostname, targetService: publicService.name,
       environment: recipe.environment, dnsStatus: 'verified', certificateStatus: 'issued' }] : [], ceilings: [] } satisfies StateSnapshot;
 }

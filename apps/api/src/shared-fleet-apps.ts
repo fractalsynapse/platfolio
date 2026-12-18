@@ -1,3 +1,4 @@
+import type { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
 import type { KernelContext } from '@platfolio/kernel';
 import type { HostingTarget, InfraPlan } from '@platfolio/contracts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -14,7 +15,8 @@ type AppFleet = {
 };
 
 export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>,
-  installationId: string, teamId: string, api: string, request: typeof fetch = fetch) {
+  installationId: string, teamId: string, api: string, request: typeof fetch = fetch,
+  delegated?: ReturnType<typeof createDelegatedFleetApps>) {
   const ledger = serverRunnerState(context.store.serverRunners, installationId, api);
   const scope = (appId?: string) => appId ? { kind: 'platform' as const, teamId, platformId: appId } : { kind: 'workspace' as const };
   async function probe(origin: string, healthPath: string) {
@@ -35,6 +37,9 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         if (!(binding as { fleet?: AppFleet }).fleet?.reviewFleetApp) return;
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
+        const available = await delegated?.connection(managed, pin.bundleDigest);
+        if (available) return serverConnectionInfo.parse({ id: 'server', integrationId: 'server', label: 'Server fleet',
+          teamId, status: 'verified', allowedResources: [available] });
         if (!fleet || fleet.activationRevision !== pin.revision) return;
         return serverConnectionInfo.parse({ id: 'server', integrationId: 'server', label: 'Server fleet', teamId,
           status: fleet.desiredRolloutId ? 'verified' : 'pending', allowedResources: [fleet.id] });
@@ -45,6 +50,8 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
       return runtime.use(scope(target.id), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
+        const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
+        if (grant) return delegated?.review(grant, target, plan, pin.bundleDigest, pin.revision);
         if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
         return (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp?.(fleet, managed, target, plan, pin.bundleDigest, pin.revision, Date.now());
       });
@@ -58,6 +65,13 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         const reviewed = review?.plan;
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
+        const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
+        if (delegated && grant) {
+          if (mode === 'observe') return delegated.observe(grant, plan, reviewed?.id, probe);
+          if (!review || reviewed?.serverFabricPlacement?.integrationDigest !== pin.bundleDigest) return;
+          if (mode === 'rollback-check') return review.rollbackTargetId ? true as const : undefined;
+          return await delegated.submit(grant, target, review, mode === 'rollback') ? 'pending' as const : undefined;
+        }
         if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
         if (mode === 'observe') {
           return adapter.observeFleetApp?.(fleet, managed, target, plan,

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Share one fleet between the hub and its linked spokes. Fence workspace and app deploys, updates, and rollbacks on the same placement.
+- Resolve approved app inputs in the owning spoke’s Vault and seal them directly to the leased runner.
+- Ship runner-based app hosting and remove the SSH Compose agent from the package.
+
 - Discover the native DEB or RPM package family, CPU and private listeners from a signed zero-argument installer.
 - Support Ubuntu and other compatible DEB and RPM distributions without filtering on distribution names or versions.
 - Register over outbound HTTPS and apply the team-approved profile after fingerprint review.

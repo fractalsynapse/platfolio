@@ -62,7 +62,7 @@ export class FleetHttpError extends Error {
 export function fleetRunnerHttp(api: string, contract: SpecDocument,
   binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
   return async (name: string, endpoint: 'work' | 'claims' | 'observations' | 'plan' | 'recipe' | 'inputs',
-    input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string }) => {
+    input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string; authority?: string }) => {
     const prefix = '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
       '/runners/' + encodeURIComponent(binding.runnerId) + '/' + endpoint;
     const url = new URL(prefix, api);
@@ -73,7 +73,8 @@ export function fleetRunnerHttp(api: string, contract: SpecDocument,
     const method = input ? 'POST' : 'GET';
     const proof = writeFleetRunnerProof({ method, path, body, ...(requestKey ? { requestKey } : {}) }, binding, api, key, Date.now());
     const response = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(12_000),
-      headers: { authorization: 'Bearer ' + proof, ...(review ? { 'Platfolio-Placement-Lease': review.signedAssignment } : {}), ...(input ? { 'Content-Type': 'application/json' } : {}),
+      headers: { authorization: 'Bearer ' + proof, ...(review ? { 'Platfolio-Placement-Lease': review.signedAssignment } : {}),
+        ...(review?.authority ? { 'Platfolio-Fleet-Input-Authority': review.authority } : {}), ...(input ? { 'Content-Type': 'application/json' } : {}),
         ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(input ? { body } : {}) });
     if (!response.ok) throw new FleetHttpError(response.status);
     const value: unknown = await response.json();

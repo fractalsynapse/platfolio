@@ -52,13 +52,6 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
       }
       const parsed = CustomerHostingCommandSchema.safeParse(input);
       if (!parsed.success) { reply(400, null); return; }
-      if (integrations && parsed.data.action === 'server-connection-info') {
-        const configured = await runtime.bao.readServerGrant(runtime.team);
-        if (!configured) return reply(404, null);
-        const { grant } = configured;
-        return reply(200, { id: 'server', integrationId: 'server', label: grant.label, teamId: runtime.team,
-          status: 'pending', allowedResources: [grant.targetId] });
-      }
       const selection = integrations && scopedProviderCommand(parsed.data);
       if (selection) {
         const command = parsed.data;

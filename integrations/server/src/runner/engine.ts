@@ -98,9 +98,9 @@ function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: P
   return job;
 }
 
-async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
-  http: ReturnType<typeof runnerHttp>, destinations: Destinations, refreshProxy?: () => Promise<unknown>) {
-  const location = join(paths.engine, job.reviewed.placement.placementId);
+export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract: SpecDocument,
+  http: ReturnType<typeof runnerHttp>, destinations: Destinations, refreshProxy?: () => Promise<unknown>, root = paths.engine) {
+  const location = join(root, job.reviewed.placement.placementId);
   const project = projectName(job.reviewed.placement.placementId);
   const activeFile = join(location, 'active.json');
   const attemptFile = join(location, 'attempt.json');
@@ -260,7 +260,7 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
         if (work) { response.writeHead(409).end(); return; }
         const selected = await select(await envelope(request));
         if (!selected || work) { response.writeHead(403).end(); return; }
-        work = runJob(selected.job, settings, contract, selected.http, destinations, proxy?.refresh).finally(() => { work = undefined; });
+        work = runWorkspaceJob(selected.job, settings, contract, selected.http, destinations, proxy?.refresh).finally(() => { work = undefined; });
         response.writeHead(202).end();
       } else response.writeHead(404).end();
     } catch { response.writeHead(422).end(); }

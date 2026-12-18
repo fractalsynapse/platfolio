@@ -117,3 +117,16 @@ export function queueFleetDecision(managed: ManagedServerRunners, review: Model[
   outbox[approved.operationId] = decision;
   return decision;
 }
+
+/** Resolve the accepted consumer from the current marketplace link and both signed decisions. */
+export function activeFleetConsumer(managed: ManagedServerRunners, fleet: SharedServerFleetJournal,
+  delegationId: string, spokeId: string, linkRevision: string) {
+  const delegation = fleet.delegations[delegationId];
+  const relay = managed.fleetDelegationRelay?.[runnerDocumentDigest([fleet.id, delegationId])];
+  const consumer = delegation?.consumer;
+  if (!consumer || consumer.installationRole !== 'spoke' || consumer.installationId !== spokeId || delegation.state !== 'active' ||
+      !relay?.acceptance || relay.revocation || relay.acceptance.claims.delegationRevision !== delegation.revision ||
+      !equal(relay.acceptance.claims.consumer, consumer) || !equal(relay.offer.claims.owner, fleet.owner) ||
+      relay.consumerLink !== linkEvidence({ scope: consumer, revision: linkRevision, publicKey: '' })) return;
+  return { delegation, consumer, consumerKey: relay.acceptance.signerKey };
+}

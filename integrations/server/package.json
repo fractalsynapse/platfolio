@@ -17,9 +17,6 @@
     "dist",
     "CHANGELOG.md"
   ],
-  "bin": {
-    "platfolio-compose-agent": "dist/compose-agent.mjs"
-  },
   "exports": {
     "import": "./dist/index.mjs"
   },
@@ -47,22 +44,6 @@
           {
             "operation": "manage-installation",
             "resource": "server-runner",
-            "access": "write"
-          }
-        ]
-      },
-      {
-        "name": "hosting",
-        "targets": [
-          {
-            "role": "spoke",
-            "process": "installation-worker"
-          }
-        ],
-        "permissions": [
-          {
-            "operation": "manage-deployment",
-            "resource": "ssh-host",
             "access": "write"
           }
         ]

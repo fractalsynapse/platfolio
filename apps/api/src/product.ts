@@ -1,3 +1,6 @@
+import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
+import { bindDelegatedFleetInputs } from './delegated-fleet-inputs.ts';
+import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindSharedFleetApps } from './shared-fleet-apps.ts';
 import { bindSharedFleetDelegationRelay } from './shared-fleet-delegation-relay.ts';
 import { bindSharedFleetReviews } from './shared-fleet-reviews.ts';
@@ -12,7 +15,7 @@ import { runnerNativeTrust } from '../../../integrations/server/src/fleet/server
 import { verifyRunnerPublishers } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
-import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
+import { appBucketInputs, appIntegrationEvidence, appProviderProblem, isR2Input, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import type { DeploymentReview, ReviewAppIntegrations } from '../../../packages/deployments/src/deployment-reviews.ts';
@@ -175,55 +178,34 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         customDomainsEnabled, domainChecks);
       const customer = localHosting;
       const worker = customer && customerLaunch(customer, fetchKeys);
-      const readServerConnection = async (teamId: string, appId?: string, metadataOnly = false) => {
-        if (!integrationRuntime || !worker || teamId !== customer?.teamId) return;
-        const fleet = await fleetApps?.connection(appId);
-        if (fleet) return fleet;
-        const response = await worker.call(metadataOnly ? 'server-connection-info' : 'hosting-server-connection', undefined, appId);
-        if (!response.ok) return;
-        const info = serverConnectionInfo.safeParse(response.body).data;
-        if (info?.teamId === teamId) return info;
-      };
+      const readServerConnection = async (teamId: string, appId?: string) =>
+        teamId === customer?.teamId ? fleetApps?.connection(appId) : undefined;
       const readHosting: ReadConnection = async (scope, connectionId = 'railway') => {
         if (customer?.teamId !== scope.teamId) return;
         if (connectionId === 'server') return readServerConnection(scope.teamId, scope.appId);
         if (connectionId === 'railway') return spokeRailway?.status();
       };
       const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan) => {
-        const required = [...(plan.provider === 'server' ? ['server' as const] : []),
-          ...(appBucketInputs(plan).length ? ['cloudflare' as const] : [])];
-        let evidence: AppIntegrationEvidence = {};
-        let placement: Awaited<ReturnType<ReviewAppIntegrations>>['placement'];
-        for (const adapter of required) {
-          if (adapter === 'server' && target.workspaceId?.startsWith('fleet-')) {
-            const selection = await fleetApps?.review(target, plan);
-            if (!selection) return { blocker: { code: 'provider_unavailable',
-              message: 'Check that the Server fleet has an eligible runner and supports the reviewed services.' } };
-            evidence = { ...evidence, ...selection.evidence };
-            placement = selection.placement;
-            continue;
-          }
-          if (adapter === 'cloudflare' && plan.provider === 'railway') {
-            const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
-            if (!railway?.ok) return { blocker: { code: 'unsupported_capability',
-              message: 'Enable a Railway release that supports reviewed R2 attachment.' } };
-          }
-          const response = await worker?.call('hosting-app-provider', { adapter, mode: 'preview', target, plan });
-          const selected = response?.ok ? appIntegrationEvidence.safeParse(response.body).data : undefined;
-          if (adapter === 'server' ? !selected?.server : !selected?.r2) {
-            const providerMessage = !response?.ok && appProviderProblem.safeParse(response?.detail).data;
-            return { blocker: { code: 'provider_authorization_required', message: providerMessage ? providerMessage.message :
-              adapter === 'server' ? 'Enable Server and verify the SSH placement for this app environment.' :
-                'Enable Cloudflare and authorize the exact R2 bucket for this app environment.' } };
-          }
-          evidence = { ...evidence, ...selected };
+        const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan) : undefined;
+        if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
+          message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
+        if (!appBucketInputs(plan).length) return selected ?? { evidence: {} };
+        if (plan.provider === 'railway') {
+          const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
+          if (!railway?.ok) return { blocker: { code: 'unsupported_capability',
+            message: 'Enable a Railway release that supports reviewed R2 attachment.' } };
         }
-        return { evidence, ...(placement ? { placement } : {}) };
+        const response = await worker?.call('hosting-app-provider', { adapter: 'cloudflare', mode: 'preview', target, plan });
+        const bucket = response?.ok && appIntegrationEvidence.safeParse(response.body).data?.r2;
+        if (!bucket) {
+          const problem = !response?.ok && appProviderProblem.safeParse(response?.detail).data;
+          return { blocker: { code: 'provider_authorization_required',
+            message: problem ? problem.message : 'Enable Cloudflare and authorize the exact R2 bucket for this app environment.' } };
+        }
+        return { ...selected, evidence: { ...selected?.evidence, r2: bucket } };
       };
       async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget, plan: InfraPlan, review?: DeploymentReview) {
-        if (target.workspaceId?.startsWith('fleet-')) return fleetApps?.execute(mode, target, plan, review);
-        const response = await worker?.call('hosting-app-provider', { adapter: 'server', mode, target, plan });
-        if (response?.ok) return mode === 'rollback-check' ? true as const : StateSnapshotSchema.safeParse(response.body).data;
+        return fleetApps?.execute(mode, target, plan, review);
       }
       const processing = customer && workerProcessing(context.store, id, customer.teamId, customer.workerKey);
       const processingIngress = processing && bindWorkerProcessing(contract, processing);
@@ -255,8 +237,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
           artifact => acceptsProductContribution(artifact.evidence.manifest)) : undefined;
+      const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
+      const exchange = worker ? async (input: MarketplaceExtensionRequest) => {
+        const outcome = await worker.call('marketplace-extension-bridge', input);
+        return outcome.ok ? { status: input.method === 'POST' && input.path.endsWith('/offers') ? 201 : 200, body: outcome.body }
+          : { status: outcome.status ?? 503 };
+      } : undefined;
+      const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
+        ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
-        customer.teamId, apiOrigin, fetchKeys);
+        customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
       const railwayInstaller = config.installation && context.infra.installation('railway')?.workspace;
       const stopRailway = integrationRuntime && config.installation && railwayInstaller &&
@@ -438,7 +429,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
       })();
-      const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const sharedServerFleet = runnerSigningKey && integrationRuntime ? bindSharedServerFleet(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin) : undefined;
       const fleetRelayOrigin = installation.role === 'hub' ? apiOrigin : env.PLATFOLIO_REGISTRY_ORIGIN;
@@ -479,16 +469,36 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const sharedFleetBridge = (() => {
         if (!runnerSigningKey || !integrationRuntime) return [];
         try {
+          const seal = customer && worker ? async (lease: components['schemas']['ServerFabricAssignment'],
+            recipe: components['schemas']['SharedServerFleetAppRecipe'], input: components['schemas']['SharedServerFleetInputRequest']) => {
+            if (recipe.scope.installationId !== id || recipe.scope.teamId !== customer.teamId ||
+                recipe.environment !== 'staging' && recipe.environment !== 'production') return;
+            let r2: AppIntegrationEvidence['r2'];
+            if (recipe.inputs.some(input => isR2Input(input.variable))) {
+              const deployment = await context.store.readAppDeployment(lease.operationId);
+              const saved = deployment && await context.store.readWorkspaceReview(deployment.id, deployment.actorId);
+              const review = saved?.document as DeploymentReview | undefined;
+              const infra = review?.providerPlan;
+              const evidence = review?.appIntegrations;
+              if (!saved?.approvalId || review?.plan.digest !== lease.planDigest || !infra || !evidence?.r2 ||
+                evidence.server?.planDigest !== lease.servicePlanDigest || !review.providerTarget) return;
+              const verified = await worker.call('hosting-app-provider', { adapter: 'cloudflare', mode: 'preview', plan: infra,
+                target: { id: recipe.appId, teamId: recipe.scope.teamId, name: 'application', provider: 'server',
+                  workspaceId: review.providerTarget, appIntegrations: evidence } });
+              if (!verified.ok) return;
+              r2 = appIntegrationEvidence.safeParse(verified.body).data?.r2;
+              if (!r2 || r2.bundleDigest !== evidence.r2.bundleDigest || r2.vaultRevision !== evidence.r2.vaultRevision) return;
+            }
+            const result = await worker.call('hosting-fleet-sealed-inputs', { teamId: recipe.scope.teamId, appId: recipe.appId,
+              environment: recipe.environment, assignmentId: lease.id, placementId: lease.placementId, operationId: lease.operationId,
+              servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt, ephemeralPublicKey: input.ephemeralPublicKey,
+              inputs: recipe.inputs, ...(r2 ? { r2 } : {}) }, recipe.appId);
+            if (result.ok) return result.body;
+          } : undefined;
+          const broker = customer && delegatedApps && seal
+            ? bindDelegatedFleetInputs(contract, context, integrationRuntime, id, customer.teamId, apiOrigin, delegatedApps, seal) : undefined;
           return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            customer && worker ? async (lease, recipe, input) => {
-              if (recipe.scope.installationId !== id || recipe.scope.teamId !== customer.teamId ||
-                  recipe.environment !== 'staging' && recipe.environment !== 'production') return;
-              const result = await worker.call('hosting-fleet-sealed-inputs', { teamId: recipe.scope.teamId, appId: recipe.appId,
-                environment: recipe.environment, assignmentId: lease.id, placementId: lease.placementId, operationId: lease.operationId,
-                servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt, ephemeralPublicKey: input.ephemeralPublicKey,
-                inputs: recipe.inputs }, recipe.appId);
-              if (result.ok) return result.body;
-            } : undefined);
+            seal, Date.now, broker);
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];
@@ -582,7 +592,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bind('workspace-setup', () => bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status));
-      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, teamId => readServerConnection(teamId, undefined, true));
+      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, readServerConnection);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);
@@ -673,7 +683,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);
-      mountRoutes(fleetDelegationRelay, 40_960);
+      mountRoutes(fleetDelegationRelay, 65_536);
       const runnerOAuth = managedServerRunners?.oauth;
       const integrationReturn = providerFlow?.callbackPath ?? runnerOAuth?.callback.callbackPath;
       if (integrationReturn) {

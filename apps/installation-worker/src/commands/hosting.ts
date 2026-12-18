@@ -1,3 +1,4 @@
+import { isR2Input, r2Input } from '../../../../packages/contracts/src/app-provider-integrations.ts';
 import { customerDeploymentCommands } from '@platfolio/deployments/hosting/customer-deployment-commands';
 import { releaseSwitchBlockers } from '../../../../packages/contracts/src/marketplace-release-update.ts';
 import { sealServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
@@ -23,9 +24,17 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
   on('hosting-fleet-sealed-inputs', async ({ body }, reply) => {
     const { teamId, appId, environment, inputs, ephemeralPublicKey, assignmentId, expiresAt, placementId, operationId, servicePlanDigest } = body;
     if (team !== teamId || Date.parse(expiresAt) <= Date.now()) return reply(404, null);
+    const current = body.r2 && await bao.readR2Grant({ teamId, appId, environment });
+    if (body.r2 && (!current || current.version !== body.r2.vaultRevision || current.grant.service !== body.r2.service ||
+        current.grant.bucket !== body.r2.bucket || 'https://' + current.grant.accountId + '.r2.cloudflarestorage.com' !== body.r2.endpoint)) {
+      return reply(422, null);
+    }
+    const bucket = current && body.r2 && { ...current.grant, endpoint: body.r2.endpoint, region: 'auto' };
     const values: Record<string, string> = {};
     for (const { ref, service, variable } of inputs) {
-      const value = await bao.appSecrets.read({ appId, environment, name: variable }, service);
+      const value = isR2Input(variable)
+        ? bucket?.service === service ? bucket[r2Input[variable]] : undefined
+        : await bao.appSecrets.read({ appId, environment, name: variable }, service);
       if (!value) return reply(422, null);
       values[ref] = value;
     }

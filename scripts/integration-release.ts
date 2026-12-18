@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { build } from 'esbuild';
+import { approvedProductContribution, readProductContract } from '../packages/api-contract/src/product.ts';
 import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
 import {
   IntegrationPackageUnavailable, inspectIntegrationTarball, integrationTarballIntegrity, officialIntegrations,
@@ -41,13 +42,20 @@ export async function packIntegration(integration: OfficialIntegration, version:
       if (integration !== 'server') throw new Error('Native runner distribution is supported by the Server packer');
       manifest.platfolioIntegration.nativeDistribution = serverNativeDistribution.parse(nativeDescriptor);
     }
-    if (integration === 'server' && stableIntegrationVersion.safeParse(version).success) {
-      serverNativeDistribution.parse(manifest.platfolioIntegration.nativeDistribution);
+    if (integration === 'server') {
+      const distribution = serverNativeDistribution.safeParse(manifest.platfolioIntegration.nativeDistribution);
+      if (stableIntegrationVersion.safeParse(version).success && !distribution.success) throw distribution.error;
+      if (distribution.data?.proxyImage) {
+        const [openapi, sitemap, mcp] = await Promise.all(
+          ['openapi', 'sitemap', 'mcp'].map(file => readFile(resolve('docs', file + '.yaml'), 'utf8')));
+        const contribution = approvedProductContribution(readProductContract({ openapi: openapi!, sitemap: sitemap!, mcp: mcp! }), name);
+        if (!contribution) throw new Error('The Server package has no approved product contribution');
+        manifest.platfolioIntegration.productContribution = contribution;
+      }
     }
     await Promise.all([
       build({
-        entryPoints: integration === 'server' ? { index: join(source, 'src/index.ts'), 'compose-agent': join(source, 'src/compose-agent.ts') }
-          : { index: join(source, 'src/index.ts') },
+        entryPoints: { index: join(source, 'src/index.ts') },
         outdir: join(destination, 'dist'),
         outExtension: { '.js': '.mjs' },
         format: 'esm', platform: 'node', target: 'node22', bundle: true,
@@ -82,9 +90,6 @@ export async function packIntegration(integration: OfficialIntegration, version:
       assert.deepEqual(Object.keys(bindings).sort(), ${JSON.stringify(capabilities)});
       for (const binding of Object.values(bindings)) assert.ok(binding && typeof binding === 'object');
     `], { cwd: clean, timeout: 15_000 });
-    if (integration === 'server') {
-      execFileSync(join(clean, 'node_modules/.bin/platfolio-compose-agent'), ['--version'], { cwd: clean, timeout: 5000 });
-    }
     return { file, integrity, tarballDigest: evidence.tarballDigest, bundleDigest: evidence.bundleDigest };
   } finally {
     await rm(workspace, { recursive: true, force: true });

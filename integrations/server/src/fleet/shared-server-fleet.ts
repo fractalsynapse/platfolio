@@ -17,7 +17,7 @@ type Observation = Model['SharedServerFleetObservation'];
 type ServerView = Model['SharedServerFleetServer'];
 type Offer = Model['SharedServerFleetOfferInput'];
 type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' | 'servicePlanDigest'> &
-  { recipe?: Model['SharedServerFleetAppRecipe'] };
+  { recipe?: Model['SharedServerFleetAppRecipe']; consumerApi?: string };
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
@@ -239,12 +239,39 @@ export function readFleetRecipe(fleet: SharedServerFleetJournal, managed: Manage
     recipe } satisfies Model['SharedServerFleetRecipe'] } as const;
 }
 
-export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope, workloadId: string, now: number):
+export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope, workloadId: string, now: number, managed?: ManagedServerRunners):
   Model['SharedServerFleetWorkload'] | undefined {
   const row = fleet.workloads[workloadId];
   if (!row || !equals(row.consumer, scope)) return;
-  const placement = fleet.placements[row.operationId];
-  return placement && { id: row.id, operationId: row.operationId, placement: projectFabricPlacement(placement, now), routes: [] };
+  const record = fleet.placements[row.operationId];
+  if (!record) return;
+  const placement = projectFabricPlacement(record, now);
+  const attempt = record.attempt;
+  const assignment = attempt?.assignment;
+  const runner = assignment && managed?.runners[assignment.runnerId];
+  const recipe = row.execution?.recipe;
+  const domain = runner?.target.workspaceDomain;
+  const routes: Model['SharedServerFleetRoute'][] = record.verified && domain && recipe?.services.some(service => service.privatePort)
+    ? [{ origin: 'https://' + fleetAppHostname(scope, recipe.appId, recipe.environment, domain),
+      revision: fleet.peerDirectory?.revision ?? fleet.revision, https: 'verified', dns: 'pending' }] : [];
+  const active = placement.state === 'started' && assignment?.mode === 'execute' &&
+    runner?.receipt.bindingRevision === assignment.bindingRevision && runner?.receipt.state !== 'revoked' &&
+    canUse(fleet, scope, row.delegationId);
+  return { id: row.id, operationId: row.operationId, placement, routes,
+    ...(record.verified ? { verifiedServicePlanDigest: record.review.servicePlanDigest } : {}),
+    ...(active ? { inputLease: { assignmentId: assignment.id, runnerId: assignment.runnerId, bindingRevision: assignment.bindingRevision,
+      servicePlanDigest: assignment.servicePlanDigest, expiresAt: assignment.expiresAt } } : {}) };
+}
+
+export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, delegate: Delegation, now: number):
+  Model['DelegatedServerFleetCapacity'] | undefined {
+  const inventory = fleetInventory(fleet, managed, delegate.consumer, now);
+  if (inventory?.mode !== 'delegated' || !inventory.desiredRelease || delegate.state !== 'active') return;
+  return { fleetId: fleet.id, fleetRevision: fleet.revision, delegationRevision: delegate.revision,
+    desiredRelease: inventory.desiredRelease, candidates: inventory.servers.slice(0, 100).map(server => ({
+      runnerId: server.id, bindingRevision: server.bindingRevision, state: 'eligible',
+      ...(server.capacity ? { capacity: server.capacity } : {}),
+    })) };
 }
 
 /** Desired release metadata comes from the admitted artifact, not the submitted request. */
