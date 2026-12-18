@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.18
+version: 0.1.19
 governance:
   state: locked
   approval:
@@ -473,7 +473,8 @@ routes:
       The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
       proxy health and the installed and desired release. Add server prepares a private zero-argument download.
       Bootstrap the updater on an existing runner through its own reviewed download. Review the terminal fingerprint
-      in the owner browser. Delegated installations see their allowed scope and cannot add or approve hosts.
+      in the owner browser. Discovered, approved runners establish their private peer identity automatically.
+      Delegated installations see their allowed scope and cannot add or approve hosts.
   server-fleet-review:
     label: Review Server fleet change
     path: /dashboard/teams/{teamSlug}/connections/server-runners/reviews/{planId}
@@ -505,9 +506,10 @@ routes:
     access: team_owner
     navigation: false
     contributionOwner: '@platfolio/server'
-    operations: [ getSharedServerFleet, planSharedServerFleetChange ]
-    description: Review delegation to a verified installation and team, accept a delegation addressed to this installation,
-      or revoke future use while preserving authorized placement and recovery evidence.
+    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange ]
+    description: Review delegation to a verified installation and team. The receiving team owner sees the exact inbound
+      offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
+      Revoke future use while preserving authorized placement and recovery evidence.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings

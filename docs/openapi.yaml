@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.41
+  version: 0.1.42
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6757,6 +6757,126 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/SharedServerFleetRollout" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/delegation-offers:
+    get:
+      operationId: listSharedServerFleetDelegationOffers
+      summary: List inbound fleet delegation offers for the local team
+      description: >-
+        Resolve the addressed team from a local owner session. Show reviewable offers and pending delivery states for
+        linked installations. A consumer may have inbound offers before it owns or can use a fleet. Exclude approval
+        proofs, signing keys, credentials, and any offers addressed to another installation or team.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+      responses:
+        "200":
+          description: Sanitized offers for the local team
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ items ]
+                properties:
+                  items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetDelegationOffer" } }
+                  nextCursor: { $ref: "#/components/schemas/Cursor" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/delegation-decisions:
+    get:
+      operationId: listSharedServerFleetDelegationDecisions
+      summary: Deliver verified fleet decisions to the addressed installation
+      description: >-
+        The linking Hub is the relay for active verified marketplace links to managed or explicitly paired spokes.
+        Derive the recipient from its signed
+        existing InstallationGrant and active team mapping. Page addressed offer, acceptance and revocation decisions
+        through an authority-bound cursor. Local Hub consumers read the same journal through their own scoped adapter.
+        The relay exchanges signed decisions and public issuer identities, without private keys or provider credentials.
+      tags: [ Server runners ]
+      x-installation: hub
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:operate, effect: read }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+      responses:
+        "200":
+          description: Addressed decisions, in relay sequence
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ items ]
+                properties:
+                  items: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetDelegationDecision" } }
+                  nextCursor: { $ref: "#/components/schemas/Cursor" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    post:
+      operationId: recordSharedServerFleetDelegationDecision
+      summary: Relay an exact interactive fleet decision from a linked installation
+      description: >-
+        Bind the source to the active verified marketplace installation link, exact body digest and idempotency key. Accept only the
+        participant's signed receipt of an applied interactive plan. Countersign acceptance over the exact unrevoked
+        owner offer digest and revisions. Require the fleet owner to verify both approvals against its current ledger
+        and linking authority before accepting scoped work. Revocation fences new operations and readies outstanding
+        deployments for reconciliation. Applying fleet changes and recording matching relay decisions are retry-safe.
+      tags: [ Server runners ]
+      x-installation: hub
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:operate, effect: record }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetDelegationDecision" }
+      responses:
+        "200":
+          description: Persisted decision or exact retry receipt
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetDelegationDecision" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -13601,6 +13721,51 @@ components:
         revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         state: { type: string, enum: [ awaiting_acceptance, active, revoked ] }
       description: Bind each delegation to the fleet and an authenticated installation and team. Require both owners' exact approval before exchanging a fleet-specific grant. Revocation fences new work and leaves the old serving routes and workload records available during reconciliation.
+    SharedServerFleetDelegationOffer:
+      type: object
+      additionalProperties: false
+      required: [ fleetId, owner, fleetRevision, offerDigest, delegation ]
+      properties:
+        fleetId: { $ref: "#/components/schemas/Id" }
+        owner: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        offerDigest: { $ref: "#/components/schemas/Digest" }
+        delegation: { $ref: "#/components/schemas/SharedServerFleetDelegation" }
+      description: Use the verified offer digest and both participant scopes in the consumer's interactive plan digest.
+    SharedServerFleetDelegationDecision:
+      type: object
+      additionalProperties: false
+      required: [ signedDecision ]
+      properties:
+        signedDecision:
+          type: string
+          maxLength: 16384
+          x-payload-schema: '#/components/schemas/SharedServerFleetDelegationDecisionClaims'
+          description: Ed25519 JWS of the isolated fleet delegation decision type. Verify against the linked issuer key.
+    SharedServerFleetDelegationDecisionClaims:
+      type: object
+      additionalProperties: false
+      required: [ action, relay, fleetId, owner, consumer, delegationId, delegationRevision, fleetRevision, planId, planDigest, operationId ]
+      properties:
+        action: { type: string, enum: [ offer, accept, revoke ] }
+        relay: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        fleetId: { $ref: "#/components/schemas/Id" }
+        owner: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        delegationId: { $ref: "#/components/schemas/Id" }
+        delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        offerDigest: { $ref: "#/components/schemas/Digest" }
+        planId: { $ref: "#/components/schemas/Id" }
+        planDigest: { $ref: "#/components/schemas/Digest" }
+        operationId: { $ref: "#/components/schemas/Id" }
+      allOf:
+        - if: { properties: { action: { enum: [ accept, revoke ] } } }
+          then: { required: [ offerDigest ] }
+      description: >-
+        A durable proof of an already applied owner decision. Verify the signing participant and reconstruct the approved
+        digest. A proof alone is not an InstallationGrant. Authorize offers and readback through independently signed
+        short-lived requests bound to the current delegation and link revisions. Neither participant can approve for the other.
     SharedServerFleetServer:
       type: object
       additionalProperties: false
@@ -13705,6 +13870,9 @@ components:
         intent: { $ref: "#/components/schemas/SharedServerFleetChange" }
         release: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         placement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
+        delegationOffer:
+          $ref: "#/components/schemas/SharedServerFleetDelegationOffer"
+          description: Exact verified inbound offer included in the consumer’s interactive approval digest.
         affectedWorkloads: { $ref: "#/components/schemas/ContributionNames" }
         blockers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Issue" } }
       description: Immutable review details covered by the shared Plan digest. Resolve owner and delegation revisions and versioned workload predecessor evidence when preparing or applying the plan.
@@ -13732,7 +13900,19 @@ components:
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
         requirements: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
         desiredPin: { $ref: "#/components/schemas/Pin" }
-      description: Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. Use the same path for verified updates or rollback on an existing placement. Freeze the existing binding until separate migration approval.
+        successor:
+          type: object
+          additionalProperties: false
+          required: [ action, placementId, predecessorPlanDigest ]
+          properties:
+            action: { type: string, enum: [ update, rollback ] }
+            placementId: { $ref: "#/components/schemas/Id" }
+            predecessorPlanDigest: { $ref: "#/components/schemas/Digest" }
+      description: >-
+        Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. A successor
+        must bind the same workload and exact verified predecessor and use its existing host, placement, volumes and routes.
+        Renew readback and reconcile uncertain execution before accepting another successor. Keep the predecessor serving
+        and retain its reservation until independent verification promotes the successor.
     SharedServerFleetExecutionPlan:
       type: object
       additionalProperties: false
@@ -13779,6 +13959,11 @@ components:
         fleetId: { $ref: "#/components/schemas/Id" }
         runnerId: { $ref: "#/components/schemas/Id" }
         revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        approvedPeers:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SharedServerFleetPeer" }
+          description: Exact current public peer identities. Apply this trust set together with the matching route revision. Drop revoked or replaced bindings.
         entries:
           type: array
           maxItems: 1000
@@ -13793,6 +13978,25 @@ components:
               backendIdentity: { $ref: "#/components/schemas/Id" }
               placementRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
       description: Unique approved hostnames only. Validate backend authentication, health, and route ownership before activation. Local TLS keys stay on the host.
+    SharedServerFleetPeer:
+      type: object
+      additionalProperties: false
+      required: [ runnerId, bindingRevision, endpoint, serverName, certificate ]
+      properties:
+        runnerId: { $ref: "#/components/schemas/Id" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        endpoint: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        serverName: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        certificate:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Canonical base64 DER for the host-generated public leaf certificate.
+      description: >-
+        Use the runner's outbound signed observation to submit its public peer certificate. The fleet owner attests
+        the endpoint through the approved discovery address and current runner binding before distributing it in a
+        signed route revision. Clients verify the exact backend leaf, server name and private endpoint. Runners hold
+        their own private keys. The stable entry proxy uses mutually authenticated HTTPS for private forwarding.
     SharedServerFleetUpdateAssignment:
       type: object
       additionalProperties: false
@@ -13825,6 +14029,9 @@ components:
       properties:
         bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
+        peer:
+          $ref: "#/components/schemas/SharedServerFleetPeer"
+          description: Publish or rotate the local public peer identity. Verify the reported listener against approved discovery and the request signer.
         capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
         proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }
