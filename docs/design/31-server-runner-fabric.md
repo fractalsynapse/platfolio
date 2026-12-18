@@ -97,6 +97,30 @@ review and the installer resolves them automatically. An external PKI or ACME
 client can renew those files. Display the desired policy, its source, the
 applied policy, and observed certificate status together.
 
+## Proposed discovery-first setup
+
+From **Server fabrics**, download one installer per server. Select a named fabric
+only when the team wants a group separate from its default fleet. The download
+contains the issuer, team, optional named group, one-use enrollment credential
+and signed package matrix. It has no input fields for server details or network
+topology. The launcher detects the locally installed OS, version and CPU
+architecture, selects the verified native package and takes zero arguments.
+
+Run the download from the server’s own sudo session. The runner discovers its
+hostname, usable private addresses and local listener. It generates a key
+locally and calls home over outbound HTTPS. The original host facts and package
+selection are bound to the key proof. Compare the fingerprint from the server
+with the pending record in **Server fabrics**. Approve the reported facts and
+the certificate suffix derived from the team’s DNS policy. An ambiguous listener
+requires a correction on the server. The staged hub and spoke neither SSH into
+the server nor use VPN or LAN information to establish authority.
+
+After approval, the runner verifies the signed applied profile and proves TLS
+and local readiness before taking work. Use the approved DNS authorization
+for the ensuing certificate step. Existing target-specific installers and
+approved runner bindings can finish under their signed profiles. Discovery
+requires a new signed Server native release that includes the launcher protocol.
+
 ## Download and enroll a configured runner
 
 1. In the owning installation, choose a **Server fabric** and host. Save the

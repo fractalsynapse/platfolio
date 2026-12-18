@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.14
+version: 0.1.15
 governance:
   state: locked
   approval:
@@ -501,9 +501,14 @@ routes:
     role: both
     access: team_owner
     navigation: false
-    operations: [ listServerFabrics, createServerFabric ]
-    description: Group the team's runners by their operator-managed VPN or LAN. Show the owning installation
-      and private address ranges. Creating a group requires interactive owner confirmation.
+    operations: [ listServerFabrics, createServerFabric, listServerRunnerDiscovery, prepareServerRunnerDiscoveryInstallers,
+      decideDiscoveredServerRunner ]
+    description: >-
+      Show the team's default runner fleet and named fabrics, including pending fingerprints and verified hosts.
+      Download one or more team-scoped installers using a default fleet or a selected named fabric. Supply no
+      OS, architecture, hostname, interface, address, subnet, or VPN/LAN choice for discovery. Show those facts
+      as reported by the runner and approve the exact evidence before allowing workloads. Preserve the legacy
+      fabric settings and preconfigured rollout path for existing deployments.
   server-runner-fabric:
     label: Server fabric
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics/{fabricId}
