@@ -12,7 +12,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
-import type { workspaceConnections } from '@platfolio/workspaces/connections';
+import { railwayProjectConnectionId, type workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -103,11 +103,18 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (expected.images?.some(({ service }) => !release.pin.images?.some((workload) => workload.service === service))) {
         return { status: 422, reason: 'The offered package removes an installed service. Review its removal separately.' };
       }
-      const connection = connections?.list(owner).find(({ status, allowedResources }) => status === 'verified' && allowedResources?.includes(row.workspaceId));
-      if (!connection?.label) return { status: 422, reason: 'Reconnect the original Railway workspace before reviewing its update' };
       const { id, projectId, workspaceId, name, requested } = row;
-      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label, hostingConnectionId: connection.id,
-        target: { id, projectId, workspaceId, name, requested }, expected });
+      const target = { id, projectId, workspaceId, name, requested };
+      const connectionId = railwayProjectConnectionId(owner, target);
+      const grant = connections?.projectGrant(owner, connectionId, target);
+      if (!grant?.maintain || !grant.project) {
+        const team = await store.getTeam(owner.teamId);
+        return { status: 422, code: 'provider_authorization_required',
+          reason: 'Reconnect the original Railway project before reviewing its update.',
+          ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',
+            href: new URL(`/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}`, siteOrigin).href } } : {}) };
+      }
+      record = createWorkspaceReview({ ...base, intent, workspaceName: grant.project.name, hostingConnectionId: connectionId, target, expected });
     }
     const requestKey = hash(headers.get('Idempotency-Key'));
     const intentDigest = hash([installationId, record.intent, release.pin.digest,
@@ -165,7 +172,17 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
       return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
     }
-    return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };
+    const body = presentWorkspaceReview(review, siteOrigin);
+    if ('target' in review && !stored.operation) {
+      const owner = { teamId: review.teamId, personId };
+      if (!connections?.projectGrant(owner, railwayProjectConnectionId(owner, review.target), review.target)?.maintain) {
+        const team = await store.getTeam(owner.teamId);
+        body.blockers = [{ code: 'provider_authorization_required', message: 'Reconnect the original Railway project to continue.',
+          ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',
+            href: new URL(`/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(review.target.id)}?railway=project-expired`, siteOrigin).href } } : {}) }];
+      }
+    }
+    return { status: 200, body };
   });
 
   const approve = bindProtectedOperation(contract, context, 'approvePlan', async ({ operator, path, body }) => {

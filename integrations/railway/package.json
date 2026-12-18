@@ -61,6 +61,11 @@
             "operation": "install-workspace",
             "resource": "railway-workspace",
             "access": "write"
+          },
+          {
+            "operation": "update-spoke",
+            "resource": "railway-project",
+            "access": "write"
           }
         ]
       },

@@ -151,6 +151,15 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
             },
           };
         } }),
+      authorizeProject(target) {
+        const authorization = this.authorize();
+        return { state: 'project-fixture-state', url: 'https://railway.example.test/authorize?state=project-fixture-state', async complete(input) {
+          const grant = await authorization.complete(input);
+          return { expires: grant.expires, workspaces: [], maintain: grant.maintain!,
+            project: { id: target.projectId, workspaceId: target.workspaceId, name: target.name, spokeId: target.id },
+            async launch() { assert.fail('Project consent cannot launch a spoke'); } };
+        } };
+      },
     } };
     const keys: typeof fetch = async (url, options) => {
       if (String(url) === 'https://private-idp.up.railway.app/realms/platfolio/platfolio-account-email/identity-administrator') {
@@ -429,6 +438,19 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       body: { action: 'update', spokeId: priorId, expectedReleaseId, packageReleaseId: release.id },
     });
     assert.equal((await reviewUpdate('fixture-stale-update', release.id)).response.status, 409);
+    const missingProject = await reviewUpdate('fixture-needs-project-consent');
+    assert.equal(missingProject.error?.code, 'provider_authorization_required');
+    assert.ok(missingProject.error?.next?.href.endsWith('/spokes/' + priorId));
+    const projectConsent = await rest.POST('/teams/{teamId}/connections', { headers: interactive,
+      params: { path, header: { 'Idempotency-Key': randomUUID() } },
+      body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-update-' + priorId, resource: 'other-project' } });
+    assert.equal(projectConsent.response.status, 200, JSON.stringify(projectConsent.error));
+    const projectReturn = await fetch(origin + installationAuthorizationCallback +
+      query.replace('provider-fixture-state', 'project-fixture-state'), { redirect: 'manual' });
+    assert.equal(projectReturn.headers.get('location'), missingProject.error?.next?.href + '?railway=connected');
+    const projectRows = await rest.GET('/teams/{teamId}/connections', { headers, params: { path } });
+    const connectedProject = projectRows.data?.items.find(({ railwayProject }) => railwayProject?.spokeId === priorId);
+    assert.deepEqual(connectedProject?.allowedResources, [priorProject]);
     const update = await reviewUpdate('fixture-update-review');
     assert.ok(update.data, JSON.stringify(update.error));
     assert.deepEqual(update.data.expected, priorRelease.pin);

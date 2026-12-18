@@ -8,7 +8,7 @@ import { declaredParameters, operationPath, validateParameters, type Groups } fr
 type ProtectedResult =
   | { status: 200 | 201 | 202; body: object; location?: string; etag?: string }
   | { status: 204 }
-  | { status: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 429 | 503; reason?: string; code?: ProductProblem['code'] };
+  | { status: 400 | 401 | 403 | 404 | 409 | 412 | 422 | 429 | 503; reason?: string; code?: ProductProblem['code']; next?: ProductProblem['next'] };
 
 export interface OperatorInput extends Groups {
   operator: Operator;
@@ -53,7 +53,7 @@ export function bindProtectedOperation(
         }
         const response = await handle({ ...params.input, body, headers: request.headers, operator: identity.operator });
         if (response.status === 204) return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
-        if (!('body' in response)) return productProblem(response.status, response.reason, response.code);
+        if (!('body' in response)) return productProblem(response.status, response.reason, response.code, response.next);
         if (!validateResponse(contract.api, name, response.status, response.body).ok) return productProblem(503);
         return Response.json(response.body, { status: response.status, headers: {
           'Cache-Control': 'no-store',

@@ -2,6 +2,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
+import type { InstallationTarget } from '../../../packages/contracts/src/installation-provider.ts';
 import { workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { integrationCallback } from './integration-callback.ts';
@@ -17,6 +18,12 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
   const installer = context.infra.installation(providerId)?.workspace;
   const connections = installer && workspaceConnections(installer);
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
+  async function railwayProject(owner: { teamId: string; personId: string }, spokeId: string): Promise<InstallationTarget | undefined> {
+    const row = (await context.store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === spokeId);
+    if (!row?.projectId || row.provider !== 'railway' || row.removedAt || !row.packageReleaseId ||
+        !row.environments.some(({ name }) => name === 'production')) return;
+    return { id: row.id, projectId: row.projectId, workspaceId: row.workspaceId, name: row.name, requested: ['production'] };
+  }
 
   const begin = bindProtectedOperation(contract, context, 'beginConnection', async ({ operator, path, body, headers }) => {
     const owner = { personId: operator.person.id, teamId: String(path.teamId) };
@@ -32,6 +39,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     if (!connections) return { status: 503, reason: 'Railway is not configured for this hub' };
     let destination: string;
     let resource = input.resource;
+    let project: InstallationTarget | undefined;
     let resumeDomains = false;
     let resumeManagedUpdate = false;
     if (input.continuation === 'new-spoke') {
@@ -55,7 +63,8 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       const row = await context.store.managedUpdateJournal(saved.document.target.id);
       if (!row || row.teamId !== owner.teamId || row.personId !== owner.personId ||
           row.workspaceId !== saved.document.target.workspaceId || row.projectId !== saved.document.target.projectId) return { status: 404 };
-      resource = row.workspaceId;
+      project = await railwayProject(owner, row.id);
+      if (!project) return { status: 404 };
       destination = '/dashboard/' + match[1] + '/' + saved.id;
       resumeManagedUpdate = true;
     } else if (input.continuation.startsWith('resume-')) {
@@ -63,8 +72,18 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       const saved = await context.store.readWorkspaceReview(id, owner.personId);
       const row = saved?.operation;
       if (!row?.packageReleaseId || row.removedAt || saved?.teamId !== owner.teamId) return { status: 404 };
-      resource = row.workspaceId;
+      const review = saved.document as { intent?: { action?: string } };
+      if (review.intent?.action === 'update') {
+        project = await railwayProject(owner, row.id);
+        if (!project || project.projectId !== row.projectId || project.workspaceId !== row.workspaceId) return { status: 404 };
+      } else resource = row.workspaceId;
       destination = '/dashboard/operations/' + encodeURIComponent(id);
+    } else if (input.continuation.startsWith('workspace-update-')) {
+      const id = input.continuation.slice('workspace-update-'.length);
+      project = await railwayProject(owner, id);
+      const team = await context.store.getTeam(owner.teamId);
+      if (!project || !team.ok) return { status: 404 };
+      destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}`;
     } else if (input.continuation.startsWith('workspace-') || input.continuation.startsWith('domains-')) {
       const domains = input.continuation.startsWith('domains-');
       const id = input.continuation.slice(domains ? 'domains-'.length : 'workspace-'.length);
@@ -75,10 +94,12 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
       destination = `/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}${domains ? '/domains' : ''}`;
       resumeDomains = domains;
     } else return { status: 422, reason: 'Start Railway authorization from a saved launch action' };
-    const authorization = installer && await authorizeInstallation(installer, owner.teamId);
-    if (!authorization) return { status: 503, reason: 'Enable Railway for this team before connecting a workspace.' };
+    const authorization = installer && await authorizeInstallation(installer, owner.teamId, project);
+    if (!authorization) return { status: 503, reason: project
+      ? 'Enable a Railway release that supports project reconnect for this team.' : 'Enable Railway for this team before connecting a workspace.' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: input.label,
-      path: destination, ...(resource ? { resource } : {}), ...(resumeDomains ? { resumeDomains } : {}), ...(resumeManagedUpdate ? { resumeManagedUpdate } : {}) }, authorization);
+      path: destination, ...(project ? { project } : resource ? { resource } : {}),
+      ...(resumeDomains ? { resumeDomains } : {}), ...(resumeManagedUpdate ? { resumeManagedUpdate } : {}) }, authorization);
   });
 
   const reauthorize = bindProtectedOperation(contract, context, 'reauthorizeConnection', async ({ operator, path, body, headers }) => {
@@ -94,16 +115,22 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     const team = await context.store.getTeam(owner.teamId);
     if (!team.ok) return { status: 404 };
     const destination = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/' + encodeURIComponent(connection.id);
-    const authorization = installer && await authorizeInstallation(installer, owner.teamId);
-    if (!authorization) return { status: 503, reason: 'Enable Railway for this team before connecting a workspace.' };
+    const project = connection.railwayProject && await railwayProject(owner, connection.railwayProject.spokeId);
+    if (connection.railwayProject && project?.projectId !== connection.railwayProject.projectId) return { status: 404 };
+    const authorization = installer && await authorizeInstallation(installer, owner.teamId, project);
+    if (!authorization) return { status: 503, reason: project
+      ? 'Enable a Railway release that supports project reconnect for this team.' : 'Enable Railway for this team before connecting a workspace.' };
     return connections.begin(owner, { key: headers.get('Idempotency-Key')!, label: connection.label ?? 'Railway',
-      resource: workspace, path: destination }, authorization);
+      ...(project ? { project } : { resource: workspace }), path: destination }, authorization);
   });
 
   const callback = integrationCallback(contract, siteOrigin, 'railway', async (input) =>
-    connections?.complete(input, async (owner) => {
+    connections?.complete(input, async (owner, target) => {
       const member = await canRead(owner);
-      return member.ok && member.value.role === 'owner';
+      if (!member.ok || member.value.role !== 'owner') return false;
+      if (!target) return true;
+      const current = await railwayProject(owner, target.id);
+      return current?.projectId === target.projectId && current.workspaceId === target.workspaceId && current.name === target.name;
     }));
 
   return { begin, reauthorize, ...callback, callbackAlias: installationAuthorizationCallback, connections,

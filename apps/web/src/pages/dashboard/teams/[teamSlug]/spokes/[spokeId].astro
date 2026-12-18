@@ -54,10 +54,15 @@ const deploymentLabels: Partial<Record<typeof spoke.state, string>> = { succeede
   cancelled: 'Deployment cancelled', uncertain: 'Deployment needs attention' };
 const deployment = retired ? 'Removed' : removal ? 'Removal in progress' : deploymentLabels[spoke.state] ?? 'Deployment in progress';
 const updates = available.filter(({ id }) => id !== spoke.packageReleaseId);
+const updateCookie = 'platfolio-railway-update';
+const updateCookieOptions = { path: Astro.url.pathname, secure: Astro.locals.browserOrigin.startsWith('https:'),
+  httpOnly: true, sameSite: 'lax' as const, maxAge: 15 * 60 };
+let selectedInstaller = owner ? Astro.cookies.get(updateCookie)?.value : undefined;
 let error: string | undefined;
 let firstSignInError: string | undefined;
-const railwayExpired = owner && !retired && Astro.url.searchParams.get('railway') === 'expired';
-let reconnect = railwayExpired;
+const railwayStatus = Astro.url.searchParams.get('railway');
+let reconnectUpdate = railwayStatus === 'project-expired' || railwayStatus === 'project-retry';
+let reconnect = owner && !retired && (railwayStatus === 'expired' || reconnectUpdate);
 let firstSignIn: components['schemas']['BootstrapCredential'] | undefined;
 let identityAdmin: components['schemas']['IdentityAdminBootstrap'] | undefined;
 let identityAdminError: string | undefined;
@@ -125,8 +130,9 @@ if (server && owner && Astro.request.method === 'POST') {
     Astro.response.headers.set('Cache-Control', 'no-store');
     Astro.response.headers.set('Referrer-Policy', 'same-origin');
   } else if (action === 'reconnect') {
+    reconnectUpdate = form?.get('purpose') === 'update';
     const result = await client.POST('/teams/{teamId}/connections', { params,
-      body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-' + spoke.id } }).catch(() => null);
+      body: { integrationId: 'railway', label: 'Railway', continuation: (reconnectUpdate ? 'workspace-update-' : 'workspace-') + spoke.id } }).catch(() => null);
     const handoff = openProviderFlow(result?.data?.href);
     if (handoff) return handoff;
     error = result?.error?.title ?? 'Platfolio couldn’t reconnect Railway.';
@@ -152,9 +158,16 @@ if (server && owner && Astro.request.method === 'POST') {
     const review = selected ? await client.POST('/teams/{teamId}/spoke-plans', { params, body: { action: 'update',
       spokeId: spoke.id, expectedReleaseId: String(form?.get('expected') ?? ''), packageReleaseId: selected.id,
       ...(selected.buildEvidence ? { packageEvidenceDigest: selected.buildEvidence.digest } : {}) } }).catch(() => null) : null;
-    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    if (review?.data) {
+      Astro.cookies.delete(updateCookie, updateCookieOptions);
+      return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    }
     error = review?.error?.title ?? 'Platfolio couldn’t prepare the update.';
-    reconnect = review?.response.status === 422;
+    reconnect = reconnectUpdate = review?.error?.code === 'provider_authorization_required';
+    if (reconnectUpdate && selected) {
+      selectedInstaller = installerChoice(selected);
+      Astro.cookies.set(updateCookie, selectedInstaller, updateCookieOptions);
+    }
   }
 }
 ---
@@ -185,10 +198,13 @@ if (server && owner && Astro.request.method === 'POST') {
   <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
   {reconnect && <form method="post" class="workspace-actions">
     <input type="hidden" name="key" value={randomUUID()} />
+    {reconnectUpdate && <input type="hidden" name="purpose" value="update" />}
     {error ? <p class="workspace-error" role="alert">{error}</p>
-      : <p class="workspace-notice" role="status">Railway authorization expired.</p>}
+      : <p class="workspace-notice" role="status">{railwayStatus === 'project-retry' ? 'Railway could not verify the selected project.' : 'Railway authorization expired.'}</p>}
+    {reconnectUpdate && <p>Authorize only the Railway project <strong>{spoke.name}</strong>.</p>}
     <button type="submit" name="action" value="reconnect" class="button primary">Reconnect Railway</button>
   </form>}
+  {railwayStatus === 'connected' && selectedInstaller && <p class="workspace-notice" role="status">Railway project connected. Review the selected installer to continue.</p>}
   <p class="muted"><strong class="deployment-status" data-ready={spoke.state === 'succeeded'}>{deployment}</strong> {installer}</p>
   {owner && spoke.site && spoke.state === 'succeeded' && (firstSignInComplete ? <section class="panel workspace-highlight">
     <h2>First sign-in complete</h2>
@@ -225,7 +241,7 @@ if (server && owner && Astro.request.method === 'POST') {
       {updates.length > 0 && <form class="workspace-form" method="post">
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="expected" value={spoke.packageReleaseId} />
-        <SpokeInstallerSelect packages={updates} />
+        <SpokeInstallerSelect packages={updates} {...(selectedInstaller ? { selected: selectedInstaller } : {})} />
         <button type="submit" name="action" value="update" class="button secondary">Review update</button>
       </form>}
       {owner && !removal && spoke.state === 'succeeded' && <form method="post">

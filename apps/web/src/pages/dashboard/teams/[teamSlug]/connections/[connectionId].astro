@@ -162,9 +162,11 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
     : 'GitHub opens in a new tab. After saving the repository selection, return here to check access.'}</p>}
   {returnToImport && <p><a href={returnToImport}>Back to app import</a></p>}
   {item.allowedResources?.length && <section class="workspace-block">
-    <h2>Authorized resources</h2>
+    <h2>{item.railwayProject ? 'Authorized Railway project' : 'Authorized resources'}</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>
   </section>}
+  {item.railwayProject && <p>Project access expires <time datetime={item.railwayProject.expiresAt}>
+    {item.railwayProject.expiresAt.replace('T', ' ').slice(0, 16)} UTC</time>.</p>}
   {item.evidence?.observedAt && <p>Last checked <time datetime={item.evidence.observedAt}>{item.evidence.observedAt.replace('T', ' ').slice(0, 16)} UTC</time></p>}
   {item.usedBy?.length && <section class="workspace-block">
     <h2>Private workspaces using this connection</h2>
