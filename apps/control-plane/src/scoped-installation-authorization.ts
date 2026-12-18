@@ -20,15 +20,17 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
     return runtime.use(scope, name, 'api', capability, async (binding, pin) => {
       const { authorize } = binding as { authorize?: typeof railwayInstallationProvider };
       if (typeof authorize !== 'function') return;
-      let tokenEvidence: Promise<string> | undefined;
-      const observeToken: typeof fetch = async (input, init) => {
+      const projectRequest: typeof fetch = async (input, init) => {
         const response = await request(input, init);
-        if (input === railwayIssuer + '/oauth/token' && init?.method === 'POST' && response.ok) {
-          tokenEvidence = describeProjectToken(response.clone()).catch(() => 'unreadable token response');
-        }
-        return response;
+        if (input !== railwayIssuer + '/oauth/token' || init?.method !== 'POST' || !response.ok) return response;
+        const token = await response.clone().json().catch(() => undefined);
+        if (!token || typeof token !== 'object' || !Object.hasOwn(token, 'refresh_token')) return response;
+        // Railway can supply a refresh token without offline consent. The hub never gives it to the adapter.
+        const { refresh_token: _, ...access } = token as Record<string, unknown>;
+        await response.body?.cancel();
+        return Response.json(access, { headers: { 'Cache-Control': 'no-store' } });
       };
-      const provider = authorize(config, target ? observeToken : request);
+      const provider = authorize(config, target ? projectRequest : request);
       const pending = target ? provider.authorizeProject?.(target) : provider.authorize();
       if (!pending) return;
       async function useGrant<T>(execute: () => Promise<T>) {
@@ -39,12 +41,8 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
         return outcome.result;
       }
       return { ...pending, async complete(input: Parameters<typeof pending.complete>[0]): Promise<InstallationAuthorization> {
-        const grant = await useGrant(() => pending.complete(input)).catch(async (error: unknown) => {
-          if (target) {
-            const failure = projectReconnectFailure(error);
-            const evidence = failure === 'token evidence rejected' && tokenEvidence ? ' - ' + await tokenEvidence : '';
-            warn('Railway project reconnect failed: ' + failure + evidence);
-          }
+        const grant = await useGrant(() => pending.complete(input)).catch((error: unknown) => {
+          if (target) warn('Railway project reconnect failed: ' + projectReconnectFailure(error));
           throw error;
         });
         const { recover, maintain, inspectRemoval, domains } = grant;
@@ -60,23 +58,6 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
     }).catch(() => undefined);
   });
   return () => { scoped.delete(provider); };
-}
-
-async function describeProjectToken(response: Response) {
-  const token = await response.json() as { access_token?: unknown; refresh_token?: unknown; expires_in?: unknown; scope?: unknown };
-  const scopes = typeof token.scope === 'string' ? token.scope.split(/\s+/).filter(Boolean) : [];
-  const failures = [];
-  if (typeof token.access_token !== 'string' || !token.access_token) failures.push('missing access token');
-  if (!Number.isFinite(Number(token.expires_in)) || !(Number(token.expires_in) > 0)) failures.push('invalid token lifetime');
-  if (token.refresh_token) failures.push('refresh token present');
-  if (!scopes.length) failures.push('scope list missing');
-  else if (!scopes.includes('project:member')) failures.push('project member scope missing');
-  if (scopes.some(scope => scope.startsWith('workspace:'))) failures.push('workspace scope present');
-  if (scopes.includes('offline_access')) failures.push('offline scope present');
-  if (scopes.some(scope => !['openid', 'email', 'profile', 'project:member', 'offline_access'].includes(scope) && !scope.startsWith('workspace:'))) {
-    failures.push('unexpected scope present');
-  }
-  return failures.join(' - ') || 'required evidence present';
 }
 
 function projectReconnectFailure(error: unknown) {

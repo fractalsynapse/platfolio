@@ -149,36 +149,56 @@ test('enables worker adapters only once their exact approved bundles load on the
       const legacy = { id: 'railway', revision: 'fixture', authorize() { return assert.fail('the legacy installer was called'); } };
       const hub = { kind: 'team', teamId } as const;
       const warnings: string[] = [];
+      const project = { id: 'fixture-project', name: 'starter-web' };
+      const targetProject = {
+        id: 'fixture-spoke', projectId: project.id, workspaceId: 'fixture-workspace', name: project.name, requested: ['production'] as const,
+      };
+      let grantedScope = 'openid email profile project:member offline_access workspace:admin';
       let tokenRequests = 0;
+      let projectReads = 0;
       const authorize = bindScopedRailwayAuthorization(legacy, {
         clientId: 'fixture-client', callback: 'https://hub.example.test/integrations/railway/callback',
         templateCode: 'fixture', templateDigest: 'fixture', revision: 'fixture',
-      }, runtime, async input => {
-        assert.equal(input, 'https://backboard.railway.com/oauth/token');
-        tokenRequests++;
-        return Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600,
-          scope: 'openid project:member offline_access private-fixture-scope' });
+      }, runtime, async (input, init) => {
+        if (input === 'https://backboard.railway.com/oauth/token') {
+          tokenRequests++;
+          return Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600, scope: grantedScope });
+        }
+        assert.equal(input, 'https://backboard.railway.com/graphql/v2');
+        assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer fixture-access');
+        projectReads++;
+        const { query } = JSON.parse(String(init?.body)) as { query: string };
+        return Response.json({ data: query.includes('externalWorkspaces')
+          ? { externalWorkspaces: [{ id: targetProject.workspaceId, projects: [project] }] }
+          : { project: { ...project, workspaceId: targetProject.workspaceId, description: 'Platfolio installation ' + targetProject.id,
+            environments: { edges: [{ node: { id: 'fixture-environment', name: 'production' } }], pageInfo: { hasNextPage: false } } } } });
       }, message => warnings.push(message));
       assert.equal(await authorizeInstallation(legacy, teamId), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub, changeId: randomUUID() })).kind, 'changed');
       const pending = await authorizeInstallation(legacy, teamId);
       assert.equal(new URL(pending!.url).searchParams.get('client_id'), 'fixture-client');
-      const projectConsent = await authorizeInstallation(legacy, teamId, {
-        id: 'fixture-spoke', projectId: 'fixture-project', workspaceId: 'fixture-workspace', name: 'starter-web', requested: ['production'],
-      });
+      const projectConsent = await authorizeInstallation(legacy, teamId, targetProject);
       assert.ok(projectConsent);
       await assert.rejects(projectConsent.complete({ code: 'fixture-code', issuer: 'https://backboard.railway.com',
         state: projectConsent.state, error: '' }), /Railway did not authorize deployment/);
+      assert.equal(projectReads, 0, 'a broader access scope is rejected before project lookup');
+      grantedScope = 'openid email profile project:member';
+      const exactConsent = await authorizeInstallation(legacy, teamId, targetProject);
+      assert.ok(exactConsent);
+      const grant = await exactConsent.complete({ code: 'fixture-code', issuer: 'https://backboard.railway.com', state: exactConsent.state, error: '' });
+      assert.deepEqual(grant.project, { ...project, workspaceId: targetProject.workspaceId, spokeId: targetProject.id });
+      assert.deepEqual(grant.workspaces, []);
+      assert.equal(projectReads, 2, 'the exact project grant and environment are read back');
       assert.equal(await authorizeInstallation(legacy, 'other-team'), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub,
         changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
       await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
       await assert.rejects(projectConsent.complete({ code: 'private-fixture', issuer: '', state: projectConsent.state, error: '' }), /Enable this Railway release/);
       assert.deepEqual(warnings, [
-        'Railway project reconnect failed: token evidence rejected - refresh token present - offline scope present - unexpected scope present',
+        'Railway project reconnect failed: token evidence rejected',
         'Railway project reconnect failed: integration activation changed',
       ]);
-      assert.equal(tokenRequests, 1, 'disabled grants do not exchange another code');
+      assert.equal(tokenRequests, 2, 'disabled grants do not exchange another code');
       authorize();
     }
     const digest = 'sha256:' + 'a'.repeat(64);
