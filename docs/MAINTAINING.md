@@ -717,7 +717,11 @@ Run `pnpm exec tsx scripts/sign-server-runner-distribution.ts NATIVE_DIRECTORY P
 to sign the four native packages and their launcher. It verifies the signatures
 locally and writes `server-native-distribution.json` for the exact Server npm
 pack candidate. The artifact base must serve the exact files and detached `.sig`
-files over HTTPS. Protect the private publisher key separately from the staging
+files over HTTPS. For GitHub Releases use the Platfolio repository's versioned
+download URLs. The hub follows one redirect to GitHub's release asset host and
+still verifies the digest and detached signature. Commit the verified native
+descriptor in the Server package manifest before tagging the release so the
+protected workflow packs those exact pins. Protect the private publisher key separately from the staging
 hub’s installation signing key.
 
 - For first sign-in, the operator runs `sudo platfolio-server-runner first-login PLACEMENT_ID` at a private terminal and opens the verified spoke over the LAN or VPN. The engine keeps the temporary credential and data on that server. Complete spoke-local Vault and mail setup, then pair the marketplace. Use `runuser -u platfolio-runner -- platfolio-server-runner doctor` for preflight status. For update and rollback, review the exact release and compatible retained recovery point. A runner that loses the hub pauses new writes until the same placement has been reconciled.
