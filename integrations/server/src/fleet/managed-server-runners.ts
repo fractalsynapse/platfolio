@@ -3,7 +3,8 @@ import {
   runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, signRunnerInstallProfile,
   type RunnerSchemas as Model,
 } from './server-runner-wire.ts';
-import type { RunnerDnsChallengeRecord } from '../../contracts/src/runner-dns-challenge.ts';
+import type { RunnerDnsChallengeRecord } from '../../../../packages/contracts/src/runner-dns-challenge.ts';
+import type { SharedServerFleetJournal } from './shared-server-fleet.ts';
 import type { ServerFabricPlacements } from './server-fabric-placement.ts';
 import { discoveryCredentialDigests, newRunnerDiscovery, type RunnerDiscoveryState } from './server-runner-discovery.ts';
 
@@ -52,6 +53,7 @@ export type ManagedServerRunners = {
   issuances: Record<string, Issuance>;
   runners: Record<string, ManagedRunner>;
   placements: ServerFabricPlacements;
+  sharedFleet?: SharedServerFleetJournal;
   tls?: Model['ServerRunnerTlsPolicy'];
   tlsOverrides: Record<string, Model['ServerRunnerTlsOverride']>;
   installerRequests: Record<string, { digest: string; revision: number; expiresAt: number }>;

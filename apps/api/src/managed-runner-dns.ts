@@ -1,9 +1,9 @@
 import type { DnsProofScope } from './runner-dns-broker.ts';
 import { randomUUID } from 'node:crypto';
 import type { RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
-import type { StoredRunnerDnsProof } from '../../../packages/workspaces/src/managed-server-runners.ts';
-import type { serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import type { StoredRunnerDnsProof } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import type { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 export type OpenRunnerDns = { owner: string; adapter: RunnerDnsChallengeAdapter; authoritative(record: RunnerDnsChallengeRecord): Promise<boolean> };
 type UseRunnerDns = <T>(target: Model['ServerRunnerProfileTarget'], proof: DnsProofScope, use: (connection: OpenRunnerDns) => Promise<T>) => Promise<T | undefined>;

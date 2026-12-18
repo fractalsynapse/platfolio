@@ -1,8 +1,8 @@
-import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
+import { validateAgainst, type SpecDocument } from '../../../../packages/api-contract/src/index.ts';
 import {
-  runnerDigest, runnerDiscoveryMatrix, runnerDiscoveryProfileBytes, runnerFingerprint, verifyRunnerDiscoveryProfile,
+  runnerCanonicalJson, runnerDigest, runnerDiscoveryMatrix, runnerDiscoveryProfileBytes, runnerFingerprint, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, type RunnerSchemas as Model,
-} from '@platfolio/workspaces/server-runner-wire';
+} from '../fleet/server-runner-wire.ts';
 
 const quote = (value: string) => "'" + value.replaceAll("'", "'\\''") + "'";
 
@@ -49,7 +49,7 @@ export function renderDiscoveryRunnerInstaller(installer: DiscoveryInstaller, sp
         pkg.publisherKeyId !== 'ed25519-' + runnerFingerprint(trust.publisherKey).slice('SHA256:'.length))) {
     throw new Error('The signed discovery download does not match the enabled Server release');
   }
-  const config = Buffer.from(JSON.stringify({ profile, profileDigest, signature, credential, issuerKey: trust.issuerKey,
+  const config = Buffer.from(runnerCanonicalJson({ profile, profileDigest, signature, credential, issuerKey: trust.issuerKey,
     publisherKey: trust.publisherKey, ...(trust.ownerEmail ? { ownerEmail: trust.ownerEmail } : {}) })).toString('base64');
   const pkgKey = (platform: string) => platform.replace('-', '_');
   return [

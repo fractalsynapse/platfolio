@@ -88,7 +88,7 @@ named fabrics described below once the matched revision is approved.
 
 ### Matched contract review
 
-The draft is Sitemap 0.1.18, OpenAPI 0.1.41, and MCP 0.1.29. The
+The maintainer approved [revision 1716ca50](https://github.com/fractalsynapse/platfolio/commit/1716ca50c04cb6545a492ae1498c181d54956a32) on December 18, 2026. It contains Sitemap 0.1.18, OpenAPI 0.1.41, and MCP 0.1.29. The
 Server-owned browser destinations are **Server runners**, **Fleet access**,
 **Review Server fleet change**, and **Fleet update**. The former discovery
 inventory URL redirects after checking the team. Recorded fabric and

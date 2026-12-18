@@ -1,3 +1,7 @@
+import { applyFleetReview, reviewFleetChange } from './fleet/review.ts';
+import { prepareFleetDownload, takeFleetDownload, verifyFleetLauncher } from './fleet/shared-fleet-installer.ts';
+import { admittedFleetRelease } from './fleet/admitted-release.ts';
+import { claimFleetOffer, convergeFleetRelease, fleetInventory, fleetRollout, issueFleetUpdate, listFleetOffers, observeFleetRunner } from './fleet/shared-server-fleet.ts';
 import { serverPayload, type ServerPayload } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import { openSshServerRunner } from './ssh.ts';
 import { serverConnection, serverDeployment, observedDeployment, type ServerConnection, type ServerDeployment } from './contract.ts';
@@ -44,6 +48,7 @@ function workspaceOrigins(name: string, suffix: string) {
 }
 
 export default defineRuntimeIntegration(() => ({
-  installation: { workspaceOrigins },
+  installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner,
+    prepareFleetDownload, takeFleetDownload, verifyFleetLauncher, applyFleetReview, reviewFleetChange } },
   hosting: { connect, openSshServerRunner },
 }));

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { loadSpec } from '@platfolio/api-contract';
-import { runnerDigest, runnerFingerprint, runnerRawKey, signRunnerInstallProfile, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { runnerDigest, runnerFingerprint, runnerRawKey, signRunnerInstallProfile, type RunnerSchemas as Model } from '../src/fleet/server-runner-wire.ts';
 import { renderConfiguredRunnerInstaller } from '../src/runner/installer.ts';
 
 test('configured installer is assembled only from the matching signed profile and pinned launcher', async () => {

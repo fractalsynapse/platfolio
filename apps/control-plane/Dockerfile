@@ -57,8 +57,9 @@ COPY apps/api/package.json apps/api/
 COPY apps/mcp/package.json apps/mcp/
 COPY apps/installation-worker/package.json apps/installation-worker/
 COPY apps/support-worker/package.json apps/support-worker/
+COPY integrations/server/package.json integrations/server/
 COPY pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api... --filter @platfolio/installation-worker... --filter @platfolio/support-worker...
+RUN pnpm install --frozen-lockfile --prod --filter @platfolio/api... --filter @platfolio/installation-worker... --filter @platfolio/support-worker... --filter @platfolio/server
 # The migrations are a runtime file, not a build-time extra: a deployment with PLATFOLIO_DB_MIGRATE=true cannot
 # migrate without `db/`, and `docker build` reports no problem when it is missing. The OpenAPI document no
 # longer needs its own COPY because it lives inside apps/control-plane (moved there with the app it governs),
@@ -77,6 +78,8 @@ COPY packages/accounts ./packages/accounts
 COPY packages/deployments ./packages/deployments
 COPY packages/teams ./packages/teams
 COPY packages/workspaces ./packages/workspaces
+COPY integrations/server/src/fleet ./integrations/server/src/fleet
+COPY integrations/server/src/runner/installer.ts ./integrations/server/src/runner/
 COPY packages/web-session ./packages/web-session
 COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane

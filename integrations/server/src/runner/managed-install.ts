@@ -1,3 +1,4 @@
+import type { FleetUpdaterState } from './fleet-update.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lchown, mkdir, open, readFile, stat } from 'node:fs/promises';
@@ -9,12 +10,14 @@ import { validateAgainst, validateResponse, type SpecDocument } from '@platfolio
 import {
   runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerInstallProfile, writeInstallationRunnerProof,
   type RunnerSchemas as Model,
-} from '@platfolio/workspaces/server-runner-wire';
+} from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, serverConfig, type ManagedEngineConfig } from './config.ts';
 import { docker, execute, hostSnapshot } from './preflight.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
+import { serverProxyImage } from './compose-proxy.ts';
+import { runnerVersion } from './preflight.ts';
 import { openIngress } from './ingress.ts';
-import { engineRequest, runnerHttp } from './http.ts';
+import { engineRequest, fleetRunnerHttp, runnerHttp } from './http.ts';
 import { activateRunnerCertificate, prepareRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
 
 const directory = '/var/lib/platfolio-server-runner';
@@ -90,7 +93,8 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
   await verifyHost(reviewed.target);
   const owner = await stat(directory);
   const { tls } = reviewed.target;
-  if (reviewed.target.scope.installationRole === 'hub') {
+  const shared = reviewed.target.fabricId.startsWith('fleet-');
+  if (reviewed.target.scope.installationRole === 'hub' || shared) {
     const config = await loadManagedEngineConfiguration().catch(error => {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     });
@@ -104,7 +108,9 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
     }
     const privateKey = approved?.privateKey ?? config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
     await jsonFile(paths.managedEngine, { settings, privateKey, installationId: reviewed.target.scope.installationId,
-      targetId: reviewed.target.targetId, installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
+      targetId: reviewed.target.targetId, ...(shared && approved?.receipt.bindingRevision ? { fleetId: reviewed.target.fabricId, scopeRole: reviewed.target.scope.installationRole,
+        native: reviewed.target.package, bindingRevision: approved.receipt.bindingRevision } : {}),
+      installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
     if (!approved) {
       await jsonFile(managedPaths.intent, { privateKey });
       await lchown(managedPaths.intent, owner.uid, owner.gid);
@@ -141,7 +147,8 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
   await atomicFile(managedPaths.setup, JSON.stringify(envelope));
   await lchown(managedPaths.setup, owner.uid, owner.gid);
   await execute('/usr/bin/systemctl', ['enable', '--now', 'platfolio-server-fabric-preflight.timer', 'platfolio-server-runner-enrollment.service',
-    ...(reviewed.target.scope.installationRole === 'hub' ? ['platfolio-server-engine.service'] : [])], { timeout: 30_000 });
+    ...(reviewed.target.scope.installationRole === 'hub' || shared ? ['platfolio-server-engine.service'] : []),
+    ...(shared ? ['platfolio-server-updater.timer'] : [])], { timeout: 30_000 });
 }
 
 export class ServerRunnerHttpError extends Error {
@@ -258,18 +265,19 @@ export async function runManagedRunner(contract: SpecDocument) {
   let nextRenewal = 0;
   let renewalBlocked = false;
   const managedHub = target.scope.installationRole === 'hub';
+  const shared = target.fabricId.startsWith('fleet-');
   let destinations: Record<string, number> = Object.create(null);
   let ready: Receipt | undefined;
   let polling = false;
   let engineSeenAt = 0;
-  const workTimer = managedHub ? setInterval(async () => {
+  const workTimer = managedHub || shared ? setInterval(async () => {
     if (polling) return;
     polling = true;
     try {
       const ports = JSON.parse(await engineRequest('/destinations')) as Record<string, number>;
       engineSeenAt = Date.now();
       destinations = Object.assign(Object.create(null), ports);
-      if (ready) {
+      if (ready && !shared) {
         const observed = await offerCapacity();
         if (observed) await dispatch({ receipt: ready, key }, observed);
       }
@@ -294,14 +302,18 @@ export async function runManagedRunner(contract: SpecDocument) {
                 body: { ...command, bindingRevision, installProfileDigest: current.installProfileDigest } }, identity) as
                 Promise<Model['ServerRunnerDnsChallengeReceipt']>);
             const fingerprint = new X509Certificate(candidate.certificate).fingerprint256;
-            if (!listener || active?.fingerprint256 !== fingerprint) {
+            if ((!shared && !listener) || active?.fingerprint256 !== fingerprint) {
               const changed = await activateRunnerCertificate(directory, candidate, async leaf => {
                 const staged = await stageCertificate(candidate, target);
-                if (listener) await listener.reload(staged);
+                if (shared) await engineRequest('/proxy', '{}');
+                else if (listener) await listener.reload(staged);
                 else listener = await openIngress(staged, () => destinations);
                 if (await servesCertificate(target, leaf)) return true;
-                if (activeMaterial) await listener.reload(await stageCertificate(activeMaterial, target));
-                else { listener.close(); listener = undefined; }
+                if (activeMaterial) {
+                  const previous = await stageCertificate(activeMaterial, target);
+                  if (shared) await engineRequest('/proxy', '{}');
+                  else await listener?.reload(previous);
+                } else if (listener) { listener.close(); listener = undefined; }
                 return false;
               });
               if (!changed) throw new Error('Managed certificate listener failed readback');
@@ -322,7 +334,7 @@ export async function runManagedRunner(contract: SpecDocument) {
           const heartbeat = await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: {
             bindingRevision, installProfileDigest: current.installProfileDigest, artifactDigest: target.package.artifactDigest,
             privateAddress: target.privateAddress, capacity: observation, preflight: {
-              service: !managedHub || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
+              service: !managedHub && !shared || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
               compose: preflight && Date.now() - Date.parse(preflight.checkedAt) < 90_000 ? preflight.compose : 'failed',
               storage: observation.availableStorageBytes >= 2147483648 ? 'passed' : 'failed',
               registry: await registryReachable() ? 'passed' : 'failed',
@@ -334,6 +346,18 @@ export async function runManagedRunner(contract: SpecDocument) {
             },
           } satisfies Model['ServerRunnerProfileHeartbeat'] }, identity) as Receipt;
           ready = heartbeat.state === 'ready' ? heartbeat : undefined;
+          if (shared && ingress && ready?.bindingRevision) {
+            const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
+            const installed = await engineRequest('/installed-release').then(value => JSON.parse(value) as FleetUpdaterState['installed']).catch(() => undefined);
+            const installedRelease = installed?.release ?? { integrationReleaseId: target.package.integrationReleaseId, version: runnerVersion,
+              bundleDigest: target.package.bundleDigest, nativeDescriptorDigest: target.package.descriptorDigest,
+              proxyDigest: serverProxyImage.split('@')[1]!, protocol: target.package.protocol };
+            const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
+              bindingRevision: ready.bindingRevision }, key);
+            await fleet('recordSharedServerFleetObservation', 'observations', { bindingRevision: ready.bindingRevision,
+              observedAt: new Date().toISOString(), capacity: observation, proxy: { ...proxy, state: 'verified' },
+              artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease }, randomUUID());
+          }
         }
       } else ready = undefined;
     } catch {

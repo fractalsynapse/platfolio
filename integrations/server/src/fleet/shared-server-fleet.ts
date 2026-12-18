@@ -1,0 +1,326 @@
+import type { SharedFleetDownload } from './shared-fleet-installer.ts';
+import { randomUUID } from 'node:crypto';
+import type { ManagedServerRunners } from './managed-server-runners.ts';
+import {
+  claimFabricPlacement, listFabricPlacementOffers, openFabricPlacement, placementCapacityIsCurrent,
+  projectFabricPlacement, recordFabricPlacement, type LiveFabricBinding, type ServerFabricPlacements,
+} from './server-fabric-placement.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from './server-runner-wire.ts';
+
+type Scope = Model['ServerRunnerIssuerScope'];
+type Release = Model['SharedServerFleetRelease'];
+type NativePackage = Model['ServerRunnerNativePackage'];
+type Delegation = Model['SharedServerFleetDelegation'];
+type Observation = Model['SharedServerFleetObservation'];
+type ServerView = Model['SharedServerFleetServer'];
+type Offer = Model['SharedServerFleetOfferInput'];
+type Assignment = Model['SharedServerFleetUpdateAssignment'];
+type Review = Model['ServerFabricPlacementPlan'];
+type RecordedRelease = { release: Release; native: Record<string, NativePackage> };
+type Update = NonNullable<Observation['update']>;
+
+export type SharedServerFleetJournal = {
+  id: string;
+  owner: Scope;
+  revision: number;
+  delegations: Record<string, Delegation>;
+  workloads: Record<string, { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string }>;
+  placements: ServerFabricPlacements;
+  observations: Record<string, Observation>;
+  rollouts: Record<string, { id: string; generation: number; desired: RecordedRelease; assignments: Record<string, Assignment>;
+    results: Record<string, Update>; retryGeneration?: Record<string, number>; serverSnapshot?: ServerView[] }>;
+  desiredRolloutId?: string;
+  activationRevision?: number;
+  downloads?: Record<string, SharedFleetDownload>;
+};
+
+const stamp = (now: number) => new Date(now).toISOString();
+const equals = (left: unknown, right: unknown) => runnerDocumentDigest(left) === runnerDocumentDigest(right);
+const failure = {
+  forbidden: { status: 403 }, missing: { status: 404 }, conflict: { status: 409 },
+  stale: { status: 412 }, invalid: { status: 422 },
+} as const;
+
+export function newSharedServerFleet(owner: Scope): SharedServerFleetJournal {
+  return { id: 'fleet-' + runnerDocumentDigest(owner).slice(7, 39), owner, revision: 1,
+    delegations: {}, workloads: {}, placements: {}, observations: {}, rollouts: {} };
+}
+
+export function projectFleetServer(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number):
+  ServerView | undefined {
+  const row = managed.runners[runnerId];
+  if (!row?.receipt.bindingRevision) return;
+  const observation = fleet.observations[runnerId];
+  const current = observation?.bindingRevision === row.receipt.bindingRevision ? observation : undefined;
+  const rollout = activeRollout(fleet);
+  const update = rollout?.results[runnerId];
+  const expired = !current || !placementCapacityIsCurrent(current.capacity, now) ||
+    now - Date.parse(current.observedAt) >= 90_000 || now - Date.parse(current.proxy.observedAt) >= 90_000;
+  let state: ServerView['state'] = 'checking';
+  if (row.receipt.state === 'revoked') state = 'revoked';
+  else if (current && expired || !current && row.receiptEvidenceAt && now - row.receiptEvidenceAt >= 90_000) state = 'offline';
+  else if (update?.state === 'rolled_back' || update?.state === 'blocked') state = update.state;
+  else if (update?.state === 'draining') state = 'draining';
+  else if (update?.state === 'applying') state = 'upgrading';
+  else if (rollout && current && !releaseMatches(rollout.desired, current)) state = 'queued';
+  else if (current && !expired && rollout && row.receipt.state === 'ready' && current.proxy.state === 'verified') state = 'ready';
+
+  const firstBlocker = update?.firstBlocker ?? current?.proxy.firstBlocker;
+  return { id: runnerId, hostname: row.host.hostname, bindingRevision: row.receipt.bindingRevision, state,
+    ...(current ? { observedAt: current.observedAt, capacity: current.capacity, observedRelease: current.installedRelease,
+      observedArtifactDigest: current.artifactDigest, proxy: current.proxy } : {}),
+    ...(firstBlocker ? { firstBlocker } : {}) };
+}
+
+function releaseMatches(desired: RecordedRelease, observation: Observation) {
+  return equals(desired.release, observation.installedRelease) &&
+    desired.release.proxyDigest === observation.proxy.imageDigest &&
+    Object.values(desired.native).some(native => native.artifactDigest === observation.artifactDigest);
+}
+
+function activeRollout(fleet: SharedServerFleetJournal) {
+  return fleet.desiredRolloutId ? fleet.rollouts[fleet.desiredRolloutId] : undefined;
+}
+
+function binding(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number): LiveFabricBinding | undefined {
+  const view = projectFleetServer(fleet, managed, runnerId, now);
+  if (!view?.capacity || view.state === 'revoked') return;
+  return { id: runnerId, revision: view.bindingRevision, fabricId: fleet.id, ready: view.state === 'ready', capacity: view.capacity };
+}
+
+function canUse(fleet: SharedServerFleetJournal, scope: Scope, delegationId: string) {
+  if (delegationId === fleet.id) return equals(scope, fleet.owner);
+  const delegation = fleet.delegations[delegationId];
+  return delegation?.state === 'active' && equals(scope, delegation.consumer);
+}
+
+export function changeFleetDelegation(fleet: SharedServerFleetJournal, actor: Scope, change: Model['SharedServerFleetChange']) {
+  if (change.expectedRevision !== fleet.revision) return failure.stale;
+  if (change.action === 'offer_delegation' && change.consumer) {
+    if (!equals(actor, fleet.owner) || equals(actor, change.consumer)) return failure.forbidden;
+    if (Object.values(fleet.delegations).some(row => row.state !== 'revoked' && equals(row.consumer, change.consumer))) return failure.conflict;
+    const row: Delegation = { id: randomUUID(), consumer: change.consumer, state: 'awaiting_acceptance', revision: 1 };
+    fleet.delegations[row.id] = row;
+    fleet.revision++;
+    return { status: 201, body: row } as const;
+  }
+  if ((change.action !== 'accept_delegation' && change.action !== 'revoke_delegation') || !change.delegationId) return failure.invalid;
+  const row = fleet.delegations[change.delegationId];
+  if (!row) return failure.missing;
+  if (change.action === 'accept_delegation') {
+    if (!equals(row.consumer, actor)) return failure.forbidden;
+    if (row.state !== 'awaiting_acceptance') return failure.conflict;
+    row.state = 'active';
+  } else {
+    if (!equals(fleet.owner, actor)) return failure.forbidden;
+    if (row.state === 'revoked') return failure.conflict;
+    row.state = 'revoked';
+  }
+  row.revision++;
+  fleet.revision++;
+  return { status: 200, body: row } as const;
+}
+
+/** Called with the consumer's verified interactive review, inside the fleet owner's journal transaction. */
+export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, input: Offer, reviewed: Review, now: number) {
+  if (!canUse(fleet, scope, input.delegationId)) return failure.forbidden;
+  const digest = runnerDocumentDigest([scope, input, reviewed]);
+  const previous = fleet.workloads[input.workloadId];
+  if (previous) {
+    if (!equals(previous.consumer, scope)) return failure.missing;
+    return previous.digest === digest ? { status: 200, body: previous } as const : failure.conflict;
+  }
+  const desired = activeRollout(fleet)?.desired.release;
+  if (!desired || fleet.revision !== reviewed.fabricRevision || fleet.id !== reviewed.fabricId ||
+      reviewed.servicePlanDigest !== input.servicePlanDigest || !equals(reviewed.resources, input.requirements) ||
+      desired.bundleDigest !== reviewed.integrationDigest) return failure.stale;
+  if (fleet.placements[input.operationId]) return failure.conflict;
+  if (!openFabricPlacement(fleet.placements, input.operationId, { scope, pin: input.desiredPin, planDigest: input.planDigest, review: reviewed }, now)) {
+    return failure.invalid;
+  }
+  const row = { id: input.workloadId, operationId: input.operationId, consumer: scope, delegationId: input.delegationId, digest };
+  fleet.workloads[row.id] = row;
+  return { status: 201, body: row } as const;
+}
+
+export function listFleetOffers(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
+  const runner = binding(fleet, managed, runnerId, now);
+  if (!runner) return [];
+  return Object.values(fleet.workloads).flatMap(row => {
+    const placement = fleet.placements[row.operationId];
+    if (!placement) return [];
+    return listFabricPlacementOffers({ [row.operationId]: placement }, runner, now)
+      .filter(offer => offer.mode === 'reconcile' || canUse(fleet, row.consumer, row.delegationId));
+  }).slice(0, 100);
+}
+
+export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string,
+  claim: Model['ServerFabricPlacementClaim'], requestKey: string, now: number) {
+  const runner = binding(fleet, managed, runnerId, now);
+  if (!runner) return failure.forbidden;
+  const workload = Object.values(fleet.workloads).find(row => fleet.placements[row.operationId]?.offerId === claim.offerId);
+  if (!workload) return failure.missing;
+  const previous = fleet.placements[workload.operationId]?.attempt;
+  if (!previous?.started && !canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+  // Include historical running reservations until their volumes and placements are adopted.
+  const reservations = Object.fromEntries([...Object.entries(managed.placements).map(([id, row]) => ['retained:' + id, row] as const),
+    ...Object.entries(fleet.placements)]);
+  return claimFabricPlacement(reservations, runner, claim, requestKey, now);
+}
+
+export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope, workloadId: string, now: number):
+  Model['SharedServerFleetWorkload'] | undefined {
+  const row = fleet.workloads[workloadId];
+  if (!row || !equals(row.consumer, scope)) return;
+  const placement = fleet.placements[row.operationId];
+  return placement && { id: row.id, operationId: row.operationId, placement: projectFabricPlacement(placement, now), routes: [] };
+}
+
+/** Desired release metadata comes from the admitted artifact, not the submitted request. */
+export function activateFleetRelease(fleet: SharedServerFleetJournal, desired: RecordedRelease, expectedRevision: number) {
+  if (activeRollout(fleet) && equals(activeRollout(fleet)!.desired, desired)) return activeRollout(fleet);
+  if (expectedRevision !== fleet.revision || Object.keys(desired.native).length !== 4 ||
+      Object.entries(desired.native).some(([platform, pkg]) => pkg.platform !== platform ||
+        pkg.integrationReleaseId !== desired.release.integrationReleaseId || pkg.bundleDigest !== desired.release.bundleDigest ||
+        pkg.descriptorDigest !== desired.release.nativeDescriptorDigest || pkg.protocol !== desired.release.protocol)) return;
+  const rollout = { id: randomUUID(), generation: ++fleet.revision, desired, assignments: {}, results: {} };
+  fleet.rollouts[rollout.id] = rollout;
+  fleet.desiredRolloutId = rollout.id;
+  return rollout;
+}
+
+export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
+  const rollout = activeRollout(fleet);
+  const row = managed.runners[runnerId];
+  const observed = fleet.observations[runnerId];
+  if (!rollout || !row?.receipt.bindingRevision || row.receipt.state === 'revoked' ||
+      !observed || observed.bindingRevision !== row.receipt.bindingRevision || releaseMatches(rollout.desired, observed)) return;
+  const result = rollout.results[runnerId];
+  if (result?.state === 'blocked' || result?.state === 'rolled_back') return;
+  const generation = rollout.retryGeneration?.[runnerId] ?? rollout.generation;
+  const previous = rollout.assignments[runnerId];
+  if (previous?.generation === generation && previous.bindingRevision === row.receipt.bindingRevision && Date.parse(previous.expiresAt) > now) return previous;
+  const nativePackage = rollout.desired.native[row.target.package.platform];
+  if (!nativePackage) return;
+  if (previous?.generation === generation && previous.bindingRevision === row.receipt.bindingRevision) {
+    previous.expiresAt = stamp(now + 15 * 60_000);
+    return previous;
+  }
+  const assignment: Assignment = { id: randomUUID(), fleetId: fleet.id, runnerId, bindingRevision: row.receipt.bindingRevision,
+    generation, desiredRelease: rollout.desired.release, nativePackage,
+    previousArtifactDigest: observed.artifactDigest, expiresAt: stamp(now + 15 * 60_000) };
+  rollout.assignments[runnerId] = assignment;
+  delete rollout.results[runnerId];
+  return assignment;
+}
+
+function currentObservation(input: Observation, now: number) {
+  return [input.observedAt, input.proxy.observedAt].every(time => {
+    const age = now - Date.parse(time);
+    return age >= -5000 && age < 90_000;
+  }) && placementCapacityIsCurrent(input.capacity, now);
+}
+
+export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string,
+  input: Observation, independentlyVerified: boolean, now: number) {
+  const row = managed.runners[runnerId];
+  if (!row?.receipt.bindingRevision || row.receipt.state === 'revoked') return failure.forbidden;
+  if (row.receipt.bindingRevision !== input.bindingRevision || !currentObservation(input, now)) return failure.stale;
+  const previous = fleet.observations[runnerId];
+  if (previous && Date.parse(input.observedAt) < Date.parse(previous.observedAt)) return failure.stale;
+
+  const rollout = activeRollout(fleet);
+  const desired = rollout?.desired;
+  if (!desired || ![desired, ...Object.values(fleet.rollouts).map(row => row.desired)].some(candidate =>
+    equals(candidate.release, input.installedRelease) && Object.values(candidate.native).some(native => native.artifactDigest === input.artifactDigest))) {
+    return failure.invalid;
+  }
+  const update = input.update;
+  if (update) {
+    const assignment = rollout?.assignments[runnerId];
+    const result = rollout?.results[runnerId];
+    if (!assignment || assignment.id !== update.assignmentId || assignment.generation !== update.generation ||
+        assignment.bindingRevision !== input.bindingRevision || Date.parse(assignment.expiresAt) <= now ||
+        update.sequence !== (result?.sequence ?? 0) + 1) return failure.stale;
+    if (update.state === 'verified' && (!releaseMatches(desired, input) || input.proxy.state !== 'verified') ||
+        update.state === 'rolled_back' && input.artifactDigest !== assignment.previousArtifactDigest) return failure.invalid;
+    const permitted = result?.state === 'draining' ? ['draining', 'applying', 'blocked'] :
+      result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
+        result ? [] : ['draining', 'blocked'];
+    if (!permitted.includes(update.state)) return failure.conflict;
+    if (update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
+      !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
+      return failure.conflict;
+    }
+  }
+
+  let deployment: { progress: Model['ServerFabricPlacementProgress']; assignment?: Model['ServerFabricAssignment'] } | undefined;
+  if (input.deployment) {
+    const event = input.deployment;
+    const placement = Object.values(fleet.placements).find(row => row.attempt?.assignment.id === event.assignmentId);
+    const workload = placement && Object.values(fleet.workloads).find(row => row.operationId === placement.operationId);
+    if (!placement || !workload) return failure.missing;
+    const runner = binding(fleet, managed, runnerId, now);
+    if (!runner || event.state === 'started' && !canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+    const placed = recordFabricPlacement(fleet.placements, runner, event, independentlyVerified, now);
+    if (!('body' in placed)) return placed;
+    deployment = placed.body;
+  }
+
+  fleet.observations[runnerId] = input;
+  if (rollout && update) rollout.results[runnerId] = update;
+  return { status: 200, body: { acceptedAt: stamp(now), fleetRevision: fleet.revision,
+    ...(deployment ? { deployment } : {}), ...(update ? { update: projectFleetServer(fleet, managed, runnerId, now)! } : {}) } } as const;
+}
+
+export function fleetInventory(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, consumer: Scope, now: number):
+  Model['SharedServerFleet'] | undefined {
+  const owner = equals(consumer, fleet.owner);
+  if (!owner && !Object.values(fleet.delegations).some(row => row.state === 'active' && equals(row.consumer, consumer))) return;
+  const desired = activeRollout(fleet)?.desired.release;
+  const servers = Object.keys(managed.runners).flatMap(id => {
+    const row = projectFleetServer(fleet, managed, id, now);
+    if (!row) return [];
+    if (owner) return [row];
+    if (row.state !== 'ready') return [];
+    return [{ id: row.id, hostname: 'available-server', bindingRevision: row.bindingRevision, state: row.state,
+      ...(row.capacity ? { capacity: { ...row.capacity,
+        gpus: (row.capacity.gpus ?? []).map((gpu, index) => ({ ...gpu, deviceId: 'device-' + (index + 1) })) } } : {}) }];
+  });
+  const awaitingApproval = owner ? Object.values(managed.discovery.registrations).flatMap(row =>
+    row.receipt.state === 'pending_approval' ? [{ id: row.receipt.runnerId, hostname: row.host.hostname }] : []) : [];
+  return { id: fleet.id, revision: fleet.revision, mode: owner ? 'owner' : 'delegated', servers, awaitingApproval,
+    ...(desired ? { desiredRelease: desired } : {}), ...(owner ? { delegations: Object.values(fleet.delegations).slice(0, 100) } : {}) };
+}
+
+export function convergeFleetRelease(managed: ManagedServerRunners, owner: Scope, desired: RecordedRelease, activationRevision: number, now: number) {
+  const fleet = managed.sharedFleet ?? newSharedServerFleet(owner);
+  if (!equals(fleet.owner, owner) || activationRevision < (fleet.activationRevision ?? 0)) return;
+  if (activationRevision === fleet.activationRevision && !equals(activeRollout(fleet)?.desired, desired)) return;
+  const previous = activeRollout(fleet);
+  if (previous && !equals(previous.desired, desired)) {
+    previous.serverSnapshot = Object.keys(managed.runners).flatMap(id => {
+      const row = projectFleetServer(fleet, managed, id, now);
+      return row ? [row] : [];
+    });
+  }
+  if (!activateFleetRelease(fleet, desired, fleet.revision)) return;
+  fleet.activationRevision = activationRevision;
+  managed.sharedFleet = fleet;
+  return fleet;
+}
+
+export function fleetRollout(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, consumer: Scope, rolloutId: string, now: number):
+  Model['SharedServerFleetRollout'] | undefined {
+  if (!equals(fleet.owner, consumer)) return;
+  const current = activeRollout(fleet);
+  const rollout = fleet.rollouts[rolloutId] ?? (current?.desired.release.integrationReleaseId === rolloutId ? current : undefined);
+  if (!rollout) return;
+  const servers = (rollout.serverSnapshot ?? Object.keys(managed.runners).flatMap(id => {
+    const row = projectFleetServer(fleet, managed, id, now);
+    return row ? [row] : [];
+  })).slice(0, 100);
+  const firstBlocker = servers.find(row => row.firstBlocker)?.firstBlocker;
+  return { id: rollout.id, revision: rollout.generation, desiredRelease: rollout.desired.release, servers,
+    ...(firstBlocker ? { firstBlocker } : {}) };
+}

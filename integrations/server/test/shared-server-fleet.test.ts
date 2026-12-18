@@ -1,0 +1,254 @@
+import assert from 'node:assert/strict';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import test from 'node:test';
+import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
+import {
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, issueFleetUpdate, listFleetOffers,
+  newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetWorkload, submitFleetOffer,
+} from '../src/fleet/shared-server-fleet.ts';
+import {
+  readFleetRunnerProof, runnerDiscoveryPlatforms, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
+  writeFleetRunnerProof, type RunnerSchemas as Model,
+} from '../src/fleet/server-runner-wire.ts';
+
+const now = Date.parse('2026-12-18T20:00:00Z');
+const stamp = (instant: number) => new Date(instant).toISOString();
+const digest = (digit: string) => 'sha256:' + digit.repeat(64);
+const hub = { installationId: 'hub', installationRole: 'hub', teamId: 'hosting' } as const;
+const spoke = { installationId: 'spoke', installationRole: 'spoke', teamId: 'apps' } as const;
+const outsider = { ...spoke, teamId: 'another-team' };
+const protocol = 'server-runner-discovery-v1' as const;
+const resources = { cpuMillis: 6000, memoryBytes: 16000, storageBytes: 16000 };
+const localhost = 'https://fleet.example';
+const runnerId = randomUUID();
+
+function release(version: string, digit: string) {
+  const release = { integrationReleaseId: 'release-' + version, version, bundleDigest: digest(digit),
+    nativeDescriptorDigest: digest('b'), proxyDigest: digest('c'), protocol };
+  const native = Object.fromEntries(runnerDiscoveryPlatforms.map(platform => [platform, {
+    platform, protocol, integrationReleaseId: release.integrationReleaseId, bundleDigest: release.bundleDigest,
+    descriptorDigest: release.nativeDescriptorDigest, launcher: localhost + '/launcher.sh', launcherDigest: digest('d'),
+    artifact: localhost + '/' + platform, artifactDigest: digest(digit), publisherKeyId: 'publisher',
+  } satisfies Model['ServerRunnerNativePackage']]));
+  return { release, native };
+}
+
+const previous = release('1.0.0', '1');
+const next = release('1.1.0', '2');
+
+function observation(installation = previous, observed = now): Model['SharedServerFleetObservation'] {
+  return { bindingRevision: 1, observedAt: stamp(observed), artifactDigest: installation.release.bundleDigest,
+    installedRelease: installation.release,
+    capacity: { observedAt: stamp(observed), sampleWindowSeconds: 20, cpuCores: 10, cpuUsedMillis: 1000,
+      memoryBytes: 64000, memoryUsedBytes: 8000, storageBytes: 512000, storageUsedBytes: 1000, availableStorageBytes: 511000 },
+    proxy: { state: 'verified', observedAt: stamp(observed), imageDigest: installation.release.proxyDigest, configurationDigest: digest('e') } };
+}
+
+function enrolled() {
+  const state = managedServerRunners();
+  const fleet = newSharedServerFleet(hub);
+  const host = { hostname: 'cp1.example', workspaceDomain: 'cp1.example', distribution: 'debian',
+    distributionVersion: '13', architecture: 'x86_64', runnerVersion: previous.release.version } as const;
+  state.runners[runnerId] = {
+    key: 'fixture',
+    receipt: { runnerId, scope: hub, targetId: 'target', fingerprint: 'fingerprint', installProfileDigest: digest('a'),
+      state: 'ready', bindingRevision: 1 },
+    host, receiptEvidenceAt: now,
+    target: { targetId: 'target', scope: hub, fabricId: fleet.id, label: 'cp1', hostname: host.hostname,
+      workspaceDomain: host.workspaceDomain, privateAddress: '10.0.0.10', tlsPolicyRevision: 1,
+      tls: { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' },
+      package: previous.native['debian-x86_64']!, issuer: localhost, api: localhost,
+      tlsSource: 'team_default', tlsOverrideRevision: 0,
+    },
+  };
+  assert.ok(activateFleetRelease(fleet, previous, fleet.revision));
+  assert.equal(observeFleetRunner(fleet, state, runnerId, observation(), false, now).status, 200);
+  return { fleet, state };
+}
+
+test('hub and authorized spoke claims compete for the same reservation after reload', () => {
+  const { fleet, state } = enrolled();
+  const offer = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', expectedRevision: fleet.revision, consumer: spoke });
+  assert.ok('body' in offer);
+  const accept = { action: 'accept_delegation', expectedRevision: fleet.revision, delegationId: offer.body.id } as const;
+  assert.equal(changeFleetDelegation(fleet, outsider, accept).status, 403);
+  assert.equal(changeFleetDelegation(fleet, spoke, accept).status, 200);
+
+  function work(id: string, subject: Model['ServerFabricPlacementSubject'], delegationId: string) {
+    const review: Model['ServerFabricPlacementPlan'] = {
+      policy: 'first_eligible', fabricId: fleet.id, fabricRevision: fleet.revision, subject,
+      servicePlanDigest: digest('f'), integrationDigest: previous.release.bundleDigest, serviceNames: ['web'],
+      resources, candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }],
+    };
+    const input: Model['SharedServerFleetOfferInput'] = { delegationId, operationId: 'operation-' + id, workloadId: id,
+      planDigest: digest('b'), servicePlanDigest: review.servicePlanDigest, requirements: resources,
+      desiredPin: { kind: 'release', releaseId: id, digest: digest('f') } };
+    return { input, review };
+  }
+  const hubWork = work('workspace', { kind: 'workspace', name: 'work', packageReleaseId: 'release' }, fleet.id);
+  const spokeWork = work('app', { kind: 'app_environment', appId: 'app', environment: 'staging', releaseId: 'release' }, offer.body.id);
+  assert.equal(submitFleetOffer(fleet, outsider, spokeWork.input, spokeWork.review, now).status, 403);
+  assert.equal(submitFleetOffer(fleet, hub, hubWork.input, hubWork.review, now).status, 201);
+  assert.equal(submitFleetOffer(fleet, spoke, spokeWork.input, spokeWork.review, now).status, 201);
+  const reloaded = structuredClone(fleet);
+  const [first, second] = listFleetOffers(reloaded, state, runnerId, now);
+  const claim = (item: Model['ServerFabricOffer']) => ({ bindingRevision: 1, offerId: item.id, planDigest: item.planDigest,
+    round: item.round, capacity: observation().capacity });
+  assert.equal(claimFleetOffer(reloaded, state, runnerId, claim(first!), 'workspace-claim', now).status, 201);
+  assert.equal(claimFleetOffer(reloaded, state, runnerId, claim(second!), 'app-claim', now).status, 422);
+  assert.equal(readFleetWorkload(reloaded, outsider, 'workspace', now), undefined);
+  assert.equal(readFleetWorkload(reloaded, hub, 'workspace', now)?.placement.state, 'reserved');
+  assert.equal(changeFleetDelegation(reloaded, hub, { action: 'revoke_delegation', expectedRevision: reloaded.revision, delegationId: offer.body.id }).status, 200);
+  assert.equal(claimFleetOffer(reloaded, state, runnerId, claim(second!), 'app-after-revoke', now).status, 403);
+  assert.equal(readFleetWorkload(reloaded, spoke, 'app', now)?.placement.state, 'offering');
+});
+
+test('a signed update belongs to one host and generation and can rejoin only after the pinned version verifies', () => {
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  assert.equal(projectFleetServer(fleet, state, runnerId, now)?.state, 'queued');
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now);
+  assert.ok(assignment);
+  const owner = generateKeyPairSync('ed25519');
+  const other = generateKeyPairSync('ed25519');
+  const envelope = signFleetUpdate(assignment, owner.privateKey);
+  assert.deepEqual(verifyFleetUpdate(envelope, runnerRawKey(owner.publicKey)), assignment);
+  assert.equal(verifyFleetUpdate(envelope, runnerRawKey(other.publicKey)), undefined);
+  const update = { assignmentId: assignment.id, generation: assignment.generation };
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 1, state: 'applying' } }, false, now).status, 409);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 1, state: 'draining' } }, false, now).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 2, state: 'applying' } }, false, now).status, 200);
+  assert.equal(projectFleetServer(fleet, state, runnerId, now)?.state, 'upgrading');
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 3, state: 'verified' } }, false, now).status, 422);
+  const fresh = now + 1000;
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(next, fresh),
+    update: { ...update, sequence: 3, state: 'verified' } }, false, fresh).status, 200);
+  assert.equal(projectFleetServer(fleet, state, runnerId, fresh)?.state, 'ready');
+});
+
+test('fleet-specific proof binds the encoded request, issuer and scoped key', () => {
+  const key = generateKeyPairSync('ed25519');
+  const other = generateKeyPairSync('ed25519');
+  const target = { method: 'POST' as const, path: '/fleet/claims', body: '{"claim":1}', requestKey: 'a-valid-request-key' };
+  const token = writeFleetRunnerProof(target, { fleetId: 'fleet-one', runnerId, bindingRevision: 2 }, localhost, key.privateKey, now);
+  const proof = readFleetRunnerProof(token, target, 'fleet-one', runnerId, localhost, now);
+  assert.ok(proof && verifyRunnerProof(proof, runnerRawKey(key.publicKey)));
+  assert.equal(verifyRunnerProof(proof, runnerRawKey(other.publicKey)), false);
+  assert.equal(readFleetRunnerProof(token, target, 'fleet-two', runnerId, localhost, now), undefined);
+  assert.equal(readFleetRunnerProof(token, { ...target, body: '{}' }, 'fleet-one', runnerId, localhost, now), undefined);
+  assert.equal(readFleetRunnerProof(token, target, 'fleet-one', runnerId, localhost, now + 60_000), undefined);
+});
+
+test('zero-argument downloads are single-use, bound to the requesting session and retain signed discovery', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { loadSpec } = await import('@platfolio/api-contract');
+  const { prepareFleetDownload, takeFleetDownload } = await import('../src/fleet/shared-fleet-installer.ts');
+  const { discoverRunnerChallenge } = await import('../src/fleet/server-runner-discovery.ts').then(module => ({
+    discoverRunnerChallenge: module.challengeDiscoveredRunner,
+  }));
+  const { runnerDigest, runnerFingerprint } = await import('../src/fleet/server-runner-wire.ts');
+  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const state = managedServerRunners();
+  const fleet = newSharedServerFleet(hub);
+  state.sharedFleet = fleet;
+  const issuer = generateKeyPairSync('ed25519');
+  const nativePublisher = generateKeyPairSync('ed25519');
+  const publisherKey = runnerRawKey(nativePublisher.publicKey);
+  const publisherKeyId = 'ed25519-' + runnerFingerprint(publisherKey).slice(7);
+  const launcher = 'test "$#" -eq 0\n';
+  const desired = release('1.0.0', '1');
+  const packages = Object.values(desired.native).map(pkg => ({ ...pkg, publisherKeyId, launcherDigest: runnerDigest(launcher) }));
+  desired.native = Object.fromEntries(packages.map(pkg => [pkg.platform, pkg]));
+  assert.ok(activateFleetRelease(fleet, desired, fleet.revision));
+  const distribution = { packages, launcher, publisherKey };
+  const id = randomUUID();
+  const actor = { id: 'owner', sessionDigest: digest('8'), email: 'owner@example.test' };
+  const prepared = prepareFleetDownload(state, id, fleet.revision, 'idempotent-download', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now);
+  assert.ok('body' in prepared);
+  assert.equal(prepared.body.download.href, localhost + '/installer/' + id);
+  assert.equal(takeFleetDownload(state, id, { ...actor, sessionDigest: digest('7') }, issuer.privateKey, distribution, spec, now).status, 404);
+  const delivered = takeFleetDownload(state, id, actor, issuer.privateKey, distribution, spec, now);
+  assert.ok('body' in delivered);
+  assert.equal(runnerDigest(delivered.body), prepared.body.digest);
+  assert.equal(takeFleetDownload(state, id, actor, issuer.privateKey, distribution, spec, now).status, 412);
+  const encoded = /^profile_envelope='([^']+)'/m.exec(delivered.body)?.[1];
+  assert.ok(encoded);
+  const { profileDigest, credential } = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as { profileDigest: string; credential: string };
+  assert.equal(JSON.stringify(state).includes(credential), false);
+  const host = { hostname: 'cp1.example', architecture: 'x86_64', distribution: 'debian', distributionVersion: '13',
+    runnerVersion: '1.0.0', addresses: ['10.0.0.10'], listenerAddress: '10.0.0.10', artifactDigest: packages[0]!.artifactDigest } as const;
+  const challenge = discoverRunnerChallenge(state, credential, { protocol, installProfileDigest: profileDigest,
+    signingPublicKey: runnerRawKey(generateKeyPairSync('ed25519').publicKey), host: { ...host, addresses: [...host.addresses] } }, now);
+  assert.equal(challenge?.status, 201);
+});
+
+test('the browser and MCP capability declarations are locked to the approved operation schemas', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const { readProductContract, approvedProductContribution } = await import('@platfolio/api-contract/product');
+  const [{ default: verify }, sitemap, openapi, mcp] = await Promise.all([
+    import('../../../apps/api/src/product-contribution.ts').then(module => ({ default: module.productContributionPolicy })),
+    ...['sitemap', 'openapi', 'mcp'].map(name => readFile(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8')),
+  ] as const);
+  const contract = readProductContract({ sitemap: sitemap as string, openapi: openapi as string, mcp: mcp as string });
+  const contribution = approvedProductContribution(contract, '@platfolio/server');
+  assert.ok(contribution);
+  assert.ok(contribution.operationIds.includes('recordSharedServerFleetObservation'));
+  assert.equal(contribution.tools.some(tool => /installer|claim|update_assignment/.test(tool)), false);
+  const { runtimeIntegrationManifest } = await import('../../../packages/contracts/src/runtime-integration.ts');
+  const manifest = runtimeIntegrationManifest.parse({
+    name: '@platfolio/server', version: '1.0.0', platfolioIntegration: {
+      format: 1, sdk: '^1.0.0', entry: './dist/index.mjs', productContribution: contribution,
+      capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }],
+        permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
+    },
+  });
+  const check = verify(contract);
+  assert.equal(check(manifest), true);
+  assert.equal(check({ ...manifest, name: '@platfolio/another' }), false);
+  assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
+    productContribution: { ...contribution, operationIds: [...contribution.operationIds, 'approvePlan'] } } }), false);
+  assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
+    productContribution: { ...contribution, schemaDigest: digest('a') } } }), false);
+});
+
+test('updater waits for active writes, restores the previous signed package and replays a lost terminal report', async () => {
+  const { convergeFleetRunner } = await import('../src/runner/fleet-update.ts');
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now);
+  assert.ok(assignment);
+  const savedPrevious = { release: previous.release, native: previous.native['debian-x86_64']! };
+  let original = { generation: assignment.generation - 1, installed: savedPrevious } as
+    import('../src/runner/fleet-update.ts').FleetUpdaterState;
+  let busy = true;
+  let lostReply = true;
+  const packageWrites: string[] = [];
+  const reports: string[] = [];
+  const updater = {
+    async activeWrites() { return busy; },
+    async retain(pkg: Model['ServerRunnerNativePackage']) { assert.ok(pkg.artifactDigest); },
+    async install(pkg: Model['ServerRunnerNativePackage']) { packageWrites.push(pkg.artifactDigest); },
+    async healthy(installed: typeof savedPrevious) { return installed.release.version === previous.release.version; },
+    async save(nextState: typeof original) { original = structuredClone(nextState); },
+    async report(_assignment: typeof assignment, status: string) {
+      reports.push(status);
+      if (status === 'rolled_back' && lostReply) throw new Error('receipt unavailable');
+    },
+  };
+  assert.equal(await convergeFleetRunner(original, assignment, updater), 'draining');
+  assert.deepEqual(packageWrites, []);
+  busy = false;
+  await assert.rejects(convergeFleetRunner(original, assignment, updater), /receipt unavailable/);
+  assert.equal(original.outcome?.status, 'rolled_back');
+  assert.deepEqual(packageWrites, [next.release.bundleDigest, previous.release.bundleDigest]);
+  lostReply = false;
+  assert.equal(await convergeFleetRunner(original, assignment, updater), 'rolled_back');
+  assert.equal(original.outcome, undefined);
+  assert.deepEqual(packageWrites, [next.release.bundleDigest, previous.release.bundleDigest]);
+  assert.deepEqual(reports, ['draining', 'draining', 'applying', 'rolled_back', 'rolled_back']);
+});

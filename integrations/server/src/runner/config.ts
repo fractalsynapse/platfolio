@@ -31,6 +31,10 @@ const managedEngineConfig = z.strictObject({
   privateKey: runnerIdentity.shape.privateKey,
   installationId: z.string().min(1).max(160),
   targetId: z.string().min(1).max(160),
+  scopeRole: z.enum(['hub', 'spoke']).optional(),
+  fleetId: z.string().regex(/^fleet-[a-f0-9]{32}$/).optional(),
+  bindingRevision: z.number().int().positive().optional(),
+  native: z.unknown().optional(),
   installProfileDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
 });
 export type ManagedEngineConfig = z.infer<typeof managedEngineConfig>;
@@ -41,6 +45,7 @@ export const paths = {
   contract: '/usr/share/platfolio-server-runner/openapi.yaml',
   identity: '/var/lib/platfolio-server-runner/identity.json',
   engine: '/var/lib/platfolio-server-engine',
+  updater: '/var/lib/platfolio-server-updater',
   socket: '/run/platfolio-server-engine/control.sock',
 };
 

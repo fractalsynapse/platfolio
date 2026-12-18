@@ -3,10 +3,10 @@ import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
-import { discoveryAcmeAuthority } from '../../../packages/workspaces/src/server-runner-discovery.ts';
-import { openManagedRollout } from '../../../packages/workspaces/src/managed-server-runners.ts';
-import { missing, stamp, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { discoveryAcmeAuthority } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
+import { openManagedRollout } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import { missing, stamp, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import type { Operator } from './operator.ts';
 
 export type ManagedRunnerReview = { kind: 'managed-server-runner-rollout'; plan: Model['Plan']; createdAt: string };

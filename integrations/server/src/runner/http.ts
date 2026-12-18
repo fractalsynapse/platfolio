@@ -1,7 +1,7 @@
-import { createPrivateKey } from 'node:crypto';
+import { createPrivateKey, type KeyObject } from 'node:crypto';
 import { request as localRequest } from 'node:http';
 import { validateResponse, type SpecDocument } from '@platfolio/api-contract';
-import { writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { paths } from './config.ts';
 
 const channel = '/api/v2/bridge/server-runners/';
@@ -49,3 +49,21 @@ export function engineRequest(path: string, body?: string) {
 
 export const enrollmentPath = 'enrollment-challenges';
 export type { Model };
+
+export function fleetRunnerHttp(api: string, contract: SpecDocument,
+  binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
+  return async (name: string, endpoint: 'work' | 'claims' | 'observations', input?: object, requestKey?: string) => {
+    const path = '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
+      '/runners/' + encodeURIComponent(binding.runnerId) + '/' + endpoint;
+    const body = input ? JSON.stringify(input) : '';
+    const method = input ? 'POST' : 'GET';
+    const proof = writeFleetRunnerProof({ method, path, body, ...(requestKey ? { requestKey } : {}) }, binding, api, key, Date.now());
+    const response = await fetch(new URL(path, api), { method, redirect: 'error', signal: AbortSignal.timeout(12_000),
+      headers: { authorization: 'Bearer ' + proof, ...(input ? { 'Content-Type': 'application/json' } : {}),
+        ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(input ? { body } : {}) });
+    if (!response.ok) throw new Error('Fleet request failed with status ' + response.status);
+    const value: unknown = await response.json();
+    if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Fleet returned a mismatched protocol response');
+    return value;
+  };
+}

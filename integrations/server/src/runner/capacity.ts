@@ -1,6 +1,6 @@
 import { availableParallelism, cpus, freemem, totalmem } from 'node:os';
 import { statfs } from 'node:fs/promises';
-import type { RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 
 type Capacity = Model['ServerRunnerObservedCapacity'];
 

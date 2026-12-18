@@ -1,9 +1,11 @@
+import type { FleetUpdaterState } from './fleet-update.ts';
+import { composeServerProxy } from './compose-proxy.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob } from '@platfolio/workspaces/server-runner-wire';
+import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob } from '../fleet/server-runner-wire.ts';
 import { captureCheckpoint, restoreCheckpoint } from './checkpoints.ts';
 import { composeCommand, fetchSpokeBundle, localSpokeSecrets, projectName, serverCompose, type Bundle } from './compose.ts';
 import { jsonFile, loadConfiguration, loadManagedEngineConfiguration, paths, readIdentity, secureDirectory, type ManagedEngineConfig, type ServerConfig } from './config.ts';
@@ -93,7 +95,7 @@ function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: P
 }
 
 async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
-  http: ReturnType<typeof runnerHttp>, destinations: Destinations) {
+  http: ReturnType<typeof runnerHttp>, destinations: Destinations, refreshProxy?: () => Promise<unknown>) {
   const location = join(paths.engine, job.reviewed.placement.placementId);
   const project = projectName(job.reviewed.placement.placementId);
   const activeFile = join(location, 'active.json');
@@ -165,6 +167,7 @@ async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
     await jsonFile(join(location, 'compose.json'), serverCompose(bundle, job, settings, secrets));
     await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
     Object.assign(destinations, await localDestinations(location, project, next, fence.signal));
+    await refreshProxy?.();
     for (let checks = 0; checks < 30; checks++) {
       if (await verifyLocal(location, project, next, fence.signal)) {
         await jsonFile(activeFile, next);
@@ -211,20 +214,35 @@ async function restoreDestinations() {
 type SelectedJob = { job: Job; http: ReturnType<typeof runnerHttp> };
 
 async function listenEngine(settings: ServerConfig, contract: SpecDocument, destinations: Destinations,
-  select: (input: string) => Promise<SelectedJob | undefined>, legacyHealth = false) {
+  select: (input: string) => Promise<SelectedJob | undefined>, legacyHealth = false,
+  proxy?: { refresh: () => Promise<unknown>; read: () => Model['SharedServerFleetProxyObservation'] | undefined }) {
   let work: Promise<unknown> | undefined;
   await unlink(paths.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const server = createServer({ requestTimeout: 12000, maxHeaderSize: 4096 }, async (request, response) => {
     try {
       if (legacyHealth && request.url === '/health' && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(await hostPreflight(settings, paths.engine)));
+      } else if (proxy && request.url === '/installed-release' && request.method === 'GET') {
+        const installed = (await readRecord<FleetUpdaterState>(join(paths.updater, 'state.json')))?.installed;
+        if (!installed) response.writeHead(404).end();
+        else response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(installed));
+      } else if (proxy && request.url === '/active' && request.method === 'GET') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ busy: Boolean(work) }));
       } else if (request.url === '/destinations' && request.method === 'GET') {
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(destinations));
+      } else if (proxy && request.url === '/proxy' && request.method === 'POST') {
+        await envelope(request);
+        await proxy.refresh();
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(proxy.read()));
+      } else if (proxy && request.url === '/proxy' && request.method === 'GET') {
+        const status = proxy.read();
+        if (!status) response.writeHead(404).end();
+        else response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(status));
       } else if (request.url === '/job' && request.method === 'POST') {
         if (work) { response.writeHead(409).end(); return; }
         const selected = await select(await envelope(request));
         if (!selected || work) { response.writeHead(403).end(); return; }
-        work = runJob(selected.job, settings, contract, selected.http, destinations).finally(() => { work = undefined; });
+        work = runJob(selected.job, settings, contract, selected.http, destinations, proxy?.refresh).finally(() => { work = undefined; });
         response.writeHead(202).end();
       } else response.writeHead(404).end();
     } catch { response.writeHead(422).end(); }
@@ -260,6 +278,7 @@ export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngin
   const { assignment: signedAssignment, job: signedJob } = JSON.parse(input) as { assignment?: string; job?: string };
   if (typeof signedJob !== 'string') return;
   const { settings, installationId } = config;
+  if (config.scopeRole === 'spoke') return;
   const value = verifyRunnerJob(signedJob, settings.jobKey);
   if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerJob' }, value).ok) return;
   const { runnerId } = value as Job;
@@ -286,5 +305,20 @@ export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngin
 export async function startManagedServerEngine(contract: SpecDocument) {
   const config = await loadManagedEngineConfiguration();
   const destinations = await restoreDestinations();
-  await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input));
+  let applying: Promise<unknown> | undefined;
+  let observation: Model['SharedServerFleetProxyObservation'] | undefined;
+  const proxy = config.fleetId ? {
+    read: () => observation,
+    refresh: () => {
+      if (!applying) applying = composeServerProxy(paths.engine, config.settings, Object.entries(destinations).map(([host, port]) => ({ host, port })))
+        .then(value => { observation = value; }).finally(() => { applying = undefined; });
+      return applying;
+    },
+  } : undefined;
+  await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input), false, proxy);
+  if (proxy) {
+    const restore = () => void proxy.refresh().catch(() => undefined);
+    restore();
+    setInterval(restore, 45_000).unref();
+  }
 }

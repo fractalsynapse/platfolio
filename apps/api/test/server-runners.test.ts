@@ -1,3 +1,7 @@
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { approvedProductContribution, readProductContract } from '@platfolio/api-contract/product';
+import { serverProxyImage } from '../../../integrations/server/src/runner/compose-proxy.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
@@ -13,25 +17,34 @@ import { managedWorkspaceJob } from '../../../integrations/server/src/runner/eng
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
-import { runnerLedger } from '../../../packages/workspaces/src/server-runner-state.ts';
+import { runnerLedger } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
-  verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+  verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
-async function serverAdapter(publisher: string) {
+async function serverAdapter(publisher: string, launcher?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-server-adapter-'));
   try {
     const name = '@platfolio/server';
     const version = '1.0.0';
+    const productContribution = launcher ? approvedProductContribution(readProductContract({
+      sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
+      openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
+      mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+    }), name) : undefined;
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
-      format: 1, sdk: '1.0.0', entry: './index.mjs', nativeDistribution: {
+      format: 1, sdk: '1.0.0', entry: './index.mjs', ...(productContribution ? { productContribution } : {}), nativeDistribution: {
+        ...(launcher ? { proxyImage: serverProxyImage } : {}),
         publisherKeyId: 'ed25519-' + runnerFingerprint(publisher).slice('SHA256:'.length),
-        targets: runnerDiscoveryPlatforms.map(platform => ({ platform, launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: 'sha256:' + 'b'.repeat(64),
+        targets: runnerDiscoveryPlatforms.map(platform => ({ platform, launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: launcher ? runnerDigest(launcher) : 'sha256:' + 'b'.repeat(64),
           artifact: 'https://fixtures.example.test/runner/' + platform, artifactDigest: 'sha256:' + 'b'.repeat(64), protocol: runnerDiscoveryProtocol })),
       }, capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }, { role: 'spoke', process: 'api' }],
         permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
     } }));
-    await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
+    if (launcher) await build({ entryPoints: [fileURLToPath(new URL('../../../integrations/server/src/index.ts', import.meta.url))],
+      outfile: join(directory, 'index.mjs'), platform: 'node', format: 'esm', bundle: true,
+      banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
+    else await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
     const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: directory, encoding: 'utf8' }));
     const tarball = await readFile(join(directory, filename));
     return inspectIntegrationTarball({ name, version }, tarball, integrationTarballIntegrity(tarball));
@@ -436,4 +449,95 @@ test('a spoke signs its own authenticated discovery downloads and rejects out-of
   assert.deepEqual(installer.profile.scope, { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: path.teamId });
   assert.equal(installer.profile.api, env.PLATFOLIO_API_ORIGIN);
   assert.ok(verifyRunnerDiscoveryProfile(installer, publisher));
+});
+
+test('assembled hub gates the shared fleet, protects the signed download and reuses interactive approval', async t => {
+  const identity = createIdentityFixture();
+  const issuer = generateKeyPairSync('ed25519');
+  const publisher = generateKeyPairSync('ed25519');
+  const launcher = 'test "$#" -eq 0\n';
+  const artifact = await serverAdapter(runnerRawKey(publisher.publicKey), launcher);
+  const apiOrigin = 'https://shared-fleet-api.example.test';
+  const env = {
+    HOST: '127.0.0.1', PORT: '0', PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_SITE_ORIGIN: 'https://shared-fleet.example.test',
+    PLATFOLIO_INSTALLATION_ID: 'shared-fleet-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
+    PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: issuer.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner',
+      releaseKey: runnerRawKey(publisher.publicKey), jobKey: runnerRawKey(issuer.publicKey) }),
+  };
+  const config = configFromEnv(env);
+  const request: typeof fetch = async input => {
+    const url = String(input);
+    if (url === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    if (url === 'https://fixtures.example.test/runner/launch.sh') return new Response(launcher);
+    if (url === 'https://fixtures.example.test/runner/launch.sh.sig') return new Response(sign(null, Buffer.from(launcher), publisher.privateKey));
+    return new Response(null, { status: 404 });
+  };
+  let releaseId: string;
+  const gateway = await boot(config, request, [{
+    id: 'shared-fleet-fixture', requires: ['store'],
+    async onBoot({ store }) {
+      const release = await store.runtimeIntegrations.retain(artifact);
+      const published = { ...release, placement: 'hub_and_spokes' as const, publisher: 'Platfolio', publishedAt: new Date().toISOString() };
+      await store.runtimeIntegrations.retainPublication(published);
+      releaseId = release.id;
+    },
+  }, productGateway(config, env, request)]);
+  t.after(() => gateway.stop());
+  const origin = 'http://127.0.0.1:' + gateway.address.port;
+  const client = createProductClient({ baseUrl: origin + '/api/v2' });
+  const auth = (subject: string, sid: string) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
+    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000), email: 'owner@example.test', email_verified: true,
+  } }) });
+  const owner = auth('owner', 'enrollment-browser');
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const team = await client.POST('/teams', { headers: owner, params: { header: header() },
+    body: { slug: 'fleet-fixture', displayName: 'Shared fleet test team' } });
+  assert.equal(team.response.status, 201);
+  const path = { teamId: team.data!.id };
+  const operation = '/extensions/server/teams/{teamId}/fleet';
+  const read = () => client.GET(operation, { headers: owner, params: { path } });
+  assert.equal((await read()).response.status, 404);
+
+  async function apply(plan: Model['Plan']) {
+    const params = { path: { planId: plan.id }, header: header() };
+    const approval = await client.POST('/plans/{planId}/approvals', { headers: owner, params, body: { digest: plan.digest } });
+    assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+    return client.POST('/plans/{planId}/applications', { headers: owner, params,
+      body: { digest: plan.digest, approvalId: approval.data!.id } });
+  }
+
+  const enable = await client.POST('/teams/{teamId}/integrations/plans', { headers: owner, params: { path, header: header() },
+    body: { package: '@platfolio/server', action: 'enable', releaseId: releaseId!, expectedRevision: 0 } });
+  assert.equal(enable.response.status, 201, JSON.stringify(enable.error));
+  assert.equal((await apply(enable.data!)).response.status, 202);
+  const fleet = await read();
+  assert.equal(fleet.response.status, 200, JSON.stringify(fleet.error));
+  assert.equal(fleet.data?.desiredRelease?.version, '1.0.0');
+  assert.deepEqual(fleet.data?.awaitingApproval, []);
+  const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
+  assert.equal(stranger.response.status, 404);
+
+  const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
+  const download = origin + new URL(prepared.data!.download.href).pathname;
+  assert.equal((await fetch(download, { headers: auth('owner', 'other-session') })).status, 404);
+  const delivered = await fetch(download, { headers: owner });
+  assert.equal(delivered.status, 200);
+  assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
+  assert.equal(runnerDigest(await delivered.text()), prepared.data!.digest);
+  assert.equal((await fetch(download, { headers: owner })).status, 412);
+
+  const proposed = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
+    headers: owner, params: { path, header: header() }, body: { action: 'offer_delegation', expectedRevision: fleet.data!.revision,
+      consumer: { installationId: 'another-installation', installationRole: 'spoke', teamId: 'another-team' } },
+  });
+  assert.equal(proposed.response.status, 201, JSON.stringify(proposed.error));
+  assert.equal((await read()).data?.delegations?.length, 0);
+  assert.equal((await apply(proposed.data!)).response.status, 202);
+  assert.equal((await read()).data?.delegations?.[0]?.state, 'awaiting_acceptance');
 });

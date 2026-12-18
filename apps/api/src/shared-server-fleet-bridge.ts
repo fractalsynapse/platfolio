@@ -1,0 +1,117 @@
+import type { KeyObject } from 'node:crypto';
+import { validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
+import type { ProductContract } from '@platfolio/api-contract/product';
+import type { KernelContext } from '@platfolio/kernel';
+import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import {
+  claimFleetOffer, issueFleetUpdate, listFleetOffers, observeFleetRunner,
+} from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
+import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import {
+  readFleetRunnerProof, runnerDigest, signFabricAssignment, signFleetUpdate, verifyRunnerProof, type RunnerSchemas as Model,
+} from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { productProblem } from './product-problem.ts';
+import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
+import { runnerIntegrationScope } from './server-native-release.ts';
+
+const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation'] as const;
+type Name = typeof names[number];
+type Handler = {
+  listFleetOffers: typeof listFleetOffers;
+  issueFleetUpdate: typeof issueFleetUpdate;
+  claimFleetOffer: typeof claimFleetOffer;
+  observeFleetRunner: typeof observeFleetRunner;
+};
+
+export function sharedServerFleetBridge(contract: ProductContract, context: KernelContext,
+  runtime: ReturnType<typeof runtimeIntegrations>, installationId: string, api: string, issuerKey: KeyObject, clock = Date.now) {
+  const store = context.store.serverRunners;
+  const state = serverRunnerState(store, installationId, api, clock);
+  return names.map(name => {
+    const operation = contract.operations.get(name);
+    if (!operation?.security.includes('ServerFleetRunnerProof') || operation.contributionOwner !== '@platfolio/server') {
+      throw new Error('Shared fleet runner routes require the reviewed product contribution');
+    }
+    const method = name === 'getSharedServerFleetRunnerWork' ? 'GET' : 'POST';
+    const parameters = declaredParameters(contract.api, operation);
+    const keyHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Idempotency-Key');
+    return { method, path: operationPath(contract.base, operation), async request(request: Request, groups: Groups) {
+      try {
+        const parametersResult = validateParameters(contract.api, parameters.filter(parameter => parameter.in !== 'header'), groups);
+        if (!parametersResult.valid || request.method !== method) return productProblem(400);
+        const token = /^Bearer ([A-Za-z0-9_.-]+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
+        if (!token) return productProblem(401);
+        const requestKey = request.headers.get('Idempotency-Key');
+        if (keyHeader && !validateAgainst(contract.api, keyHeader.schema, requestKey).ok) return productProblem(400);
+        const body = await request.text();
+        const url = new URL(request.url);
+        const { fleetId, runnerId } = parametersResult.input.path as { fleetId: string; runnerId: string };
+        const proof = readFleetRunnerProof(token, { method, path: url.pathname + url.search, body,
+          ...(requestKey ? { requestKey } : {}) }, fleetId, runnerId, api, clock());
+        if (!proof) return productProblem(401);
+        const team = await store.teamForCode(installationId, runnerDigest('fleet:' + fleetId));
+        if (!team) return productProblem(404);
+        const saved = (await state.read(team)).managed;
+        const fleet = saved.sharedFleet;
+        const row = saved.runners[runnerId];
+        if (fleet?.id !== fleetId || !row || !verifyRunnerProof(proof, row.key)) return productProblem(401);
+        const payload: unknown = body ? JSON.parse(body) : undefined;
+        if (method === 'GET' ? body !== '' : !validateRequestBody(contract.api, name, payload).ok) return productProblem(400);
+        const outcome = await runtime.use(runnerIntegrationScope(fleet.owner), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
+          const release = await context.store.runtimeIntegrations.release(pin.releaseId);
+          if (!release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds.includes(name)) return;
+          const handlers = (binding as { fleet?: Handler }).fleet;
+          if (!handlers) return;
+          const inputDigest = runnerDigest(body);
+          return state.change(team, undefined, ({ managed, nonces, requests }, now) => {
+            const current = managed.sharedFleet;
+            const runner = managed.runners[runnerId];
+            const jti = 'fleet:' + proof.claims.jti;
+            if (!current || current.id !== fleetId || !runner || runner.receipt.state === 'revoked' || runner.key !== row.key ||
+                proof.claims.exp * 1000 <= now || proof.claims.bindingRevision !== runner.receipt.bindingRevision || nonces[jti]) {
+              return { status: 401 } as const;
+            }
+            nonces[jti] = proof.claims.exp * 1000;
+            if (current.activationRevision !== pin.revision) return { status: 412 } as const;
+            const replayKey = requestKey && runnerDigest(JSON.stringify([name, runnerId, requestKey]));
+            const previous = replayKey ? requests[replayKey] : undefined;
+            if (previous) return previous.digest === inputDigest ? previous.reply as ReturnType<typeof dispatch> : { status: 409 } as const;
+            const response = dispatch(name, handlers, current, managed, runnerId, payload, requestKey, issuerKey, now);
+            if (replayKey && 'body' in response && name === 'recordSharedServerFleetObservation') {
+              requests[replayKey] = { digest: inputDigest, expiresAt: now + 15 * 60_000, reply: response };
+            }
+            return response;
+          });
+        });
+        if (!outcome) return productProblem(404);
+        if (!('body' in outcome)) return productProblem(outcome.status);
+        if (!validateResponse(contract.api, name, outcome.status, outcome.body).ok) return productProblem(503);
+        return Response.json(outcome.body, { status: outcome.status, headers: { 'Cache-Control': 'no-store' } });
+      } catch (error) {
+        return productProblem(error instanceof SyntaxError ? 400 : 503);
+      }
+    } };
+  });
+}
+
+function dispatch(name: Name, handlers: Handler, fleet: Parameters<typeof listFleetOffers>[0],
+  managed: Parameters<typeof listFleetOffers>[1], runnerId: string, payload: unknown, requestKey: string | null,
+  issuerKey: KeyObject, now: number) {
+  if (name === 'getSharedServerFleetRunnerWork') {
+    const update = handlers.issueFleetUpdate(fleet, managed, runnerId, now);
+    return { status: 200, body: { fleetRevision: fleet.revision, offers: handlers.listFleetOffers(fleet, managed, runnerId, now),
+      ...(update ? { updateAssignment: signFleetUpdate(update, issuerKey) } : {}) } satisfies Model['SharedServerFleetRunnerWork'] } as const;
+  }
+  if (name === 'claimSharedServerFleetWork') {
+    const result = handlers.claimFleetOffer(fleet, managed, runnerId, payload as Model['ServerFabricPlacementClaim'], requestKey!, now);
+    return 'body' in result ? { status: result.status, body: { signedAssignment: signFabricAssignment(result.body, issuerKey) } } as const : result;
+  }
+  const result = handlers.observeFleetRunner(fleet, managed, runnerId, payload as Model['SharedServerFleetObservation'], false, now);
+  if (!('body' in result)) return result;
+  const { deployment, ...receipt } = result.body;
+  const body: Model['SharedServerFleetObservationReceipt'] = { ...receipt,
+    ...(deployment ? { deployment: { progress: deployment.progress,
+      ...(deployment.assignment ? { renewedLease: { signedAssignment: signFabricAssignment(deployment.assignment, issuerKey) } } : {}) } } : {}),
+  };
+  return { status: 200, body } as const;
+}

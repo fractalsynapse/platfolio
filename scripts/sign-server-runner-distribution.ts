@@ -2,7 +2,7 @@ import { createPrivateKey, sign, verify } from 'node:crypto';
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
-import { runnerDigest, runnerDiscoveryProtocol, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDigest, runnerDiscoveryProtocol, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../integrations/server/src/fleet/server-runner-wire.ts';
 
 const [packages, signer, outputArgument, address] = process.argv.slice(2);
 if (!packages || !signer || !outputArgument || !address) throw new Error('Pass a native package directory, private PEM path, new output directory and artifact HTTPS base');

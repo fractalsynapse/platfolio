@@ -1,10 +1,10 @@
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
-import { claimFabricWorkspaceJob, liveFabricBinding, reportFabricWorkspaceJob, workspaceFabricRunner } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
-import { claimRunnerJob, reportRunnerJob } from '../../../packages/workspaces/src/server-runner-jobs.ts';
-import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { readInstallationRunnerProof, readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { claimFabricWorkspaceJob, liveFabricBinding, reportFabricWorkspaceJob, workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
+import { claimRunnerJob, reportRunnerJob } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
+import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { readInstallationRunnerProof, readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
 

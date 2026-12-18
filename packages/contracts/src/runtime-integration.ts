@@ -44,11 +44,24 @@ const nativeUrl = z.url().max(2048).refine(value => {
 const nativePlatform = z.enum(['debian-x86_64', 'debian-arm64', 'rhel-x86_64', 'rhel-arm64']);
 export const serverNativeDistribution = z.strictObject({
   publisherKeyId: z.string().regex(/^ed25519-[A-Za-z0-9_-]{43}$/),
+  proxyImage: z.string().regex(/^docker[.]io\/library\/caddy@sha256:[a-f0-9]{64}$/).optional(),
   targets: z.array(z.strictObject({
     platform: nativePlatform, launcher: nativeUrl, launcherDigest: nativeDigest,
     artifact: nativeUrl, artifactDigest: nativeDigest, protocol: z.enum(['server-runner-profile-v1', 'server-runner-discovery-v1']),
   })).min(1).max(4),
 }).refine(({ targets }) => new Set(targets.map(target => target.platform)).size === targets.length, 'Native targets must be unique');
+
+const contributionNames = z.array(z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/)).max(100)
+  .refine(items => new Set(items).size === items.length, 'Contribution names must be unique');
+export const runtimeProductContribution = z.strictObject({
+  namespace: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
+  sdk: z.string().min(1).max(80),
+  schemaDigest: nativeDigest,
+  routeIds: contributionNames,
+  operationIds: contributionNames,
+  tools: contributionNames,
+});
+export type RuntimeProductContribution = z.infer<typeof runtimeProductContribution>;
 
 export const runtimeIntegrationManifest = z.object({
   name: integrationPackageName,
@@ -60,8 +73,13 @@ export const runtimeIntegrationManifest = z.object({
     capabilities: z.array(capability).min(1).max(16),
     settings: z.record(identifier, z.enum(['string', 'boolean', 'number', 'credentialRef'])).default({}),
     nativeDistribution: serverNativeDistribution.optional(),
+    productContribution: runtimeProductContribution.optional(),
   }),
-}).superRefine(({ platfolioIntegration }, context) => {
+}).superRefine(({ name, platfolioIntegration }, context) => {
+  const product = platfolioIntegration.productContribution;
+  if (product && name !== '@platfolio/' + product.namespace) context.addIssue({
+    code: 'custom', path: ['platfolioIntegration', 'productContribution'], message: 'Product contributions require their official package namespace',
+  });
   const names = platfolioIntegration.capabilities.map(({ name }) => name);
   if (new Set(names).size !== names.length) context.addIssue({
     code: 'custom', path: ['platfolioIntegration', 'capabilities'], message: 'Duplicate capability',

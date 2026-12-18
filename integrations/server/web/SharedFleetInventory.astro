@@ -1,0 +1,77 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '../../../packages/api-contract/src/generated/product.d.ts';
+import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
+
+type Schemas = components['schemas'];
+interface Props {
+  fleet: Schemas['SharedServerFleet'];
+  base: string;
+  registrations: Schemas['ServerRunnerDiscoveryRegistration'][];
+}
+const { fleet, base, registrations } = Astro.props;
+const owner = fleet.mode === 'owner';
+const labels = { checking: 'Checking readiness', ready: 'Ready', queued: 'Update queued', draining: 'Draining deployments',
+  upgrading: 'Updating runner', rolled_back: 'Previous runner restored', blocked: 'Needs attention', offline: 'Offline', revoked: 'Revoked' };
+const cpu = (millis: number) => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(millis / 1000);
+const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(bytes / 1024 ** 3);
+---
+{owner && <section class="workspace-block workspace-full" id="add-server">
+  <h2>Add server</h2>
+  {fleet.desiredRelease ? <form method="post" class="workspace-form">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <p>Review <a href={base + '/tls-settings'}>Runner TLS settings</a> and download one installer per server.</p>
+    <p>Run it in that server’s local sudo session, then compare the fingerprint shown in the terminal with its pending registration.</p>
+    <p>Use a Linux systemd host with DEB or RPM packages, a private address, outbound HTTPS, and access to its package repositories.
+      The installer chooses the native package for x86-64 or ARM64 and installs missing prerequisites.</p>
+    <pre><code>sudo sh ./platfolio-runner-1.sh</code></pre>
+    <button type="submit" name="action" value="download" class="button primary">Download installer</button>
+  </form> : <p class="workspace-notice" role="status">Enable a reviewed Server release with signed installer downloads.</p>}
+</section>}
+<section class="workspace-block workspace-full">
+  <h2>Servers</h2>
+  {fleet.desiredRelease && <p>Fleet release <strong>{fleet.desiredRelease.version}</strong> · {owner && <a href={base + '/updates/' + encodeURIComponent(fleet.desiredRelease.integrationReleaseId)}>Update status</a>}</p>}
+  {fleet.servers.length ? <ul class="panel workspace-list fleet-servers">
+    {fleet.servers.map(server => <li>
+      <div>
+        <strong>{owner ? server.hostname : 'Available server'}</strong>
+        {server.observedRelease && <p>Server {server.observedRelease.version} installed · {server.proxy?.state === 'verified' ? 'Proxy verified' : 'Proxy check pending'}</p>}
+        {server.capacity && <p>{cpu(server.capacity.cpuUsedMillis)} of {server.capacity.cpuCores} CPU cores ·
+          {' '}{gb(server.capacity.memoryUsedBytes)} of {gb(server.capacity.memoryBytes)} GiB RAM ·
+          {' '}{gb(server.capacity.availableStorageBytes)} GiB disk available
+          {Boolean(server.capacity.gpus?.length) && ' · ' + server.capacity.gpus!.length + ' GPU' + (server.capacity.gpus!.length === 1 ? '' : 's')}</p>}
+        {server.firstBlocker && <p role="status">{server.firstBlocker.message}</p>}
+      </div>
+      <StatusChip tone={server.state === 'ready' ? 'success' : server.state === 'blocked' || server.state === 'offline' ? 'attention' : 'info'}>{labels[server.state]}</StatusChip>
+    </li>)}
+  </ul> : <p>{owner ? 'Approve a registration to add its server to the fleet.' : 'No fleet capacity is available yet.'}</p>}
+</section>
+{owner && <section class="workspace-block workspace-full">
+  <h2>Awaiting approval</h2>
+  {fleet.awaitingApproval.length === 0 && <p>No servers are waiting for approval.</p>}
+  {fleet.awaitingApproval.map(summary => {
+    const row = registrations.find(registration => registration.id === summary.id);
+    return <article class="workspace-block">
+      <h3>{summary.hostname}</h3>
+      {summary.firstBlocker && <p class="workspace-notice" role="status">{summary.firstBlocker.message}</p>}
+      {row && <form method="post" class="workspace-form">
+        <p>{row.host.distribution === 'debian' ? 'DEB' : 'RPM'} · {row.host.architecture} · Server {row.host.runnerVersion}</p>
+        {row.proposedWorkspaceDomain && <p>Certificate suffix {row.proposedWorkspaceDomain}</p>}
+        <p>Fingerprint <code class="workspace-wrap-code">{row.fingerprint}</code></p>
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="runnerId" value={row.id} />
+        <input type="hidden" name="reviewDigest" value={row.reviewDigest} />
+        {row.state === 'pending_approval' && <p><label>Fingerprint shown on the server <input name="fingerprint" autocomplete="off" spellcheck="false" /></label>
+          <button type="submit" name="action" value="approve" class="button primary">Approve runner</button></p>}
+        <p><label>Rejection reason <input name="reason" maxlength="300" /></label>
+          <button type="submit" name="action" value="reject" class="button secondary">Reject registration</button></p>
+      </form>}
+    </article>;
+  })}
+</section>}
+{fleet.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(fleet.nextCursor)}>Next servers</a>}
+
+<style>
+  .fleet-servers li { display: flex; flex-wrap: wrap; gap: var(--space-3, .75rem); justify-content: space-between; }
+  .fleet-servers p { overflow-wrap: anywhere; }
+</style>

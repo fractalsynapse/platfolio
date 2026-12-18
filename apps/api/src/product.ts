@@ -1,7 +1,12 @@
+import { bindSharedFleetReviews } from './shared-fleet-reviews.ts';
+import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
+import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
+import { bindSharedServerFleet } from './shared-server-fleet.ts';
+import { productContributionPolicy } from './product-contribution.ts';
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
-import { runnerNativeTrust } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerNativeTrust } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { verifyRunnerPublishers } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
@@ -131,6 +136,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   if (!config.role) throw new Error('Set PLATFOLIO_DEPLOY_PROFILE to start the product gateway');
   const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
+  const acceptsProductContribution = productContributionPolicy(contract);
   const trust = IdentityConfigSchema.parse({ issuer: config.issuer, audience: new URL(MCP_PATH, apiOrigin).href });
   const verifier = new JwksIdentityProvider({ config: trust, keySource: new EndpointKeySource(trust, fetchKeys, config.jwksUri) });
 
@@ -233,7 +239,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
-          () => context.logger.warn('Could not dispose a runtime integration binding.')) : undefined;
+          () => context.logger.warn('Could not dispose a runtime integration binding.'),
+          artifact => acceptsProductContribution(artifact.evidence.manifest)) : undefined;
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
       const railwayInstaller = config.installation && context.infra.installation('railway')?.workspace;
       const stopRailway = integrationRuntime && config.installation && railwayInstaller &&
@@ -415,6 +422,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
       })();
+      const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
+      const sharedServerFleet = runnerSigningKey && integrationRuntime ? bindSharedServerFleet(contract, context, integrationRuntime,
+        { installationId: id, installationRole: installation.role }, apiOrigin) : undefined;
+      const sharedFleetReviews = runnerSigningKey && integrationRuntime ? bindSharedFleetReviews(contract, context, integrationRuntime,
+        { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin) : undefined;
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
         role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
@@ -425,10 +437,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const member = await context.store.getTeamMember(customer.teamId, person.id);
           return member.ok && member.value.role === 'owner';
         },
+        ...(sharedServerFleet ? { activated: sharedServerFleet.activated } : {}),
         ...(nativeRunnerTrust ? { verifyNative: nativeRunnerTrust.verify } : {}),
         verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
       });
-      const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const serverRunners = (() => {
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
         try {
@@ -436,6 +448,25 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
         } catch {
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
+        }
+      })();
+      const sharedFleetBridge = (() => {
+        if (!runnerSigningKey || !integrationRuntime) return [];
+        try {
+          return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey));
+        } catch {
+          context.logger.warn('Shared Server fleet machine routes are unavailable.');
+          return [];
+        }
+      })();
+      const sharedFleetInstaller = (() => {
+        if (!runnerSigningKey || !integrationRuntime || !nativeRunnerTrust) return [];
+        try {
+          return sharedServerInstallerRoutes(contract, context, integrationRuntime, { installationId: id, installationRole: installation.role },
+            siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), nativeRunnerTrust.publishers, fetchKeys);
+        } catch {
+          context.logger.warn('Shared Server fleet installer routes are unavailable.');
+          return [];
         }
       })();
       const managedServerRunners = (() => {
@@ -464,14 +495,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Managed Server runner signing configuration is invalid.');
         }
       })();
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews);
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
@@ -511,7 +542,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
         retainRelease: acquisitions?.retainTool, retryOperation: acquisitions?.retryTool,
         planEnvironmentChange: deployment?.tool, planSpokeChange: reviews.removalTool, planServerSpokeChange: serverRunners?.tool, planServerRunnerRollout: managedServerRunners?.tool,
-        planServerFabricPlacement: serverRunners?.fabric.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
+        planServerFabricPlacement: serverRunners?.fabric.tool, planSharedServerFleetChange: sharedFleetReviews?.tool, cancelOperation: applications.cancelTool, planDomain: domains?.tool,
         planServicePublication: services?.publication?.tool, planBindingChange: services?.placement?.tool,
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
@@ -557,7 +588,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), reviews.reader]
+        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), ...(sharedServerFleet?.reads ?? []), ...(sharedFleetReviews ? [sharedFleetReviews.read] : []), reviews.reader]
         .filter(({ operation }) => permits(operation.installation))
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -583,6 +614,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
+      mountRoutes(sharedFleetBridge, 65536);
+      mountRoutes(sharedFleetInstaller, 4096);
+      if (sharedFleetReviews) mountRoutes([sharedFleetReviews.route], 4096);
       mountRoutes([...(serverRunners?.bridge ?? []), ...(managedServerRunners?.bridge ?? [])], 16384);
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),

@@ -1,4 +1,4 @@
-import { decideDiscoveredRunner, discoveredRunnerProposal, prepareRunnerDiscovery, providedRunnerCertificate } from '../../../packages/workspaces/src/server-runner-discovery.ts';
+import { decideDiscoveredRunner, discoveredRunnerProposal, prepareRunnerDiscovery, providedRunnerCertificate } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
 import { managedRunnerDnsOAuth } from './managed-runner-dns-oauth.ts';
 import type { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
@@ -11,9 +11,9 @@ import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import {
   decideManagedRunner, prepareManagedInstallers, type ManagedServerRunners,
-} from '../../../packages/workspaces/src/managed-server-runners.ts';
-import { missing, serverRunnerState, stamp } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { defaultRunnerFleet, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+} from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import { missing, serverRunnerState, stamp } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { defaultRunnerFleet, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindRecordTool } from './record-tool.ts';
 import { managedRunnerReviews } from './managed-runner-reviews.ts';
 import { serverNativeRelease } from './server-native-release.ts';

@@ -4,8 +4,8 @@ import test from 'node:test';
 import {
   challengeManagedRunner, decideManagedRunner, managedCredentialDigests, managedServerRunners,
   openManagedRollout, prepareManagedInstallers, registerManagedRunner,
-} from '../src/managed-server-runners.ts';
-import { runnerRawKey, type RunnerSchemas as Model } from '../src/server-runner-wire.ts';
+} from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import { runnerRawKey, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 const now = Date.parse('2026-12-17T16:00:00Z');
 const scope = { installationId: 'test-issuer', installationRole: 'hub', teamId: 'test-team' } as const;
