@@ -140,6 +140,9 @@ The active Railway installation adapter requests `project:member` for the
 selected project. Compare Railway’s grant readback with the original workspace and
 project in the spoke journal. Require exactly one selected project. Keep the
 short-lived token in hub memory and show only the authorized resource and expiry.
+If Railway includes a refresh token in the exchange, the hub discards it before
+passing the response to the project reconnect adapter. The adapter still checks
+the access scope and exact project.
 The executor also checks the original environment and installer pin at apply and
 retry. A release of the adapter without project reconnect support blocks the action.
 Launch, removal, domain changes and spoke-local app hosting keep their existing
