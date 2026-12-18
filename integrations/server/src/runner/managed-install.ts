@@ -24,12 +24,13 @@ const managedPaths = {
   receipt: join(directory, 'managed-receipt.json'),
   preflight: '/run/platfolio-server-fabric/preflight.json',
 };
-type Setup = { issuerKey: string; profile: Model['ServerRunnerInstallProfile']; credential?: string; publisherKey?: string; ownerEmail?: string };
+export type ManagedSetup = { issuerKey: string; profile: Model['ServerRunnerInstallProfile']; credential?: string; publisherKey?: string; ownerEmail?: string };
+type Setup = ManagedSetup;
 type Receipt = Model['ServerRunnerProfileReceipt'];
 type Settings = Model['ServerRunnerInstallProfilePayload'];
 type EnrollmentIntent = { privateKey: string; request?: { challengeId: string; signature: string; requestKey: string } };
 
-function configuredProfile(spec: SpecDocument, envelope: Setup): Settings {
+export function configuredProfile(spec: SpecDocument, envelope: Setup): Settings {
   if (!envelope || !/^[A-Za-z0-9_-]{43}$/.test(envelope.issuerKey) || envelope.credential !== undefined && !/^[A-Za-z0-9_-]{43}$/.test(envelope.credential) ||
       !validateAgainst(spec, { $ref: '#/components/schemas/ServerRunnerInstallProfile' }, envelope.profile).ok) {
     throw new Error('Invalid configured Server runner installer');
@@ -41,7 +42,7 @@ function configuredProfile(spec: SpecDocument, envelope: Setup): Settings {
   return payload as Settings;
 }
 
-async function readOptional<T>(file: string): Promise<T | undefined> {
+export async function readOptional<T>(file: string): Promise<T | undefined> {
   try { return JSON.parse(await readFile(file, 'utf8')) as T; }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
@@ -81,6 +82,11 @@ export async function installManagedRunner(contract: SpecDocument) {
   if (Date.parse(reviewed.expiresAt) <= Date.now() || reviewed.action !== 'enroll' || !envelope.credential) {
     throw new Error('Use a current configured enrollment download');
   }
+  await activateManagedRunner(envelope, reviewed);
+  console.log('Started Server runner enrollment. Review its fingerprint in Server runners.');
+}
+
+export async function activateManagedRunner(envelope: Setup, reviewed: Settings, approved?: { privateKey: string; receipt: Receipt }) {
   await verifyHost(reviewed.target);
   const owner = await stat(directory);
   const { tls } = reviewed.target;
@@ -96,11 +102,13 @@ export async function installManagedRunner(contract: SpecDocument) {
     if ('ed25519-' + runnerFingerprint(settings.releaseKey).slice('SHA256:'.length) !== reviewed.target.package.publisherKeyId) {
       throw new Error('Installer publisher does not match the reviewed Server release');
     }
-    const privateKey = config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+    const privateKey = approved?.privateKey ?? config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
     await jsonFile(paths.managedEngine, { settings, privateKey, installationId: reviewed.target.scope.installationId,
       targetId: reviewed.target.targetId, installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
-    await jsonFile(managedPaths.intent, { privateKey });
-    await lchown(managedPaths.intent, owner.uid, owner.gid);
+    if (!approved) {
+      await jsonFile(managedPaths.intent, { privateKey });
+      await lchown(managedPaths.intent, owner.uid, owner.gid);
+    }
   }
   if (tls.mode === 'existing_certificate') {
     const stage = '/etc/platfolio-server-runner/provided-tls';
@@ -124,15 +132,27 @@ export async function installManagedRunner(contract: SpecDocument) {
     await execute('/usr/bin/chgrp', ['platfolio-runner', stage]);
     await execute('/usr/bin/chmod', ['0750', stage]);
   }
+  if (approved) {
+    await jsonFile(managedPaths.intent, { privateKey: approved.privateKey });
+    await lchown(managedPaths.intent, owner.uid, owner.gid);
+    await jsonFile(managedPaths.receipt, approved.receipt);
+    await lchown(managedPaths.receipt, owner.uid, owner.gid);
+  }
   await atomicFile(managedPaths.setup, JSON.stringify(envelope));
   await lchown(managedPaths.setup, owner.uid, owner.gid);
   await execute('/usr/bin/systemctl', ['enable', '--now', 'platfolio-server-fabric-preflight.timer', 'platfolio-server-runner-enrollment.service',
     ...(reviewed.target.scope.installationRole === 'hub' ? ['platfolio-server-engine.service'] : [])], { timeout: 30_000 });
-  console.log('Started Server runner enrollment. Review its fingerprint in Server runners.');
 }
 
+export class ServerRunnerHttpError extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super('Server runner request failed (' + status + ')');
+    this.status = status;
+  }
+}
 type RequestOptions = { credential?: string; body?: object; key?: string };
-function managedHttp(target: Settings['target'], contract: SpecDocument) {
+export function managedHttp(target: Pick<Settings['target'], 'api'>, contract: SpecDocument) {
   return async (name: string, request: RequestOptions, identity?: { receipt: Receipt; key: ReturnType<typeof createPrivateKey> }) => {
     const api = contract.paths as Record<string, Record<string, { operationId?: string }>>;
     const path = Object.entries(api).find(([, operations]) => Object.values(operations).some(operation => operation.operationId === name));
@@ -147,7 +167,7 @@ function managedHttp(target: Settings['target'], contract: SpecDocument) {
     const response = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
       headers: { authorization: 'Bearer ' + token, ...(raw ? { 'content-type': 'application/json' } : {}),
         ...(request.key ? { 'idempotency-key': request.key } : {}) }, ...(raw ? { body: raw } : {}) });
-    if (!response.ok) throw new Error('Server runner request failed');
+    if (!response.ok) throw new ServerRunnerHttpError(response.status);
     const value: unknown = await response.json();
     if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Invalid Server runner reply');
     return value;

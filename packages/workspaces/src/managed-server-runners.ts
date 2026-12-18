@@ -5,6 +5,7 @@ import {
 } from './server-runner-wire.ts';
 import type { RunnerDnsChallengeRecord } from '../../contracts/src/runner-dns-challenge.ts';
 import type { ServerFabricPlacements } from './server-fabric-placement.ts';
+import { discoveryCredentialDigests, newRunnerDiscovery, type RunnerDiscoveryState } from './server-runner-discovery.ts';
 
 const day = 24 * 60 * 60_000;
 const stamp = (value: number) => new Date(value).toISOString();
@@ -44,6 +45,7 @@ export type StoredRunnerDnsProof = {
 };
 
 export type ManagedServerRunners = {
+  discovery: RunnerDiscoveryState;
   dnsProofs: Record<string, StoredRunnerDnsProof>;
   fabrics: Record<string, Model['ServerFabric']>;
   rollouts: Record<string, Model['ServerRunnerRollout']>;
@@ -56,12 +58,12 @@ export type ManagedServerRunners = {
 };
 
 export function managedServerRunners(value?: Partial<ManagedServerRunners>): ManagedServerRunners {
-  return { dnsProofs: {}, fabrics: {}, rollouts: {}, issuances: {}, runners: {}, placements: {}, tlsOverrides: {}, installerRequests: {}, ...value };
+  return { discovery: newRunnerDiscovery(), dnsProofs: {}, fabrics: {}, rollouts: {}, issuances: {}, runners: {}, placements: {}, tlsOverrides: {}, installerRequests: {}, ...value };
 }
 
 export function managedCredentialDigests(state: ManagedServerRunners, now: number) {
-  return Object.values(state.issuances).flatMap(issuance =>
-    issuance.verifier && issuance.expiresAt > now && (!issuance.replay || issuance.replay.expiresAt > now) ? [issuance.verifier] : []);
+  return [...discoveryCredentialDigests(state.discovery, now), ...Object.values(state.issuances).flatMap(issuance =>
+    issuance.verifier && issuance.expiresAt > now && (!issuance.replay || issuance.replay.expiresAt > now) ? [issuance.verifier] : [])];
 }
 
 export function openManagedRollout(state: ManagedServerRunners, operationId: string, plan: Model['Plan'], scope: Model['ServerRunnerIssuerScope']) {

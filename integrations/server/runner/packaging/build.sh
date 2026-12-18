@@ -65,6 +65,8 @@ METADATA
       echo '/usr/bin/platfolio-server-runner'
       echo '/usr/lib/systemd/system/platfolio-server-runner.service'
       echo '/usr/lib/systemd/system/platfolio-server-runner-enrollment.service'
+      echo '/usr/lib/systemd/system/platfolio-server-runner-discovery.service'
+      echo '/usr/lib/systemd/system/platfolio-server-runner-discovery.timer'
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.service'
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.timer'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'

@@ -7,7 +7,7 @@ import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
-import { fetchNativeRunnerAsset } from '@platfolio/workspaces/server-runner-wire';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '@platfolio/workspaces/server-runner-wire';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
 import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
 
@@ -59,9 +59,12 @@ if (Astro.request.method === 'POST') {
   if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
   if (action === 'download' && canDownload) {
     try {
-      const settings = JSON.parse(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseOrigin: string; releaseKey: string; jobKey: string };
-      const origin = new URL(settings.releaseOrigin);
-      const launcher = new URL(target.target.package.launcher);
+      const settings = runnerNativeTrust(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
+      const pin = target.target.package;
+      const publisher = settings && nativePublisherForAsset(settings.publishers, pin.publisherKeyId, pin.launcher);
+      if (!publisher || !settings?.jobKey) throw new Error('This installation does not trust the native publisher');
+      const origin = new URL(publisher.origin);
+      const launcher = new URL(pin.launcher);
       const response = await fetchNativeRunnerAsset(origin, launcher, AbortSignal.timeout(7000));
       if (!response.ok || Number(response.headers.get('Content-Length') ?? '0') > 65536) throw new Error('Launcher download failed');
       const reader = response.body?.getReader();
@@ -82,7 +85,7 @@ if (Astro.request.method === 'POST') {
       const installer = setup.data?.installers[0];
       if (!installer) throw new Error('Download preparation failed');
       const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
-        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: settings.releaseKey,
+        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: publisher.key,
           ...(ownerEmail ? { ownerEmail } : {}) });
       return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
         'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });

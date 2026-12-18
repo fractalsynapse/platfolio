@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { discoveryAcmeAuthority } from '../../../packages/workspaces/src/server-runner-discovery.ts';
 import { openManagedRollout } from '../../../packages/workspaces/src/managed-server-runners.ts';
 import { missing, stamp, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
@@ -16,8 +17,6 @@ type NativeResolver = (scope: Model['ServerRunnerIssuerScope'], releaseId: strin
 const stale = { status: 412 } as const;
 const stepUp = { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to approve this Server runner rollout.' } as const;
 const certificate = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' } as const;
-const acmeAgreement = 'https://letsencrypt.org/documents/LE-SA-v1.8-July-06-2026.pdf';
-const acmeAgreementDigest = 'sha256:c1eada0acf76df53dc00cf2396f2ed26d966552c953881dd39ceb2e28c135759';
 
 function privateAddressInFabric(address: string, settings: Model['ServerFabricSettings']) {
   const family = isIP(address);
@@ -96,8 +95,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
           privateAddress: intent.privateAddress, workspaceDomain: intent.workspaceDomain, issuer: site, api, package: pkg,
           tls, tlsSource: intent.override ? 'rollout_override' : 'team_default', tlsPolicyRevision: input.expectedTlsPolicyRevision,
           tlsOverrideRevision: 0, ...(intent.expectedHostKey ? { expectedHostKey: intent.expectedHostKey } : {}),
-          ...(proofOwner ? { challengeOwner: proofOwner, acmeAuthority: { directory: 'https://acme-v02.api.letsencrypt.org/directory',
-            agreement: acmeAgreement, agreementDigest: acmeAgreementDigest } } : {}) });
+          ...(proofOwner ? { challengeOwner: proofOwner, acmeAuthority: discoveryAcmeAuthority } : {}) });
       }
       const id = randomUUID();
       const data: Omit<Model['Plan'], 'digest'> = { id, scope: { installationId: issuer.installationId, teamId: team },

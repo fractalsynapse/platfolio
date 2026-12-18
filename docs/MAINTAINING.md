@@ -676,6 +676,28 @@ the saved event ID and verify payment and fulfillment separately.
 
 ### Private Server runner
 
+On a hub or spoke, enable the signed, reviewed Server release at the installation’s
+team or workspace scope, then open **Connections → Server runners → Server fabrics**.
+Select an existing named fleet only when needed. Download one private file per
+server and run `sudo sh ./platfolio-runner-1.sh` from that server’s local session.
+The launcher uses the host’s curl and OpenSSL to verify the signed native package
+before installing it. The runner detects its Debian or RHEL version, CPU and
+private listener, then sends its signed registration over outbound HTTPS.
+Compare the terminal fingerprint with the pending record. Approval can happen
+after the download expires. Choose the DNS connection in **Runner TLS settings**.
+Hub DNS-01 requests consent on the approved target. A spoke uses its local Vault.
+The signed applied profile and successful host and TLS readback gate placement.
+[Discovery-first workflow](design/31-server-runner-fabric.md#discovery-first-setup)
+
+The issuing API needs its own `PLATFOLIO_SERVER_RUNNER_SIGNING_KEY`. Both its API
+and web process need the matching public job key and native publisher configuration
+in `PLATFOLIO_SERVER_RUNNER_BOOTSTRAP`. Spokes provision their own issuer key.
+To keep prior installers verifiable during publisher rotation, add public
+`{ releaseOrigin, releaseKey }` entries to `additionalPublishers`. Scope each
+entry to its versioned artifact base.
+
+**Legacy enrollment**
+
 The hub owner opens **Connections → Server runners → Add server runner**. Install on the destination host and confirm the terminal fingerprint from the hub's registration review. A fresh verified heartbeat makes the host selectable from **Launch private workspace → Server**. The host needs systemd, a private DNS suffix that routes to the host, and an exact private HTTPS listen address. The installer offers Debian 12/13 and RHEL 9/10 builds. It uses the distribution package manager for Docker Engine and Compose when they are missing. It starts a dedicated outbound service user and an operator-owned execution engine. The engine holds local Docker and ingress authority. The service user has access to its Unix socket without Docker group membership. For unattended enrollment, pass the team, domain, `--listen-address`, owner and TLS options and provide the code on standard input with `--code-stdin`. [Server runner workflow](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner)
 
 Choose **existing** TLS to use `--certificate` and `--certificate-key` with a trusted wildcard certificate. Choose **cloudflare** to issue and renew the wildcard locally using Let's Encrypt DNS-01. Supply a Cloudflare API token with DNS edit access scoped to the public authoritative zone for the suffix. Put `dns_cloudflare_api_token = YOUR_TOKEN` in a root-owned `0600` file on the server. Use `--cloudflare-credentials /absolute/path/to/cloudflare.ini` to select this mode. In unattended mode supply `--agree-acme-terms` after accepting the Let's Encrypt Subscriber Agreement. Public DNS needs to serve the challenge TXT record. Workspace address records can stay on the VPN resolver. The installer uses the workspace owner's email for the ACME account. [Cloudflare credentials](https://certbot-dns-cloudflare.readthedocs.io/en/stable/#credentials) · [Let's Encrypt Subscriber Agreement](https://letsencrypt.org/repository/)

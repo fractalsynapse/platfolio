@@ -97,7 +97,7 @@ review and the installer resolves them automatically. An external PKI or ACME
 client can renew those files. Display the desired policy, its source, the
 applied policy, and observed certificate status together.
 
-## Proposed discovery-first setup
+## Discovery-first setup
 
 From **Server fabrics**, download one installer per server. Select a named fabric
 only when the team wants a group separate from its default fleet. The download
@@ -116,7 +116,9 @@ requires a correction on the server. The staged hub and spoke neither SSH into
 the server nor use VPN or LAN information to establish authority.
 
 After approval, the runner verifies the signed applied profile and proves TLS
-and local readiness before taking work. Use the approved DNS authorization
+and local readiness before taking work. For DNS-01, a short hostname uses the
+selected DNS zone as its suffix. A fully qualified hostname in that zone keeps
+its full name. Existing certificates use the fully qualified local hostname. Use the approved DNS authorization
 for the ensuing certificate step. Existing target-specific installers and
 approved runner bindings can finish under their signed profiles. Discovery
 requires a new signed Server native release that includes the launcher protocol.

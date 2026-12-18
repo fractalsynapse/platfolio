@@ -1,0 +1,17 @@
+[Unit]
+Description=Apply the approved Platfolio Server discovery profile
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/platfolio-server-runner/discovery.json
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/bin/platfolio-server-runner discovery-poll
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths=/etc/platfolio-server-runner /var/lib/platfolio-server-runner
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

@@ -5,6 +5,7 @@ import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHea
 import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
+import { defaultRunnerFleet } from '@platfolio/workspaces/server-runner-wire';
 import type { components } from '@platfolio/api-contract/product-types';
 
 const scope = await readTeamPage(Astro);
@@ -21,10 +22,11 @@ const [detail, tls, releases] = await Promise.all([
 if (detail?.response.status === 404) return Astro.rewrite('/404');
 if (!detail?.data) return sessionUnavailable();
 const { fabric, members } = detail.data;
+const defaultFleet = fabric.id === defaultRunnerFleet;
 const installers = releases?.data?.items.filter(release => release.nativeDistribution) ?? [];
 type Target = components['schemas']['ServerRunnerTargetIntent'];
 let error: string | undefined;
-if (Astro.request.method === 'POST' && tls?.data) {
+if (!defaultFleet && Astro.request.method === 'POST' && tls?.data) {
   const form = await Astro.request.formData().catch(() => null);
   const labels = form?.getAll('label').map(String) ?? [];
   const field = (name: string, index: number) => String(form?.getAll(name)[index] ?? '').trim();
@@ -46,7 +48,7 @@ const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFraction
 ---
 <Workspace title={fabric.settings.name} {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics'}>Server fabrics</a> / <span aria-current="page">{fabric.settings.name}</span></nav>
-  <WorkspaceHeading title={fabric.settings.name} description={fabric.settings.privateRanges.join(', ')} />
+  <WorkspaceHeading title={fabric.settings.name} />
   {fabric.scope.installationRole === 'hub' && members.some(runner => runner.state === 'ready') &&
     <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/new?' + new URLSearchParams({
       provider: 'server', fabric: fabric.id, revision: String(fabric.revision),
@@ -67,8 +69,8 @@ const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFraction
     </WorkspaceFacts>
     <a href={base + '/' + encodeURIComponent(runner.runnerId)}>Runner settings</a>
   </section>)}
-  <section class="workspace-block workspace-full">
-    <h2>Plan enrollment</h2>
+  {!defaultFleet && <details class="workspace-block workspace-full">
+    <summary>Legacy preconfigured enrollment</summary>
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {installers.length && tls?.data ? <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -85,5 +87,5 @@ const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFraction
       <button class="button primary" type="submit">Review enrollment</button>
     </form> : <p class="workspace-notice" role="status">An approved Server release with verified native installer downloads is required.</p>}
     <a href={base + '/tls-settings'}>Runner TLS settings</a>
-  </section>
+  </details>}
 </Workspace>

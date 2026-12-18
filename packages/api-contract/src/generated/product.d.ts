@@ -2832,6 +2832,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/server-runner-discovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List the team’s outbound runner registrations and default fabric
+         * @description Show sanitized reported host facts and owner approval status. Never expose installer credentials or signing material.
+         */
+        get: operations["listServerRunnerDiscovery"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-discovery/installers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare zero-argument installers that discover their host
+         * @description Require team owner step-up. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile that pins the issuer, team, fabric, expiry and complete supported platform matrix from one admitted Server release. Issue one capability per copy. The capability permits a single pending registration and conveys no binding or deployment authority. Use no caller-supplied host facts. The launcher verifies the selected architecture and OS package before privileged changes. Keep each download private and out of MCP, URLs and logs. Equivalent retries report issuance status without redisclosing bearer material.
+         */
+        post: operations["prepareServerRunnerDiscoveryInstallers"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/server-runner-discovery/{runnerId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Review a discovered runner fingerprint and its reported host facts
+         * @description Match the independently observed fingerprint and exact evidence digest under interactive team owner step-up. Approval grants only the reviewed runner binding. Resolve the approved team TLS policy and naming rules into a signed target profile using the reported and reviewed listener and selected native package. The installer never receives a provider credential. Later facts that change the package, host identity, or listener require a new review. Pending review has no deadline after successful registration. Require verified TLS and local preflight before placement. Rejection does not change other registrations or configured runners.
+         */
+        post: operations["decideDiscoveredServerRunner"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans": {
         parameters: {
             query?: never;
@@ -2963,7 +3023,7 @@ export interface paths {
         put?: never;
         /**
          * Challenge a runner presenting an exact install profile
-         * @description Accept the per-target enrollment credential for the addressed issuer only. Recheck the signed profile digest, current rollout wave, expiry, permitted platform, reviewed private listener address and expected host or previously registered key before returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at enrollment.
+         * @description Accept the per-target enrollment credential for the addressed issuer only. Recheck the signed profile digest, current rollout wave, expiry, permitted platform, reviewed private listener address and expected host or previously registered key before returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at enrollment. For discovery, use the team-scoped installer profile and bind the locally detected package and host facts to the key challenge.
          */
         post: operations["challengeServerRunnerProfileEnrollment"];
         delete?: never;
@@ -5841,6 +5901,68 @@ export interface components {
             members: components["schemas"]["ServerFabricMember"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
+        ServerRunnerDiscoveryInstallerInput: {
+            integrationReleaseId: components["schemas"]["Id"];
+            count: number;
+            fabricId?: components["schemas"]["Id"];
+        };
+        ServerRunnerDiscoveryInstallerProfile: {
+            /** @constant */
+            protocol: "server-runner-discovery-v1";
+            issuer: components["schemas"]["ServerRunnerOrigin"];
+            api: components["schemas"]["ServerRunnerOrigin"];
+            scope: components["schemas"]["ServerRunnerIssuerScope"];
+            fabricId: components["schemas"]["Id"];
+            issuedAt: components["schemas"]["Timestamp"];
+            expiresAt: components["schemas"]["Timestamp"];
+            /** @description Exact pins from a single admitted Server release implementing server-runner-discovery-v1. One entry per platform and one common signed discovery launcher. Resolve the detected distro family, supported version and architecture against this matrix on the host without flags. Reject unsupported or ambiguous hosts without redeeming the download. */
+            packages: components["schemas"]["ServerRunnerNativePackage"][];
+        };
+        ServerRunnerDiscoveryInstallerBatch: {
+            id: components["schemas"]["Id"];
+            installers: {
+                profile: components["schemas"]["ServerRunnerDiscoveryInstallerProfile"];
+                profileDigest: components["schemas"]["Digest"];
+                signature: string;
+                enrollmentCredential: string;
+                fileName: string;
+            }[];
+        };
+        /** @description Facts reported from the host and covered by its signed enrollment proof. When present, the listener address must be among the discovered addresses. If local routing cannot select a unique usable listener, show a blocker pending local correction. The hub and spoke never probe the runner's network or request operators to supply an address. */
+        ServerRunnerDiscoveredHost: {
+            hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
+            distribution: components["schemas"]["ServerRunnerHost"]["distribution"];
+            distributionVersion: components["schemas"]["ServerRunnerHost"]["distributionVersion"];
+            architecture: components["schemas"]["ServerRunnerHost"]["architecture"];
+            runnerVersion: components["schemas"]["ServerRunnerHost"]["runnerVersion"];
+            addresses: components["schemas"]["ServerRunnerPrivateAddress"][];
+            listenerAddress?: components["schemas"]["ServerRunnerPrivateAddress"];
+            artifactDigest: components["schemas"]["Digest"];
+        };
+        ServerRunnerDiscoveryEnrollment: {
+            /** @constant */
+            protocol: "server-runner-discovery-v1";
+            installProfileDigest: components["schemas"]["Digest"];
+            signingPublicKey: components["schemas"]["ServerRunnerEnrollmentRequest"]["signingPublicKey"];
+            host: components["schemas"]["ServerRunnerDiscoveredHost"];
+        };
+        /** @description The issuing installation derives a unique certificate suffix from the approved team TLS policy and discovered hostname. Include the proposed suffix and applied DNS policy in the evidence digest. A naming collision or missing DNS policy blocks binding until resolved through the installation policy or on the local host. */
+        ServerRunnerDiscoveryRegistration: {
+            id: components["schemas"]["Id"];
+            fabricId: components["schemas"]["Id"];
+            fingerprint: components["schemas"]["ServerRunnerFingerprint"];
+            host: components["schemas"]["ServerRunnerDiscoveredHost"];
+            /** @enum {string} */
+            state: "pending_approval" | "checking" | "ready" | "blocked" | "rejected" | "revoked";
+            reviewDigest: components["schemas"]["Digest"];
+            proposedWorkspaceDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        ServerRunnerDiscoveryPage: {
+            defaultFabricId: components["schemas"]["Id"];
+            items: components["schemas"]["ServerRunnerDiscoveryRegistration"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
         /** @enum {string} */
         ServerRunnerInstallerPlatform: "debian-x86_64" | "debian-arm64" | "rhel-x86_64" | "rhel-arm64";
         /** @description Pins from admitted Server integration release evidence. Prove native artifact and launcher signatures and confirm the publisher under local installation policy before executing. A community npm activation never implies native publisher trust. */
@@ -5854,8 +5976,8 @@ export interface components {
             artifact: components["schemas"]["ServerRunnerHttpsUrl"];
             artifactDigest: components["schemas"]["Digest"];
             publisherKeyId: components["schemas"]["Id"];
-            /** @constant */
-            protocol: "server-runner-profile-v1";
+            /** @enum {string} */
+            protocol: "server-runner-profile-v1" | "server-runner-discovery-v1";
         };
         /** @description Existing placements require the current runner ID and binding revision. A proposed key for enrollment must be established through an operator-controlled host identity channel. Use a separate unique listener and suffix per target. Setting an override here uses the exact saved plan; durable preference edits also have explicit versioned operations. */
         ServerRunnerTargetIntent: {
@@ -14733,6 +14855,112 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listServerRunnerDiscovery: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Default fabric and scoped registration page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerDiscoveryPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    prepareServerRunnerDiscoveryInstallers: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerDiscoveryInstallerInput"];
+            };
+        };
+        responses: {
+            /** @description Signed per-copy installer profiles */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerDiscoveryInstallerBatch"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    decideDiscoveredServerRunner: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerRunnerRegistrationDecision"];
+            };
+        };
+        responses: {
+            /** @description Current discovered registration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerRunnerDiscoveryRegistration"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     planServerRunnerRollout: {
         parameters: {
             query?: never;
@@ -14969,7 +15197,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["ServerRunnerProfileEnrollment"];
+                "application/json": components["schemas"]["ServerRunnerProfileEnrollment"] | components["schemas"]["ServerRunnerDiscoveryEnrollment"];
             };
         };
         responses: {

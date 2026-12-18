@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Server runner discovery
+
+Download a zero-argument installer from Server fabrics on a hub or spoke. The
+runner reports its own platform and private listener, waits for owner approval
+and joins its fleet after TLS and host verification.
+
 ### Added — Temporary DNS consent for Server fabric bootstrap
 
 Use browser OAuth for a reviewed Server runner certificate with an enabled

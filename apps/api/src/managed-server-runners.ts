@@ -1,3 +1,4 @@
+import { decideDiscoveredRunner, discoveredRunnerProposal, prepareRunnerDiscovery, providedRunnerCertificate } from '../../../packages/workspaces/src/server-runner-discovery.ts';
 import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
 import { managedRunnerDnsOAuth } from './managed-runner-dns-oauth.ts';
 import type { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
@@ -13,7 +14,7 @@ import {
   decideManagedRunner, prepareManagedInstallers, type ManagedServerRunners,
 } from '../../../packages/workspaces/src/managed-server-runners.ts';
 import { missing, serverRunnerState, stamp } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { defaultRunnerFleet, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { bindRecordTool } from './record-tool.ts';
 import { managedRunnerReviews } from './managed-runner-reviews.ts';
 import { serverNativeRelease } from './server-native-release.ts';
@@ -23,12 +24,11 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
 
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
-type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublisher?: string;
+type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublishers?: NonNullable<Parameters<typeof serverNativeRelease>[1]>;
     dnsChoices?: (scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>;
     useDns?: ReturnType<typeof runnerDnsRuntime>;
     oauth?: ReturnType<typeof cloudflareRunnerOAuth>;
   };
-const defaults: Model['ServerRunnerTlsPreference'] = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' };
 const privateRanges = new BlockList();
 privateRanges.addSubnet('10.0.0.0', 8, 'ipv4');
 privateRanges.addSubnet('172.16.0.0', 12, 'ipv4');
@@ -49,7 +49,7 @@ function validRanges(ranges: string[]) {
 }
 
 function projectPolicy(managed: ManagedServerRunners, scope: Model['ServerRunnerIssuerScope']): Model['ServerRunnerTlsPolicy'] {
-  return managed.tls ?? { scope, revision: 0, defaultPreference: defaults, dnsChoices: [] };
+  return managed.tls ?? { scope, revision: 0, defaultPreference: providedRunnerCertificate, dnsChoices: [] };
 }
 
 function projectOverride(managed: ManagedServerRunners, scope: Model['ServerRunnerIssuerScope'], runnerId: string): Model['ServerRunnerTlsOverride'] | undefined {
@@ -89,7 +89,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     return paginateById(rows.sort((a, b) => a.id.localeCompare(b.id)), typeof query.limit === 'number' ? query.limit : 30,
       typeof query.cursor === 'string' ? query.cursor : undefined, identity);
   }
-  const reads = ['listServerFabrics', 'getServerFabric', 'getServerRunnerTlsPolicy', 'getServerRunnerTlsOverride', 'getServerRunnerRollout'].map(name =>
+  const reads = ['listServerRunnerDiscovery', 'listServerFabrics', 'getServerFabric', 'getServerRunnerTlsPolicy', 'getServerRunnerTlsOverride', 'getServerRunnerRollout'].map(name =>
     bindOperatorReader(contract, context, name, async (person, { path, query }, operator) => {
       const team = String(path.teamId);
       const access = await owner(team, person);
@@ -109,7 +109,12 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
         const body = managed.rollouts[String(path.rolloutId)];
         return body ? { status: 200, body: oauth?.view(managed, body) ?? body } : missing;
       }
-      const fabrics = Object.values(managed.fabrics).map(fabric => ({ ...fabric, runnerCount: Object.values(managed.runners)
+      if (name === 'listServerRunnerDiscovery') {
+        const registrations = Object.keys(managed.discovery.registrations).map(id => discoveredRunnerProposal(managed, id)!.view);
+        return { status: 200, body: { defaultFabricId: defaultRunnerFleet,
+          ...page(registrations, query, [issuer.installationId, name, team, person]) } };
+      }
+      const fabrics = [...Object.values(managed.fabrics), ...(managed.discovery.defaultFleet ? [managed.discovery.defaultFleet] : [])].map(fabric => ({ ...fabric, runnerCount: Object.values(managed.runners)
         .filter(runner => runner.target.fabricId === fabric.id && runner.receipt.bindingRevision).length }));
       if (name === 'listServerFabrics') return { status: 200, body: page(fabrics, query, [issuer.installationId, name, team, person]) };
       const fabric = fabrics.find(row => row.id === path.fabricId);
@@ -211,8 +216,64 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     return outcome;
   }));
 
+  const native = serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublishers);
+  const prepareDiscovery = bindProtectedOperation(contract, context, 'prepareServerRunnerDiscoveryInstallers', async ({ operator, path, body, headers }) => {
+    const team = String(path.teamId);
+    const actor = operator.person.id;
+    const access = await owner(team, actor);
+    if (access !== 200) return { status: access };
+    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
+      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to download private installers.' };
+    }
+    const input = body as Model['ServerRunnerDiscoveryInstallerInput'];
+    const packages = (await Promise.all(runnerDiscoveryPlatforms.map(platform => native(scope(team), input.integrationReleaseId, platform))))
+      .filter((pkg): pkg is Model['ServerRunnerNativePackage'] => pkg !== undefined && pkg.protocol === runnerDiscoveryProtocol);
+    const requestKey = runnerDocumentDigest(['discovery-download', actor, headers.get('Idempotency-Key')]);
+    return await ledger.change(team, actor, ({ managed }, now) => prepareRunnerDiscovery(managed, input,
+      { issuer: site, api, scope: scope(team), packages }, requestKey, key, now)) ?? missing;
+  });
+  const decideDiscovery = bindProtectedOperation(contract, context, 'decideDiscoveredServerRunner', async ({ operator, path, body, headers }) => {
+    const team = String(path.teamId);
+    const actor = operator.person.id;
+    const access = await owner(team, actor);
+    if (access !== 200) return { status: access };
+    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
+      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to decide this runner registration.' };
+    }
+    const id = String(path.runnerId);
+    const decision = body as Model['ServerRunnerRegistrationDecision'];
+    const requestKey = runnerDocumentDigest(['discovery-decision', actor, headers.get('Idempotency-Key')]);
+    const digest = runnerDocumentDigest([id, decision]);
+    const ledgerView = await ledger.read(team);
+    const prior = ledgerView.requests[requestKey];
+    if ((!prior || prior.expiresAt <= clock()) && decision.action === 'approve') {
+      const proposal = discoveredRunnerProposal(ledgerView.managed, id);
+      if (!proposal) return missing;
+      if (proposal.view.reviewDigest !== decision.expectedDigest) return { status: 412 };
+      const { tls, workspaceDomain, row } = proposal;
+      if (tls.mode === 'dns_01') {
+        const choices = await dependencies.dnsChoices?.(scope(team)).catch(() => undefined);
+        if (!workspaceDomain || !runnerTlsPreferenceAvailable(choices ?? [], issuer.installationRole, tls) ||
+            issuer.installationRole === 'hub' && !await dependencies.oauth?.resolve(team, tls, '_acme-challenge.' + workspaceDomain)) {
+          return { status: 422, reason: 'Choose a team DNS policy that authorizes this certificate suffix.' };
+        }
+      }
+      const recorded = row.profile.packages.find(pkg => pkg.artifactDigest === row.host.artifactDigest);
+      const current = recorded && await native(scope(team), recorded.integrationReleaseId, recorded.platform);
+      if (!current || runnerDocumentDigest(current) !== runnerDocumentDigest(recorded)) {
+        return { status: 422, reason: 'Enable the reviewed Server release again or register from a current installer.' };
+      }
+    }
+    return await ledger.change(team, actor, ({ managed, requests }, now) => {
+      const replay = requests[requestKey];
+      if (replay) return replay.digest === digest ? replay.reply as { status: 200; body: Model['ServerRunnerDiscoveryRegistration'] } : { status: 409 } as const;
+      const result = decideDiscoveredRunner(managed, id, decision, actor, key, now);
+      if (result.status === 200) requests[requestKey] = { digest, expiresAt: now + 15 * 60_000, reply: result };
+      return result;
+    }) ?? missing;
+  });
   const reviews = managedRunnerReviews(context, ledger, issuer, site, api,
-    serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublisher), dependencies.dnsChoices, dependencies.oauth?.resolve, clock);
+    native, dependencies.dnsChoices, dependencies.oauth?.resolve, clock);
   const preview = bindProtectedOperation(contract, context, 'planServerRunnerRollout', ({ operator, path, body, headers }) => {
     if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('server-runners:plan')) return Promise.resolve({ status: 403 });
     return reviews.preview(String(path.teamId), operator.person.id, String(path.fabricId), body as Model['ServerRunnerRolloutInput'],
@@ -224,5 +285,5 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     ...(oauth ? { dns: managedRunnerDns(ledger, oauth.use), observedDns: oauth.observed } :
       issuer.installationRole === 'spoke' && dependencies.useDns ? { dns: managedRunnerDns(ledger, dependencies.useDns) } : {}),
     teamForCredential: verifier => store.teamForCode(issuer.installationId, verifier) }, clock);
-  return { reads, routes: [...routes, preview, ...oauth?.routes ?? []], bridge, reviews, tool, oauth };
+  return { reads, routes: [...routes, prepareDiscovery, decideDiscovery, preview, ...oauth?.routes ?? []], bridge, reviews, tool, oauth };
 }

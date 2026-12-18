@@ -1,3 +1,4 @@
+import { runnerIntegrationScope } from './server-native-release.ts';
 import type { DnsProofScope } from './runner-dns-broker.ts';
 import { effectiveIntegration, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
 import type { RunnerDnsBinding, RunnerDnsBroker, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
@@ -26,7 +27,7 @@ export function runnerDnsRuntime(state: IntegrationState, runtime: ReturnType<ty
     if (!dns) return;
     const process = 'api';
     if (!dns.targets.some(selection => selection.role === target.scope.installationRole && selection.process === process)) return;
-    return runtime.use({ kind: 'team', teamId: target.scope.teamId }, name, process, 'dns', async (binding, active) => {
+    return runtime.use(runnerIntegrationScope(target.scope), name, process, 'dns', async (binding, active) => {
       if (active.releaseId !== preference.dnsReleaseId || active.bundleDigest !== preference.bundleDigest) return;
       const adapter = binding as Partial<RunnerDnsBinding>;
       if (typeof adapter.connectChallenge !== 'function') return;
@@ -51,7 +52,7 @@ export function marketplaceDnsChoices(state: IntegrationState,
     if (scope.installationRole === 'hub' && (await state.publication(choice.releaseId))?.placement !== 'hub_and_spokes') {
       return { ...choice, state: 'withdrawn' as const };
     }
-    const active = await effectiveIntegration(state, { kind: 'team', teamId: scope.teamId }, choice.packageName);
+    const active = await effectiveIntegration(state, runnerIntegrationScope(scope), choice.packageName);
     return active?.state === 'enabled' && active.releaseId === choice.releaseId && active.installationRole === scope.installationRole
       ? choice : { ...choice, state: 'activation_required' as const };
   }));
