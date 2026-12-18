@@ -223,7 +223,7 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ## Hub Server runners (draft)
 
-The **Server fabrics** discovery mockup covers both hub and spoke. It adapts to 1440 px and 360 px.
+The **Server fabrics** discovery mockup covers both hub and spoke at 1440 px and 360 px. The download state shows the verified operating systems, host prerequisites, and the path to fingerprint approval and TLS readiness.
 [Download blocker, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
 [Download, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·
 [Pending approval, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-light) · [Pending approval, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-dark) ·

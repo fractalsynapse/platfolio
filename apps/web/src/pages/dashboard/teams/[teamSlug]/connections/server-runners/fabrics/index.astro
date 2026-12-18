@@ -129,7 +129,15 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <input type="hidden" name="requestKey" value={randomUUID()} />
       {namedFabrics.length > 0 && <p><label>Fleet <select name="fabricId"><option value="">Default fleet</option>{namedFabrics.map(fabric =>
         <option value={fabric.id}>{fabric.settings.name}</option>)}</select></label></p>}
-      <p>Download a separate installer for each server. Run it from the server’s local sudo session.</p>
+      {discoveryRelease.version === '0.13.3'
+        ? <p><strong>Supported operating systems for Server 0.13.3.</strong> Debian 12 or 13, and Red Hat Enterprise Linux 9 or 10.</p>
+        : <p><strong>Supported operating systems verified on x86-64.</strong> Ubuntu 26.04 LTS, Debian 13, Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE Leap 16.0.</p>}
+      <p>Use a systemd host with curl, OpenSSL, a private address, and outbound HTTPS. The installer picks the signed DEB or RPM for your CPU and sets up Docker and Compose if needed. Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
+      <ol>
+        <li>Review the <a href={base + '/tls-settings'}>certificate policy</a> and download one private installer per server.</li>
+        <li>Run it from that server’s local sudo session.</li>
+        <li>Compare its terminal fingerprint with the pending registration below and approve it. The server can take work after TLS and host checks pass.</li>
+      </ol>
       <pre><code>sudo sh ./platfolio-runner-1.sh</code></pre>
       <button type="submit" name="action" value="download" class="button primary">Download installer</button>
     </form>}

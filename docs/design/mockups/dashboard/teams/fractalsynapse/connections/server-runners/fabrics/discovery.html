@@ -30,7 +30,13 @@
       <section class="section" data-view="download" hidden>
         <h2>Add a server</h2>
         <label class="field">Fleet <select><option>Default fleet</option><option>Studio fleet</option></select></label>
-        <p>Download a separate installer for each server. Run it from the server’s local sudo session.</p>
+        <p><strong>Supported operating systems verified on x86-64.</strong> Ubuntu 26.04 LTS, Debian 13, Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE Leap 16.0.</p>
+        <p>Use a systemd host with curl, OpenSSL, a private address, and outbound HTTPS. The installer picks the signed DEB or RPM for your CPU and sets up Docker and Compose if needed. Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
+        <ol>
+          <li>Review the certificate policy and download one private installer per server.</li>
+          <li>Run it from that server’s local sudo session.</li>
+          <li>Compare its terminal fingerprint with the pending registration and approve it. The server can take work after TLS and host checks pass.</li>
+        </ol>
         <p><code>sudo sh ./platfolio-runner-1.sh</code></p>
         <button class="button primary" type="button">Download installer</button>
       </section>

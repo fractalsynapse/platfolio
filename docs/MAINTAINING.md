@@ -686,6 +686,14 @@ for x86_64 or arm64. A numeric distribution version is reported when available
 and does not gate registration. The runner needs systemd, Docker Engine and
 Docker Compose. It detects the private listener and sends its signed
 registration over outbound HTTPS.
+
+The discovery acceptance matrix on x86-64 covers Ubuntu 26.04 LTS, Debian 13,
+Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE
+Leap 16.0. It checks the signed download, fingerprint approval, TLS and
+health readback, and a fresh heartbeat from the same runner after reboot.
+Minimal Rocky Linux images may install kernel modules for a newer kernel
+when Docker is installed. Reboot into the updated kernel and run the same
+download again if Docker fails to start before registration.
 Compare the terminal fingerprint with the pending record. Approval can happen
 after the download expires. Choose the DNS connection in **Runner TLS settings**.
 Hub DNS-01 requests consent on the approved target. A spoke uses its local Vault.
