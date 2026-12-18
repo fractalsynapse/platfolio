@@ -16,7 +16,7 @@ interface HubOptions {
   stageSharedIdentity?: boolean;
   crossSpokeServices?: 'on' | 'off' | undefined;
   runtimeIntegrations?: 'on' | 'off' | undefined;
-  serverRunner?: { installers?: string; bootstrap: string } | undefined;
+  serverRunner?: { installers?: string; bootstrap: string; dnsOAuth?: string } | undefined;
   integrationReviewer?: string | undefined;
   mail?: HubMailSettings | undefined;
 }
@@ -81,6 +81,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         internalApi: installationInternalHttp(physicalServiceName('api', environment) + '.railway.internal', manifest.spec.services.api!.port!) }, profile.role);
       if (serverRunner) {
         if (serverRunner.installers) manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS = serverRunner.installers;
+        if (serverRunner.dnsOAuth) manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH = serverRunner.dnsOAuth;
         manifest.spec.services.api!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
         manifest.spec.services.site!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
         manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_SERVER_RUNNER_SIGNING_KEY', source: 'preserve' });

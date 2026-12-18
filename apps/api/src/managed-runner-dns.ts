@@ -1,4 +1,4 @@
-import type { DnsProofScope } from './runner-dns-vault.ts';
+import type { DnsProofScope } from './runner-dns-broker.ts';
 import { randomUUID } from 'node:crypto';
 import type { RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
 import type { StoredRunnerDnsProof } from '../../../packages/workspaces/src/managed-server-runners.ts';

@@ -29,7 +29,9 @@ if (submissionId && submission && (status === 'in_review' || status === 'publish
   const form = await Astro.request.formData().catch(() => null);
   const action = String(form?.get('action') ?? '') as components['schemas']['IntegrationDecision']['action'];
   const expectedStatus = String(form?.get('expectedStatus') ?? '') as components['schemas']['IntegrationDecision']['expectedStatus'];
-  const decision = await client.POST('/administration/integration-reviews/{submissionId}/decisions', {
+  const reviewer = action === 'approve_and_publish' && submission.nativeDistribution
+    ? productClient(Astro.request, identity.access, 45_000) : client;
+  const decision = await reviewer.POST('/administration/integration-reviews/{submissionId}/decisions', {
     params: { path: { submissionId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
     body: { action, expectedStatus, expectedDigest: String(form?.get('expectedDigest') ?? ''), reason: String(form?.get('reason') ?? '').trim(),
       ...(submission.nativeDistribution ? { expectedNativeDescriptorDigest: String(form?.get('expectedNativeDescriptorDigest') ?? '') } : {}) },

@@ -1,10 +1,9 @@
 import { Resolver } from 'node:dns/promises';
-import { isIP } from 'node:net';
-import { runnerDnsConnectionId, runnerDnsVaultConfig, runnerDnsVaultDocument, type RunnerDnsBroker, type RunnerDnsChallengeRecord, type RunnerDnsVaultGrant } from '../../../packages/contracts/src/runner-dns-challenge.ts';
+import { scopedRunnerDns, type DnsProofScope } from './runner-dns-broker.ts';
+import { runnerDnsConnectionId, runnerDnsVaultConfig, runnerDnsVaultDocument, type RunnerDnsVaultGrant } from '../../../packages/contracts/src/runner-dns-challenge.ts';
 import type { RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 
 type Policy = Extract<Model['ServerRunnerTlsPreference'], { mode: 'dns_01' }>;
-export type DnsProofScope = { value?: string; record?: RunnerDnsChallengeRecord };
 
 export function runnerDnsVault(config: string, request: typeof fetch = fetch) {
   const vault = runnerDnsVaultConfig.parse(JSON.parse(config));
@@ -28,6 +27,7 @@ export function runnerDnsVault(config: string, request: typeof fetch = fetch) {
         packageName: row.packageName, bundleDigest: row.bundleDigest, state: 'available', zones: [row.zone] }));
     },
     async authorize(scope: Model['ServerRunnerIssuerScope'], preference: Policy, name: string, proof: DnsProofScope) {
+      if (preference.credentialMode === 'hub_oauth_bootstrap') return;
       const snapshot = await grants(scope);
       const connection = snapshot.grants.find(row => row.id === preference.connectionId && row.releaseId === preference.dnsReleaseId &&
         row.bundleDigest === preference.bundleDigest && row.zone.id === preference.zoneId && row.zone.name === preference.zoneName);
@@ -39,41 +39,8 @@ export function runnerDnsVault(config: string, request: typeof fetch = fetch) {
         const aliases = await resolver.resolveCname(name);
         if (aliases.length !== 1 || aliases[0]?.toLowerCase().replace(/\.$/, '') !== owner) return;
       }
-      const collection = connection.recordsPath;
-      const provider = new URL(connection.providerBase);
-      const records = collection + '?' + new URLSearchParams({ type: 'TXT', 'name.exact': owner, per_page: '100' });
-      const broker: RunnerDnsBroker = {
-        async request(path, action) {
-          const list = !action && path === records;
-          const present = action?.method === 'POST' && path === collection && Boolean(proof.value) &&
-            action.body.type === 'TXT' && action.body.name === owner && action.body.content === proof.value &&
-            Object.keys(action.body).every(field => ['type', 'name', 'content', 'ttl'].includes(field));
-          const remove = action?.method === 'DELETE' && proof.record && /^[A-Za-z0-9_-]{1,128}$/.test(proof.record.id) &&
-            path === collection + '/' + proof.record.id;
-          if (!list && !present && !remove) throw new Error('The DNS request is outside the reviewed TXT challenge');
-          const url = new URL(provider.pathname.replace(/\/$/, '') + path, provider.origin);
-          const response = await request(url, { method: action?.method ?? 'GET', redirect: 'error', signal: AbortSignal.timeout(7000),
-            headers: { authorization: 'Bearer ' + connection.providerToken, ...(action?.method === 'POST' ? { 'content-type': 'application/json' } : {}) },
-            ...(action?.method === 'POST' ? { body: JSON.stringify(action.body) } : {}) });
-          if (!response.ok) throw new Error('The DNS provider did not confirm the challenge');
-          return response.json() as Promise<unknown>;
-        },
-      };
-      return { owner, broker, async authoritative(record: RunnerDnsChallengeRecord) {
-        if (record.owner !== owner) return false;
-        const names = await resolver.resolveNs(connection.zone.name);
-        const addresses = (await Promise.all(names.slice(0, 8).map(async server => await resolver.resolve4(server).catch(() => [])))).flat();
-        const publicAddresses = addresses.filter(address => isIP(address) === 4 &&
-          !/^(?:0\.|10\.|127\.|169\.254\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/.test(address));
-        if (!publicAddresses.length) return false;
-        const matches = await Promise.all(publicAddresses.map(async address => {
-          const authoritative = new Resolver({ timeout: 1000, tries: 2 });
-          authoritative.setServers([address]);
-          const values = await authoritative.resolveTxt(owner).catch(() => []);
-          return values.some(parts => parts.join('') === record.value);
-        }));
-        return matches.every(Boolean);
-      } };
+      return scopedRunnerDns({ zone: connection.zone.name, provider: connection.providerBase, collection: connection.recordsPath,
+        owner, proof, token: () => connection.providerToken }, request);
     },
   };
 }

@@ -1443,6 +1443,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Approved HTTPS package base address and the public publisher and hub job verification keys for the runner bootstrap."
+  - name: PLATFOLIO_SERVER_RUNNER_DNS_OAUTH
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Hub API allowlist of public Cloudflare client IDs, exact team DNS adapter pins, accounts and zones for temporary runner DNS consent."
   - name: PLATFOLIO_SERVER_RUNNER_DNS_VAULT
     kind: secret
     secret: true

@@ -131,6 +131,7 @@ runs:
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}
+        PLATFOLIO_SERVER_RUNNER_DNS_OAUTH: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_DNS_OAUTH || '' }}
         PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP || '' }}
         PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT || '' }}
         PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CROSS_SPOKE_SERVICES || 'off' }}

@@ -20,6 +20,7 @@ import type { ServerAdapter } from './server-runner-bridge.ts';
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Bindings = {
   dns?: ReturnType<typeof managedRunnerDns>;
+  observedDns?(teamId: string, runnerId: string): Promise<void>;
   teamForCredential(verifier: string): Promise<string | undefined>;
   workspacePlacement?: ServerAdapter;
 };
@@ -110,6 +111,9 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           return 'body' in update ? { status: update.status, body: { progress: update.body.progress,
             ...(update.body.assignment ? { renewedLease: { signedAssignment: signFabricAssignment(update.body.assignment, signer) } } : {}) } } : update;
         });
+        if (name === 'recordServerRunnerProfileHeartbeat' && result?.status === 200) {
+          await dependencies.observedDns?.(teamId, runnerId).catch(() => undefined);
+        }
         return respond(result ?? { status: 401 });
       } catch (error) {
         return productProblem(error instanceof SyntaxError ? 400 : 503);
