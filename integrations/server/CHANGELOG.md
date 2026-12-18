@@ -1,6 +1,6 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.5
 
 - Share one fleet between the hub and its linked spokes. Fence workspace and app deploys, updates, and rollbacks on the same placement.
 - Resolve approved app inputs in the owning spoke’s Vault and seal them directly to the leased runner.
