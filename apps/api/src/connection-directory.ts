@@ -22,7 +22,9 @@ export function bindConnectionDirectory(contract: ProductContract, context: Kern
       if (!connections.length) return connections;
       const launches = await store.readTeamSpokeJournals(teamId, personId) ?? [];
       return connections.map((item) => ({ ...item, usedBy: launches
-        .filter(({ workspaceId, removedAt }) => !removedAt && item.allowedResources?.includes(workspaceId))
+        .filter(({ id, workspaceId, projectId, removedAt }) => !removedAt && (item.railwayProject
+          ? id === item.railwayProject.spokeId && projectId === item.railwayProject.projectId
+          : item.allowedResources?.includes(workspaceId)))
         .slice(0, 100).map((launch) => ({ installationId, teamId, spokeId: launch.id, environment: 'production' })) }));
     }
     if (railway?.teamId !== teamId) {

@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.15
+version: 0.1.16
 governance:
   state: locked
   approval:
@@ -592,6 +592,8 @@ routes:
       spoke: [ getVault, setRailwayWorkspaceToken ]
     description: On a private Railway connection, show the authorized workspace, connection health,
       and rotation status. Owners can save or replace a workspace token and resume the originating task.
+      On a hub Railway project connection, show the authorized spoke project and the grant expiry.
+      Reconnection keeps the same project and returns to the originating task or connection.
   registry:
     label: Container registry
     path: /dashboard/teams/{teamSlug}/connections/registry
@@ -617,7 +619,7 @@ routes:
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
-      Hub review. Resolve a Railway handoff to the original provider connection in the managing Hub.
+      Hub review. Resolve Railway update consent to the original project in the managing Hub.
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
       A Server runner rollout or automatic fabric placement requires fresh interactive team-owner approval at
       its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
@@ -638,6 +640,8 @@ routes:
       configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
       build's release and locked profile from the saved attempt. Reopen the same spoke update operation
       after a restart. Show Railway recovery, provider readback and local owner verification as separate states.
+      When a Railway update pauses for access, reconnect the recorded project and resume the same approved
+      pin and operation after reconciling existing work.
       For Server, distinguish queueing, runner lease and reconciliation, local deployment verification and
       first sign-in. Refresh from the operation journal and preserve the original placement on resume.
   new-spoke:
@@ -659,10 +663,12 @@ routes:
     parent: team
     role: hub
     access: team_member
-    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, planSpokeChange, planServerSpokeChange ]
+    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, beginConnection, planSpokeChange, planServerSpokeChange ]
     mutationAccess: team_owner
     description: Show the active package and release. For an update, list builds admitted for the team and
       carry the selected evidence to review. Resume an approved attempt using the original saved package.
+      When Railway update access is missing, show the recorded project next to Reconnect Railway and return
+      to the saved installer selection after project consent. Require update review and approval before applying.
       On Server show the original placement, update or rollback eligibility, and a local first-sign-in
       handoff over the workspace's private network. Keep hub bootstrap reveals on their existing managed route.
     actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, rollback_server_after_review, remove_after_review ]

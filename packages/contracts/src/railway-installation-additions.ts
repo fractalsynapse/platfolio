@@ -12,11 +12,12 @@ export async function placeReviewedInstallationServices(input: {
   submitted: boolean;
   initial: readonly InstallationService[];
   checkpointAddition?: (() => Promise<void>) | undefined;
+  beforeWrite?: (() => Promise<void>) | undefined;
   read: () => Promise<InstallationService[]>;
   write: RailwayInstallationWriter;
   sleep: (ms: number) => Promise<unknown>;
 }) {
-  const { access, scope, templateId, template, approved, submitted, initial, checkpointAddition, read, write, sleep } = input;
+  const { access, scope, templateId, template, approved, submitted, initial, checkpointAddition, beforeWrite, read, write, sleep } = input;
   const entries = Object.entries(template.services ?? {}).filter(([, { name }]) => approved.has(String(name)));
   if (entries.length !== approved.size || entries.some(([, spec]) => spec.networking || spec.volumeMounts)) {
     throw new Error('Only private stateless services can be added to an installed workspace');
@@ -27,7 +28,7 @@ export async function placeReviewedInstallationServices(input: {
     if (retained.length !== initial.length) throw new Error('A reviewed addition already exists outside the saved operation');
     await write(access, scope, { kind: 'place', templateId, template: { services: Object.fromEntries(entries) },
       retained: retained.map(({ serviceName: name, serviceId: id }) => ({ name, id })) }, {
-      checkpointBeforePlacement: checkpointAddition, sleep,
+      checkpointBeforePlacement: checkpointAddition, ...(beforeWrite ? { beforeWrite } : {}), sleep,
     });
   }
   for (let attempt = 0; attempt < 84; attempt++) {

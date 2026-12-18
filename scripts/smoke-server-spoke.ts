@@ -66,7 +66,7 @@ try {
   await jsonFile(join(directory, 'compose.json'), serverCompose(bundle, job, config, secrets));
   await compose('config', '--quiet');
   placed = true;
-  await compose('up', '-d', '--pull', 'missing', '--no-build');
+  await compose('up', '-d', '--pull', 'missing', '--quiet-pull', '--no-build');
   const ver = await probe('api', 8080, '/version');
   assert.equal(ver.headers.get('x-platfolio-plugin-profile'), digest);
   const version = await ver.json() as { installationRole: string; commit: string };

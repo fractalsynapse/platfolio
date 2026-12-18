@@ -5,6 +5,16 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Railway reconnect for spoke updates
+
+Owners can reconnect the original Railway project and resume a reviewed spoke
+update with temporary project access.
+
+### Fixed — Server runner setup on spokes
+
+Workspace owners can open the Server runner inventory from Connections and
+follow Server fabrics to the installer download and command.
+
 ### Added — Server runner discovery
 
 Download a zero-argument installer from Server fabrics on a hub or spoke. The

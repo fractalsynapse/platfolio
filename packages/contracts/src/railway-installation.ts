@@ -5,7 +5,7 @@ import { identityBootstrapVerifier, installationDeploymentControlVariable, insta
 import { verifyWorkspaceRailwayHostnames, workspaceRailwayHostnames } from './railway-installation-addresses.ts';
 import type { InstallationAuthorization, InstallationCheckpointObserver, InstallationDomainCommand, InstallationDomainTarget, InstallationEnvironment, InstallationLaunchInput, InstallationObserver, InstallationProvider, InstallationRecipePin, InstallationRecovery, InstallationTarget, InstallationMaintenance } from './installation-provider.ts';
 import { exchangeRailwayCode, railwayAuthorization, railwayAuthorizedWorkspaces } from './railway-oauth.ts';
-import { createRailwayEnvironment, createRailwayProject, listRailwayProjects } from './railway-project.ts';
+import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, type RailwayProject } from './railway-project.ts';
 import { customerInstallationNames, customerInstallationServices as services, installationReadiness as healthPaths, installationWorkerReadiness, spokeInstallationProfile, spokeRegistryBackendName, spokeRegistryPort } from './customer-installation-services.ts';
 import { railwayTemplateDigest, readRailwayTemplate, type RailwayAccess, type RailwayTemplateConfig } from './railway-template.ts';
 import { waitForInstallationDeployment, writeRailwayInstallation, type RailwayInstallationWriter } from './railway-installation-write.ts';
@@ -185,6 +185,58 @@ export function railwayInstallationProvider(config: RailwayInstallationConfig, r
         },
       };
     },
+    authorizeProject(target) {
+      const projectScope = 'project:member';
+      const { state, verifier, url } = railwayAuthorization(config.clientId, config.callback, 'openid email profile ' + projectScope);
+      return { state, url, async complete(callback) {
+        if (callback.state !== state) throw new Error('Railway returned a different authorization state');
+        const { access: token, expires } = await exchangeRailwayCode(request, config.clientId, config.callback, verifier, callback, projectScope);
+        const access: RailwayAccess = { transport, credential: { kind: 'workspace', token } };
+        const { externalWorkspaces } = await transport.graphql<{
+          externalWorkspaces: { id: string; projects: { id: string; name: string }[] }[];
+        }>({ operation: 'authorizedInstallationProject', credential: access.credential,
+          query: 'query { externalWorkspaces { id projects { id name } } }' });
+        const workspace = externalWorkspaces?.[0];
+        const selected = workspace?.projects?.[0];
+        if (externalWorkspaces?.length !== 1 || workspace?.id !== target.workspaceId ||
+            workspace.projects.length !== 1 || selected?.id !== target.projectId || selected.name !== target.name) {
+          throw new Error('Authorize only the original Railway project');
+        }
+        const readProject = async () => {
+          if (expires <= Date.now()) throw new Error('The Railway project grant expired');
+          const { project } = await transport.graphql<{ project?: RailwayProject & {
+            environments: { pageInfo: { hasNextPage: boolean } };
+          } }>({ operation: 'installationProject', credential: access.credential,
+            query: 'query ($id: String!) { project(id: $id) { id name workspaceId description environments(first: 100) { edges { node { id name } } pageInfo { hasNextPage } } } }',
+            variables: { id: target.projectId } });
+          if (project?.environments.pageInfo?.hasNextPage !== false) throw new Error('Could not verify the original Railway project');
+          return project;
+        };
+        const environmentId = installationPlacement(target, await readProject()).placements.find(({ name }) => name === 'production')?.id;
+        if (!environmentId) throw new Error('The original production environment is missing');
+        const verify = async () => {
+          const project = await readProject();
+          if (!installationPlacement(target, project).placements.some(({ name, id }) => name === 'production' && id === environmentId)) {
+            throw new Error('The original Railway environment changed');
+          }
+          return project;
+        };
+        return {
+          expires, workspaces: [],
+          project: { id: selected.id, name: selected.name, workspaceId: workspace.id, spokeId: target.id },
+          async launch() { throw new Error('Project access is limited to updating the original workspace'); },
+          async maintain(current, action, observe, beforeWrite) {
+            if (action.action !== 'update' || action.environment !== 'production' ||
+                current.id !== target.id || current.projectId !== target.projectId ||
+                current.workspaceId !== target.workspaceId || current.name !== target.name) {
+              throw new Error('Project access is limited to updating the original workspace');
+            }
+            await maintainInstallation(reconciler, write, access, config, current, action, observe,
+              async () => { await verify(); await beforeWrite(); }, request, sleep, async () => [], verify);
+          },
+        };
+      } };
+    },
   };
 }
 
@@ -347,7 +399,8 @@ async function pinnedInstaller(access: RailwayAccess, config: RailwayInstallatio
 
 async function maintainInstallation(reconciler: InstallationReconciler, write: RailwayInstallationWriter, access: RailwayAccess, config: RailwayInstallationConfig, target: InstallationTarget,
   action: InstallationMaintenance, observe: InstallationCheckpointObserver, beforeWrite: () => Promise<void>,
-  request: typeof fetch, sleep: (ms: number) => Promise<unknown>, readWorkspaces: () => Promise<InstallationAuthorization['workspaces']>) {
+  request: typeof fetch, sleep: (ms: number) => Promise<unknown>, readWorkspaces: () => Promise<InstallationAuthorization['workspaces']>,
+  readProject?: () => Promise<RailwayProject>) {
   const projects = async () => {
     if (action.action === 'wipe' && action.inventoryDigest &&
       !(await readWorkspaces()).some(({ id }) => id === target.workspaceId)) {
@@ -355,7 +408,7 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
     }
     return listRailwayProjects(access, target.workspaceId);
   };
-  const project = (await projects()).find(({ id }) => id === target.projectId);
+  const project = readProject ? await readProject() : (await projects()).find(({ id }) => id === target.projectId);
   if (!project && action.action === 'wipe') {
     await observe.step('Verify the hosting project is gone', 'READY');
     return;
@@ -390,7 +443,9 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
   if (!placement) throw new Error('The requested environment does not exist');
   const selectedConfig = action.recipe ? replayRailwayInstaller(config, action.recipe) : config;
   if (!selectedConfig) throw new Error('The approved installer cannot be reproduced');
-  const { serializedConfig, templateId } = await pinnedInstaller(access, selectedConfig);
+  const retained = readProject && !action.addServices?.length ? selectedConfig.installer : undefined;
+  const { serializedConfig, templateId } = retained && railwayTemplateDigest(retained) === selectedConfig.templateDigest
+    ? { serializedConfig: retained, templateId: undefined } : await pinnedInstaller(access, selectedConfig);
   const plan = forEnvironment(serializedConfig, action.environment);
   const desired = Object.values(plan.services);
   const names = customerInstallationNames(action.environment);
@@ -443,9 +498,10 @@ async function maintainInstallation(reconciler: InstallationReconciler, write: R
       throw new Error('Database, secret storage, and registry changes require a separate upgrade procedure');
     }
   }
-  const existing = approved.size ? await placeReviewedInstallationServices({ access, scope, templateId,
+  if (approved.size && !templateId) throw new Error('The reviewed additions require the original installer template');
+  const existing = approved.size && templateId ? await placeReviewedInstallationServices({ access, scope, templateId,
     template: plan, approved, submitted: action.additionsSubmitted === true, initial: current,
-    checkpointAddition: action.checkpointAddition, read, write, sleep }) : current;
+    checkpointAddition: action.checkpointAddition, beforeWrite, read, write, sleep }) : current;
   const core = existing.filter((entry) => !isSpokeSupportWorker(entry, action.environment, apiImage));
   if (core.length !== desired.length || desired.some(({ name }) => !core.some((row) => row.serviceName === name))) {
     throw new Error('The environment contains a different service layout');

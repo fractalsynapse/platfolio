@@ -813,7 +813,7 @@ export interface paths {
         put?: never;
         /**
          * Review launch, update, or removal for a pinned spoke
-         * @description Review the selected spoke package, private installation, provider workspace grant, and any removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the selected evidence to the saved plan digest and operation. Withdrawal prevents new selections. Server-hosted installations use planServerSpokeChange. This operation does not modify a Server placement. Resume an approved attempt with the original saved selection and reconcile before writing.
+         * @description Review the selected spoke package, private installation, matching provider grant, and any removal. An update of an existing Railway spoke requires live project consent matching its recorded Railway workspace and project. Bind the project, recorded deployment environment, and immutable release to the review. Return provider_authorization_required with the original spoke page if the grant is missing or expired. Require packageEvidenceDigest for a custom package admitted to this team and bind the selected evidence to the saved plan digest and operation. Withdrawal prevents new selections. Server-hosted installations use planServerSpokeChange. This operation does not modify a Server placement. Resume an approved attempt with the original saved selection and reconcile before writing.
          */
         post: operations["planSpokeChange"];
         delete?: never;
@@ -1714,7 +1714,7 @@ export interface paths {
         put?: never;
         /**
          * Start a scoped integration connection from a saved action
-         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke. On a spoke, resolve the requested Marketplace DNS release and consent flow, store any refresh grant in that spoke’s Vault and return to its saved TLS settings. Hub runner bootstrap uses the target’s temporary authorization flow.
+         * @description Hub connections cover hub functions such as launching the dedicated spoke. App, registry, repository and backup grants are configured and kept on the responsible spoke. On a spoke, resolve the requested Marketplace DNS release and consent flow, store any refresh grant in that spoke’s Vault and return to its saved TLS settings. Hub runner bootstrap uses the target’s temporary authorization flow. For an existing Railway spoke update, begin consent on the managing hub using the journaled original workspace and project through the team’s active Railway installation adapter. When the adapter does not support project reconnect, return unavailable. Request Railway project:member and the identity scopes required for the exchange. Always show project consent. Never request workspace or offline access for this handoff. A reconnect for an existing approved update uses the same saved deployment target and does not authorize a different pin.
          */
         post: operations["beginConnection"];
         delete?: never;
@@ -1749,7 +1749,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reauthorize the same integration target and resume its saved action */
+        /**
+         * Reauthorize the same integration target and resume its saved action
+         * @description For a hub Railway project connection, use the recorded spoke and exact original project again. The same browser-only project consent and verification apply after expiry.
+         */
         post: operations["reauthorizeConnection"];
         delete?: never;
         options?: never;
@@ -1786,7 +1789,7 @@ export interface paths {
         };
         /**
          * Process a provider return for the original authorized action
-         * @description Treat the code or provider error as a one-time state-bound return. Reconcile the saved authorized target and resume its allowlisted originating action. An unrelated session cannot claim it. For hub runner DNS, bind the callback to the initiating interactive owner and exact target, OAuth client, provider origin and redirect URI. Consume state once, perform the S256 PKCE exchange, check the selected account, zone and granted scope, and return to the rollout target. Keep the temporary hub access token in the live authorization broker’s memory. Store an authorized spoke refresh token only in that spoke’s Vault. Redirect without a credential, code or provider error in the location.
+         * @description Treat the code or provider error as a one-time state-bound return. Reconcile the saved authorized target and resume its allowlisted originating action. An unrelated session cannot claim it. For hub runner DNS, bind the callback to the initiating interactive owner and exact target, OAuth client, provider origin and redirect URI. Consume state once, perform the S256 PKCE exchange, check the selected account, zone and granted scope, and return to the rollout target. Keep the temporary hub access token in the live authorization broker’s memory. Store an authorized spoke refresh token only in that spoke’s Vault. Redirect without a credential, code or provider error in the location. For hub Railway project consent, verify the one-use S256 PKCE return against the initiating owner, team, spoke, saved selection or operation, original workspace and project, and active Railway integration release. Verify provider grants contain exactly that single project and no workspace or offline access. Keep access in the managing hub’s memory until expiry. Preserve an existing valid connection if consent fails, and return to the original task with a sanitized result.
          */
         get: operations["completeIntegration"];
         put?: never;
@@ -3243,7 +3246,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job. Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and each existing binding before opening a wave. For automatic fabric placement require interactive team-owner execution and recheck the reviewed fabric, workload pin and candidate set before creating an offer.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. A Railway spoke update uses the exact project, environment and installer recorded in its review. Recheck project access and placement before provider writes. Project consent allows the reviewed update only. It conveys no authority for launch, removal, domain changes, or another project or environment. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job. Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and each existing binding before opening a wave. For automatic fabric placement require interactive team-owner execution and recheck the reviewed fabric, workload pin and candidate set before creating an offer.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -6638,6 +6641,12 @@ export interface components {
                 rotation?: "scheduled" | "action_needed";
                 rotationDueAt?: components["schemas"]["Timestamp"];
             };
+            /** @description For a hub Railway update connection, show the exact spoke and Railway project and the expiry of its temporary grant. The project ID is the sole allowed resource on this connection. */
+            railwayProject?: {
+                spokeId: components["schemas"]["Id"];
+                projectId: components["schemas"]["Id"];
+                expiresAt: components["schemas"]["Timestamp"];
+            };
             evidence?: components["schemas"]["Observation"];
             usedBy?: components["schemas"]["Scope"][];
         };
@@ -6649,6 +6658,7 @@ export interface components {
         ConnectionCreate: {
             integrationId: components["schemas"]["Id"];
             label: string;
+            /** @description For a hub Railway update from the spoke record, use workspace-update-{spokeId}. Existing approved-operation continuations resolve the saved workspace update or retry. The hub finds the trusted provider target from the authorized spoke journal. */
             continuation: components["schemas"]["Id"];
             resource?: string;
             /** @description On a spoke, begin the selected admitted DNS release’s authorized connection flow. Confirm the exact adapter, policy scope and saved TLS settings continuation. Store long-lived grants in that spoke’s Vault. Hub bootstrap authorizes the individual runner target instead. */
