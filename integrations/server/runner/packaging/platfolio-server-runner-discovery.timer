@@ -1,0 +1,9 @@
+[Unit]
+Description=Wait for the team to approve this Platfolio Server registration
+
+[Timer]
+OnActiveSec=2s
+OnUnitInactiveSec=30s
+
+[Install]
+WantedBy=timers.target

@@ -13,7 +13,8 @@ import { managedWorkspaceJob } from '../../../integrations/server/src/runner/eng
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
-import { runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
+  verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
 async function serverAdapter(publisher: string) {
@@ -24,9 +25,9 @@ async function serverAdapter(publisher: string) {
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
       format: 1, sdk: '1.0.0', entry: './index.mjs', nativeDistribution: {
         publisherKeyId: 'ed25519-' + runnerFingerprint(publisher).slice('SHA256:'.length),
-        targets: [{ platform: 'debian-x86_64', launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: 'sha256:' + 'b'.repeat(64),
-          artifact: 'https://fixtures.example.test/runner/package.deb', artifactDigest: 'sha256:' + 'b'.repeat(64), protocol: 'server-runner-profile-v1' }],
-      }, capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }],
+        targets: runnerDiscoveryPlatforms.map(platform => ({ platform, launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: 'sha256:' + 'b'.repeat(64),
+          artifact: 'https://fixtures.example.test/runner/' + platform, artifactDigest: 'sha256:' + 'b'.repeat(64), protocol: runnerDiscoveryProtocol })),
+      }, capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }, { role: 'spoke', process: 'api' }],
         permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
     } }));
     await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
@@ -162,6 +163,70 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const managedStatus = await fetch(local + statusPath, { headers: { Authorization: 'Bearer ' + statusProof } });
   assert.equal(managedStatus.status, 200);
   assert.equal((await managedStatus.json() as Model['ServerRunnerProfileReceipt']).state, 'checking');
+
+  const discoveryPath = '/teams/{teamId}/server-runner-discovery';
+  const requestInstallers = { params: write(), body: { integrationReleaseId: adapterId!, count: 2 } };
+  const issueDiscovery = (headers: ReturnType<typeof auth>) => rest.POST('/teams/{teamId}/server-runner-discovery/installers', { headers, ...requestInstallers });
+  assert.equal((await issueDiscovery(auth('owner', false))).response.status, 403);
+  assert.equal((await issueDiscovery(auth('outsider'))).response.status, 404);
+  const issued = await issueDiscovery(owner);
+  assert.equal(issued.response.status, 201, JSON.stringify(issued.error));
+  assert.equal(issued.response.headers.get('Cache-Control'), 'no-store');
+  assert.deepEqual((await issueDiscovery(owner)).data, { id: issued.data!.id, installers: [] });
+  const [discovery, other] = issued.data!.installers;
+  assert.notEqual(discovery!.enrollmentCredential, other!.enrollmentCredential);
+  assert.equal(discovery!.profile.packages.length, 4);
+  assert.ok(verifyRunnerDiscoveryProfile(discovery!, publisher));
+  const discoveryKey = generateKeyPairSync('ed25519').privateKey;
+  const discovered = {
+    protocol: runnerDiscoveryProtocol, installProfileDigest: discovery!.profileDigest, signingPublicKey: runnerRawKey(discoveryKey),
+    host: { hostname: 'discovered.example.test', distribution: 'debian', distributionVersion: '13', architecture: 'arm64',
+      runnerVersion: '1.0.0', addresses: ['10.50.60.70'], listenerAddress: '10.50.60.70', artifactDigest: digest },
+  } satisfies Model['ServerRunnerDiscoveryEnrollment'];
+  const challengeDiscovery = (body: object) => modern('enrollment-challenges', body, discovery!.enrollmentCredential);
+  assert.equal((await challengeDiscovery({ ...discovered, host: { ...discovered.host, artifactDigest: 'sha256:' + 'f'.repeat(64) } })).status, 401);
+  assert.equal((await challengeDiscovery({ ...discovered, host: { ...discovered.host, listenerAddress: '10.50.60.71' } })).status, 401);
+  const discoveryChallenge = await challengeDiscovery(discovered);
+  assert.equal(discoveryChallenge.status, 201, await discoveryChallenge.clone().text());
+  const discoveryNonce = await discoveryChallenge.json() as Model['ServerRunnerProfileChallenge'];
+  const discoveryProof = { challengeId: discoveryNonce.id,
+    signature: sign(null, Buffer.from(discoveryNonce.signingBytes, 'base64url'), discoveryKey).toString('base64url') };
+  const discoveryRequestKey = randomUUID();
+  const register = () => modern('registrations', discoveryProof, discovery!.enrollmentCredential, discoveryRequestKey);
+  const discoveredResponse = await register();
+  assert.equal(discoveredResponse.status, 201, await discoveredResponse.clone().text());
+  const pendingDiscovery = await discoveredResponse.json() as Model['ServerRunnerProfileReceipt'];
+  assert.equal(pendingDiscovery.state, 'pending_approval');
+  assert.equal(pendingDiscovery.bindingRevision, undefined);
+  assert.deepEqual(await (await register()).json(), pendingDiscovery);
+  assert.equal((await challengeDiscovery(discovered)).status, 401);
+  const requestBinding = (key = discoveryKey) => {
+    const statusPath = managedPath + '/bindings/' + pendingDiscovery.runnerId;
+    const proof = writeInstallationRunnerProof({ method: 'GET', path: statusPath, body: '' }, pendingDiscovery, apiOrigin, key);
+    return fetch(local + statusPath, { headers: { Authorization: 'Bearer ' + proof } });
+  };
+  assert.equal((await requestBinding(managedKey)).status, 401);
+  assert.equal((await (await requestBinding()).json() as Model['ServerRunnerProfileReceipt']).pendingChangeProfile, undefined);
+  assert.equal((await rest.GET(discoveryPath, { headers: auth('outsider'), params: { path } })).response.status, 404);
+  const visible = await rest.GET(discoveryPath, { headers: owner, params: { path } });
+  assert.equal(visible.data!.defaultFabricId, discovery!.profile.fabricId);
+  assert.equal(visible.data!.items[0]!.id, pendingDiscovery.runnerId);
+  assert.equal(JSON.stringify(visible.data).includes(discovery!.enrollmentCredential), false);
+  const decision = (fingerprint: string, digest = visible.data!.items[0]!.reviewDigest) => rest.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
+    headers: owner, params: { path: { ...path, runnerId: pendingDiscovery.runnerId }, header: header() },
+    body: { action: 'approve', expectedDigest: digest, keyFingerprint: fingerprint },
+  });
+  assert.equal((await decision(runnerFingerprint(runnerRawKey(managedKey)))).response.status, 412);
+  assert.equal((await decision(pendingDiscovery.fingerprint, digest)).response.status, 412);
+  assert.equal((await decision(pendingDiscovery.fingerprint)).data?.state, 'checking');
+  const binding = await (await requestBinding()).json() as Model['ServerRunnerProfileReceipt'];
+  assert.equal(binding.state, 'checking');
+  assert.equal(binding.bindingRevision, 1);
+  assert.notEqual(binding.installProfileDigest, pendingDiscovery.installProfileDigest);
+  const discoveryApplied = verifyRunnerInstallProfile(binding.pendingChangeProfile!, publisher) as Model['ServerRunnerInstallProfilePayload'];
+  assert.equal(discoveryApplied.target.privateAddress, discovered.host.listenerAddress);
+  assert.equal(discoveryApplied.target.package.platform, 'debian-arm64');
+  assert.equal(discoveryApplied.target.workspaceDomain, discovered.host.hostname);
 
   assert.equal((await rest.POST('/teams/{teamId}/server-runner-setup', { headers: auth('owner', false), params: write(),
     body: { expectedRevision: 0 } })).response.status, 403);
@@ -301,4 +366,54 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(result.response.status, 202, JSON.stringify(result.error));
   assert.equal(result.data?.serverFabricPlacement?.state, 'verified');
   assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.managed.example.test');
+});
+
+test('a spoke signs its own authenticated discovery downloads and rejects out-of-scope fabric selection', async t => {
+  const keys = generateKeyPairSync('ed25519');
+  const publisher = runnerRawKey(keys.publicKey);
+  const identity = createIdentityFixture();
+  const env = {
+    PLATFOLIO_API_ORIGIN: 'https://api.spoke.example.test', PLATFOLIO_SITE_ORIGIN: 'https://spoke.example.test',
+    PLATFOLIO_INSTALLATION_ID: 'fixture-spoke', PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0',
+    PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: keys.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner', releaseKey: publisher, jobKey: publisher }),
+  };
+  const config = configFromEnv(env);
+  const packageArtifact = await serverAdapter(publisher);
+  let releaseId = '';
+  const request: typeof fetch = async input => String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI
+    ? Response.json({ keys: [identity.jwk] }) : new Response(null, { status: 404 });
+  const gateway = await boot(config, request, [{
+    id: 'spoke-server-adapter-fixture', requires: ['store'],
+    async onBoot({ store }) {
+      const release = await store.runtimeIntegrations.retain(packageArtifact);
+      await store.runtimeIntegrations.retainPublication({ ...release, placement: 'hub_and_spokes', publisher: 'Platfolio',
+        publishedAt: new Date().toISOString() });
+      const enabled = await store.runtimeIntegrations.switch({ scope: { kind: 'workspace' }, package: '@platfolio/server',
+        expectedRevision: 0, releaseId: release.id, action: 'enable', installationRole: 'spoke', actorId: 'fixture-local-admin',
+        changeId: randomUUID() });
+      assert.equal(enabled.kind, 'changed');
+      releaseId = release.id;
+    },
+  }, productGateway(config, env, request)]);
+  t.after(() => gateway.stop());
+  const rest = createProductClient({ baseUrl: 'http://127.0.0.1:' + gateway.address.port + '/api/v2' });
+  const headers = { Authorization: 'Bearer ' + signToken(identity, { subject: 'local-owner', scope: 'platfolio.user',
+    extra: { azp: 'platfolio-web', auth_time: Math.floor(Date.now() / 1000) } }) };
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const team = await rest.POST('/teams', { headers, params: { header: header() }, body: { slug: 'local-team', displayName: 'Local team' } });
+  assert.equal(team.response.status, 201, JSON.stringify(team.error));
+  const path = { teamId: team.data!.id };
+  const issue = (fabricId?: string) => rest.POST('/teams/{teamId}/server-runner-discovery/installers', {
+    headers, params: { path, header: header() }, body: { count: 1, integrationReleaseId: releaseId, ...(fabricId ? { fabricId } : {}) },
+  });
+  assert.equal((await issue('fabric-from-another-installation')).response.status, 404);
+  const first = await issue();
+  assert.equal(first.response.status, 201, JSON.stringify(first.error));
+  const installer = first.data!.installers[0]!;
+  assert.deepEqual(installer.profile.scope, { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: path.teamId });
+  assert.equal(installer.profile.api, env.PLATFOLIO_API_ORIGIN);
+  assert.ok(verifyRunnerDiscoveryProfile(installer, publisher));
 });

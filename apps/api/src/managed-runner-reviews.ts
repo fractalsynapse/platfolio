@@ -1,7 +1,9 @@
+import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
 import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { discoveryAcmeAuthority } from '../../../packages/workspaces/src/server-runner-discovery.ts';
 import { openManagedRollout } from '../../../packages/workspaces/src/managed-server-runners.ts';
 import { missing, stamp, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
@@ -15,8 +17,6 @@ type NativeResolver = (scope: Model['ServerRunnerIssuerScope'], releaseId: strin
 const stale = { status: 412 } as const;
 const stepUp = { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to approve this Server runner rollout.' } as const;
 const certificate = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' } as const;
-const acmeAgreement = 'https://letsencrypt.org/documents/LE-SA-v1.8-July-06-2026.pdf';
-const acmeAgreementDigest = 'sha256:c1eada0acf76df53dc00cf2396f2ed26d966552c953881dd39ceb2e28c135759';
 
 function privateAddressInFabric(address: string, settings: Model['ServerFabricSettings']) {
   const family = isIP(address);
@@ -31,8 +31,16 @@ function privateAddressInFabric(address: string, settings: Model['ServerFabricSe
 }
 
 export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<typeof serverRunnerState>,
-  issuer: Issuer, site: string, api: string, native: NativeResolver, clock = Date.now) {
+  issuer: Issuer, site: string, api: string, native: NativeResolver,
+  dnsChoices: ((scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>) | undefined,
+  resolveOAuth: ReturnType<typeof import('./cloudflare-runner-oauth.ts').cloudflareRunnerOAuth>['resolve'] | undefined,
+  clock = Date.now) {
   const scope = (teamId: string) => ({ ...issuer, teamId });
+  async function dnsPolicyAllowed(team: string, tls: Model['ServerRunnerTlsPreference'], owner: string) {
+    if (tls.mode === 'existing_certificate') return true;
+    if (!runnerTlsPreferenceAvailable(await dnsChoices?.(scope(team)) ?? [], issuer.installationRole, tls)) return false;
+    return issuer.installationRole === 'hub' ? Boolean(await resolveOAuth?.(team, tls, owner)) : owner.endsWith('.' + tls.zoneName);
+  }
   const fresh = (operator: Operator) => operator.claims.clientId === 'platfolio-web' &&
     Boolean(bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock()));
 
@@ -79,21 +87,15 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
         const pkg = await native(scope(team), input.integrationReleaseId, intent.platform);
         if (!pkg) return { status: 422, reason: 'Select an approved Server release with a verified installer for this host.' } as const;
         const tls = intent.override ?? managed.tls?.defaultPreference ?? certificate;
-        if (issuer.installationRole === 'hub' && tls.mode === 'dns_01') {
-          return { status: 422, reason: 'Choose an existing certificate. Hub-managed DNS-01 requires an independent DNS broker.' } as const;
-        }
         const proofOwner = tls.mode === 'dns_01' ? '_acme-challenge.' + intent.workspaceDomain : undefined;
-        if (tls.mode === 'dns_01' && (!proofOwner?.endsWith('.' + tls.zoneName) ||
-            !managed.tls?.dnsChoices.some(choice => choice.state === 'available' && choice.connectionId === tls.connectionId &&
-              choice.connectionRevision === tls.connectionRevision && choice.releaseId === tls.dnsReleaseId && choice.bundleDigest === tls.bundleDigest))) {
-          return { status: 422, reason: 'Choose an authorized DNS connection for the target certificate suffix.' } as const;
+        if (proofOwner && !await dnsPolicyAllowed(team, tls, proofOwner)) {
+          return { status: 422, reason: 'Choose an active DNS connection for the target certificate suffix.' } as const;
         }
         targets.push({ targetId: randomUUID(), scope: scope(team), fabricId, label: intent.label, hostname: intent.hostname,
           privateAddress: intent.privateAddress, workspaceDomain: intent.workspaceDomain, issuer: site, api, package: pkg,
           tls, tlsSource: intent.override ? 'rollout_override' : 'team_default', tlsPolicyRevision: input.expectedTlsPolicyRevision,
           tlsOverrideRevision: 0, ...(intent.expectedHostKey ? { expectedHostKey: intent.expectedHostKey } : {}),
-          ...(proofOwner ? { challengeOwner: proofOwner, acmeAuthority: { directory: 'https://acme-v02.api.letsencrypt.org/directory',
-            agreement: acmeAgreement, agreementDigest: acmeAgreementDigest } } : {}) });
+          ...(proofOwner ? { challengeOwner: proofOwner, acmeAuthority: discoveryAcmeAuthority } : {}) });
       }
       const id = randomUUID();
       const data: Omit<Model['Plan'], 'digest'> = { id, scope: { installationId: issuer.installationId, teamId: team },
@@ -132,6 +134,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
       for (const target of plan.serverRunnerRollout.targets) {
         const current = await native(target.scope, target.package.integrationReleaseId, target.package.platform);
         if (!current || runnerDocumentDigest(current) !== runnerDocumentDigest(target.package)) return stale;
+        if (target.challengeOwner && !await dnsPolicyAllowed(team, target.tls, target.challengeOwner)) return stale;
       }
       const rollout = await ledger.change(team, actor, ({ managed }) => openManagedRollout(managed, plan.id, plan, scope(team)));
       return rollout ? { status: 202, body: view(review, rollout) } as const : stale;

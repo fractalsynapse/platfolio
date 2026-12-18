@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `21ebd0f3fe02da14`.
- * MINOR 54.11.0 -> 54.12.0 (surface diff: 0 removed, 0 widened, 9 added, 0 reordered)
+ * Derived from the baseline digest `344c201a9e3c4d21`.
+ * MAJOR 54.13.0 -> 55.0.0 (surface diff: 1 removed, 0 widened, 1 added, 0 reordered); acknowledged: Native package readers can receive the explicitly approved discovery protocol alongside the retained configured enrollment protocol. Exhaustive consumers must handle both.
  */
-export const CONTRACT_VERSION: string = '54.12.0';
+export const CONTRACT_VERSION: string = '55.0.0';

@@ -1,3 +1,4 @@
+import { challengeDiscoveredRunner, discoveryBinding, registerDiscoveredRunner, runnerFabric } from '../../../packages/workspaces/src/server-runner-discovery.ts';
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -10,7 +11,7 @@ import {
 import { liveFabricBinding } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
 import type { serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
 import {
-  readInstallationRunnerProof, runnerDigest, signFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
+  readInstallationRunnerProof, runnerDigest, runnerDiscoveryProtocol, signFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
 } from '../../../packages/workspaces/src/server-runner-wire.ts';
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
@@ -20,6 +21,7 @@ import type { ServerAdapter } from './server-runner-bridge.ts';
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Bindings = {
   dns?: ReturnType<typeof managedRunnerDns>;
+  observedDns?(teamId: string, runnerId: string): Promise<void>;
   teamForCredential(verifier: string): Promise<string | undefined>;
   workspacePlacement?: ServerAdapter;
 };
@@ -54,9 +56,16 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           if (!/^[A-Za-z0-9_-]{43}$/.test(token) || Buffer.from(token, 'base64url').toString('base64url') !== token) return productProblem(401);
           const team = await dependencies.teamForCredential(runnerDigest(token));
           if (!team) return productProblem(401);
-          const result = await ledger.change(team, undefined, ({ managed }, now) => name === 'challengeServerRunnerProfileEnrollment'
-            ? challengeManagedRunner(managed, token, body as Model['ServerRunnerProfileEnrollment'], now)
-            : registerManagedRunner(managed, token, body as Model['ServerRunnerEnrollmentProof'], requestKey!, now));
+          const result = await ledger.change(team, undefined, ({ managed }, now) => {
+            if (name === 'registerServerRunnerProfile') {
+              const proof = body as Model['ServerRunnerEnrollmentProof'];
+              return registerDiscoveredRunner(managed, token, proof, requestKey!, now) ??
+                registerManagedRunner(managed, token, proof, requestKey!, now);
+            }
+            return body && typeof body === 'object' && 'protocol' in body && body.protocol === runnerDiscoveryProtocol
+              ? challengeDiscoveredRunner(managed, token, body as Model['ServerRunnerDiscoveryEnrollment'], now)
+              : challengeManagedRunner(managed, token, body as Model['ServerRunnerProfileEnrollment'], now);
+          });
           return respond(result ?? { status: 401 });
         }
         const now = clock();
@@ -65,12 +74,15 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
         const runnerId = String(params.path.runnerId);
         if (!proof || proof.claims.sub !== runnerId) return productProblem(401);
         const { teamId, jti, exp, targetId, installProfileDigest } = proof.claims;
-        const row = (await ledger.read(teamId)).managed.runners[runnerId];
-        if (!row || !verifyRunnerProof(proof, row.key)) return productProblem(401);
+        const { managed: view } = await ledger.read(teamId);
+        const row = view.runners[runnerId];
+        const emerging = view.discovery.registrations[runnerId];
+        const key = name === 'getServerRunnerProfileBinding' ? row?.key ?? emerging?.key : row?.key;
+        if (!key || !verifyRunnerProof(proof, key)) return productProblem(401);
         if (name === 'applyServerRunnerDnsChallenge') {
           const allowed = await ledger.change(teamId, undefined, ({ managed, nonces }, at) => {
             const current = managed.runners[runnerId];
-            if (!current || current.key !== row.key || current.receipt.targetId !== targetId ||
+            if (!current || current.key !== key || current.receipt.targetId !== targetId ||
                 current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return false;
             nonces[jti] = exp * 1000;
             return true;
@@ -83,7 +95,16 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           ? await dependencies.workspacePlacement?.(teamId) : undefined;
         const result = await ledger.change(teamId, undefined, ({ managed, nonces, jobs }, at): { status: number; body?: object } => {
           const current = managed.runners[runnerId];
-          if (!current || current.key !== row.key || current.receipt.targetId !== targetId ||
+          if (name === 'getServerRunnerProfileBinding') {
+            const pending = managed.discovery.registrations[runnerId];
+            const binding = discoveryBinding(managed, runnerId, installProfileDigest);
+            if (binding && pending?.key === key && binding.targetId === targetId &&
+                exp * 1000 > at && !Object.hasOwn(nonces, jti)) {
+              nonces[jti] = exp * 1000;
+              return { status: 200, body: binding };
+            }
+          }
+          if (!current || current.key !== key || current.receipt.targetId !== targetId ||
               current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return { status: 401 };
           nonces[jti] = exp * 1000;
           if (name === 'getServerRunnerProfileBinding') return { status: 200, body: current.receipt };
@@ -94,7 +115,7 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           const binding = liveFabricBinding(current, at);
           if (!binding) return { status: 412 };
           const placements = Object.fromEntries(Object.entries(managed.placements).filter(([, placement]) => placement.workspace &&
-            (event || placement.attempt?.started || managed.fabrics[placement.review.fabricId]?.revision === placement.review.fabricRevision &&
+            (event || placement.attempt?.started || runnerFabric(managed, placement.review.fabricId)?.revision === placement.review.fabricRevision &&
               selectedAdapter?.digest === placement.review.integrationDigest && selectedAdapter.revision === placement.workspace.adapterRevision)));
           if (name === 'listServerFabricPlacementOffers') {
             return { status: 200, body: { items: listFabricPlacementOffers(placements, binding, at) } };
@@ -110,6 +131,9 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           return 'body' in update ? { status: update.status, body: { progress: update.body.progress,
             ...(update.body.assignment ? { renewedLease: { signedAssignment: signFabricAssignment(update.body.assignment, signer) } } : {}) } } : update;
         });
+        if (name === 'recordServerRunnerProfileHeartbeat' && result?.status === 200) {
+          await dependencies.observedDns?.(teamId, runnerId).catch(() => undefined);
+        }
         return respond(result ?? { status: 401 });
       } catch (error) {
         return productProblem(error instanceof SyntaxError ? 400 : 503);

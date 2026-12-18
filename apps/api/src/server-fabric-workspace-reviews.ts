@@ -1,3 +1,4 @@
+import { runnerFabric } from '../../../packages/workspaces/src/server-runner-discovery.ts';
 import { randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { BootConfig } from '@platfolio/control-plane';
@@ -57,7 +58,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     if (saved) return saved.intentDigest === intentDigest && (saved.document as WorkspaceFabricReview).kind === 'server-fabric-workspace'
       ? { status: 201, body: (saved.document as WorkspaceFabricReview).plan } as const : { status: 409 } as const;
     const { managed, jobs } = await ledger.read(teamId);
-    const fabric = managed.fabrics[fabricId];
+    const fabric = runnerFabric(managed, fabricId);
     if (!fabric) return missing;
     if (fabric.revision !== input.expectedFabricRevision) return stale;
     const [active, installer] = await Promise.all([adapter(teamId), selectInstaller(teamId, personId, input.subject)]);
@@ -128,7 +129,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     const teamId = review.plan.scope.teamId!;
     const [active, current, latest] = await Promise.all([adapter(teamId), selectInstaller(teamId, operator.person.id, plan.subject), ledger.read(teamId)]);
     if (!current || runnerDocumentDigest(current) !== runnerDocumentDigest(review.installer) || active?.digest !== plan.integrationDigest ||
-        active.revision !== review.revision || latest.managed.fabrics[plan.fabricId]?.revision !== plan.fabricRevision ||
+        active.revision !== review.revision || runnerFabric(latest.managed, plan.fabricId)?.revision !== plan.fabricRevision ||
         review.plan.blockers.length || Date.parse(review.plan.expiresAt) <= clock()) return stale;
   }
 
@@ -151,7 +152,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
       if (blocked) return blocked;
       const body = await ledger.change(teamId, operator.person.id, ({ managed, jobs }, now) => {
         const details = plan.serverFabricPlacement;
-        if (managed.fabrics[details.fabricId]?.revision !== details.fabricRevision) return;
+        if (runnerFabric(managed, details.fabricId)?.revision !== details.fabricRevision) return;
         if (Object.values(managed.placements).some(row => !row.cancelled && row.operationId !== plan.id &&
             row.review.fabricId === details.fabricId && row.review.subject.kind === 'workspace' && details.subject.kind === 'workspace' &&
             row.review.subject.name === details.subject.name)) return;

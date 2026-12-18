@@ -3,10 +3,11 @@ import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
+import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
-import { fetchNativeRunnerAsset } from '@platfolio/workspaces/server-runner-wire';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '@platfolio/workspaces/server-runner-wire';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
 import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
 
@@ -27,17 +28,43 @@ const back = base + '/rollouts/' + encodeURIComponent(rollout.id);
 const canDownload = ['eligible', 'installer_prepared'].includes(target.state);
 const ownerEmail = Astro.locals.identity.state === 'authenticated' ? Astro.locals.identity.session.verifiedPrimaryEmail : undefined;
 const needsEmail = target.target.scope.installationRole === 'hub' && !ownerEmail;
+const authorization = target.dnsAuthorization;
+const hubDns = target.target.tls.mode === 'dns_01' && target.target.tls.credentialMode === 'hub_oauth_bootstrap';
+const canAuthorize = hubDns && target.installProfileDigest && (['checking', 'ready'].includes(target.state) ||
+  authorization?.state === 'cleanup_pending');
+const consentInProgress = authorization?.state === 'authorized' || authorization?.state === 'awaiting_consent';
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
   const action = form?.get('action');
+  if ((action === 'authorize-dns' || action === 'clean-up-dns' || action === 'cancel-dns') &&
+      hubDns && Astro.locals.identity.state === 'authenticated') {
+    const dnsClient = productClient(Astro.request, Astro.locals.identity.access, 45_000);
+    const params = { path: { ...path, targetId }, header };
+    const reply = action === 'cancel-dns' && authorization?.attemptId
+      ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation', {
+        params, body: { expectedAttemptId: authorization.attemptId },
+      }).catch(() => null)
+      : canAuthorize && target.installProfileDigest && action !== 'cancel-dns'
+        ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization', {
+          params, body: { expectedRolloutRevision: rollout.revision, expectedInstallProfileDigest: target.installProfileDigest,
+            intent: action === 'clean-up-dns' ? 'clean_up' : 'issue_certificate' },
+        }).catch(() => null)
+        : null;
+    if (reply?.data) return redirect('href' in reply.data ? reply.data.href : Astro.url.pathname);
+    if (reply?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    error = reply?.error?.detail ?? reply?.error?.title ?? 'Platfolio couldn’t update the DNS authorization. Reload the target and try again.';
+  }
   if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
   if (action === 'download' && canDownload) {
     try {
-      const settings = JSON.parse(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseOrigin: string; releaseKey: string; jobKey: string };
-      const origin = new URL(settings.releaseOrigin);
-      const launcher = new URL(target.target.package.launcher);
+      const settings = runnerNativeTrust(process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
+      const pin = target.target.package;
+      const publisher = settings && nativePublisherForAsset(settings.publishers, pin.publisherKeyId, pin.launcher);
+      if (!publisher || !settings?.jobKey) throw new Error('This installation does not trust the native publisher');
+      const origin = new URL(publisher.origin);
+      const launcher = new URL(pin.launcher);
       const response = await fetchNativeRunnerAsset(origin, launcher, AbortSignal.timeout(7000));
       if (!response.ok || Number(response.headers.get('Content-Length') ?? '0') > 65536) throw new Error('Launcher download failed');
       const reader = response.body?.getReader();
@@ -58,7 +85,7 @@ if (Astro.request.method === 'POST') {
       const installer = setup.data?.installers[0];
       if (!installer) throw new Error('Download preparation failed');
       const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
-        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: settings.releaseKey,
+        { issuer: target.target.issuer, issuerKey: settings.jobKey, publisherKey: publisher.key,
           ...(ownerEmail ? { ownerEmail } : {}) });
       return new Response(script, { headers: { 'content-type': 'application/octet-stream', 'cache-control': 'no-store',
         'content-disposition': 'attachment; filename="' + installer.fileName + '"', 'x-content-type-options': 'nosniff' } });
@@ -98,6 +125,25 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       <pre><code>{'sudo sh ./platfolio-runner-' + target.target.label + '.sh'}</code></pre>
       <button type="submit" class="button primary" name="action" value="download">Download installer</button>
     </form>}
+    {hubDns && authorization && <>
+      <WorkspaceFacts>
+        {target.target.tls.mode === 'dns_01' && <>
+          <div><dt>DNS zone</dt><dd>{target.target.tls.zoneName}</dd></div>
+          {target.target.tls.providerAccountId && <div><dt>Provider account</dt><dd><code class="workspace-wrap-code">{target.target.tls.providerAccountId}</code></dd></div>}
+        </>}
+        <div><dt>DNS authorization</dt><dd>{authorization.state.replaceAll('_', ' ')}</dd></div>
+        {authorization.expiresAt && <div><dt>Expires</dt><dd><time datetime={authorization.expiresAt}>{authorization.expiresAt}</time></dd></div>}
+      </WorkspaceFacts>
+      {authorization.firstBlocker && <p class="workspace-notice" role="status">{authorization.firstBlocker.message}</p>}
+      {(canAuthorize || authorization.attemptId && consentInProgress) && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        {canAuthorize && !consentInProgress && (authorization.state === 'cleanup_pending' ?
+          <button type="submit" class="button primary" name="action" value="clean-up-dns">Authorize DNS cleanup</button> :
+          <button type="submit" class="button primary" name="action" value="authorize-dns">Authorize DNS for this server</button>)}
+        {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
+          <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}
+      </form>}
+    </>}
     {target.state === 'pending_approval' && <form method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <p><label>Fingerprint observed on this server <input name="fingerprint" /></label></p>

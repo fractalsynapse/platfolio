@@ -1,24 +1,31 @@
 import { verify } from 'node:crypto';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
-import { effectiveIntegration, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
-import { fetchNativeRunnerAsset, runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { effectiveIntegration, type IntegrationScope, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type runnerNativeTrust, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
 
-export function serverNativeRelease(state: IntegrationState, publisher: string | undefined) {
+type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
+
+export const runnerIntegrationScope = (scope: Model['ServerRunnerIssuerScope']): IntegrationScope =>
+  scope.installationRole === 'hub' ? { kind: 'team', teamId: scope.teamId } : { kind: 'workspace' };
+
+export function serverNativeRelease(state: IntegrationState, publishers: Publishers = []) {
   return async (scope: Model['ServerRunnerIssuerScope'], releaseId: string, platform: Model['ServerRunnerInstallerPlatform']) => {
-    if (!publisher || !/^[A-Za-z0-9_-]{43}$/.test(publisher)) return;
+    if (!publishers.length) return;
     const release = await state.release(releaseId);
     if (!release) return;
     const { manifest, bundleDigest } = release.evidence;
     if (scope.installationRole === 'hub' && (!manifest.name.startsWith('@platfolio/') ||
         (await state.publication(releaseId))?.placement !== 'hub_and_spokes')) return;
-    const active = await effectiveIntegration(state, { kind: 'team', teamId: scope.teamId }, manifest.name);
+    const active = await effectiveIntegration(state, runnerIntegrationScope(scope), manifest.name);
     if (active?.state !== 'enabled' || active.releaseId !== releaseId || active.installationRole !== scope.installationRole ||
         !manifest.platfolioIntegration.capabilities.some(capability => capability.name === 'installation' &&
           capability.permissions.some(permission => permission.resource === 'server-runner' && permission.operation === 'manage-installation'))) return;
     const distribution = manifest.platfolioIntegration.nativeDistribution;
-    if (!distribution || distribution.publisherKeyId !== 'ed25519-' + runnerFingerprint(publisher).slice('SHA256:'.length)) return;
+    if (!distribution) return;
     const selected = distribution.targets.find(target => target.platform === platform);
-    if (!selected) return;
+    if (!selected || !nativePublisherForAsset(publishers, distribution.publisherKeyId, selected.launcher) ||
+        !nativePublisherForAsset(publishers, distribution.publisherKeyId, selected.artifact) || selected.protocol === runnerDiscoveryProtocol && !manifest.platfolioIntegration.capabilities.some(capability =>
+      capability.name === 'installation' && capability.targets.some(target => target.role === scope.installationRole && target.process === 'api'))) return;
     return { ...selected, integrationReleaseId: releaseId, descriptorDigest: runnerDocumentDigest(distribution),
       publisherKeyId: distribution.publisherKeyId, bundleDigest };
   };
@@ -66,10 +73,25 @@ export function verifyNativeDistribution(trust: NativeTrust, request: typeof fet
   return async (manifest: RuntimeIntegrationManifest) => {
     const distribution = manifest.platfolioIntegration.nativeDistribution;
     if (!distribution || distribution.publisherKeyId !== id) return false;
+    const launchers = new Map<string, string>();
     for (const target of distribution.targets) {
-      if (!await confirm(target.launcher, target.launcherDigest, 65536) ||
-          !await confirm(target.artifact, target.artifactDigest, 134217728)) return false;
+      if (launchers.get(target.launcher) !== target.launcherDigest) {
+        if (!await confirm(target.launcher, target.launcherDigest, 65536)) return false;
+        launchers.set(target.launcher, target.launcherDigest);
+      }
+      if (!await confirm(target.artifact, target.artifactDigest, 134217728)) return false;
     }
     return true;
+  };
+}
+
+export function verifyRunnerPublishers(publishers: Publishers, request: typeof fetch = fetch) {
+  const configured = publishers.map(publisher => ({ ...publisher, verify: verifyNativeDistribution(publisher, request) }));
+  return async (manifest: RuntimeIntegrationManifest) => {
+    const distribution = manifest.platfolioIntegration.nativeDistribution;
+    if (!distribution) return false;
+    const publisher = configured.find(choice => choice.id === distribution.publisherKeyId && distribution.targets.every(target =>
+      nativePublisherForAsset([choice], choice.id, target.launcher) && nativePublisherForAsset([choice], choice.id, target.artifact)));
+    return publisher ? publisher.verify(manifest) : false;
   };
 }

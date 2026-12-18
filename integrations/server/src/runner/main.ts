@@ -8,6 +8,7 @@ import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, rea
 import { startManagedServerEngine, startServerEngine } from './engine.ts';
 import { engineRequest, enrollmentPath, runnerHttp, type Model } from './http.ts';
 import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
+import { installDiscoveredRunner, pollDiscoveredRunner } from './discovery.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
 
 async function stdinCode() {
@@ -62,6 +63,8 @@ async function main([command, ...args]: string[]) {
     finally { await rm(once); }
     return;
   }
+  if (command === 'discovery-install') { await installDiscoveredRunner(await loadRunnerContract()); return; }
+  if (command === 'discovery-poll') { await pollDiscoveredRunner(await loadRunnerContract()); return; }
   if (command === 'managed-preflight') { await managedRunnerPreflight(); return; }
   if (command === 'managed-install') { await installManagedRunner(await loadRunnerContract()); return; }
   if (command === 'managed-run') {

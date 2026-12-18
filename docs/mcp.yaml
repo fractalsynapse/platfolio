@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.25
+version: 0.1.26
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -2336,7 +2336,10 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner-fabric
   platfolio_plan_server_runner_rollout:
-    description: Preview a Server runner rollout
+    description: >-
+      Preview a reviewed Server runner rollout for explicitly addressed or existing targets. Discovery starts with the browser’s
+      team-scoped installer. Discovery downloads, enrollment credentials, key fingerprints for approval, and approval actions
+      stay in the interactive setup flow.
     audience: product
     operationId: planServerRunnerRollout
     installation: both

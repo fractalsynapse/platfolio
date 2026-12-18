@@ -14,7 +14,20 @@ case "$(uname -m)" in
   aarch64) architecture=arm64 ;;
   *) printf '%s\n' 'This architecture has no Server runner package.' >&2; exit 2 ;;
 esac
-[ "$target_platform" = "$family-$architecture" ] || { printf '%s\n' 'Download setup for this operating system and CPU.' >&2; exit 2; }
+if [ "${discovery:-0}" = 1 ]; then
+  if [ -e /etc/platfolio-server-runner/managed-engine.json ] || [ -e /var/lib/platfolio-server-runner/managed-setup.json ]; then
+    printf '%s\n' 'Use a reviewed change for the existing Server runner.' >&2
+    exit 2
+  fi
+  case "$family-$architecture" in
+    debian-x86_64) package_url=$package_url_debian_x86_64; package_digest=$package_digest_debian_x86_64 ;;
+    debian-arm64) package_url=$package_url_debian_arm64; package_digest=$package_digest_debian_arm64 ;;
+    rhel-x86_64) package_url=$package_url_rhel_x86_64; package_digest=$package_digest_rhel_x86_64 ;;
+    rhel-arm64) package_url=$package_url_rhel_arm64; package_digest=$package_digest_rhel_arm64 ;;
+  esac
+else
+  [ "$target_platform" = "$family-$architecture" ] || { printf '%s\n' 'Download setup for this operating system and CPU.' >&2; exit 2; }
+fi
 
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
@@ -22,7 +35,19 @@ trap 'exit 130' HUP INT TERM
 download() {
   curl --fail --silent --show-error --proto '=https' --proto-redir '=https' --location --max-redirs 3 --max-time 180 --max-filesize 134217728 "$1" -o "$2"
 }
-if [ "$format" = deb ]; then
+if [ "${discovery:-0}" = 1 ]; then
+  command -v openssl >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 || {
+    printf '%s\n' 'Install curl and OpenSSL from the operating system, then run this download again.' >&2
+    exit 2
+  }
+  {
+    printf '\060\052\060\005\006\003\053\145\160\003\041\000'
+    printf '%s=' "$profile_key" | tr '_-' '/+' | base64 -d
+  } > "$work/issuer.der"
+  printf '%s' "$profile_signature" | base64 -d > "$work/profile.sig"
+  printf '%s' "$profile_bytes" | base64 -d > "$work/profile.bytes"
+  openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/issuer.der" -rawin -in "$work/profile.bytes" -sigfile "$work/profile.sig"
+elif [ "$format" = deb ]; then
   apt-get update
   apt-get install -y ca-certificates curl openssl
 else
@@ -54,5 +79,7 @@ if ! command -v docker >/dev/null 2>&1 || ! docker compose version >/dev/null 2>
   fi
 fi
 systemctl enable --now docker.service
-printf '%s' "$profile_envelope" | base64 -d | /usr/bin/platfolio-server-runner managed-install
+command=managed-install
+if [ "${discovery:-0}" = 1 ]; then command=discovery-install; fi
+printf '%s' "$profile_envelope" | base64 -d | /usr/bin/platfolio-server-runner "$command"
 unset profile_envelope

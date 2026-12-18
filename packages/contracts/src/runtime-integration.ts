@@ -46,7 +46,7 @@ export const serverNativeDistribution = z.strictObject({
   publisherKeyId: z.string().regex(/^ed25519-[A-Za-z0-9_-]{43}$/),
   targets: z.array(z.strictObject({
     platform: nativePlatform, launcher: nativeUrl, launcherDigest: nativeDigest,
-    artifact: nativeUrl, artifactDigest: nativeDigest, protocol: z.literal('server-runner-profile-v1'),
+    artifact: nativeUrl, artifactDigest: nativeDigest, protocol: z.enum(['server-runner-profile-v1', 'server-runner-discovery-v1']),
   })).min(1).max(4),
 }).refine(({ targets }) => new Set(targets.map(target => target.platform)).size === targets.length, 'Native targets must be unique');
 

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.37
+  version: 0.1.38
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6722,6 +6722,112 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-discovery:
+    get:
+      operationId: listServerRunnerDiscovery
+      summary: List the team’s outbound runner registrations and default fabric
+      description: Show sanitized reported host facts and owner approval status. Never expose installer credentials or signing material.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Default fabric and scoped registration page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerDiscoveryPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-discovery/installers:
+    post:
+      operationId: prepareServerRunnerDiscoveryInstallers
+      summary: Prepare zero-argument installers that discover their host
+      description: >-
+        Require team owner step-up. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile
+        that pins the issuer, team, fabric, expiry and complete supported platform matrix from one admitted Server release.
+        Issue one capability per copy. The capability permits a single pending registration and conveys no binding or
+        deployment authority. Use no caller-supplied host facts. The launcher verifies the selected architecture and OS
+        package before privileged changes. Keep each download private and out of MCP, URLs and logs. Equivalent retries
+        report issuance status without redisclosing bearer material.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:setup, effect: record }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerDiscoveryInstallerInput" }
+      responses:
+        "201":
+          description: Signed per-copy installer profiles
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerDiscoveryInstallerBatch" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/server-runner-discovery/{runnerId}/decision:
+    post:
+      operationId: decideDiscoveredServerRunner
+      summary: Review a discovered runner fingerprint and its reported host facts
+      description: >-
+        Match the independently observed fingerprint and exact evidence digest under interactive team owner step-up.
+        Approval grants only the reviewed runner binding. Resolve the approved team TLS policy and naming rules into a
+        signed target profile using the reported and reviewed listener and selected native package. The installer never
+        receives a provider credential. Later facts that change the package, host identity, or listener require a new
+        review. Pending review has no deadline after successful registration. Require verified TLS and local preflight
+        before placement. Rejection does not change other registrations or configured runners.
+      tags: [ Server runners ]
+      x-installation: both
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:approve, effect: approval }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerRunnerRegistrationDecision" }
+      responses:
+        "200":
+          description: Current discovered registration
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerRunnerDiscoveryRegistration" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans:
     post:
       operationId: planServerRunnerRollout
@@ -6974,7 +7080,8 @@ paths:
         current rollout wave, expiry, permitted platform, reviewed private listener address and expected host
         or previously registered key before
         returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at
-        enrollment.
+        enrollment. For discovery, use the team-scoped installer profile and bind the locally detected package and host facts
+        to the key challenge.
       tags: [ Server runners ]
       x-installation: both
       security:
@@ -6984,7 +7091,10 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/ServerRunnerProfileEnrollment" }
+            schema:
+              oneOf:
+                - { $ref: "#/components/schemas/ServerRunnerProfileEnrollment" }
+                - { $ref: "#/components/schemas/ServerRunnerDiscoveryEnrollment" }
       responses:
         "201":
           description: Result
@@ -13460,6 +13570,110 @@ components:
         fabric: { $ref: "#/components/schemas/ServerFabric" }
         members: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerFabricMember" } }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    ServerRunnerDiscoveryInstallerInput:
+      type: object
+      additionalProperties: false
+      required: [ integrationReleaseId, count ]
+      properties:
+        integrationReleaseId: { $ref: "#/components/schemas/Id" }
+        count: { type: integer, minimum: 1, maximum: 100 }
+        fabricId: { $ref: "#/components/schemas/Id" }
+    ServerRunnerDiscoveryInstallerProfile:
+      type: object
+      additionalProperties: false
+      required: [ protocol, issuer, api, scope, fabricId, issuedAt, expiresAt, packages ]
+      properties:
+        protocol: { const: server-runner-discovery-v1 }
+        issuer: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        api: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        scope: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        fabricId: { $ref: "#/components/schemas/Id" }
+        issuedAt: { $ref: "#/components/schemas/Timestamp" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        packages:
+          type: array
+          minItems: 1
+          maxItems: 4
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerRunnerNativePackage" }
+          description: >-
+            Exact pins from a single admitted Server release implementing server-runner-discovery-v1. One entry per platform
+            and one common signed discovery launcher. Resolve the detected distro family, supported version and architecture
+            against this matrix on the host without flags. Reject unsupported or ambiguous hosts without redeeming the download.
+    ServerRunnerDiscoveryInstallerBatch:
+      type: object
+      additionalProperties: false
+      required: [ id, installers ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        installers:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ profile, profileDigest, signature, enrollmentCredential, fileName ]
+            properties:
+              profile: { $ref: "#/components/schemas/ServerRunnerDiscoveryInstallerProfile" }
+              profileDigest: { $ref: "#/components/schemas/Digest" }
+              signature: { type: string, pattern: "^[A-Za-z0-9_-]{86}$" }
+              enrollmentCredential: { type: string, pattern: "^[A-Za-z0-9_-]{43}$", writeOnly: true }
+              fileName: { type: string, pattern: "^platfolio-runner-[a-z0-9-]+[.]sh$" }
+    ServerRunnerDiscoveredHost:
+      type: object
+      additionalProperties: false
+      required: [ hostname, distribution, distributionVersion, architecture, runnerVersion, addresses, artifactDigest ]
+      properties:
+        hostname: { $ref: "#/components/schemas/ServerRunnerHost/properties/hostname" }
+        distribution: { $ref: "#/components/schemas/ServerRunnerHost/properties/distribution" }
+        distributionVersion: { $ref: "#/components/schemas/ServerRunnerHost/properties/distributionVersion" }
+        architecture: { $ref: "#/components/schemas/ServerRunnerHost/properties/architecture" }
+        runnerVersion: { $ref: "#/components/schemas/ServerRunnerHost/properties/runnerVersion" }
+        addresses:
+          type: array
+          maxItems: 32
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        listenerAddress: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+        artifactDigest: { $ref: "#/components/schemas/Digest" }
+      description: >-
+        Facts reported from the host and covered by its signed enrollment proof. When present, the listener address must
+        be among the discovered addresses. If local routing cannot select a unique usable listener, show a blocker pending
+        local correction. The hub and spoke never probe the runner's network or request operators to supply an address.
+    ServerRunnerDiscoveryEnrollment:
+      type: object
+      additionalProperties: false
+      required: [ protocol, installProfileDigest, signingPublicKey, host ]
+      properties:
+        protocol: { const: server-runner-discovery-v1 }
+        installProfileDigest: { $ref: "#/components/schemas/Digest" }
+        signingPublicKey: { $ref: "#/components/schemas/ServerRunnerEnrollmentRequest/properties/signingPublicKey" }
+        host: { $ref: "#/components/schemas/ServerRunnerDiscoveredHost" }
+    ServerRunnerDiscoveryRegistration:
+      type: object
+      additionalProperties: false
+      required: [ id, fabricId, fingerprint, host, state, reviewDigest ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        fabricId: { $ref: "#/components/schemas/Id" }
+        fingerprint: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
+        host: { $ref: "#/components/schemas/ServerRunnerDiscoveredHost" }
+        state: { type: string, enum: [ pending_approval, checking, ready, blocked, rejected, revoked ] }
+        reviewDigest: { $ref: "#/components/schemas/Digest" }
+        proposedWorkspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: >-
+        The issuing installation derives a unique certificate suffix from the approved team TLS policy and discovered hostname.
+        Include the proposed suffix and applied DNS policy in the evidence digest. A naming collision or missing DNS policy
+        blocks binding until resolved through the installation policy or on the local host.
+    ServerRunnerDiscoveryPage:
+      type: object
+      additionalProperties: false
+      required: [ defaultFabricId, items ]
+      properties:
+        defaultFabricId: { $ref: "#/components/schemas/Id" }
+        items: { type: array, items: { $ref: "#/components/schemas/ServerRunnerDiscoveryRegistration" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     ServerRunnerInstallerPlatform:
       type: string
       enum: [ debian-x86_64, debian-arm64, rhel-x86_64, rhel-arm64 ]
@@ -13477,7 +13691,7 @@ components:
         artifact: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }
         publisherKeyId: { $ref: "#/components/schemas/Id" }
-        protocol: { const: server-runner-profile-v1 }
+        protocol: { type: string, enum: [ server-runner-profile-v1, server-runner-discovery-v1 ] }
       description: Pins from admitted Server integration release evidence. Prove native artifact and launcher signatures and confirm the publisher under local installation policy before executing. A community npm activation never implies native publisher trust.
     ServerRunnerTargetIntent:
       type: object

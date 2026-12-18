@@ -1,6 +1,8 @@
+import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
-import { verifyNativeDistribution } from './server-native-release.ts';
+import { runnerNativeTrust } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { verifyRunnerPublishers } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
 import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
@@ -406,10 +408,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const acquisitions = bind('marketplace-spoke', () => bindSpokeAcquisitions(contract, context, config, fetchKeys, id, siteOrigin));
       const nativeRunnerTrust = (() => {
         try {
-          const value = JSON.parse(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP ?? 'null') as { releaseKey?: string; releaseOrigin?: string } | null;
-          if (value?.releaseKey && value.releaseOrigin) return {
-            key: value.releaseKey, verify: verifyNativeDistribution({ key: value.releaseKey, origin: value.releaseOrigin }, fetchKeys),
-          };
+          const trust = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
+          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, fetchKeys) };
         } catch {
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
@@ -442,12 +442,22 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         try {
           const dnsVault = installation.role === 'spoke' && env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
             runnerDnsVault(env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT, fetchKeys) : undefined;
+          const oauth = (() => {
+            if (installation.role !== 'hub' || !integrationRuntime || !env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH) return;
+            try {
+              return cloudflareRunnerOAuth(env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH, siteOrigin, fetchKeys);
+            } catch {
+              context.logger.warn('The Server runner DNS OAuth configuration is invalid. Temporary consent is unavailable.');
+            }
+          })();
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
-              ...(nativeRunnerTrust ? { nativePublisher: nativeRunnerTrust.key } : {}),
+              ...(nativeRunnerTrust ? { nativePublishers: nativeRunnerTrust.publishers } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
+              ...(oauth && integrationRuntime ? { oauth, dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, oauth.choices),
+                useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime) } : {}),
             });
         } catch {
           context.logger.warn('Managed Server runner signing configuration is invalid.');
@@ -593,10 +603,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);
-      if (providerFlow) {
-        app.get(providerFlow.callbackPath, ({ req }) => providerFlow.callback(req.raw, req.param('integrationId') ?? ''));
-        app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
+      const runnerOAuth = managedServerRunners?.oauth;
+      const integrationReturn = providerFlow?.callbackPath ?? runnerOAuth?.callback.callbackPath;
+      if (integrationReturn) {
+        app.get(integrationReturn, ({ req }) => {
+          const provider = req.param('integrationId') ?? '';
+          if (provider === 'cloudflare' && runnerOAuth) return runnerOAuth.callback.callback(req.raw, provider);
+          return providerFlow?.callback(req.raw, provider) ?? productProblem(404);
+        });
       }
+      if (providerFlow) app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
       app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
       app.get(session.path, (request) => session.read(request.req.raw));
       app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
@@ -624,6 +640,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         stopProviderRoute?.();
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
+        await runnerOAuth?.close();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server fabrics · Platfolio mockup</title>
+  <link rel="stylesheet" href="../../../../../../../../../packages/ui/src/styles/palette.css">
+  <link rel="stylesheet" href="../../../../../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
+  <link rel="stylesheet" href="../../../../../../marketplace/integrations/preview.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <div id="app">
+    <header class="topbar"><div class="wrap"><span class="platfolio-wordmark">platfolio</span><span>Fractal Synapse</span></div></header>
+    <main class="workspace public" id="main"><div class="wrap stack">
+      <nav aria-label="Breadcrumb" class="breadcrumbs"><span>Server runners</span> / <span aria-current="page">Fabrics</span></nav>
+      <div class="section-heading"><h1>Server fabrics</h1><button class="button" type="button">Runner TLS settings</button></div>
+      <p>Enroll Linux servers that call home to this team. Approve each server before it can take work.</p>
+      <nav aria-label="Mockup states" class="section-heading">
+        <a href="#blocked" data-state="blocked">Download blocked</a>
+        <a href="#download" data-state="download">Download available</a>
+        <a href="#pending" data-state="pending">Pending approval</a>
+        <a href="#ready" data-state="ready">Verified runner</a>
+      </nav>
+      <section class="section" data-view="blocked" hidden>
+        <h2>Add a server</h2>
+        <p class="notice info">Enable a reviewed Server release with signed discovery installers.</p>
+        <button type="button" class="button">Manage installed integrations</button>
+      </section>
+      <section class="section" data-view="download" hidden>
+        <h2>Add a server</h2>
+        <label class="field">Fleet <select><option>Default fleet</option><option>Studio fleet</option></select></label>
+        <p>Download a separate installer for each server. Run it from the server’s local sudo session.</p>
+        <p><code>sudo sh ./platfolio-runner-1.sh</code></p>
+        <button class="button primary" type="button">Download installer</button>
+      </section>
+      <section class="section" data-view="pending" hidden>
+        <h2>Registered servers</h2>
+        <article class="card">
+          <div class="section-heading"><h3>cp1</h3><span class="status attention">Pending approval</span></div>
+          <dl>
+            <dt>Fleet</dt><dd>Default fleet</dd>
+            <dt>Discovered host</dt><dd>Debian 13 · x86_64 · Server 0.13.3</dd>
+            <dt>Listener</dt><dd>10.10.10.101</dd>
+            <dt>Certificate suffix</dt><dd>cp1.example.test</dd>
+            <dt>Fingerprint</dt><dd><code>SHA256:FIx9wuTYRUdN2xV94lnE8xgQg5qEmpOvjBXyQ8NfXLE</code></dd>
+          </dl>
+          <label class="field">Fingerprint shown on the server <input type="text"></label>
+          <div class="section-heading"><button class="button primary" type="button">Approve runner</button>
+            <button class="button danger-outline" type="button">Reject registration</button></div>
+        </article>
+      </section>
+      <section class="section" data-view="ready" hidden>
+        <h2>Registered servers</h2>
+        <article class="card">
+          <div class="section-heading"><h3>cp1</h3><span class="status success">Verified and ready</span></div>
+          <dl><dt>Fleet</dt><dd>Default fleet</dd><dt>Discovered host</dt><dd>Debian 13 · x86_64 · Server 0.13.3</dd>
+            <dt>Listener</dt><dd>10.10.10.101</dd><dt>Certificate suffix</dt><dd>cp1.example.test</dd></dl>
+          <button class="button" type="button">View TLS and readiness</button>
+        </article>
+      </section>
+    </div></main>
+  </div>
+  <script>
+    function showState() {
+      const [state = 'download', theme] = (location.hash.slice(1) || 'download').split('-');
+      if (theme === 'light' || theme === 'dark') document.documentElement.dataset.theme = theme;
+      for (const panel of document.querySelectorAll('[data-view]')) panel.hidden = panel.dataset.view !== state;
+      for (const link of document.querySelectorAll('[data-state]')) {
+        if (link.dataset.state === state) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+    }
+    showState();
+    window.addEventListener('hashchange', showState);
+  </script>
+  <style>
+    [data-view][hidden] { display: none; }
+    .workspace > .wrap { padding-block: 20px; }
+    .stack > * + * { margin-block-start: 16px; }
+    .card, [data-view] { max-inline-size: 52rem; }
+    dd { margin: 0 0 8px; }
+    dt { font-weight: 620; }
+  </style>
+</body>
+</html>
