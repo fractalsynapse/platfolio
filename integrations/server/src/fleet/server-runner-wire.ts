@@ -89,7 +89,9 @@ function readToken(token: string, type: string, size: number) {
   const [header, body, signature, extra] = token.split('.');
   if (!header || !body || !signature || extra !== undefined || ![header, body, signature].every(value => /^[\w-]+$/.test(value))) return;
   try {
-    const protectedHeader = z.strictObject({ alg: z.literal('Ed25519'), typ: z.literal(type), kid: z.string().max(120).optional() })
+    const protectedHeader = z.strictObject({ alg: z.literal('Ed25519'), typ: z.literal(type), kid: z.string().max(120).optional(),
+      ...(type === fleetDelegationType ? { publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/) } : {}),
+    })
       .parse(JSON.parse(Buffer.from(header, 'base64url').toString('utf8')));
     const bytes = Buffer.from(signature, 'base64url');
     if (bytes.length !== 64 || bytes.toString('base64url') !== signature) return;
@@ -98,8 +100,8 @@ function readToken(token: string, type: string, size: number) {
   } catch { return; }
 }
 
-function writeToken(type: string, payload: object, key: KeyObject, kid?: string) {
-  const header = Buffer.from(JSON.stringify({ alg: 'Ed25519', typ: type, ...(kid ? { kid } : {}) })).toString('base64url');
+function writeToken(type: string, payload: object, key: KeyObject, kid?: string, publicKey?: string) {
+  const header = Buffer.from(JSON.stringify({ alg: 'Ed25519', typ: type, ...(kid ? { kid } : {}), ...(publicKey ? { publicKey } : {}) })).toString('base64url');
   const body = header + '.' + Buffer.from(runnerCanonicalJson(payload)).toString('base64url');
   return body + '.' + sign(null, Buffer.from(body), key).toString('base64url');
 }
@@ -296,4 +298,22 @@ export function verifyFleetRoutes(envelope: string, issuerKey: string) {
   const routes = readToken(envelope, fleetRouteType, 262144);
   return routes && routes.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(routes, issuerKey)
     ? routes.payload : undefined;
+}
+
+const fleetDelegationType = 'platfolio-server-fleet-delegation+jwt';
+
+export function signFleetDelegationDecision(claims: RunnerSchemas['SharedServerFleetDelegationDecisionClaims'], key: KeyObject) {
+  const publicKey = runnerRawKey(key);
+  return { signedDecision: writeToken(fleetDelegationType, claims, key, runnerFingerprint(publicKey), publicKey) };
+}
+
+export function verifyFleetDelegationDecision(envelope: string, issuerKey: string) {
+  const decision = readToken(envelope, fleetDelegationType, 16384);
+  return decision && decision.header.kid === runnerFingerprint(issuerKey) && decision.header.publicKey === issuerKey && verifyRunnerProof(decision, issuerKey)
+    ? decision.payload : undefined;
+}
+
+export function fleetDelegationSigner(envelope: string) {
+  const publicKey = readToken(envelope, fleetDelegationType, 16384)?.header.publicKey;
+  return typeof publicKey === 'string' ? publicKey : undefined;
 }

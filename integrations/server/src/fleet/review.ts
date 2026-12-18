@@ -1,3 +1,4 @@
+import { projectFleetDelegationOffer } from './delegation.ts';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
 import { changeFleetDelegation, type SharedServerFleetJournal } from './shared-server-fleet.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from './server-runner-wire.ts';
@@ -60,4 +61,16 @@ export function applyFleetReview(managed: ManagedServerRunners, actor: Scope, re
     }
   }
   return { status: 200, body: { rolloutId: rollout.id } } as const;
+}
+
+export function reviewInboundFleetOffer(managed: ManagedServerRunners, actor: Scope, planId: string, intent: Change): Review | undefined {
+  if (intent.action !== 'accept_delegation' || !intent.delegationId || Object.keys(intent).some(key =>
+    key !== 'action' && key !== 'expectedRevision' && key !== 'delegationId')) return;
+  const record = Object.values(managed.fleetDelegationInbox ?? {}).find(candidate =>
+    candidate.offer.claims.delegationId === intent.delegationId && same(candidate.offer.claims.consumer, actor));
+  if (!record || record.revocation || record.acceptance || record.offer.claims.fleetRevision !== intent.expectedRevision) return;
+  const delegationOffer = projectFleetDelegationOffer(record);
+  const details = { planId, fleetId: delegationOffer.fleetId, revision: delegationOffer.fleetRevision,
+    intent, delegationOffer, affectedWorkloads: [], blockers: [] };
+  return { ...details, detailsDigest: runnerDocumentDigest(details) };
 }

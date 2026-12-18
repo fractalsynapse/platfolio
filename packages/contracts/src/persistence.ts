@@ -694,6 +694,7 @@ export interface Store {
   setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
   listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;
   publishMarketplaceRelease(release: MarketplaceReleasePublication): Promise<'created' | 'existing' | 'conflict'>;
+  readMarketplaceLinkRevision(teamId: string, installationId: string): Promise<string | undefined>;
   verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean>;
 
   createTeam(input: NewTeam): Promise<StoreResult<Team>>;

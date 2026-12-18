@@ -1,4 +1,5 @@
 import type { FleetUpdaterState } from './fleet-update.ts';
+import { localFleetPeer } from './local-fleet-peer.ts';
 import { composeServerProxy } from './compose-proxy.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
@@ -188,12 +189,12 @@ async function runJob(job: Job, settings: ServerConfig, contract: SpecDocument,
   } finally { await stopRenewals(); }
 }
 
-async function envelope(request: IncomingMessage) {
+async function envelope(request: IncomingMessage, limit = 131072) {
   const chunks: Buffer[] = [];
   let size = 0;
   for await (const chunk of request) {
     const bytes = Buffer.from(chunk);
-    if ((size += bytes.length) > 131072) throw new Error('Job is too large');
+    if ((size += bytes.length) > limit) throw new Error('Runner request is too large');
     chunks.push(bytes);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -215,7 +216,8 @@ type SelectedJob = { job: Job; http: ReturnType<typeof runnerHttp> };
 
 async function listenEngine(settings: ServerConfig, contract: SpecDocument, destinations: Destinations,
   select: (input: string) => Promise<SelectedJob | undefined>, legacyHealth = false,
-  proxy?: { refresh: () => Promise<unknown>; read: () => Model['SharedServerFleetProxyObservation'] | undefined }) {
+  proxy?: { refresh: () => Promise<unknown>; read: () => Model['SharedServerFleetProxyObservation'] | undefined;
+    peer?: () => Promise<Model['SharedServerFleetPeer']>; routes?: (envelope: string) => Promise<void> }) {
   let work: Promise<unknown> | undefined;
   await unlink(paths.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const server = createServer({ requestTimeout: 12000, maxHeaderSize: 4096 }, async (request, response) => {
@@ -234,6 +236,12 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
         await envelope(request);
         await proxy.refresh();
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(proxy.read()));
+      } else if (proxy?.peer && request.url === '/peer' && request.method === 'GET') {
+        const peer = await proxy.peer();
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(peer));
+      } else if (proxy?.routes && request.url === '/routes' && request.method === 'POST') {
+        await proxy.routes(await envelope(request, 262144));
+        response.writeHead(204).end();
       } else if (proxy && request.url === '/proxy' && request.method === 'GET') {
         const status = proxy.read();
         if (!status) response.writeHead(404).end();
@@ -305,19 +313,38 @@ export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngin
 export async function startManagedServerEngine(contract: SpecDocument) {
   const config = await loadManagedEngineConfiguration();
   const destinations = await restoreDestinations();
-  let applying: Promise<unknown> | undefined;
+  const { fleetId, runnerId, bindingRevision } = config;
+  const peer = fleetId && runnerId && bindingRevision
+    ? await localFleetPeer(contract, { ...config, fleetId, runnerId, bindingRevision }) : undefined;
+  let current = await peer?.current();
+  let applying: Promise<unknown> = Promise.resolve();
   let observation: Model['SharedServerFleetProxyObservation'] | undefined;
-  const proxy = config.fleetId ? {
+  function queue(action: () => Promise<unknown>) {
+    const running = applying.then(action);
+    applying = running.catch(() => undefined);
+    return running;
+  }
+  async function refresh(next = current) {
+    observation = await composeServerProxy(paths.engine, config.settings, Object.entries(destinations).map(([host, port]) => ({ host, port })),
+      undefined, undefined, next ? next.material : undefined).catch(error => {
+        if (observation) observation = { ...observation, state: 'retained_previous',
+          firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
+        throw error;
+      });
+  }
+  const proxy = fleetId ? {
     read: () => observation,
-    refresh: () => {
-      if (!applying) applying = composeServerProxy(paths.engine, config.settings, Object.entries(destinations).map(([host, port]) => ({ host, port })))
-        .then(value => { observation = value; }, error => {
-          if (observation) observation = { ...observation, state: 'retained_previous',
-            firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
-          throw error;
-        }).finally(() => { applying = undefined; });
-      return applying;
-    },
+    refresh: () => queue(() => refresh()),
+    ...(peer ? { peer: peer.peer, routes: async (envelope: string) => {
+      await queue(async () => {
+        const candidate = await peer.validate(envelope, current ? current.configuration : undefined);
+        if (!candidate) throw new Error('The Server peer configuration failed verification');
+        if (current && current.configuration.revision === candidate.configuration.revision) return;
+        await refresh(candidate);
+        await peer.publish(envelope);
+        current = candidate;
+      });
+    } } : {}),
   } : undefined;
   await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input), false, proxy);
   if (proxy) {

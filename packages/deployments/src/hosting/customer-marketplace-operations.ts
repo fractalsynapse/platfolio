@@ -4,7 +4,7 @@ import { verifyMarketplaceInstall } from './customer-marketplace-install.ts';
 import { customerServiceRelay, type ServiceRelayCommand } from './customer-service-relay.ts';
 
 type MarketplaceCommand = Extract<CustomerHostingCommand, {
-  action: 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
+  action: 'marketplace-extension-bridge' | 'marketplace-product-browse' | 'marketplace-product-acquire' | 'marketplace-shared-services' | 'marketplace-publish-service'
     | 'marketplace-withdraw-service' | 'marketplace-submit-release' | 'marketplace-listing-decision'
     | 'marketplace-verify-receipt' | 'marketplace-verify-install' | 'marketplace-status' | 'marketplace-enroll' | 'marketplace-managed-status'
     | 'marketplace-start-pairing' | 'marketplace-disconnect-target' | 'marketplace-disconnect' | 'marketplace-connect-managed' | 'marketplace-catalog'
@@ -45,6 +45,8 @@ export function customerMarketplaceOperations(teamId: string, marketplace: Retur
         const result = await marketplace.platformCatalog(command.body?.platformId, command.action === 'marketplace-purchase-options');
         return { status: result.status, body: result.ok ? await result.json() : null };
       }
+      case 'marketplace-extension-bridge':
+        return marketplace.extensionBridge(command.body);
       case 'marketplace-product-browse':
         return marketplace.browseProduct(command.body.path, command.body.query as Record<string, string | number>);
       case 'marketplace-shared-services':

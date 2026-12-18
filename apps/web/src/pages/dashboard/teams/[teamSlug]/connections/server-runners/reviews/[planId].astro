@@ -45,6 +45,7 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
       <div><dt>Fleet revision</dt><dd>{details.revision}</dd></div>
       {details.release && <div><dt>Server release</dt><dd>{details.release.version}</dd></div>}
       {details.intent.consumer && <div><dt>Delegated installation</dt><dd>{details.intent.consumer.installationId} · {details.intent.consumer.teamId}</dd></div>}
+      {details.delegationOffer && <div><dt>Fleet owner</dt><dd>{details.delegationOffer.owner.installationId} · {details.delegationOffer.owner.teamId}</dd></div>}
       <div><dt>Affected workloads</dt><dd>{details.affectedWorkloads.length}</dd></div>
     </WorkspaceFacts>
     {error && <p class="workspace-error" role="alert">{error}</p>}

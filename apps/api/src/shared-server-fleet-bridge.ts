@@ -4,11 +4,11 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import {
-  claimFleetOffer, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan,
+  claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan,
 } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
-  readFleetRunnerProof, runnerDigest, runnerRawKey, signFabricAssignment, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
+  readFleetRunnerProof, runnerDigest, runnerRawKey, signFabricAssignment, signFleetRoutes, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
 } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
@@ -19,6 +19,7 @@ type Name = typeof names[number];
 type Handler = {
   listFleetOffers: typeof listFleetOffers;
   issueFleetUpdate: typeof issueFleetUpdate;
+  fleetPeerConfiguration: typeof fleetPeerConfiguration;
   claimFleetOffer: typeof claimFleetOffer;
   observeFleetRunner: typeof observeFleetRunner;
   readFleetExecutionPlan: typeof readFleetExecutionPlan;
@@ -113,7 +114,9 @@ function dispatch(name: Name, handlers: Handler, fleet: Parameters<typeof listFl
   issuerKey: KeyObject, now: number) {
   if (name === 'getSharedServerFleetRunnerWork') {
     const update = handlers.issueFleetUpdate(fleet, managed, runnerId, now);
+    const routes = handlers.fleetPeerConfiguration?.(fleet, managed, runnerId, now);
     return { status: 200, body: { fleetRevision: fleet.revision, offers: handlers.listFleetOffers(fleet, managed, runnerId, now),
+      ...(routes ? { routesRevision: routes.revision, signedRouteConfiguration: signFleetRoutes(routes, issuerKey) } : {}),
       ...(update ? { updateAssignment: signFleetUpdate(update, issuerKey) } : {}) } satisfies Model['SharedServerFleetRunnerWork'] } as const;
   }
   if (name === 'claimSharedServerFleetWork') {

@@ -4,6 +4,7 @@ import {
   type RunnerSchemas as Model,
 } from './server-runner-wire.ts';
 import type { RunnerDnsChallengeRecord } from '../../../../packages/contracts/src/runner-dns-challenge.ts';
+import type { FleetDelegationJournal } from './delegation.ts';
 import type { SharedServerFleetJournal } from './shared-server-fleet.ts';
 import type { ServerFabricPlacements } from './server-fabric-placement.ts';
 import { discoveryCredentialDigests, newRunnerDiscovery, type RunnerDiscoveryState } from './server-runner-discovery.ts';
@@ -54,6 +55,13 @@ export type ManagedServerRunners = {
   runners: Record<string, ManagedRunner>;
   placements: ServerFabricPlacements;
   sharedFleet?: SharedServerFleetJournal;
+  fleetDelegationInbox?: FleetDelegationJournal;
+  fleetDelegationRelay?: FleetDelegationJournal;
+  fleetRelayOrigin?: string;
+  fleetOfferLinkRevisions?: Record<string, string>;
+  fleetRelayedOperations?: Record<string, true>;
+  fleetDelegationOutbox?: Record<string, Model['SharedServerFleetDelegationDecision']>;
+  fleetOfferById?: Record<string, { digest: string; revision: number }>;
   tls?: Model['ServerRunnerTlsPolicy'];
   tlsOverrides: Record<string, Model['ServerRunnerTlsOverride']>;
   installerRequests: Record<string, { digest: string; revision: number; expiresAt: number }>;

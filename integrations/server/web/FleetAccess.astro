@@ -1,0 +1,40 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '../../../packages/api-contract/src/generated/product.d.ts';
+import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
+
+type Model = components['schemas'];
+interface Props {
+  incoming: Model['SharedServerFleetDelegationOffer'][];
+  outgoing: Model['SharedServerFleetDelegation'][];
+  revision?: number | undefined;
+}
+const { incoming, outgoing, revision } = Astro.props;
+const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
+---
+<section class="workspace-block workspace-full">
+  <h2>Received offers</h2>
+  {incoming.length ? <ul class="panel workspace-list">{incoming.map(offer => <li>
+    <h3>{offer.owner.installationRole === 'hub' ? 'Hub fleet' : 'Spoke fleet'}</h3>
+    <p>{offer.owner.installationId} · {offer.owner.teamId}</p>
+    <StatusChip tone={offer.delegation.state === 'active' ? 'success' : 'info'}>{statuses[offer.delegation.state]}</StatusChip>
+    {offer.delegation.state === 'awaiting_acceptance' && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="delegationId" value={offer.delegation.id} />
+      <button type="submit" class="button primary" name="action" value="accept">Review access</button>
+    </form>}
+  </li>)}</ul> : <p>No fleet offers for this team.</p>}
+</section>
+{revision !== undefined && <section class="workspace-block workspace-full">
+  <h2>Shared with</h2>
+  {outgoing.length ? <ul class="panel workspace-list">{outgoing.map(row => <li>
+    <h3>{row.consumer.installationRole === 'hub' ? 'Hub team' : 'Spoke team'}</h3>
+    <p>{row.consumer.installationId} · {row.consumer.teamId}</p>
+    <StatusChip tone={row.state === 'active' ? 'success' : 'info'}>{statuses[row.state]}</StatusChip>
+    {row.state !== 'revoked' && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="delegationId" value={row.id} />
+      <button type="submit" class="button secondary" name="action" value="revoke">Review revocation</button>
+    </form>}
+  </li>)}</ul> : <p>This fleet has no delegations.</p>}
+</section>}

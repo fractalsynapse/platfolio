@@ -3,6 +3,7 @@ import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import {
   privateDiscoveryAddress, runnerDigest, runnerDocumentDigest, verifyFleetRoutes, type RunnerSchemas as Model,
 } from '../fleet/server-runner-wire.ts';
+import { readFleetPeer } from '../fleet/fleet-peer-trust.ts';
 import { proxyHostPattern, type PeerProxyConfiguration } from './compose-proxy.ts';
 
 type Configuration = Model['SharedServerFleetRouteConfiguration'];
@@ -16,7 +17,7 @@ export function acceptFleetRoutes(spec: SpecDocument, envelope: string, local: {
   runnerId: string;
   issuerKey: string;
   domain: string;
-  admittedPeers: ReadonlyMap<string, TrustedEndpoint>;
+  admittedPeers?: ReadonlyMap<string, TrustedEndpoint>;
   active?: Configuration;
 }) {
   const payload = verifyFleetRoutes(envelope, local.issuerKey);
@@ -26,12 +27,20 @@ export function acceptFleetRoutes(spec: SpecDocument, envelope: string, local: {
       local.active && (configuration.revision < local.active.revision ||
         configuration.revision === local.active.revision && runnerDocumentDigest(configuration) !== runnerDocumentDigest(local.active))) return;
 
+  const admitted = new Map(local.admittedPeers);
+  const peerIds = new Set<string>();
+  for (const peer of configuration.approvedPeers ?? []) {
+    const endpoint = readFleetPeer(peer, Date.now());
+    if (!endpoint || peerIds.has(peer.runnerId)) return;
+    admitted.set(fleetPeerIdentity(endpoint.certificate), endpoint);
+    peerIds.add(peer.runnerId);
+  }
   const hosts = new Set<string>();
   const previous = new Map(local.active?.entries.map(entry => [entry.host, entry]));
   const remote: PeerProxyConfiguration['remote'] = [];
   for (const entry of configuration.entries) {
     const { host, backend, backendIdentity } = entry;
-    const endpoint = local.admittedPeers.get(backendIdentity);
+    const endpoint = admitted.get(backendIdentity);
     const url = URL.parse(backend);
     const old = previous.get(host);
     if (!endpoint || !url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search || url.pathname !== '/' ||

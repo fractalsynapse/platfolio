@@ -1,3 +1,4 @@
+import { verifiedFleetPeer } from './fleet-peer-trust.ts';
 import type { SharedFleetDownload } from './shared-fleet-installer.ts';
 import { randomUUID } from 'node:crypto';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
@@ -15,6 +16,7 @@ type Observation = Model['SharedServerFleetObservation'];
 type ServerView = Model['SharedServerFleetServer'];
 type Offer = Model['SharedServerFleetOfferInput'];
 type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' | 'servicePlanDigest'>;
+type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
 type RecordedRelease = { release: Release; native: Record<string, NativePackage> };
@@ -25,9 +27,11 @@ export type SharedServerFleetJournal = {
   owner: Scope;
   revision: number;
   delegations: Record<string, Delegation>;
-  workloads: Record<string, { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan }>;
+  workloads: Record<string, Workload>;
+  workloadOperations?: Record<string, Workload>;
   placements: ServerFabricPlacements;
   observations: Record<string, Observation>;
+  peerDirectory?: { fingerprint: string; revision: number };
   rollouts: Record<string, { id: string; generation: number; desired: RecordedRelease; assignments: Record<string, Assignment>;
     results: Record<string, Update>; retryGeneration?: Record<string, number>; serverSnapshot?: ServerView[] }>;
   desiredRolloutId?: string;
@@ -127,21 +131,51 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   if (!canUse(fleet, scope, input.delegationId)) return failure.forbidden;
   const digest = runnerDocumentDigest(execution ? [scope, input, reviewed, execution] : [scope, input, reviewed]);
   const previous = fleet.workloads[input.workloadId];
-  if (previous) {
-    if (!equals(previous.consumer, scope)) return failure.missing;
-    return previous.digest === digest ? { status: 200, body: previous } as const : failure.conflict;
-  }
+  if (previous && !equals(previous.consumer, scope)) return failure.missing;
+  const existing = fleet.workloadOperations?.[input.operationId] ??
+    (previous?.operationId === input.operationId ? previous : undefined);
+  if (existing) return existing.id === input.workloadId && equals(existing.consumer, scope) && existing.digest === digest
+    ? { status: 200, body: existing } as const : failure.conflict;
+
   const desired = activeRollout(fleet)?.desired.release;
   if (!desired || fleet.revision !== reviewed.fabricRevision || fleet.id !== reviewed.fabricId ||
       reviewed.servicePlanDigest !== input.servicePlanDigest || !equals(reviewed.resources, input.requirements) ||
       desired.bundleDigest !== reviewed.integrationDigest) return failure.stale;
-  if (fleet.placements[input.operationId]) return failure.conflict;
-  if (!openFabricPlacement(fleet.placements, input.operationId, { scope, pin: input.desiredPin, planDigest: input.planDigest, review: reviewed }, now)) {
-    return failure.invalid;
+  if (fleet.placements[input.operationId] || Boolean(previous) !== Boolean(input.successor)) return failure.conflict;
+
+  let predecessor: ServerFabricPlacements[string]['predecessor'];
+  if (previous && input.successor) {
+    const current = fleet.placements[previous.operationId];
+    const serving = current?.verified ? current : current?.predecessor && fleet.placements[current.predecessor.operationId];
+    if (!current || !serving?.verified || serving.released || !serving.attempt ||
+        !current.verified && projectFabricPlacement(current, now).state !== 'blocked' ||
+        previous.delegationId !== input.delegationId || serving.planDigest !== input.successor.predecessorPlanDigest ||
+        serving.attempt.assignment.placementId !== input.successor.placementId ||
+        !sameWorkload(serving.review.subject, reviewed.subject)) return failure.stale;
+    if (input.successor.action === 'rollback' && !Object.values(fleet.placements).some(row => row.verified &&
+        row.attempt?.assignment.placementId === input.successor!.placementId && equals(row.pin, input.desiredPin) &&
+        row.review.servicePlanDigest === input.servicePlanDigest)) return failure.invalid;
+    const { placementId, runnerId, bindingRevision } = serving.attempt.assignment;
+    if (!reviewed.candidates.some(row => row.runnerId === runnerId && row.bindingRevision === bindingRevision && row.state === 'eligible')) {
+      return failure.stale;
+    }
+    predecessor = { operationId: serving.operationId, placementId, runnerId, bindingRevision };
   }
-  const row = { id: input.workloadId, operationId: input.operationId, consumer: scope, delegationId: input.delegationId, digest, ...(execution ? { execution } : {}) };
+  if (!openFabricPlacement(fleet.placements, input.operationId, {
+    scope, pin: input.desiredPin, planDigest: input.planDigest, review: reviewed, ...(predecessor ? { predecessor } : {}),
+  }, now)) return failure.invalid;
+  const row = { id: input.workloadId, operationId: input.operationId, consumer: scope, delegationId: input.delegationId, digest,
+    ...(execution ? { execution } : {}) };
+  const history = fleet.workloadOperations ??= {};
+  if (previous) history[previous.operationId] ??= previous;
+  history[row.operationId] = row;
   fleet.workloads[row.id] = row;
   return { status: 201, body: row } as const;
+}
+
+function sameWorkload(left: Review['subject'], right: Review['subject']) {
+  return left.kind === 'workspace' ? right.kind === 'workspace' && left.name === right.name :
+    right.kind === 'app_environment' && left.appId === right.appId && left.environment === right.environment;
 }
 
 export function listFleetOffers(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
@@ -247,6 +281,9 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
   const previous = fleet.observations[runnerId];
   if (previous && Date.parse(input.observedAt) < Date.parse(previous.observedAt)) return failure.stale;
 
+  if (input.peer && !verifiedFleetPeer(input.peer, { runnerId, bindingRevision: input.bindingRevision,
+    privateAddress: row.target.privateAddress }, now)) return failure.invalid;
+
   const rollout = activeRollout(fleet);
   const desired = rollout?.desired;
   if (!desired || ![desired, ...Object.values(fleet.rollouts).map(row => row.desired)].some(candidate =>
@@ -289,10 +326,32 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
     deployment = placed.body;
   }
 
-  fleet.observations[runnerId] = input;
+  const peer = input.peer ?? previous?.peer;
+  fleet.observations[runnerId] = { ...input, ...(peer?.bindingRevision === input.bindingRevision ? { peer } : {}) };
   if (rollout && update) rollout.results[runnerId] = update;
   return { status: 200, body: { acceptedAt: stamp(now), fleetRevision: fleet.revision,
     ...(deployment ? { deployment } : {}), ...(update ? { update: projectFleetServer(fleet, managed, runnerId, now)! } : {}) } } as const;
+}
+
+/** Scope the signed directory to current, approved runner bindings. */
+export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number):
+  Model['SharedServerFleetRouteConfiguration'] | undefined {
+  const recipient = managed.runners[runnerId];
+  if (!recipient?.receipt.bindingRevision || recipient.receipt.state !== 'ready') return;
+  const approvedPeers = Object.values(fleet.observations).flatMap(({ peer }) => {
+    const row = peer && managed.runners[peer.runnerId];
+    return peer && row?.receipt.bindingRevision && row.receipt.state === 'ready' &&
+      verifiedFleetPeer(peer, { runnerId: row.receipt.runnerId, bindingRevision: row.receipt.bindingRevision,
+        privateAddress: row.target.privateAddress }, now) ? [peer] : [];
+  });
+  // Trust withdrawal and expiry also change the signed revision, even with no new heartbeat.
+  const directory = fleet.peerDirectory;
+  if (!directory && !approvedPeers.length) return;
+  const fingerprint = runnerDocumentDigest(approvedPeers);
+  if (!directory || directory.fingerprint !== fingerprint) {
+    fleet.peerDirectory = { fingerprint, revision: (directory?.revision ?? 0) + 1 };
+  }
+  return { fleetId: fleet.id, runnerId, revision: fleet.peerDirectory!.revision, approvedPeers, entries: [] };
 }
 
 export function fleetInventory(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, consumer: Scope, now: number):

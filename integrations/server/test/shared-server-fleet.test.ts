@@ -1,9 +1,13 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync, randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
+import { generateKeyPairSync, randomUUID, X509Certificate } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import test from 'node:test';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
-  activateFleetRelease, changeFleetDelegation, claimFleetOffer, issueFleetUpdate, listFleetOffers,
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
@@ -178,7 +182,6 @@ test('fleet-specific proof binds the encoded request, issuer and scoped key', ()
 });
 
 test('zero-argument downloads are single-use, bound to the requesting session and retain signed discovery', async () => {
-  const { readFile } = await import('node:fs/promises');
   const { loadSpec } = await import('@platfolio/api-contract');
   const { prepareFleetDownload, takeFleetDownload } = await import('../src/fleet/shared-fleet-installer.ts');
   const { discoverRunnerChallenge } = await import('../src/fleet/server-runner-discovery.ts').then(module => ({
@@ -222,7 +225,6 @@ test('zero-argument downloads are single-use, bound to the requesting session an
 });
 
 test('the browser and MCP capability declarations are locked to the approved operation schemas', async () => {
-  const { readFile } = await import('node:fs/promises');
   const { readProductContract, approvedProductContribution } = await import('@platfolio/api-contract/product');
   const [{ default: verify }, sitemap, openapi, mcp] = await Promise.all([
     import('../../../apps/api/src/product-contribution.ts').then(module => ({ default: module.productContributionPolicy })),
@@ -365,4 +367,118 @@ test('an interrupted applying receipt is retried before any native write', async
   interrupted = false;
   assert.equal(await convergeFleetRunner(local, assignment, updater), 'verified');
   assert.deepEqual(events, ['draining', 'applying', 'applying', 'write', 'verified']);
+});
+
+test('only both linked installations can activate a fleet offer after review', async () => {
+  const { loadSpec } = await import('@platfolio/api-contract');
+  const { acceptFleetDelegation, projectFleetDelegationOffer, recordFleetDecision, verifyFleetDecision } = await import('../src/fleet/delegation.ts');
+  const { runnerDigest, signFleetDelegationDecision } = await import('../src/fleet/server-runner-wire.ts');
+  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const ownerKeys = generateKeyPairSync('ed25519');
+  const consumerKeys = generateKeyPairSync('ed25519');
+  const owner = { scope: hub, revision: 'linked-hub', publicKey: runnerRawKey(ownerKeys.publicKey) };
+  const consumer = { scope: spoke, revision: 'linked-spoke', publicKey: runnerRawKey(consumerKeys.publicKey) };
+  const { fleet } = enrolled();
+  const offer = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', expectedRevision: fleet.revision, consumer: spoke });
+  assert.ok('body' in offer);
+  const claims = { action: 'offer', relay: localhost, fleetId: fleet.id, owner: hub, consumer: spoke, delegationId: offer.body.id,
+    delegationRevision: 1, fleetRevision: fleet.revision, planId: 'owner-review', planDigest: digest('4'),
+    operationId: 'owner-apply' } satisfies Model['SharedServerFleetDelegationDecisionClaims'];
+  const signedOffer = signFleetDelegationDecision(claims, ownerKeys.privateKey);
+  const record = verifyFleetDecision(spec, signedOffer, owner, localhost);
+  assert.ok(record);
+  const journal: import('../src/fleet/delegation.ts').FleetDelegationJournal = {};
+  assert.equal(recordFleetDecision(journal, record, owner, consumer).status, 200);
+  const pending = Object.values(journal)[0]!;
+  assert.equal(acceptFleetDelegation(fleet, pending, owner, consumer).status, 403);
+  const acceptable = { ...claims, action: 'accept', delegationRevision: 2, offerDigest: runnerDigest(signedOffer.signedDecision),
+    planId: 'consumer-review', planDigest: digest('5'), operationId: 'consumer-apply' } as const;
+  const signedAccept = signFleetDelegationDecision(acceptable, consumerKeys.privateKey);
+  assert.equal(verifyFleetDecision(spec, signedAccept, owner, localhost), undefined);
+  assert.equal(verifyFleetDecision(spec, signedAccept, consumer, 'https://different.example'), undefined);
+  const acceptance = verifyFleetDecision(spec, signedAccept, consumer, localhost)!;
+  assert.equal(recordFleetDecision(journal, acceptance, owner, { ...consumer, revision: 'new-link' }).status, 412);
+  assert.equal(recordFleetDecision(journal, acceptance, owner, consumer).status, 200);
+  assert.equal(projectFleetDelegationOffer(pending).delegation.state, 'active');
+  assert.equal(acceptFleetDelegation(fleet, pending, owner, consumer).status, 200);
+  assert.equal(acceptFleetDelegation(fleet, pending, owner, consumer).status, 200);
+  const revoked = verifyFleetDecision(spec, signFleetDelegationDecision({ ...acceptable, action: 'revoke',
+    planId: 'owner-revoke', planDigest: digest('6'), operationId: 'owner-revoke-apply' }, ownerKeys.privateKey), owner, localhost)!;
+  assert.equal(recordFleetDecision(journal, revoked, owner, consumer).status, 200);
+  assert.equal(projectFleetDelegationOffer(pending).delegation.state, 'revoked');
+  assert.equal(acceptFleetDelegation(fleet, pending, owner, consumer).status, 403);
+});
+
+test('verified fleet updates and rollback keep one placement and release predecessor reservations after readback', () => {
+  const { fleet, state } = enrolled();
+  const submit = (operationId: string, releaseId: string, planDigest: string, servicePlanDigest: string,
+    successor?: Model['SharedServerFleetOfferInput']['successor']) => {
+    const review = { policy: 'first_eligible', fabricId: fleet.id, fabricRevision: fleet.revision,
+      subject: { kind: 'workspace', name: 'starter-web', packageReleaseId: releaseId },
+      integrationDigest: previous.release.bundleDigest, serviceNames: ['web'], resources,
+      servicePlanDigest, candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }],
+    } satisfies Model['ServerFabricPlacementPlan'];
+    return submitFleetOffer(fleet, hub, { delegationId: fleet.id, operationId, workloadId: 'workspace', planDigest, servicePlanDigest,
+      requirements: resources, desiredPin: { kind: 'release', releaseId, digest: servicePlanDigest }, ...(successor ? { successor } : {}) }, review, now);
+  };
+  const execute = (time: number, servicePlanDigest: string, inFlight?: () => void) => {
+    const [offer] = listFleetOffers(fleet, state, runnerId, time);
+    assert.ok(offer);
+    const claim = claimFleetOffer(fleet, state, runnerId, { bindingRevision: 1, offerId: offer.id, planDigest: offer.planDigest,
+      round: offer.round, capacity: observation(previous, time).capacity }, randomUUID(), time);
+    assert.ok('body' in claim);
+    const { placementId, id } = claim.body;
+    assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(previous, time),
+      deployment: { assignmentId: id, sequence: 1, state: 'started' } }, false, time).status, 200);
+    inFlight?.();
+    const evidence = { ...observation(previous, time),
+      deployment: { assignmentId: id, sequence: 2, state: 'verified', observedDigest: servicePlanDigest } } as const;
+    assert.equal(observeFleetRunner(fleet, state, runnerId, evidence, false, time).status, 409);
+    assert.equal(observeFleetRunner(fleet, state, runnerId, evidence, true, time).status, 200);
+    return placementId;
+  };
+  assert.equal(submit('first', 'release-one', digest('1'), digest('a')).status, 201);
+  const placementId = execute(now, digest('a'));
+  const update = { action: 'update', placementId, predecessorPlanDigest: digest('1') } as const;
+  assert.equal(submit('update', 'release-two', digest('2'), digest('b'), update).status, 201);
+  assert.equal(execute(now + 1000, digest('b'), () => assert.equal(fleet.placements.first!.released, undefined)), placementId);
+  assert.equal(fleet.placements.first!.released, true);
+  assert.equal(submit('first', 'release-one', digest('1'), digest('a')).status, 200);
+  assert.equal(readFleetWorkload(fleet, hub, 'workspace', now + 1000)?.operationId, 'update');
+  const rollback = { action: 'rollback', placementId, predecessorPlanDigest: digest('2') } as const;
+  assert.equal(submit('never-verified', 'other', digest('5'), digest('a'), rollback).status, 422);
+  assert.equal(submit('rollback', 'release-one', digest('3'), digest('a'), rollback).status, 201);
+  assert.equal(execute(now + 2000, digest('a')), placementId);
+  assert.equal(fleet.placements.update!.released, true);
+  assert.equal(readFleetWorkload(fleet, hub, 'workspace', now + 2000)?.placement.state, 'verified');
+});
+
+test('the fleet attests only the current approved host address and withdraws revoked peer trust', async t => {
+  const { fleetPeerName, fleetPeerPort } = await import('../src/fleet/fleet-peer-trust.ts');
+  const { fleet, state } = enrolled();
+  const fixture = await mkdtemp(join(tmpdir(), 'platfolio-fleet-peer-'));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const certificateFile = join(fixture, 'certificate.pem');
+  const serverName = fleetPeerName(runnerId);
+  execFileSync('/usr/bin/openssl', ['req', '-new', '-newkey', 'ed25519', '-nodes', '-x509', '-days', '1', '-subj', '/CN=' + serverName,
+    '-addext', 'subjectAltName=DNS:' + serverName, '-addext', 'basicConstraints=critical,CA:FALSE',
+    '-addext', 'extendedKeyUsage=serverAuth,clientAuth', '-keyout', join(fixture, 'key.pem'), '-out', certificateFile], { stdio: 'ignore' });
+  const leaf = new X509Certificate(await readFile(certificateFile));
+  const instant = Date.now();
+  const report = observation(previous, instant);
+  const peer = { runnerId, bindingRevision: 1, endpoint: 'https://10.0.0.10:' + fleetPeerPort, serverName,
+    certificate: leaf.raw.toString('base64') };
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer: { ...peer, endpoint: 'https://10.0.0.11:' + fleetPeerPort } },
+    false, instant).status, 422);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer }, false, instant).status, 200);
+  const routes = fleetPeerConfiguration(fleet, state, runnerId, instant);
+  assert.deepEqual(routes?.approvedPeers, [peer]);
+  const other = randomUUID();
+  state.runners[other] = structuredClone(state.runners[runnerId]!);
+  state.runners[other]!.receipt.runnerId = other;
+  state.runners[runnerId]!.receipt.state = 'revoked';
+  assert.equal(fleetPeerConfiguration(fleet, state, runnerId, instant), undefined);
+  const nextRoutes = fleetPeerConfiguration(fleet, state, other, instant);
+  assert.equal(nextRoutes?.revision, (routes?.revision ?? 0) + 1);
+  assert.deepEqual(nextRoutes?.approvedPeers, []);
 });

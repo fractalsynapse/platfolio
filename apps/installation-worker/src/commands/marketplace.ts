@@ -20,6 +20,7 @@ export function registerMarketplace(on: RegisterCommand, dependencies: Dependenc
     'marketplace-platform-releases',
     'marketplace-purchase-options',
     'marketplace-product-browse',
+    'marketplace-extension-bridge',
     'marketplace-shared-services',
     'marketplace-publish-service',
     'marketplace-withdraw-service',

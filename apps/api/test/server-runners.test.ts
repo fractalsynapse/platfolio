@@ -10,6 +10,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
+import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { loadSpec } from '@platfolio/api-contract';
@@ -18,7 +19,7 @@ import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPo
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 import { runnerLedger } from '../../../integrations/server/src/fleet/server-runner-state.ts';
-import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
+import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, signFleetDelegationDecision, verifyFabricAssignment, verifyFleetDelegationDecision, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
@@ -455,11 +456,21 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const identity = createIdentityFixture();
   const issuer = generateKeyPairSync('ed25519');
   const publisher = generateKeyPairSync('ed25519');
+  const consumerKey = generateKeyPairSync('ed25519');
+  const marketplaceKey = randomBytes(32).toString('base64url');
+  const consumer = { installationRole: 'spoke', installationId: randomUUID(), teamId: 'consumer-team' } as const;
+  const database = process.env.PLATFOLIO_DB_URL;
+  const schema = 'fleet_relay_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
   const launcher = 'test "$#" -eq 0\n';
   const artifact = await serverAdapter(runnerRawKey(publisher.publicKey), launcher);
   const apiOrigin = 'https://shared-fleet-api.example.test';
   const env = {
     HOST: '127.0.0.1', PORT: '0', PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_SITE_ORIGIN: 'https://shared-fleet.example.test',
+    PLATFOLIO_HUB_BOOTSTRAP_KEY: marketplaceKey,
     PLATFOLIO_INSTALLATION_ID: 'shared-fleet-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
     PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
     PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
@@ -485,7 +496,7 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
       releaseId = release.id;
     },
   }, productGateway(config, env, request)]);
-  t.after(() => gateway.stop());
+  t.after(async () => { await gateway.stop(); if (database) await dropSchema(database, schema); });
   const origin = 'http://127.0.0.1:' + gateway.address.port;
   const client = createProductClient({ baseUrl: origin + '/api/v2' });
   const auth = (subject: string, sid: string) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
@@ -532,12 +543,46 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   assert.equal(runnerDigest(await delivered.text()), prepared.data!.digest);
   assert.equal((await fetch(download, { headers: owner })).status, 412);
 
+  const person = await gateway.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'owner' });
+  assert.ok(person.ok);
+  const proof = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(marketplaceKey, {
+    spokeId: consumer.installationId, intentId: randomUUID(), hubTeamId: path.teamId, actorId: person.value.person.id, hub: apiOrigin,
+  }), apiOrigin);
+  const enrollment = randomUUID();
+  assert.ok(await gateway.ctx.store.issueMarketplaceEnrollment(path.teamId, consumer.installationId, enrollment,
+    new Date(Date.now() + 60_000).toISOString()));
+  assert.ok(await gateway.ctx.store.redeemMarketplaceEnrollment(consumer.installationId, enrollment,
+    marketplaceCredentialDigest(proof.credential), new Date().toISOString()));
+
   const proposed = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
     headers: owner, params: { path, header: header() }, body: { action: 'offer_delegation', expectedRevision: fleet.data!.revision,
-      consumer: { installationId: 'another-installation', installationRole: 'spoke', teamId: 'another-team' } },
+      consumer },
   });
   assert.equal(proposed.response.status, 201, JSON.stringify(proposed.error));
   assert.equal((await read()).data?.delegations?.length, 0);
   assert.equal((await apply(proposed.data!)).response.status, 202);
   assert.equal((await read()).data?.delegations?.[0]?.state, 'awaiting_acceptance');
+  const relay = '/api/v2/bridge/extensions/server/delegation-decisions';
+  assert.equal((await fetch(origin + relay)).status, 401);
+  const sent = await fetch(origin + relay, { headers: { authorization: 'Bearer ' + proof.extensionProof({ path: relay, method: 'GET' }) } });
+  assert.equal(sent.status, 200);
+  const { items } = await sent.json() as { items: Model['SharedServerFleetDelegationDecision'][] };
+  assert.equal(items.length, 1);
+  const offer = verifyFleetDelegationDecision(items[0]!.signedDecision, runnerRawKey(issuer.publicKey)) as
+    Model['SharedServerFleetDelegationDecisionClaims'];
+  assert.equal(offer.action, 'offer');
+  assert.equal(offer.planDigest, proposed.data?.digest);
+  const submit = async (decision: Model['SharedServerFleetDelegationDecision'], envelope = JSON.stringify(decision)) => {
+    const requestKey = randomUUID();
+    return fetch(origin + relay, { method: 'POST',
+      headers: { authorization: 'Bearer ' + proof.extensionProof({ path: relay, method: 'POST', requestKey, body: JSON.stringify(decision) }),
+        'content-type': 'application/json', 'Idempotency-Key': requestKey }, body: envelope });
+  };
+  const acceptance = signFleetDelegationDecision({ ...offer, action: 'accept', delegationRevision: 2, planId: 'consumer-plan',
+    planDigest: runnerDigest('consumer-plan'), operationId: 'consumer-approval', offerDigest: runnerDigest(items[0]!.signedDecision) }, consumerKey.privateKey);
+  assert.equal((await submit(acceptance, JSON.stringify({ signedDecision: 'tampered' }))).status, 401);
+  assert.equal((await submit(acceptance)).status, 200);
+  assert.equal((await submit(acceptance)).status, 200);
+  assert.equal((await read()).data?.delegations?.[0]?.state, 'active');
+
 });

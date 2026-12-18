@@ -1,0 +1,51 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import FleetAccess from '../../../../../../../../../integrations/server/web/FleetAccess.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id };
+const cursor = Astro.url.searchParams.get('cursor');
+const [received, inventory] = await Promise.all([
+  client.GET('/extensions/server/teams/{teamId}/fleet/delegation-offers', {
+    params: { path, ...(cursor ? { query: { cursor } } : {}) },
+  }).catch(() => undefined),
+  client.GET('/extensions/server/teams/{teamId}/fleet', { params: { path } }).catch(() => undefined),
+]);
+if (received?.response.status === 404 && !inventory?.data) return Astro.rewrite('/404');
+const incoming = received?.data?.items ?? [];
+const owned = inventory?.data?.mode === 'owner' ? inventory.data : undefined;
+const outgoing = owned?.delegations ?? [];
+let error = received?.response.ok ? undefined : 'Fleet offers could not be loaded.';
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => undefined);
+  const delegationId = String(form?.get('delegationId') ?? '');
+  const requestKey = String(form?.get('requestKey') ?? '');
+  const acceptance = form?.get('action') === 'accept' && incoming.find(row =>
+    row.delegation.id === delegationId && row.delegation.state === 'awaiting_acceptance');
+  const revocation = form?.get('action') === 'revoke' && owned && outgoing.find(row => row.id === delegationId && row.state !== 'revoked');
+  const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
+    : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
+  if (body) {
+    const plan = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
+      params: { path, header: { 'Idempotency-Key': requestKey } }, body,
+    }).catch(() => undefined);
+    if (plan?.data) return redirect(base + '/reviews/' + encodeURIComponent(plan.data.id));
+    error = plan?.error?.detail ?? 'Reload fleet access and review the current offer.';
+  } else error = 'Reload fleet access and review the current offer.';
+}
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<Workspace title="Fleet access" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet access</span></nav>
+  <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <FleetAccess {incoming} {outgoing} revision={owned?.revision} />
+  {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
+</Workspace>

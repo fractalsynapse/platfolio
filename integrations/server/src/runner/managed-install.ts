@@ -354,9 +354,12 @@ export async function runManagedRunner(contract: SpecDocument) {
               proxyDigest: serverProxyImage.split('@')[1]!, protocol: target.package.protocol };
             const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
               bindingRevision: ready.bindingRevision }, key);
+            const peer = await engineRequest('/peer').then(value => JSON.parse(value) as Model['SharedServerFleetPeer'], () => undefined);
             await fleet('recordSharedServerFleetObservation', 'observations', { bindingRevision: ready.bindingRevision,
-              observedAt: new Date().toISOString(), capacity: observation, proxy,
+              observedAt: new Date().toISOString(), capacity: observation, proxy, ...(peer ? { peer } : {}),
               artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease }, randomUUID());
+            const work = await fleet('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
+            if (work.signedRouteConfiguration) await engineRequest('/routes', work.signedRouteConfiguration);
           }
         }
       } else ready = undefined;

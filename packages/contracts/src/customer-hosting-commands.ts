@@ -210,6 +210,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit', 'category']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
+  command('marketplace-extension-bridge', z.strictObject({
+    path: z.string().max(512), method: z.enum(['GET', 'POST']), cursor: z.string().max(2048).optional(),
+    requestKey: z.string().min(16).max(160).optional(), body: z.string().max(65536).optional(),
+  })),
   command('marketplace-shared-services', z.strictObject({
     serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
     capability: z.string().min(1).max(120).optional(), contractVersion: z.string().min(1).max(64).optional(),

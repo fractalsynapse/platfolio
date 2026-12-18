@@ -30,6 +30,7 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
 </section>}
 <section class="workspace-block workspace-full">
   <h2>Servers</h2>
+  <p><a href={base + '/access'}>Fleet access</a></p>
   {fleet.desiredRelease && <p>Fleet release <strong>{fleet.desiredRelease.version}</strong> · {owner && <a href={base + '/updates/' + encodeURIComponent(fleet.desiredRelease.integrationReleaseId)}>Update status</a>}</p>}
   {fleet.servers.length ? <ul class="panel workspace-list fleet-servers">
     {fleet.servers.map(server => <li>

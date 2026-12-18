@@ -94,15 +94,19 @@ function proxyCompose(image: string, directory: string, owner: { uid: number; gi
 
 /** Manage a local-only proxy project without transferring Docker authority to the enrollment process. */
 export async function composeServerProxy(directory: string, settings: ProxySettings, destinations: ProxyDestination[],
-  port = 443, image = serverProxyImage) {
+  port = 443, image = serverProxyImage, peer?: PeerProxyConfiguration & { certificate: Buffer; key: Buffer }) {
   if (!/^docker\.io\/library\/caddy@sha256:[0-9a-f]{64}$/.test(image)) throw new Error('Use an admitted digest-pinned Caddy image');
   const projectDirectory = join(directory, 'ingress');
   await secureDirectory(projectDirectory);
   const { cert, key } = await readIngressCertificate(settings);
   const certificateId = runnerDocumentDigest([cert.toString('base64'), key.toString('base64')]).slice(7);
+  const configuration = renderProxyConfiguration(settings.listenAddress, port, settings.domain, destinations, certificateId, peer);
   await atomicFile(join(projectDirectory, certificateId + '.pem'), cert);
   await atomicFile(join(projectDirectory, certificateId + '.key'), key);
-  const configuration = renderProxyConfiguration(settings.listenAddress, port, settings.domain, destinations, certificateId);
+  if (peer) {
+    await atomicFile(join(projectDirectory, peer.certificateId + '.pem'), peer.certificate);
+    await atomicFile(join(projectDirectory, peer.certificateId + '.key'), peer.key);
+  }
   const compose = join(projectDirectory, 'compose.json');
   await jsonFile(compose, proxyCompose(image, projectDirectory, await stat(projectDirectory)));
   const command = (args: string[]) => execute(docker, ['compose', '-f', compose, '--project-name', project, ...args], { timeout: 90_000 });
@@ -114,13 +118,20 @@ export async function composeServerProxy(directory: string, settings: ProxySetti
   if (running.stdout.trim()) {
     const liveImage = await execute(docker, ['inspect', '--format', '{{.Config.Image}}', running.stdout.trim()], { timeout: 10_000 });
     if (liveImage.stdout.trim() !== image) throw new Error('Review the proxy image replacement before changing the running service');
-    await command(['exec', '-T', 'proxy', 'caddy', 'reload', '--address', admin, '--config', '/source/candidate.json']);
-    await jsonFile(join(projectDirectory, 'active.json'), configuration);
+    const reload = (file: string) => command(['exec', '-T', 'proxy', 'caddy', 'reload', '--address', admin, '--config', '/source/' + file]);
+    await reload('candidate.json');
+    try {
+      await verifyProxyListener(settings, port, cert);
+      await jsonFile(join(projectDirectory, 'active.json'), configuration);
+    } catch (error) {
+      await reload('active.json');
+      throw error;
+    }
   } else {
     await jsonFile(join(projectDirectory, 'active.json'), configuration);
     await command(['up', '--detach', '--no-deps', 'proxy']);
+    await verifyProxyListener(settings, port, cert);
   }
-  await verifyProxyListener(settings, port, cert);
   return { imageDigest: image.slice(image.indexOf('@') + 1), configurationDigest: runnerDocumentDigest(configuration),
     observedAt: new Date().toISOString(), state: 'verified' } satisfies Model['SharedServerFleetProxyObservation'];
 }

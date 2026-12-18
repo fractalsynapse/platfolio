@@ -1,3 +1,4 @@
+import { bindSharedFleetDelegationRelay } from './shared-fleet-delegation-relay.ts';
 import { bindSharedFleetReviews } from './shared-fleet-reviews.ts';
 import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
 import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
@@ -425,8 +426,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const sharedServerFleet = runnerSigningKey && integrationRuntime ? bindSharedServerFleet(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin) : undefined;
+      const fleetRelayOrigin = installation.role === 'hub' ? apiOrigin : env.PLATFOLIO_REGISTRY_ORIGIN;
       const sharedFleetReviews = runnerSigningKey && integrationRuntime ? bindSharedFleetReviews(contract, context, integrationRuntime,
-        { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin) : undefined;
+        { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin,
+        { ...(fleetRelayOrigin ? { relay: fleetRelayOrigin } : {}), key: configureServerRunnerKey(runnerSigningKey),
+          ...(installation.role === 'spoke' && worker ? { exchange: async input => {
+            const outcome = await worker.call('marketplace-extension-bridge', input);
+            return outcome.ok ? { status: 200, body: outcome.body } : { status: outcome.status ?? 503 };
+          } } : {}) }) : undefined;
+      const stopFleetRelay = sharedFleetReviews && worker && customer ? sharedFleetReviews.sync(customer.teamId) : undefined;
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
         role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
@@ -450,6 +458,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }
       })();
+      const fleetDelegationRelay = marketplaceBridgeKey && runnerSigningKey && integrationRuntime && installation.role === 'hub'
+        ? bindSharedFleetDelegationRelay(contract, context, integrationRuntime, id, apiOrigin, marketplaceBridgeKey,
+          configureServerRunnerKey(runnerSigningKey)) : [];
       const sharedFleetBridge = (() => {
         if (!runnerSigningKey || !integrationRuntime) return [];
         try {
@@ -588,7 +599,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), ...(sharedServerFleet?.reads ?? []), ...(sharedFleetReviews ? [sharedFleetReviews.read] : []), reviews.reader]
+        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), ...(sharedServerFleet?.reads ?? []), ...(sharedFleetReviews ? [sharedFleetReviews.read, sharedFleetReviews.offers] : []), reviews.reader]
         .filter(({ operation }) => permits(operation.installation))
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -638,6 +649,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);
+      mountRoutes(fleetDelegationRelay, 40_960);
       const runnerOAuth = managedServerRunners?.oauth;
       const integrationReturn = providerFlow?.callbackPath ?? runnerOAuth?.callback.callbackPath;
       if (integrationReturn) {
@@ -689,6 +701,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (stopMarketplaceNotices) await stopMarketplaceNotices();
         if (stopNotificationDelivery) await stopNotificationDelivery();
         if (stopRelayExpiry) await stopRelayExpiry();
+        if (stopFleetRelay) await stopFleetRelay();
         await Promise.all([services?.requests?.close(), services?.placement?.close()]);
         await webSessions?.close();
         await mcp.close();
