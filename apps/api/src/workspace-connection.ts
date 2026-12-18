@@ -3,7 +3,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { installationAuthorizationCallback, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import type { InstallationTarget } from '../../../packages/contracts/src/installation-provider.ts';
-import { workspaceConnections } from '@platfolio/workspaces/connections';
+import { railwayProjectConnectionId, workspaceConnections } from '@platfolio/workspaces/connections';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { integrationCallback } from './integration-callback.ts';
 import { isManagedWorkspaceUpdate } from './managed-workspace-updates.ts';
@@ -116,7 +116,7 @@ export function bindWorkspaceConnections(contract: ProductContract, context: Ker
     if (!team.ok) return { status: 404 };
     const destination = '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/' + encodeURIComponent(connection.id);
     const project = connection.railwayProject && await railwayProject(owner, connection.railwayProject.spokeId);
-    if (connection.railwayProject && project?.projectId !== connection.railwayProject.projectId) return { status: 404 };
+    if (connection.railwayProject && (!project || railwayProjectConnectionId(owner, project) !== connection.id)) return { status: 404 };
     const authorization = installer && await authorizeInstallation(installer, owner.teamId, project);
     if (!authorization) return { status: 503, reason: project
       ? 'Enable a Railway release that supports project reconnect for this team.' : 'Enable Railway for this team before connecting a workspace.' };

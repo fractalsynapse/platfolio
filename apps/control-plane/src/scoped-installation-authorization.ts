@@ -24,7 +24,7 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
       if (!pending) return;
       async function useGrant<T>(execute: () => Promise<T>) {
         const outcome = await runtime.use(scope, name, 'api', capability, async (_adapter, active) => {
-          if (active.releaseId === pin.releaseId) return { result: await execute() };
+          if (active.releaseId === pin.releaseId && (!target || active.revision === pin.revision)) return { result: await execute() };
         });
         if (!outcome) throw new Error('Enable this Railway release or reconnect using the active release.');
         return outcome.result;
