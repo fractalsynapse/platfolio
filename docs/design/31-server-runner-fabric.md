@@ -1,5 +1,91 @@
 # Server runner setup, certificates and fleet placement
 
+## Proposed shared Server fleet
+
+Use one Server fleet per fleet owner. In **Connections → Server runners**,
+show **Servers** and **Awaiting approval**, with an **Add server** download
+and inline health, capacity and update progress. Remove the fleet picker and
+the Default fleet section. One installer enrolls one runner per host. A hub
+and its authorized spokes can use the same fleet through installation- and
+team-scoped grants. The fleet owner governs membership and the release pin.
+Each installation retains authority over its own workloads and DNS grants.
+The runner keeps a host identity and separate scoped bindings for each
+installation. The hub keeps its temporary bootstrap consent and each spoke
+keeps long-lived provider credentials in its own Vault.
+
+### Place workloads across the fleet
+
+Select **Server fleet** for a workspace or app environment. The existing
+placement seam sends the reviewed services and resource requirements to the
+fleet. Eligible runners compare the request against fresh CPU, memory, disk
+and GPU observations and their reservations. The first eligible claim
+acquires a fenced lease and an atomic reservation. Use one capacity ledger
+across participating installations so a hub launch and a spoke app deploy
+cannot claim the same headroom. Keep existing workloads and volumes on
+their recorded placement until an approved migration. Retire SSH app
+hosting after the fleet path verifies deployment, ingress and rollback for
+existing workloads. Preserve their running Compose projects and recovery
+evidence through the transition.
+
+### Keep ingress running during runner updates
+
+The runner owns the lifecycle of a separate, digest-pinned proxy service
+running as its own Compose project on each server. It renders approved
+routes, mounts the required TLS material, checks HTTPS, and applies
+validated configuration. The proxy retains its last verified routes and
+certificates across runner upgrades. Keep its management endpoint private
+to the host and scoped to the runner. The runner obtains certificates
+through Marketplace DNS-01 and keeps private keys on the host.
+
+Give the fleet one ingress endpoint that private DNS resolves for hosted
+names. The fleet ingress receives the hostname and forwards it to the
+current placement over an authenticated private connection between hosts.
+Keep placement out of user-facing DNS and URLs. Publish routes after backend
+health checks and withdraw them when the placement is retired. A hostname can have several
+backends only when the workload and its data support replicas. A proxy
+configuration reload and a proxy image replacement have separate
+availability requirements. A redundant fleet entry point allows proxy
+replacements to proceed one instance at a time.
+
+### Converge on the approved Server release
+
+Marketplace approval authorizes a signed release. The fleet owner's
+activation selects the exact integration, native runner artifacts and proxy
+image digest from the same repository release tag. It immediately records
+durable update assignments for all enrolled servers. Each runner stops claiming new
+deployments, reports what is draining, verifies the assignment and native
+package under its local policy, and updates as soon as active writes finish
+or are reconciled. Host enrollment grants this narrowly scoped update authority.
+Report desired and observed versions separately. Require the expected
+artifact, binding and proxy health before admitting new work. A compatible
+previous revision can finish work already leased to it. Offline runners
+recover the assignment when they reconnect. On failure the local updater
+restores the verified previous package and reports the blocker. Preserve
+the proxy project, routes, certificates and workload state during that
+recovery, including when the local server hosts the issuing spoke.
+
+Each fleet has one desired release for the runner, even when several
+installations submit work. Joining a fleet and changing a consumer's
+Marketplace integration must check compatibility with that release. The
+fleet owner drives native upgrades, while each participating installation
+governs activation of its own adapter. Gate new work from mismatched
+versions unless the signed release declares the required compatibility.
+
+### Ship the feature in the integration
+
+`@platfolio/server` owns the page descriptions, HTTP and MCP contributions,
+fleet operations, telemetry, placement adapter, runner, installer, updater,
+proxy recipe and release artifacts. Core exposes generic Cordis lifecycle,
+contribution registration, scoped authorization, persistence, review,
+and operation status. Core renders approved page descriptions using shared
+components registered at build time. Package activation loads handlers and
+tool definitions only within the approved contract. A matched sitemap,
+OpenAPI and MCP revision must review these extension boundaries and the
+SSH workflow removal before implementation.
+
+This proposal replaces the separate per-installation runner processes and
+named fabrics described below once the matched revision is approved.
+
 ## Bootstrap with temporary DNS authorization
 
 The hub persists no DNS provider credentials. A hub owner can authorize one
