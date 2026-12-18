@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-- Discover Debian or RHEL, CPU and private listeners from a signed zero-argument installer.
+- Discover the native DEB or RPM package family, CPU and private listeners from a signed zero-argument installer.
+- Support Ubuntu and other compatible DEB and RPM distributions without filtering on distribution names or versions.
 - Register over outbound HTTPS and apply the team-approved profile after fingerprint review.
 
 ## 0.13.2

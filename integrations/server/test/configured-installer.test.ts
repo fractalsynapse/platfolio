@@ -9,7 +9,8 @@ import { renderConfiguredRunnerInstaller } from '../src/runner/installer.ts';
 
 test('configured installer is assembled only from the matching signed profile and pinned launcher', async () => {
   const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
-  const launcher = await readFile(new URL('../runner/packaging/configured-installer.sh', import.meta.url), 'utf8');
+  const launcher = (await Promise.all(['package-family.sh', 'configured-installer.sh'].map(file =>
+    readFile(new URL('../runner/packaging/' + file, import.meta.url), 'utf8')))).join('\n');
   const issuer = generateKeyPairSync('ed25519').privateKey;
   const issuerKey = runnerRawKey(issuer);
   const publisherKey = runnerRawKey(generateKeyPairSync('ed25519').publicKey);
@@ -31,6 +32,7 @@ test('configured installer is assembled only from the matching signed profile an
   const installer = { targetId: 'target', profile, fileName: 'runner-test.sh', enrollmentCredential: 'A'.repeat(43) };
   const rendered = renderConfiguredRunnerInstaller(installer, spec, launcher, trust, now);
   execFileSync('sh', ['-n'], { input: rendered });
+  assert.match(rendered, /select_runner_package\(\)/);
   assert.match(rendered, /protocol|profile_envelope/);
   assert.ok(!rendered.includes(installer.enrollmentCredential));
   assert.ok(!rendered.includes('--cloudflare-credentials'));

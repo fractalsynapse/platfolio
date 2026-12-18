@@ -681,8 +681,11 @@ team or workspace scope, then open **Connections → Server runners → Server f
 Select an existing named fleet only when needed. Download one private file per
 server and run `sudo sh ./platfolio-runner-1.sh` from that server’s local session.
 The launcher uses the host’s curl and OpenSSL to verify the signed native package
-before installing it. The runner detects its Debian or RHEL version, CPU and
-private listener, then sends its signed registration over outbound HTTPS.
+before installing it. The launcher selects the host’s native DEB or RPM package
+for x86_64 or arm64. A numeric distribution version is reported when available
+and does not gate registration. The runner needs systemd, Docker Engine and
+Docker Compose. It detects the private listener and sends its signed
+registration over outbound HTTPS.
 Compare the terminal fingerprint with the pending record. Approval can happen
 after the download expires. Choose the DNS connection in **Runner TLS settings**.
 Hub DNS-01 requests consent on the approved target. A spoke uses its local Vault.

@@ -68,16 +68,7 @@ case "$tls" in
   *) echo 'Choose existing or cloudflare for TLS setup.' >&2; exit 2 ;;
 esac
 
-. /etc/os-release
-case "$ID:${VERSION_ID%%.*}" in
-  debian:12|debian:13) format=deb ;;
-  rhel:9|rhel:10) format=rpm ;;
-  *) echo 'Use Debian 12 or 13, or RHEL 9 or 10.' >&2; exit 2 ;;
-esac
-case "$(uname -m)" in
-  x86_64|aarch64) architecture=$(uname -m | sed 's/aarch64/arm64/') ;;
-  *) echo 'Use an x86_64 or arm64 server.' >&2; exit 2 ;;
-esac
+select_runner_package
 work=$(mktemp -d)
 terminal_state=
 cleanup() {
@@ -94,26 +85,7 @@ download() {
     wget --quiet --https-only --max-redirect=0 --timeout=35 "$1" -O "$2"
   fi
 }
-if [ "$format" = deb ]; then
-  apt-get update
-  apt-get install -y ca-certificates curl openssl
-  if [ ! -x /usr/bin/docker ] || ! docker compose version >/dev/null 2>&1; then
-    install -d -m 0755 /etc/apt/keyrings
-    download 'https://download.docker.com/linux/debian/gpg' "$work/docker.asc"
-    install -m 0644 "$work/docker.asc" /etc/apt/keyrings/platfolio-docker.asc
-    printf '%s\n' "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/platfolio-docker.asc] https://download.docker.com/linux/debian $VERSION_CODENAME stable" \
-      >/etc/apt/sources.list.d/platfolio-docker.list
-    apt-get update
-    apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-  fi
-else
-  dnf install -y ca-certificates curl openssl
-  if [ ! -x /usr/bin/docker ] || ! docker compose version >/dev/null 2>&1; then
-    dnf install -y dnf-plugins-core
-    dnf config-manager --add-repo 'https://download.docker.com/linux/rhel/docker-ce.repo'
-    dnf install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-  fi
-fi
+install_runner_prerequisites
 
 package="platfolio-server-runner-$architecture.$format"
 download "$release_origin/$package" "$work/$package"
@@ -124,7 +96,8 @@ download "$release_origin/$package.sig" "$work/$package.sig"
 } > "$work/release.der"
 openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/release.der" -rawin -in "$work/$package" -sigfile "$work/$package.sig"
 previous_version=$(/usr/bin/platfolio-server-runner --version 2>/dev/null || :)
-if [ "$format" = deb ]; then dpkg -i "$work/$package"; else rpm -U --replacepkgs "$work/$package"; fi
+ensure_runner_docker
+install_runner_package "$work/$package"
 
 systemctl enable --now docker.service
 set -- configure --hub "$hub_origin" --api "$hub_api" --team "$team" --domain "$domain" --listen-address "$listen_address" --owner "$owner" \

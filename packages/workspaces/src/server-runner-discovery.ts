@@ -106,9 +106,7 @@ function usableIssuance(state: ManagedServerRunners, credential: string, now: nu
 export function challengeDiscoveredRunner(state: ManagedServerRunners, credential: string, input: Input, now: number) {
   const issuance = usableIssuance(state, credential, now);
   const { host } = input;
-  const major = host.distributionVersion.split('.')[0];
-  const supported = host.distribution === 'debian' ? ['12', '13'] : ['9', '10'];
-  if (!issuance || issuance.replay || input.installProfileDigest !== issuance.profileDigest || !supported.includes(major!) ||
+  if (!issuance || issuance.replay || input.installProfileDigest !== issuance.profileDigest ||
       !discoveryPackage(issuance.profile, host) || !host.addresses.every(privateDiscoveryAddress) ||
       host.listenerAddress && !host.addresses.includes(host.listenerAddress)) return denied;
   try { runnerPublicKey(input.signingPublicKey); } catch { return denied; }

@@ -18,7 +18,7 @@ if (key.asymmetricKeyType !== 'ed25519') throw new Error('Use an Ed25519 release
 const publicKey = runnerRawKey(key);
 
 const launcherFile = 'configured-installer.sh';
-const launcher = new URL('../integrations/server/runner/packaging/' + launcherFile, import.meta.url);
+const packing = new URL('../integrations/server/runner/packaging/', import.meta.url);
 const builds = [
   { platform: 'debian-x86_64', file: 'platfolio-server-runner-x86_64.deb' },
   { platform: 'debian-arm64', file: 'platfolio-server-runner-arm64.deb' },
@@ -31,9 +31,8 @@ for (const { file } of builds) {
 }
 
 await mkdir(output, { mode: 0o755 });
-async function signFile(source: string | URL, file: string) {
+async function signFile(file: string) {
   const path = join(output, file);
-  await copyFile(source, path);
   const bytes = await readFile(path);
   const signature = sign(null, bytes, key);
   if (!verify(null, bytes, runnerPublicKey(publicKey), signature)) throw new Error('Signature did not verify for ' + file);
@@ -41,10 +40,16 @@ async function signFile(source: string | URL, file: string) {
   return { url: new URL(file, base).href, digest: runnerDigest(bytes) };
 }
 
-const signedLauncher = await signFile(launcher, launcherFile);
+const [family, launcher] = await Promise.all([
+  readFile(new URL('package-family.sh', packing), 'utf8'),
+  readFile(new URL(launcherFile, packing), 'utf8'),
+]);
+await writeFile(join(output, launcherFile), family + '\n' + launcher, { flag: 'wx' });
+const signedLauncher = await signFile(launcherFile);
 const targets = [];
 for (const { platform, file } of builds) {
-  const artifact = await signFile(join(packages, file), file);
+  await copyFile(join(packages, file), join(output, file));
+  const artifact = await signFile(file);
   targets.push({ platform, launcher: signedLauncher.url, launcherDigest: signedLauncher.digest,
     artifact: artifact.url, artifactDigest: artifact.digest, protocol: runnerDiscoveryProtocol });
 }

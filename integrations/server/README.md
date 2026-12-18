@@ -11,8 +11,11 @@ stable Platfolio repository tag.
 Enable the approved Server release for the team. Open **Connections → Server
 runners → Server fabrics** in the hub and review a rollout for the private
 host. Download its configured installer and run it as root on that host without
-arguments. The download pins a signed Debian or RHEL package, the exact host
-profile, and one-use enrollment for that target. Compare the fingerprint reported
+arguments. The download selects a signed DEB or RPM for the host’s package
+manager and CPU. It includes a signed profile and one-use enrollment credential.
+Use a systemd host on x86_64 or arm64 with Docker Engine and Docker Compose.
+The installer can install Docker from the host’s package repositories when they
+supply compatible packages. Compare the fingerprint reported
 by the local runner before approving it on the hub. Once its TLS and health
 checks pass, the runner can pull private workspace jobs over outbound HTTPS.
 

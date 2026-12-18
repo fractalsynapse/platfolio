@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import bootstrap from '../../../../../integrations/server/runner/packaging/legacy-installer.sh?raw';
+import packageFamily from '../../../../../integrations/server/runner/packaging/package-family.sh?raw';
 
 function https(value: unknown, originOnly: boolean) {
   if (typeof value !== 'string') return;
@@ -23,7 +24,7 @@ export const GET: APIRoute = ({ locals }) => {
     const jobKey = publicKey(settings?.jobKey);
     if (release && hub && api && releaseKey && jobKey) return new Response([
       '#!/bin/sh', 'release_origin=' + quoted(release), 'hub_origin=' + quoted(hub), 'hub_api=' + quoted(api),
-      'release_key=' + quoted(releaseKey), 'job_key=' + quoted(jobKey), bootstrap,
+      'release_key=' + quoted(releaseKey), 'job_key=' + quoted(jobKey), packageFamily, bootstrap,
     ].join('\n'), { headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' } });
   } catch { /* An unconfigured hub cannot serve a trusted installer. */ }
   return new Response('The published Server runner installer is unavailable on this hub.\n', {

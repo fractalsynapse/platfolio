@@ -14,14 +14,19 @@ export const execute = promisify(execFile);
 export const docker = '/usr/bin/docker';
 
 export async function hostSnapshot(settings: Pick<ServerConfig, 'domain'>): Promise<Model['ServerRunnerHost']> {
-  const release = Object.fromEntries((await readFile('/etc/os-release', 'utf8')).split('\n').filter(line => /^[A-Z_]+=/.test(line))
+  const osRelease = await readFile('/etc/os-release', 'utf8').catch(() => readFile('/usr/lib/os-release', 'utf8')).catch(() => '');
+  const release = Object.fromEntries(osRelease.split('\n').filter(line => /^[A-Z_]+=/.test(line))
     .map(line => { const [key, ...value] = line.split('='); return [key, value.join('=').replace(/^["']|["']$/g, '')]; }));
   const arch = process.arch === 'x64' ? 'x86_64' : process.arch === 'arm64' ? 'arm64' : undefined;
-  if (!arch || !(release.ID === 'debian' && /^(12|13)(\.|$)/.test(release.VERSION_ID ?? '') ||
-      release.ID === 'rhel' && /^(9|10)(\.|$)/.test(release.VERSION_ID ?? ''))) {
-    throw new Error('Use Debian 12/13 or RHEL 9/10 on x86_64 or arm64.');
-  }
-  return { hostname: hostname(), distribution: release.ID as 'debian' | 'rhel', architecture: arch, distributionVersion: release.VERSION_ID!,
+  const format = (await readFile('/usr/share/platfolio-server-runner/package-format', 'utf8')
+    .catch((error: NodeJS.ErrnoException) => { if (error.code !== 'ENOENT') throw error; return ''; })).trim();
+  // Existing packages do not have format metadata. Their installers supported these two distributions.
+  const distribution = format === 'deb' || !format && release.ID === 'debian' ? 'debian'
+    : format === 'rpm' || !format && release.ID === 'rhel' ? 'rhel' : undefined;
+  if (!arch || !distribution) throw new Error('Install the signed DEB or RPM runner package for this host and CPU.');
+  const releaseVersion = release.VERSION_ID ?? '';
+  const distributionVersion = /^[0-9]{1,3}(?:\.[0-9]{1,3}){0,2}$/.test(releaseVersion) ? releaseVersion : '0';
+  return { hostname: hostname(), distribution, architecture: arch, distributionVersion,
     runnerVersion, workspaceDomain: settings.domain };
 }
 

@@ -149,7 +149,7 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <h3>{row.host.hostname} · {labels[row.state]}</h3>
       <WorkspaceFacts>
         <div><dt>Fleet</dt><dd>{row.fabricId === defaultFleetId ? 'Default fleet' : namedFabrics.find(fabric => fabric.id === row.fabricId)?.settings.name ?? 'Named fabric'}</dd></div>
-        <div><dt>Host</dt><dd>{row.host.distribution} {row.host.distributionVersion} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
+        <div><dt>Host</dt><dd>{row.host.distribution === 'debian' ? 'DEB' : 'RPM'} packages{row.host.distributionVersion !== '0' && ` · OS version ${row.host.distributionVersion}`} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
         <div><dt>Listener</dt><dd>{row.host.listenerAddress ?? 'No unique private listener'}</dd></div>
         <div><dt>Reported addresses</dt><dd class="workspace-wrap-code">{row.host.addresses.join(', ') || 'None'}</dd></div>
         {row.proposedWorkspaceDomain && <div><dt>Certificate suffix</dt><dd>{row.proposedWorkspaceDomain}</dd></div>}

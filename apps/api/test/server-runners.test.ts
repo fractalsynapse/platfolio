@@ -180,7 +180,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const discoveryKey = generateKeyPairSync('ed25519').privateKey;
   const discovered = {
     protocol: runnerDiscoveryProtocol, installProfileDigest: discovery!.profileDigest, signingPublicKey: runnerRawKey(discoveryKey),
-    host: { hostname: 'discovered.example.test', distribution: 'debian', distributionVersion: '13', architecture: 'arm64',
+    host: { hostname: 'discovered.example.test', distribution: 'debian', distributionVersion: '26.04', architecture: 'arm64',
       runnerVersion: '1.0.0', addresses: ['10.50.60.70'], listenerAddress: '10.50.60.70', artifactDigest: digest },
   } satisfies Model['ServerRunnerDiscoveryEnrollment'];
   const challengeDiscovery = (body: object) => modern('enrollment-challenges', body, discovery!.enrollmentCredential);
