@@ -443,8 +443,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         try {
           const dnsVault = installation.role === 'spoke' && env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
             runnerDnsVault(env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT, fetchKeys) : undefined;
-          const oauth = installation.role === 'hub' && integrationRuntime && env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH
-            ? cloudflareRunnerOAuth(env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH, siteOrigin, fetchKeys) : undefined;
+          const oauth = (() => {
+            if (installation.role !== 'hub' || !integrationRuntime || !env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH) return;
+            try {
+              return cloudflareRunnerOAuth(env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH, siteOrigin, fetchKeys);
+            } catch {
+              context.logger.warn('The Server runner DNS OAuth configuration is invalid. Temporary consent is unavailable.');
+            }
+          })();
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
