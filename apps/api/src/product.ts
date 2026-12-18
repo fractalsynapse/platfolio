@@ -238,7 +238,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const railwayInstaller = config.installation && context.infra.installation('railway')?.workspace;
       const stopRailway = integrationRuntime && config.installation && railwayInstaller &&
         bindScopedRailwayAuthorization(railwayInstaller, config.installation.configuration, integrationRuntime, fetchKeys,
-          message => context.logger.warn(message));
+          message => console.warn(message));
       const stopGithubMarketplace = integrationRuntime && installation.role === 'hub' &&
         bindGithubMarketplaceRuntime(context.store.runtimeIntegrations, integrationRuntime);
       const domains = worker && customDomainsEnabled ? bindAppDomains(contract, context, worker, id, siteOrigin, readHosting, integrationRuntime) : undefined;
