@@ -1,13 +1,14 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout as wait } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { runnerDigest, runnerFingerprint, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
-import { acceptedFleetUpdate, convergeFleetRunner, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
-import { engineRequest, fleetRunnerHttp } from './http.ts';
+import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
+import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, runnerVersion } from './preflight.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
@@ -21,12 +22,12 @@ const data = paths.updater;
 export async function updateFleetRunner(spec: SpecDocument) {
   if (process.getuid?.() !== 0) throw new Error('Use the host’s Server updater service');
   const config = await loadManagedEngineConfiguration();
-  if (!config.fleetId || !config.bindingRevision ||
+  if (!config.fleetId || !config.runnerId || !config.bindingRevision ||
       !validateAgainst(spec, { $ref: '#/components/schemas/ServerRunnerNativePackage' }, config.native).ok) return;
   const initial = config.native as Native;
   const { settings } = config;
   const key = createPrivateKey({ key: Buffer.from(config.privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
-  const binding = { fleetId: config.fleetId, runnerId: config.targetId, bindingRevision: config.bindingRevision };
+  const binding = { fleetId: config.fleetId, runnerId: config.runnerId, bindingRevision: config.bindingRevision };
   const http = fleetRunnerHttp(settings.api, spec, binding, key);
 
   await secureDirectory(data);
@@ -42,10 +43,12 @@ export async function updateFleetRunner(spec: SpecDocument) {
   const origin = new URL(initial.artifact);
   origin.pathname = origin.pathname.split('/').slice(0, -2).join('/') + '/';
   const publishers = [{ id: 'ed25519-' + runnerFingerprint(settings.releaseKey).slice(7), origin: origin.href, key: settings.releaseKey }];
-  const work = await http('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
-  const assignment = state.outcome?.assignment ?? (work.updateAssignment && acceptedFleetUpdate(spec, work.updateAssignment, {
-    ...binding, issuerKey: settings.jobKey, state,
-  }, Date.now()));
+  const assignment = await fleetUpdateToRun(state, async () => {
+    const work = await http('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
+    return work.updateAssignment ? acceptedFleetUpdate(spec, work.updateAssignment, {
+      ...binding, issuerKey: settings.jobKey, state,
+    }, Date.now()) : undefined;
+  });
   if (!assignment) return;
 
   const observations = join(data, 'observation.json');
@@ -59,21 +62,30 @@ export async function updateFleetRunner(spec: SpecDocument) {
   const artifactPath = (pkg: Native) => join(data, pkg.artifactDigest.slice(7) + (pkg.platform.startsWith('debian-') ? '.deb' : '.rpm'));
   const sample = runnerCapacity('/var/lib', nvidiaRunnerGpus);
   async function report(update: Assignment, phase: Update['state']) {
-    if (current?.phase.state !== phase) {
+    async function refresh(sequence: number) {
       // The runner sampler needs consecutive reads to measure CPU use.
       const capacity = await sample() ?? await new Promise<Model['ServerRunnerObservedCapacity'] | undefined>((resolve, reject) =>
         setTimeout(() => void sample().then(resolve, reject), 1250));
       if (!capacity) throw new Error('Host capacity measurement is unavailable');
       const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
-      const next: Update = { assignmentId: update.id, generation: update.generation, sequence: (current?.phase.sequence ?? 0) + 1, state: phase };
+      const next: Update = { assignmentId: update.id, generation: update.generation, sequence, state: phase };
       const now = new Date().toISOString();
       current = { assignmentId: update.id, key: randomUUID(), phase: next, observation: {
-        bindingRevision: binding.bindingRevision, observedAt: now, capacity, proxy: { ...proxy, state: 'verified' },
+        bindingRevision: binding.bindingRevision, observedAt: now, capacity, proxy,
         artifactDigest: state.installed.native.artifactDigest, installedRelease: state.installed.release, update: next,
       } };
       await jsonFile(observations, current);
     }
-    await http('recordSharedServerFleetObservation', 'observations', current.observation, current.key);
+    if (current?.phase.state !== phase) await refresh((current?.phase.sequence ?? 0) + 1);
+    const send = () => http('recordSharedServerFleetObservation', 'observations', current!.observation, current!.key);
+    try {
+      await send();
+    } catch (error) {
+      if (!(error instanceof FleetHttpError) || error.status !== 412) throw error;
+      // First replay the original bytes. Refresh expired measurement evidence without advancing the event.
+      await refresh(current!.phase.sequence);
+      await send();
+    }
   }
 
   async function install(pkg: Native) {
@@ -94,8 +106,15 @@ export async function updateFleetRunner(spec: SpecDocument) {
       const version = await execute('/usr/bin/platfolio-server-runner', ['--version'], { timeout: 10_000 });
       if (version.stdout.trim() !== 'platfolio-server-runner ' + installed.release.version) return false;
       await execute(systemctl, ['is-active', ...services], { timeout: 10_000 });
-      const observation = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
-      return observation.imageDigest === installed.release.proxyDigest;
+      // systemd starts the socket before the engine has restored and validated the independent proxy.
+      const deadline = Date.now() + 90_000;
+      do {
+        const observation = await engineRequest('/proxy')
+          .then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
+        if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest) return true;
+        await wait(1000);
+      } while (Date.now() < deadline);
+      return false;
     },
     report,
   });

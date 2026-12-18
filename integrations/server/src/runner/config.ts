@@ -33,6 +33,7 @@ const managedEngineConfig = z.strictObject({
   targetId: z.string().min(1).max(160),
   scopeRole: z.enum(['hub', 'spoke']).optional(),
   fleetId: z.string().regex(/^fleet-[a-f0-9]{32}$/).optional(),
+  runnerId: z.uuid().optional(),
   bindingRevision: z.number().int().positive().optional(),
   native: z.unknown().optional(),
   installProfileDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),

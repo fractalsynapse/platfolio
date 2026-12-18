@@ -1,7 +1,10 @@
+import { X509Certificate } from 'node:crypto';
+import { request } from 'node:https';
+import { setTimeout as wait } from 'node:timers/promises';
 import { stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isIP } from 'node:net';
-import { runnerDocumentDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { privateDiscoveryAddress, runnerDocumentDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, secureDirectory, serverConfig } from './config.ts';
 import { readIngressCertificate } from './certificates.ts';
 import { docker, execute } from './preflight.ts';
@@ -9,13 +12,21 @@ import { docker, execute } from './preflight.ts';
 export const serverProxyImage = 'docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0';
 const project = 'platfolio-server-ingress';
 const admin = 'unix//run/caddy/admin.sock';
-const hostPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+export const proxyHostPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-type Destination = { host: string; port: number };
+export type ProxyDestination = { host: string; port: number };
+type RemoteDestination = { host: string; address: string; port: number; serverName: string; certificate: string };
+export type PeerProxyConfiguration = {
+  address: string;
+  port: number;
+  certificateId: string;
+  clients: string[];
+  remote: RemoteDestination[];
+};
 type ProxySettings = Parameters<typeof readIngressCertificate>[0] & { listenAddress: string };
 const localAddress = (ip: string, port: number) => isIP(ip) === 6 ? '[' + ip + ']:' + port : ip + ':' + port;
 
-export function renderProxyConfiguration(address: string, port: number, domain: string, destinations: Destination[], certificateId: string) {
+export function renderProxyConfiguration(address: string, port: number, domain: string, destinations: ProxyDestination[], certificateId: string, peer?: PeerProxyConfiguration) {
   serverConfig.shape.listenAddress.parse(address);
   if (!Number.isInteger(port) || port <= 0 || port > 65535 || !/^[0-9a-f]{64}$/.test(certificateId)) {
     throw new Error('Invalid proxy listener or certificate identity');
@@ -23,7 +34,7 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
   const hosts = new Set<string>();
   const routes = [...destinations].sort((left, right) => left.host.localeCompare(right.host)).map(destination => {
     const { host, port: backend } = destination;
-    if (!hostPattern.test(host) || !host.endsWith('.' + domain) || hosts.has(host) ||
+    if (!proxyHostPattern.test(host) || !host.endsWith('.' + domain) || host === 'platfolio-check.' + domain || hosts.has(host) ||
         !Number.isInteger(backend) || backend <= 0 || backend > 65535 || backend === port) {
       throw new Error('Invalid or repeated local proxy route');
     }
@@ -31,15 +42,42 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
     return { match: [{ host: [host] }], handle: [{ handler: 'reverse_proxy', upstreams: [{ dial: '127.0.0.1:' + backend }],
       headers: { request: { delete: ['Forwarded'], set: { 'X-Forwarded-Port': [String(port)] } } } }], terminal: true };
   });
+  if (peer && (!privateDiscoveryAddress(peer.address) || !Number.isInteger(peer.port) || peer.port <= 0 || peer.port > 65535 ||
+      peer.port === port || !/^[0-9a-f]{64}$/.test(peer.certificateId) || !peer.clients.length)) {
+    throw new Error('Invalid authenticated peer listener');
+  }
+  const notFound = { handle: [{ handler: 'static_response', status_code: 404 }], terminal: true };
+  const trust = (certificates: string[]) => ({ provider: 'inline', trusted_ca_certs: certificates });
+  const tlsFiles = (id: string) => ({ certificate: '/source/' + id + '.pem', key: '/source/' + id + '.key' });
+  const certificatePolicy = (tag: string) => ({ protocol_min: 'tls1.2', certificate_selection: { any_tag: [tag] } });
+  const listener = { automatic_https: { disable: true }, protocols: ['h1', 'h2'] };
+  const forwarding = (peer?.remote ?? []).map(remote => {
+    if (hosts.has(remote.host) || !proxyHostPattern.test(remote.host) || !remote.host.endsWith('.' + domain)) {
+      throw new Error('Invalid or repeated peer proxy route');
+    }
+    hosts.add(remote.host);
+    const files = tlsFiles(peer!.certificateId);
+    return { match: [{ host: [remote.host] }], handle: [{ handler: 'reverse_proxy',
+      upstreams: [{ dial: localAddress(remote.address, remote.port) }],
+      transport: { protocol: 'http', tls: { server_name: remote.serverName, ca: trust([remote.certificate]),
+        client_certificate_file: files.certificate, client_certificate_key_file: files.key } },
+      headers: { request: { delete: ['Forwarded'], set: { Host: ['{http.request.host}'] } } },
+    }], terminal: true };
+  });
   return {
     admin: { listen: admin, config: { persist: false } },
     apps: {
-      tls: { certificates: { load_files: [{ certificate: '/source/' + certificateId + '.pem', key: '/source/' + certificateId + '.key' }] } },
+      tls: { certificates: { load_files: [{ ...tlsFiles(certificateId), tags: ['public'] },
+        ...(peer ? [{ ...tlsFiles(peer.certificateId), tags: ['peer'] }] : [])] } },
       http: { servers: { fleet: {
-        listen: [localAddress(address, port)], automatic_https: { disable: true }, protocols: ['h1', 'h2'],
-        tls_connection_policies: [{ protocol_min: 'tls1.2' }],
-        routes: [...routes, { handle: [{ handler: 'static_response', status_code: 404 }], terminal: true }],
-      } } },
+        ...listener, listen: [localAddress(address, port)], tls_connection_policies: [certificatePolicy('public')],
+        routes: [...routes, ...forwarding, notFound],
+      }, ...(peer ? { peer: {
+        ...listener, listen: [localAddress(peer.address, peer.port)], strict_sni_host: false,
+        tls_connection_policies: [{ ...certificatePolicy('peer'),
+          client_authentication: { mode: 'require_and_verify', ca: trust(peer.clients) } }],
+        routes: [...routes, notFound],
+      } } : {}) } },
     },
   };
 }
@@ -55,7 +93,7 @@ function proxyCompose(image: string, directory: string, owner: { uid: number; gi
 }
 
 /** Manage a local-only proxy project without transferring Docker authority to the enrollment process. */
-export async function composeServerProxy(directory: string, settings: ProxySettings, destinations: Destination[],
+export async function composeServerProxy(directory: string, settings: ProxySettings, destinations: ProxyDestination[],
   port = 443, image = serverProxyImage) {
   if (!/^docker\.io\/library\/caddy@sha256:[0-9a-f]{64}$/.test(image)) throw new Error('Use an admitted digest-pinned Caddy image');
   const projectDirectory = join(directory, 'ingress');
@@ -82,6 +120,31 @@ export async function composeServerProxy(directory: string, settings: ProxySetti
     await jsonFile(join(projectDirectory, 'active.json'), configuration);
     await command(['up', '--detach', '--no-deps', 'proxy']);
   }
+  await verifyProxyListener(settings, port, cert);
   return { imageDigest: image.slice(image.indexOf('@') + 1), configurationDigest: runnerDocumentDigest(configuration),
-    observedAt: new Date().toISOString(), state: 'checking' } satisfies Model['SharedServerFleetProxyObservation'];
+    observedAt: new Date().toISOString(), state: 'verified' } satisfies Model['SharedServerFleetProxyObservation'];
+}
+
+
+async function verifyProxyListener(settings: ProxySettings, port: number, certificate: Buffer) {
+  const leaf = new X509Certificate(certificate).raw;
+  const host = 'platfolio-check.' + settings.domain;
+  const deadline = Date.now() + 10_000;
+  do {
+    const verified = await new Promise<boolean>(resolve => {
+      // This health probe connects directly to the local listener and pins the exact leaf bytes.
+      const probe = request({ host: settings.listenAddress, port, servername: host, headers: { Host: host },
+        rejectUnauthorized: false, signal: AbortSignal.timeout(1500) }, response => {
+        response.resume();
+        resolve(response.statusCode === 404 && probe.socket === response.socket &&
+          'getPeerCertificate' in response.socket &&
+          leaf.equals((response.socket as import('node:tls').TLSSocket).getPeerCertificate().raw ?? Buffer.alloc(0)));
+      });
+      probe.once('error', () => resolve(false));
+      probe.end();
+    });
+    if (verified) return;
+    await wait(200);
+  } while (Date.now() < deadline);
+  throw new Error('The independent Server proxy did not serve its expected TLS certificate');
 }

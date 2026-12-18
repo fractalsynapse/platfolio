@@ -240,15 +240,19 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
     const assignment = rollout?.assignments[runnerId];
     const result = rollout?.results[runnerId];
     if (!assignment || assignment.id !== update.assignmentId || assignment.generation !== update.generation ||
-        assignment.bindingRevision !== input.bindingRevision || Date.parse(assignment.expiresAt) <= now ||
-        update.sequence !== (result?.sequence ?? 0) + 1) return failure.stale;
+        assignment.bindingRevision !== input.bindingRevision) return failure.stale;
+    // A runner can finish or restore an already acknowledged package write with the issuer offline.
+    const terminal = update.state === 'verified' || update.state === 'rolled_back' || update.state === 'blocked';
+    const replay = result && equals(result, update);
+    if ((!terminal || result?.state !== 'applying') && !replay && Date.parse(assignment.expiresAt) <= now) return failure.stale;
+    if (!replay && update.sequence !== (result?.sequence ?? 0) + 1) return failure.stale;
     if (update.state === 'verified' && (!releaseMatches(desired, input) || input.proxy.state !== 'verified') ||
         update.state === 'rolled_back' && input.artifactDigest !== assignment.previousArtifactDigest) return failure.invalid;
     const permitted = result?.state === 'draining' ? ['draining', 'applying', 'blocked'] :
       result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
         result ? [] : ['draining', 'blocked'];
-    if (!permitted.includes(update.state)) return failure.conflict;
-    if (update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
+    if (!replay && !permitted.includes(update.state)) return failure.conflict;
+    if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
       !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
       return failure.conflict;
     }

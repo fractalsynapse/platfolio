@@ -50,6 +50,12 @@ export function engineRequest(path: string, body?: string) {
 export const enrollmentPath = 'enrollment-challenges';
 export type { Model };
 
+export class FleetHttpError extends Error {
+  constructor(readonly status: number) {
+    super('Fleet request failed with status ' + status);
+  }
+}
+
 export function fleetRunnerHttp(api: string, contract: SpecDocument,
   binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
   return async (name: string, endpoint: 'work' | 'claims' | 'observations', input?: object, requestKey?: string) => {
@@ -61,7 +67,7 @@ export function fleetRunnerHttp(api: string, contract: SpecDocument,
     const response = await fetch(new URL(path, api), { method, redirect: 'error', signal: AbortSignal.timeout(12_000),
       headers: { authorization: 'Bearer ' + proof, ...(input ? { 'Content-Type': 'application/json' } : {}),
         ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(input ? { body } : {}) });
-    if (!response.ok) throw new Error('Fleet request failed with status ' + response.status);
+    if (!response.ok) throw new FleetHttpError(response.status);
     const value: unknown = await response.json();
     if (!validateResponse(contract, name, response.status, value).ok) throw new Error('Fleet returned a mismatched protocol response');
     return value;

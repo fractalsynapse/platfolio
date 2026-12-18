@@ -311,7 +311,11 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     read: () => observation,
     refresh: () => {
       if (!applying) applying = composeServerProxy(paths.engine, config.settings, Object.entries(destinations).map(([host, port]) => ({ host, port })))
-        .then(value => { observation = value; }).finally(() => { applying = undefined; });
+        .then(value => { observation = value; }, error => {
+          if (observation) observation = { ...observation, state: 'retained_previous',
+            firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
+          throw error;
+        }).finally(() => { applying = undefined; });
       return applying;
     },
   } : undefined;

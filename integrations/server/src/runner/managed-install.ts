@@ -109,7 +109,7 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
     const privateKey = approved?.privateKey ?? config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
     await jsonFile(paths.managedEngine, { settings, privateKey, installationId: reviewed.target.scope.installationId,
       targetId: reviewed.target.targetId, ...(shared && approved?.receipt.bindingRevision ? { fleetId: reviewed.target.fabricId, scopeRole: reviewed.target.scope.installationRole,
-        native: reviewed.target.package, bindingRevision: approved.receipt.bindingRevision } : {}),
+        native: reviewed.target.package, bindingRevision: approved.receipt.bindingRevision, runnerId: approved.receipt.runnerId } : {}),
       installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
     if (!approved) {
       await jsonFile(managedPaths.intent, { privateKey });
@@ -355,7 +355,7 @@ export async function runManagedRunner(contract: SpecDocument) {
             const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
               bindingRevision: ready.bindingRevision }, key);
             await fleet('recordSharedServerFleetObservation', 'observations', { bindingRevision: ready.bindingRevision,
-              observedAt: new Date().toISOString(), capacity: observation, proxy: { ...proxy, state: 'verified' },
+              observedAt: new Date().toISOString(), capacity: observation, proxy,
               artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease }, randomUUID());
           }
         }

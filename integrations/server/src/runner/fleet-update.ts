@@ -11,7 +11,7 @@ type Release = Model['SharedServerFleetRelease'];
 type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
 
 type Installed = { release: Release; native: NativePackage };
-type UpdateIntent = { assignment: Assignment; previous: Installed; phase: 'prepared' | 'installing' };
+type UpdateIntent = { assignment: Assignment; previous: Installed; phase: 'prepared' | 'requesting_apply' | 'installing' };
 type UpdateOutcome = { assignment: Assignment; status: 'verified' | 'rolled_back' };
 export type FleetUpdaterState = { generation: number; installed: Installed; intent?: UpdateIntent; outcome?: UpdateOutcome };
 type LocalUpdater = {
@@ -80,6 +80,11 @@ export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: 
   return bytes;
 }
 
+/** An intent can enter installing only after the issuer accepts draining and applying. */
+export async function fleetUpdateToRun(state: FleetUpdaterState, current: () => Promise<Assignment | undefined>) {
+  return state.outcome?.assignment ?? (state.intent?.phase === 'installing' ? state.intent.assignment : await current());
+}
+
 /** The host-local service serializes this operation. Durable phase precedes every package-manager write. */
 export async function convergeFleetRunner(state: FleetUpdaterState, assignment: Assignment, updater: LocalUpdater) {
   if (state.outcome) {
@@ -88,7 +93,8 @@ export async function convergeFleetRunner(state: FleetUpdaterState, assignment: 
     return state.outcome.status;
   }
   const desired = { release: assignment.desiredRelease, native: assignment.nativePackage };
-  if (state.intent?.phase !== 'installing') {
+  let intent = state.intent;
+  if (!intent || intent.phase === 'prepared') {
     await updater.report(assignment, 'draining');
     if (await updater.activeWrites()) return 'draining';
     try {
@@ -98,20 +104,25 @@ export async function convergeFleetRunner(state: FleetUpdaterState, assignment: 
       await updater.report(assignment, 'blocked');
       return 'blocked';
     }
-    const intent: UpdateIntent = { assignment, previous: state.installed, phase: 'prepared' };
-    await updater.save({ ...state, intent });
+    intent = { assignment, previous: state.installed, phase: 'requesting_apply' };
     // A runner may claim work just ahead of draining. Recheck after fetching the artifacts.
     if (await updater.activeWrites()) return 'draining';
+    await updater.save({ ...state, intent });
+  }
+  if (intent.phase === 'requesting_apply') {
     await updater.report(assignment, 'applying');
-    await updater.save({ ...state, intent: { ...intent, phase: 'installing' } });
+    await updater.save({ ...state, intent: { ...intent, assignment, phase: 'installing' } });
   }
 
   const previous = state.intent?.previous ?? state.installed;
-  let healthy = false;
-  try {
-    if (state.intent?.phase !== 'installing' || !await updater.healthy(desired)) await updater.install(desired.native);
-    healthy = await updater.healthy(desired);
-  } catch { /* Verification below decides whether to restore the retained package. */ }
+  const alreadyHealthy = state.intent?.phase === 'installing' && await updater.healthy(desired).catch(() => false);
+  let healthy = alreadyHealthy;
+  if (!healthy) {
+    try {
+      await updater.install(desired.native);
+      healthy = await updater.healthy(desired);
+    } catch { /* Restore the retained package when candidate installation or readback fails. */ }
+  }
   if (healthy) {
     await complete(desired, 'verified');
     return 'verified';

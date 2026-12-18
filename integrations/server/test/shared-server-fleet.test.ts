@@ -252,3 +252,83 @@ test('updater waits for active writes, restores the previous signed package and 
   assert.deepEqual(packageWrites, [next.release.bundleDigest, previous.release.bundleDigest]);
   assert.deepEqual(reports, ['draining', 'draining', 'applying', 'rolled_back', 'rolled_back']);
 });
+
+test('a prepared update still needs issuer approval, while an acknowledged native write recovers offline', async () => {
+  const { convergeFleetRunner, fleetUpdateToRun } = await import('../src/runner/fleet-update.ts');
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now);
+  assert.ok(assignment);
+  const installed = { release: previous.release, native: previous.native['debian-x86_64']! };
+  const initial = { generation: 0, installed };
+  const unavailable = async () => { throw new Error('issuer unavailable'); };
+  await assert.rejects(fleetUpdateToRun({ ...initial, intent: { assignment, previous: installed, phase: 'prepared' } }, unavailable));
+  let local: import('../src/runner/fleet-update.ts').FleetUpdaterState = {
+    ...initial, intent: { assignment, previous: installed, phase: 'installing' },
+  };
+  const authorized = await fleetUpdateToRun(local, unavailable);
+  assert.equal(authorized, assignment);
+  let readback = false;
+  await assert.rejects(convergeFleetRunner(local, authorized!, {
+    activeWrites: unavailable,
+    retain: unavailable,
+    healthy: async () => {
+      if (!readback) throw new Error('The native package was partially installed');
+      return true;
+    },
+    install: async pkg => { assert.equal(pkg.artifactDigest, assignment.nativePackage.artifactDigest); readback = true; },
+    save: async nextState => { local = nextState; },
+    report: unavailable,
+  }), /issuer unavailable/);
+  assert.equal(local.outcome?.status, 'verified');
+  assert.equal(local.installed.release.version, next.release.version);
+  assert.equal(await fleetUpdateToRun(local, unavailable), assignment);
+});
+
+test('the issuer accepts fresh terminal evidence after an acknowledged offline native write', () => {
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now)!;
+  const update = { assignmentId: assignment.id, generation: assignment.generation };
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 1, state: 'draining' } }, false, now).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(),
+    update: { ...update, sequence: 2, state: 'applying' } }, false, now).status, 200);
+  const reconnected = Date.parse(assignment.expiresAt) + 60_000;
+  const terminal = { ...update, sequence: 3, state: 'verified' } as const;
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(next, reconnected),
+    update: terminal }, false, reconnected).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(next, reconnected + 1000),
+    update: terminal }, false, reconnected + 1000).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(next, reconnected + 1000),
+    update: { ...update, sequence: 2, state: 'applying' } }, false, reconnected + 1000).status, 412);
+});
+
+test('an interrupted applying receipt is retried before any native write', async () => {
+  const { convergeFleetRunner } = await import('../src/runner/fleet-update.ts');
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now)!;
+  let local: import('../src/runner/fleet-update.ts').FleetUpdaterState = {
+    generation: 0, installed: { release: previous.release, native: previous.native['debian-x86_64']! },
+  };
+  let interrupted = true;
+  const events: string[] = [];
+  const updater = {
+    activeWrites: async () => false,
+    retain: async () => {},
+    healthy: async () => true,
+    install: async () => { events.push('write'); },
+    save: async (nextState: typeof local) => { local = structuredClone(nextState); },
+    report: async (_assignment: typeof assignment, status: string) => {
+      events.push(status);
+      if (interrupted && status === 'applying') throw new Error('applying receipt lost');
+    },
+  };
+  await assert.rejects(convergeFleetRunner(local, assignment, updater), /applying receipt lost/);
+  assert.equal(local.intent?.phase, 'requesting_apply');
+  assert.deepEqual(events, ['draining', 'applying']);
+  interrupted = false;
+  assert.equal(await convergeFleetRunner(local, assignment, updater), 'verified');
+  assert.deepEqual(events, ['draining', 'applying', 'applying', 'write', 'verified']);
+});

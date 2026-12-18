@@ -285,3 +285,15 @@ export function verifyFleetUpdate(envelope: string, issuerKey: string) {
   return update && update.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(update, issuerKey)
     ? update.payload : undefined;
 }
+
+const fleetRouteType = 'platfolio-server-fleet-routes+jwt';
+
+export function signFleetRoutes(configuration: RunnerSchemas['SharedServerFleetRouteConfiguration'], key: KeyObject) {
+  return writeToken(fleetRouteType, configuration, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyFleetRoutes(envelope: string, issuerKey: string) {
+  const routes = readToken(envelope, fleetRouteType, 262144);
+  return routes && routes.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(routes, issuerKey)
+    ? routes.payload : undefined;
+}
