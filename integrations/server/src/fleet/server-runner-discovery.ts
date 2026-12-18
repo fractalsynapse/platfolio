@@ -42,6 +42,8 @@ const missing = { status: 404 } as const;
 export const newRunnerDiscovery = (): RunnerDiscoveryState => ({ requests: {}, issuances: {}, registrations: {} });
 
 export function runnerFabric(state: ManagedServerRunners, id: string) {
+  if (state.sharedFleet?.id === id) return { id, scope: state.sharedFleet.owner, revision: state.sharedFleet.revision,
+    runnerCount: 0, settings: { name: 'Server fleet', network: 'lan' as const, privateRanges: [] } };
   return id === defaultRunnerFleet ? state.discovery.defaultFleet : state.fabrics[id];
 }
 
@@ -56,7 +58,7 @@ export function discoveryCredentialDigests(state: RunnerDiscoveryState, now: num
 }
 
 export function prepareRunnerDiscovery(state: ManagedServerRunners, input: Model['ServerRunnerDiscoveryInstallerInput'],
-  profile: Omit<Profile, 'protocol' | 'fabricId' | 'issuedAt' | 'expiresAt'>, requestKey: string, key: KeyObject, now: number) {
+  profile: Omit<Profile, 'protocol' | 'fabricId' | 'issuedAt' | 'expiresAt'>, requestKey: string, key: KeyObject, now: number, credentialFor: () => string = () => randomBytes(32).toString('base64url')) {
   const discovery = state.discovery;
   const digest = runnerDocumentDigest(input);
   discoveryCredentialDigests(discovery, now);
@@ -65,7 +67,7 @@ export function prepareRunnerDiscovery(state: ManagedServerRunners, input: Model
     status: 201, body: { id: saved.id, installers: [] } satisfies Model['ServerRunnerDiscoveryInstallerBatch'],
   } as const : conflict;
   const fabricId = input.fabricId ?? defaultRunnerFleet;
-  if (fabricId !== defaultRunnerFleet && !state.fabrics[fabricId]) return missing;
+  if (fabricId !== defaultRunnerFleet && !runnerFabric(state, fabricId)) return missing;
   if (!runnerDiscoveryMatrix(profile.packages)) return { status: 422, reason: 'Enable a reviewed Server release with discovery installers for all supported platforms.' } as const;
   if (Object.keys(discovery.issuances).length + input.count > 500) return { status: 429 } as const;
   if (fabricId === defaultRunnerFleet && !discovery.defaultFleet) {
@@ -79,7 +81,7 @@ export function prepareRunnerDiscovery(state: ManagedServerRunners, input: Model
   const signed = signRunnerDiscoveryProfile({ ...profile, protocol: runnerDiscoveryProtocol, fabricId,
     issuedAt: stamp(now), expiresAt: stamp(expiresAt) }, key);
   const installers = Array.from({ length: input.count }, (_, index) => {
-    const enrollmentCredential = randomBytes(32).toString('base64url');
+    const enrollmentCredential = credentialFor();
     discovery.issuances[runnerDigest(enrollmentCredential)] = { id: randomUUID(), profile: signed.profile,
       profileDigest: signed.profileDigest, challenges: {} };
     return { ...signed, enrollmentCredential, fileName: 'platfolio-runner-' + (index + 1) + '.sh' };

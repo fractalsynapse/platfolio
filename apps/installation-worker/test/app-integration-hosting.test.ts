@@ -1,12 +1,11 @@
 import assert from 'node:assert/strict';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import test from 'node:test';
-import { r2Input, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
+import { r2Input } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
-import type { InfraPlan, StateSnapshot } from '../../../packages/contracts/src/infra.ts';
+import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import cloudflare from '../../../integrations/cloudflare/src/index.ts';
-import server from '../../../integrations/server/src/index.ts';
-import { bucketValue, checkedR2, serverAppOperation } from '../src/app-integration-hosting.ts';
+import { bucketValue, checkedR2 } from '../src/app-integration-hosting.ts';
 
 const scope = { teamId: 'app-team', appId: randomUUID(), environment: 'staging' as const };
 const bundleDigest = 'sha256:' + 'b'.repeat(64);
@@ -58,59 +57,44 @@ test('R2 brokers signed readback and confines grant values to the reviewed app, 
   assert.equal(requests, 1);
 });
 
-test('Server prepares the exact pinned Compose project and returns only verified images from the authorized host', async () => {
-  const project = 'pf-' + createHash('sha256').update(JSON.stringify([scope.teamId, scope.appId, scope.environment])).digest('hex').slice(0, 32);
-  const connection = { host: 'compose.example.test', port: 22, user: 'platfolio',
-    hostKeyFingerprint: 'SHA256:' + 'a'.repeat(43), credentialRef: 'server-key' };
-  const grant = { teamId: scope.teamId, label: 'Staging server', targetId: 'fixture', connection, privateKey: 'fixture-key'.repeat(8) };
-  let placementVersion = 1;
-  const worker = { team: scope.teamId, bao: {
-    async readServerGrant() { return { grant, version: 1 }; },
-    async readServerPlacement() { return { grant: { ...scope, project, targetId: grant.targetId }, version: placementVersion }; },
-    appSecrets: {
-      async read() { return 'scoped-fixture-value'; },
-      async save() { assert.fail('hosting must never write the Vault grant'); },
+test('the fleet seals only the reviewed version of an R2 grant for its authorized service', async () => {
+  const { createServiceRelayKey, openServiceBindingCredential } =
+    await import('../../../packages/contracts/src/service-relay-crypto.ts');
+  const { registerHosting } = await import('../src/commands/hosting.ts');
+  const { installationCommands } = await import('../src/commands.ts');
+  const recipient = await createServiceRelayKey();
+  const association = { ...scope, service: 'site', bucket: 'staging-assets', accountId: 'a'.repeat(32),
+    credentialRef: 'app-r2', accessKeyId: 'b'.repeat(32), secretAccessKey: 'c'.repeat(64) };
+  const evidence = { bucket: association.bucket, service: association.service, bundleDigest,
+    endpoint: 'https://' + association.accountId + '.r2.cloudflarestorage.com', vaultRevision: 3 };
+  const commands = installationCommands();
+  commands.register(on => registerHosting(on, { team: scope.teamId, bao: {
+    async readR2Grant(address: typeof scope) {
+      assert.deepEqual(address, scope);
+      return { grant: association, version: 3 };
     },
-  } };
-  const calls: string[] = [];
-  const binding: ReturnType<typeof server>['hosting'] = {
-    ...server().hosting,
-    openSshServerRunner(options) {
-      return {
-        async hostKey() { return connection.hostKeyFingerprint; },
-        async invoke(selected, action, pin, payload) {
-          assert.ok('key' in options);
-          assert.equal(await options.key(selected), grant.privateKey);
-          assert.equal(pin.project, project);
-          assert.deepEqual(pin.images, [image]);
-          assert.equal(pin.planDigest, 'sha256:' + createHash('sha256').update(JSON.stringify(payload?.compose)).digest('hex'));
-          assert.equal(Object.values(payload!.secrets)[0], ['deploy', 'rollback', 'redeploy'].includes(action) ? 'scoped-fixture-value' : 'unused-readback');
-          calls.push(action);
-          return { ...pin, state: 'healthy', services: [{ name: 'site', image, containerId: 'b'.repeat(64) }] };
-        },
-      };
-    },
-  };
-  const recipe = plan('server', [{ name: 'APP_SECRET', source: 'customer-held' }]);
-  const app = { ...target, provider: 'server' };
-  async function perform(mode: 'preview' | 'apply' | 'observe' | 'rollback', selected: HostingTarget = app) {
-    let result: { status: number; data: unknown } | undefined;
-    await serverAppOperation(worker, binding, bundleDigest, { target: selected, plan: recipe, mode, adapter: 'server' },
-      (status, data) => { result = { status, data }; });
-    assert.ok(result);
-    return result;
+    appSecrets: { async read() { assert.fail('The fixture references only the reviewed bucket grant'); } },
+  } } as never, undefined as never));
+  const ref = 'input-' + 'd'.repeat(64);
+  const body = { ...scope, assignmentId: randomUUID(), operationId: randomUUID(), placementId: randomUUID(), servicePlanDigest: digest,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(), ephemeralPublicKey: recipient.public.publicKey,
+    inputs: [{ ref, service: association.service, variable: 'R2_SECRET_ACCESS_KEY' }], r2: evidence };
+  async function dispatch(input: typeof body) {
+    let status: number | undefined;
+    let value: unknown;
+    await commands.dispatch({ action: 'hosting-fleet-sealed-inputs', body: input }, (code, result) => {
+      status = code;
+      value = result;
+    });
+    return { status, value };
   }
-  const preview = await perform('preview');
-  assert.equal(preview.status, 200);
-  assert.doesNotMatch(JSON.stringify(preview.data), /scoped-fixture-value|fixture-key/);
-  const approved = { ...app, appIntegrations: preview.data as AppIntegrationEvidence, serverOperation: { id: randomUUID() } };
-  const applied = await perform('apply', approved);
-  assert.equal(applied.status, 200);
-  assert.equal((applied.data as StateSnapshot).services[0]?.deployedDigest, digest);
-  assert.equal((await perform('observe', approved)).status, 200);
-  assert.equal((await perform('rollback', approved)).status, 200);
-  assert.equal((await perform('apply', { ...approved, id: randomUUID() })).status, 404);
-  placementVersion++;
-  assert.equal((await perform('apply', approved)).status, 409);
-  assert.deepEqual(calls, ['preview', 'deploy', 'status', 'rollback']);
+  assert.equal((await dispatch({ ...body, r2: { ...evidence, vaultRevision: 4 } })).status, 422);
+  assert.equal((await dispatch({ ...body, inputs: [{ ...body.inputs[0]!, service: 'wrong-service' }] })).status, 422);
+  const sealed = await dispatch(body);
+  assert.equal(sealed.status, 200);
+  assert.ok(!JSON.stringify(sealed).includes(association.secretAccessKey));
+  const opened = await openServiceBindingCredential((sealed.value as { sealedInputs: string }).sealedInputs, recipient) as
+    { assignmentId: string; values: Record<string, string> };
+  assert.deepEqual(opened.values, { [ref]: association.secretAccessKey });
+  assert.equal(opened.assignmentId, body.assignmentId);
 });

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   claimFabricPlacement, listFabricPlacementOffers, openFabricPlacement, recordFabricPlacement, type ServerFabricPlacements,
-} from '../src/server-fabric-placement.ts';
-import type { RunnerSchemas as Model } from '../src/server-runner-wire.ts';
-import { claimFabricWorkspaceJob, reportFabricWorkspaceJob } from '../src/server-fabric-workspace.ts';
-import { runnerLedger } from '../src/server-runner-state.ts';
+} from '../../../integrations/server/src/fleet/server-fabric-placement.ts';
+import type { RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { claimFabricWorkspaceJob, reportFabricWorkspaceJob } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
+import { runnerLedger } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 
 const now = Date.parse('2026-12-17T16:00:00Z');
 const digest = 'sha256:' + 'a'.repeat(64);

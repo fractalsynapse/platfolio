@@ -1,5 +1,5 @@
 import { randomBytes, randomUUID, verify } from 'node:crypto';
-import type { Store } from '@platfolio/contracts';
+import type { Store } from '../../../../packages/contracts/src/index.ts';
 import { runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type RunnerSchemas as Model } from './server-runner-wire.ts';
 import type { RunnerWork } from './server-runner-jobs.ts';
 import { managedCredentialDigests, managedServerRunners, type ManagedServerRunners } from './managed-server-runners.ts';
@@ -61,7 +61,7 @@ export function serverRunnerState(store: Store['serverRunners'], hubId: string, 
       for (const [id, value] of Object.entries(ledger.requests)) if (value.expiresAt <= now) delete ledger.requests[id];
       const result = action(ledger, now);
       return { result, document: ledger,
-        codeDigests: [...managedCredentialDigests(ledger.managed, now), ...Object.keys(ledger.redeemed), ...(ledger.setup && ledger.setup.expiresAt > now ? [ledger.setup.verifier] : [])] };
+        codeDigests: [...(ledger.managed.sharedFleet ? [runnerDigest('fleet:' + ledger.managed.sharedFleet.id)] : []), ...managedCredentialDigests(ledger.managed, now), ...Object.keys(ledger.redeemed), ...(ledger.setup && ledger.setup.expiresAt > now ? [ledger.setup.verifier] : [])] };
     });
   }
 

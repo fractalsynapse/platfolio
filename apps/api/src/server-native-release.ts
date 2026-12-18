@@ -1,7 +1,7 @@
 import { verify } from 'node:crypto';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { effectiveIntegration, type IntegrationScope, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
-import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type runnerNativeTrust, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type runnerNativeTrust, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
 

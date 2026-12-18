@@ -1,3 +1,4 @@
+import { productContributionPolicy } from './product-contribution.ts';
 import { publicNativeDistribution } from './server-native-release.ts';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
@@ -49,6 +50,7 @@ export interface IntegrationMarketplaceOptions {
   registryRequest?: typeof fetch;
   hubCatalog?: RemoteCatalog | undefined;
   privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
+  activated?(revision: IntegrationRevision, teamId: string, actor: string): Promise<boolean>;
   verifyNative?(manifest: RuntimeIntegrationManifest): Promise<boolean>;
   verifyProvenance?(submission: IntegrationSubmission): Promise<IntegrationSubmission['verified']>;
 }
@@ -98,6 +100,7 @@ function publicRelease(release: PublishedIntegrationRelease): Schemas['Integrati
     sdk: manifest.platfolioIntegration.sdk, capabilities: manifest.platfolioIntegration.capabilities.map(({ name }) => name),
     placement: release.placement, publisher: release.publisher, publishedAt: release.publishedAt,
     ...(nativeDistribution ? { nativeDistribution } : {}),
+    ...(manifest.platfolioIntegration.productContribution ? { productContribution: manifest.platfolioIntegration.productContribution } : {}),
   };
 }
 
@@ -129,6 +132,8 @@ function page(query: Query, key: unknown) {
 export function bindIntegrationMarketplace(contract: ProductContract, context: KernelContext, options: IntegrationMarketplaceOptions) {
   const { store } = context;
   const state = store.runtimeIntegrations;
+  const acceptsContribution = productContributionPolicy(contract);
+  const contributionMismatch = { status: 422, reason: 'The package does not match the approved product contribution contract.' } as const;
   const { installationId, role, runtime } = options;
   const link = (kind: 'changes' | 'operations', id: string) => new URL('/dashboard/' + kind + '/' + id, options.siteOrigin).href;
   const request = options.registryRequest ?? fetch;
@@ -158,7 +163,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     if (selected.id !== releaseId || selected.package !== name ||
         selected.placement === 'hub_and_spokes' && !name.startsWith('@platfolio/')) return;
     const artifact = await fetchIntegrationPackage({ name, version: selected.version }, { fetch: request });
-    if (artifact.evidence.bundleDigest !== selected.bundleDigest || integrationReleaseId(artifact.evidence) !== selected.id) return;
+    if (!acceptsContribution(artifact.evidence.manifest) || artifact.evidence.manifest.platfolioIntegration.productContribution &&
+        selected.placement !== 'hub_and_spokes' || artifact.evidence.bundleDigest !== selected.bundleDigest || integrationReleaseId(artifact.evidence) !== selected.id) return;
     const release = await state.retain(artifact);
     await state.retainPublication({ ...release, placement: selected.placement,
       publisher: selected.publisher, publishedAt: selected.publishedAt });
@@ -291,6 +297,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     });
     if (artifact instanceof IntegrationPackageInvalid) return { status: 422, reason: artifact.message };
     if (artifact instanceof IntegrationPackageUnavailable) return { status: 422, reason: 'The exact public npm release is unavailable' };
+    if (!acceptsContribution(artifact.evidence.manifest)) return contributionMismatch;
     if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
     const release = await state.retain(artifact);
     const submission = await state.submit({
@@ -311,6 +318,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     if (input.action === 'approve_and_publish' && record.status === input.expectedStatus &&
         record.release.evidence.bundleDigest === input.expectedDigest) {
       const manifest = record.release.evidence.manifest;
+      if (!acceptsContribution(manifest)) return contributionMismatch;
       const native = publicNativeDistribution(manifest);
       if (native && input.expectedNativeDescriptorDigest !== native.descriptorDigest) return { status: 412 };
       if (native && !await options.verifyNative?.(manifest).catch(() => false)) {
@@ -349,6 +357,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     });
     if (artifact instanceof IntegrationPackageInvalid) return { status: 422, reason: artifact.message };
     if (!artifact) return { status: 422, reason: 'The exact npm release is unavailable' };
+    if (!acceptsContribution(artifact.evidence.manifest)) return contributionMismatch;
     if (await teamAccess(teamId, operator.person.id, true) !== 200) return { status: 403 };
     const release = await state.retain(artifact);
     const saved = await state.validate({
@@ -497,6 +506,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           ? { status: 503, reason: 'A required integration binding did not become ready' }
           : { status: 409, reason: 'The integration revision or release changed' };
         row = result.revision;
+      }
+      if (options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
+        return { status: 503, reason: 'Retry this approved change to finish assigning the enabled release to its consumers.' };
       }
       const body = operation(review, row);
       return { status: 202, body, location: body.link.href };

@@ -45,7 +45,7 @@ export type DeploymentWorker = RedeployWorker & {
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
-    plan: InfraPlan): Promise<StateSnapshot | true | undefined>;
+    plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | undefined>;
   apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
   restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
@@ -338,15 +338,20 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     if (target.provider === 'server' && worker.serverApp) {
       const mode = current.action === 'rollback_images' ? 'rollback' : current.action === 'redeploy' ? 'redeploy' : 'apply';
-      const alreadyRunning = current.attempts && mode !== 'redeploy' ? await worker.serverApp('observe', target, plan) : undefined;
+      const asynchronous = Boolean(review.plan.serverFabricPlacement);
+      const alreadyRunning = current.attempts && (asynchronous || mode !== 'redeploy')
+        ? await worker.serverApp('observe', target, plan, review) : undefined;
       const resumed = typeof alreadyRunning === 'object' && deploymentObservation(plan, alreadyRunning, target.workspaceId);
       if (resumed) {
         await write(current, { state: 'succeeded', attempts: current.attempts, ...resumed });
         return;
       }
-      const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
+      if (alreadyRunning === 'pending') return;
+      const applying = asynchronous && current.state === 'applying' ? current :
+        await write(current, { state: 'applying', attempts: current.attempts + 1 });
       if (!applying) return;
-      const result = await worker.serverApp(mode, target, plan);
+      const result = await worker.serverApp(mode, target, plan, review);
+      if (result === 'pending') return;
       const observation = typeof result === 'object' && deploymentObservation(plan, result, target.workspaceId);
       await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
         : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
@@ -427,7 +432,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
       if (resolved.change?.origin !== 'rollback' || !review.providerPlan) return { blocker: issue('pin_changed') };
       if (resolved.target.provider === 'server') {
-        const compatible = !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan);
+        const compatible = !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan, review);
         return compatible ? { witness: { volumes: [] } } : { blocker: issue('pin_changed') };
       }
       const checked = await requestRollback(resolved.target, review.providerPlan, resolved.change, 'check');

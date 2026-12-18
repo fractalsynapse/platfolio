@@ -223,6 +223,19 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ## Hub Server runners (draft)
 
+### Shared Server fleet draft
+
+This proposal covers hub and spoke at desktop and 360 px. All states use the same responsive shell. Enrollment approvals, versions, hostnames and digests in the mockups are illustrative. The earlier discovery mockups below represent the baseline.
+
+| Route and state | Light | Dark |
+| --- | --- | --- |
+| Server runners · Servers and awaiting approval | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) |
+| Server runners · Private installer download | [Add server](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Add server](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
+| Server fleet review · Placement candidates | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-light) | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-dark) |
+| Fleet access · Scoped spoke authorization | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-light) | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-dark) |
+| Fleet update · First blocker and local rollback | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-light) | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-dark) |
+| Fleet update · Verified release and ingress | [Verified](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#verified-light) | [Verified](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#verified-dark) |
+
 The **Server fabrics** discovery mockup covers both hub and spoke at 1440 px and 360 px. The download state shows the verified operating systems, access to package repositories for automatic curl and OpenSSL setup, and the path to fingerprint approval and TLS readiness.
 [Download blocker, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
 [Download, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·

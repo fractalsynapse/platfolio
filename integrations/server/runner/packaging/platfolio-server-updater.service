@@ -1,0 +1,19 @@
+[Unit]
+Description=Converge the local Server runner on its approved signed fleet release
+After=network-online.target platfolio-server-engine.service
+Wants=network-online.target
+ConditionPathExists=/etc/platfolio-server-runner/managed-engine.json
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+StateDirectory=platfolio-server-updater
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/platfolio-server-runner fleet-update
+TimeoutStartSec=10min
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

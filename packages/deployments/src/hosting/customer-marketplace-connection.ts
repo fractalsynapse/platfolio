@@ -12,7 +12,7 @@ import { projectServiceAdvertisement, type ServiceAdvertisement } from '../../..
 import { createServiceRelayKey } from '../../../contracts/src/service-relay-crypto.ts';
 import { createServiceBindingSigningKey } from '../../../contracts/src/service-binding-peer.ts';
 import { marketplaceAcquisitionPath, marketplaceEnrollmentPath, serviceRelayTarget, sharedServiceDiscoveryPath,
-  type ServiceRelayOperation, type SharedServiceQuery,
+  type MarketplaceExtensionRequest, type ServiceRelayOperation, type SharedServiceQuery,
   spokeMarketplaceEnrollment } from '../../../workspaces/src/marketplace-enrollment.ts';
 import type { components } from '../../../api-contract/src/generated/product.d.ts';
 
@@ -433,6 +433,20 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
     return { status: 200, body: retired };
   }
 
+  async function extensionBridge(input: MarketplaceExtensionRequest) {
+    if (!hub || await bao.status() !== 'ready') return { status: 503 };
+    const { grant } = await bao.readMarketplaceGrant();
+    const managed = selectedPlacement(grant);
+    if (!matchesPlacement(grant) || !managed || !grant.claimed || grant.revokedBy) return { status: 403 };
+    const authorization = managed.extensionProof(input, grant.reauthorizationId);
+    const url = new URL(input.path, hub);
+    if (input.cursor) url.searchParams.set('cursor', input.cursor);
+    const response = await request(url, { method: input.method, redirect: 'error', signal: AbortSignal.timeout(8000),
+      headers: { Authorization: 'Bearer ' + authorization, ...(input.requestKey ? { 'Idempotency-Key': input.requestKey } : {}),
+        ...(input.body ? { 'Content-Type': 'application/json' } : {}) }, ...(input.body ? { body: input.body } : {}) });
+    return response.ok ? { status: response.status, body: { relay: hub, result: await response.json() } } : { status: response.status };
+  }
+
   async function serviceRelay(operation: ServiceRelayOperation, expectedCredential?: string) {
     if (!hub || await bao.status() !== 'ready') return { status: 404 };
     const { grant } = await bao.readMarketplaceGrant();
@@ -517,5 +531,5 @@ export function customerMarketplaceConnection(hub: string | undefined, bao: Vaul
 
   return { connection, enroll, startPairing: () => pairing?.start(), managedStatus, connectManaged, disconnectTarget, disconnectManaged,
     canLaunchStarter, catalog, publicCatalog, platformCatalog, browseProduct, listingDecision, submitRelease, acquire, acquireProduct, sharedServices, publishService, withdrawService, pullGrant,
-    serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
+    extensionBridge, serviceRelay, registerServiceRelay, serviceRelayIdentity, serviceBindingSigningKey, serviceBindingRevocationKey };
 }

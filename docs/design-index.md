@@ -244,6 +244,8 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-shared-server-fleet) covers a single server inventory, app and spoke placement, separate ingress, and marketplace-driven runner updates. The screens below cover the current discovery flow.
 
+The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
+
 The **Server fabrics** discovery mockup covers both hub and spoke at 1440 px and 360 px. The download state shows the verified operating systems, access to package repositories for automatic curl and OpenSSL setup, and the path to fingerprint approval and TLS readiness.
 [Download blocker, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
 [Download, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·

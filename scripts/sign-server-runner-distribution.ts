@@ -1,8 +1,9 @@
 import { createPrivateKey, sign, verify } from 'node:crypto';
 import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
+import { serverProxyImage } from '../integrations/server/src/runner/compose-proxy.ts';
 import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
-import { runnerDigest, runnerDiscoveryProtocol, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../packages/workspaces/src/server-runner-wire.ts';
+import { runnerDigest, runnerDiscoveryProtocol, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../integrations/server/src/fleet/server-runner-wire.ts';
 
 const [packages, signer, outputArgument, address] = process.argv.slice(2);
 if (!packages || !signer || !outputArgument || !address) throw new Error('Pass a native package directory, private PEM path, new output directory and artifact HTTPS base');
@@ -53,6 +54,6 @@ for (const { platform, file } of builds) {
   targets.push({ platform, launcher: signedLauncher.url, launcherDigest: signedLauncher.digest,
     artifact: artifact.url, artifactDigest: artifact.digest, protocol: runnerDiscoveryProtocol });
 }
-const descriptor = serverNativeDistribution.parse({ publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length), targets });
+const descriptor = serverNativeDistribution.parse({ publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length), targets, proxyImage: serverProxyImage });
 await writeFile(join(output, 'server-native-distribution.json'), JSON.stringify(descriptor, null, 2) + '\n', { flag: 'wx' });
 await writeFile(join(output, 'server-native-publisher.txt'), publicKey + '\n', { flag: 'wx' });

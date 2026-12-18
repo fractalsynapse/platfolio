@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, crypto } from 'acme-client';
-import type { RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { atomicFile } from './config.ts';
 
 export type CertificateMaterial = { certificate: string; key: string };

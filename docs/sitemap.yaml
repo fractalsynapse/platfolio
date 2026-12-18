@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.17
+version: 0.1.21
 governance:
   state: locked
   approval:
@@ -36,6 +36,7 @@ governance:
       Publish the approved transition and sunset when a public interface changes incompatibly.
 references: { openapi: openapi.yaml, mcp: mcp.yaml, product: design.md, service: workflows.md }
 address:
+  # The existing app Deploy and fleet views consume delegated capacity and workload status through their local gateway.
   origin: The active installation origin is part of the address. The same relative URL on another installation
     never confers access.
   placeholders: Braces designate full path segments. Encode values as data. Resolve teamSlug and appSlug to
@@ -466,12 +467,51 @@ routes:
     parent: connections
     role: both
     access: team_owner
-    operations: [ getServerRunnerTlsPolicy, listServerFabrics ]
-    roleOperations:
-      hub: [ listServerRunners, listServerRunnerRegistrations ]
-    description: Show the team's fabrics, approved and revoked servers, and pending registrations in one inventory.
-      Display eligibility, heartbeat, observed capacity and the first actionable blocker. Existing hub inventory
-      stays reachable. Offer TLS settings and Server fabrics as the enrollment entry for the addressed installation.
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleet, listServerRunnerDiscovery, prepareSharedServerFleetInstaller,
+      downloadSharedServerFleetInstaller, decideDiscoveredServerRunner, planSharedServerFleetChange ]
+    description: >-
+      The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
+      proxy health and the installed and desired release. Add server prepares a private zero-argument download.
+      Bootstrap the updater on an existing runner through its own reviewed download. Review the terminal fingerprint
+      in the owner browser. Discovered, approved runners establish their private peer identity automatically.
+      Delegated installations see their allowed scope and cannot add or approve hosts.
+  server-fleet-review:
+    label: Review Server fleet change
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/reviews/{planId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleetPlan, getPlan, approvePlan, applyPlan ]
+    description: Show the exact authorized change, candidate exclusions, scope, and impact. For workload changes, retain the
+      confirmed recipe digest and predecessor and show input references without values. Only an interactive owner can approve and apply.
+  server-fleet-update:
+    label: Fleet update
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/updates/{rolloutId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleetRollout, planSharedServerFleetChange ]
+    description: >-
+      Follow automatically assigned updates after the fleet-owner Marketplace activation. Show drained deployments,
+      offline hosts, version and proxy health. Allow the fleet owner to review recovery of a failed host.
+      Delegate views omit foreign work and controls.
+  server-fleet-access:
+    label: Fleet access
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/access
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange ]
+    description: Review delegation to a verified installation and team. The receiving team owner sees the exact inbound
+      offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
+      Revoke future use while preserving authorized placement and recovery evidence.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings
@@ -485,31 +525,23 @@ routes:
       and zone for review. Saving the policy grants no provider access. Show the applied policy and missing authorization.
       A save requires fresh interactive owner confirmation and affects the next rollout review.
   server-runner-fabrics:
-    label: Server fabrics
+    label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics
     parent: server-runners
     role: both
     access: team_owner
     navigation: false
-    operations: [ listServerFabrics, listServerRunnerDiscovery, prepareServerRunnerDiscoveryInstallers,
-      decideDiscoveredServerRunner ]
-    description: >-
-      Show the team's default runner fleet and named fabrics, including pending fingerprints and verified hosts.
-      Download one or more team-scoped installers using a default fleet or a selected named fabric. Supply no
-      OS, architecture, hostname, interface, address, subnet, or VPN/LAN choice for discovery. Show those facts
-      as reported by the runner and approve the exact evidence before allowing workloads. Keep the existing
-      fabric and rollout records available for inventory, TLS and workload management.
+    operations: [ getSharedServerFleet ]
+    description: Resolve the authorized team and redirect existing inventory bookmarks to Server runners.
   server-runner-fabric:
-    label: Server fabric
+    label: Previous fleet record
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics/{fabricId}
-    parent: server-runner-fabrics
+    parent: server-runners
     role: both
     access: team_owner
     navigation: false
-    operations: [ getServerFabric, planServerRunnerRollout, planServerFabricPlacement ]
-    description: Show each host's readiness, current placements, observed capacity and TLS. Review changes for
-      already registered hosts or an ordered rollout. Show CPU, memory, disk and GPUs with sample freshness. Preview automatic placement
-      candidates and capacity exclusions under the exact workload and service plan.
+    operations: [ getServerFabric, getSharedServerFleet ]
+    description: Preserve authorized former named fleet records as read-only history. Link to the current shared inventory.
   server-runner-rollout:
     label: Server rollout
     path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}
@@ -629,7 +661,7 @@ routes:
     parent: team
     role: hub
     access: team_owner
-    operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange, listServerRunners, planServerSpokeChange, planServerFabricPlacement ]
+    operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange, listServerRunners, planServerSpokeChange, getSharedServerFleet, planSharedServerFleetChange ]
     scope: Guide authorization for a missing eligible Railway grant. Default to the first-party installer
       and list custom builds admitted for the team. Show the release tag and enabled plugin versions before
       reviewing the immutable package and provider workspace for one production deployment. For Server,
@@ -788,10 +820,10 @@ routes:
     parent: app
     role: spoke
     access: team_member
-    operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, planServerFabricPlacement ]
+    operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, getSharedServerFleet, planSharedServerFleetChange ]
     description: Open app uses the resolved browser destination for this environment. Readiness comes
       from the applied service checks. For an unplaced Server-hosted environment, a team owner can review
-      automatic placement on an eligible local fabric.
+      placement in the shared Server fleet. The review checks the consumer binding and exact resource requirements.
     mutationAccess: team_owner
   deployments:
     label: Deployments

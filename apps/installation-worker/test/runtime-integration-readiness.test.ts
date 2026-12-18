@@ -53,12 +53,9 @@ test('enables worker adapters only once their exact approved bundles load on the
   let builtInCalls = 0;
   let githubReads = 0;
   let railwayReads = 0;
-  let serverReads = 0;
   let bucketReads = 0;
   const fixtureApp = randomUUID();
   const bao = {
-    async readServerGrant() { serverReads++; return undefined; },
-    async readServerPlacement() { return undefined; },
     async readR2Grant() { bucketReads++; return undefined; },
     async readGithubGrant() { githubReads++; return { version: 0 }; },
     async status() { railwayReads++; return 'sealed'; },
@@ -107,7 +104,6 @@ test('enables worker adapters only once their exact approved bundles load on the
   const packages = [
     ['railway', 'volume-backup'],
     ['github', 'workflow'],
-    ['server', 'hosting'],
     ['cloudflare', 'object-storage'],
   ] as const satisfies ReadonlyArray<readonly [string, RuntimeIntegrationCapability]>;
 
@@ -202,7 +198,7 @@ test('enables worker adapters only once their exact approved bundles load on the
       authorize();
     }
     const digest = 'sha256:' + 'a'.repeat(64);
-    const provider = name === 'server' ? 'server' : 'railway';
+    const provider = 'railway';
     const target = { id: fixtureApp, teamId, name: 'starter-web', provider, workspaceId: 'fixture-workspace' };
     const appPlan = { instanceId: fixtureApp, teamId, provider, contract: '1', planHash: 'a'.repeat(64),
       manifestRef: { template: 'starter-web', version: '1' },
@@ -212,7 +208,7 @@ test('enables worker adapters only once their exact approved bundles load on the
           ? Object.keys(r2Input).map(name => ({ name, source: 'customer-held' })) : [],
       }] }] };
     const preview = { adapter: name, mode: 'preview', target, plan: appPlan };
-    if (name === 'server' || name === 'cloudflare') {
+    if (name === 'cloudflare') {
       const direct = await fetch(workerUrl + '/launch', { method: 'POST',
         headers: { Authorization: 'Bearer ' + workerKey }, body: JSON.stringify({ action: 'hosting-app-provider', body: preview }) });
       assert.equal(direct.status, 503);
@@ -220,7 +216,7 @@ test('enables worker adapters only once their exact approved bundles load on the
     }
     assert.equal((await runtime.change({ ...change, action: 'disable', expectedRevision: 1, changeId: randomUUID() })).kind, 'changed');
     assert.equal(await runtime.use(scope, change.package, 'installation-worker', capability, async () => true), undefined);
-    if (name === 'server' || name === 'cloudflare') {
+    if (name === 'cloudflare') {
       assert.equal((await client.call('hosting-app-provider', preview)).status, 503);
     }
     if (name === 'github') {
@@ -251,7 +247,6 @@ test('enables worker adapters only once their exact approved bundles load on the
   } finally {
     if (typeof legacyTransport === 'function') await legacyTransport();
   }
-  assert.equal(serverReads, 1);
   assert.equal(bucketReads, 1);
   assert.equal(builtInCalls, 0);
 });

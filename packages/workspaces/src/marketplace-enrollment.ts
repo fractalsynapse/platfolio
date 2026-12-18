@@ -34,6 +34,20 @@ const releaseSelection = (input: ReleasePhase, requestKey: string) => marketplac
 type Withdrawal = Pick<Publication, 'serviceId' | 'requestKey'>;
 const serviceWithdrawalHash = ({ requestKey }: Withdrawal) => createHash('sha256').update(JSON.stringify(['DELETE', requestKey])).digest('hex');
 
+export type MarketplaceExtensionRequest = {
+  path: string;
+  method: 'GET' | 'POST';
+  cursor?: string | undefined;
+  requestKey?: string | undefined;
+  body?: string | undefined;
+};
+
+function extensionTarget({ path, method, cursor, requestKey, body }: MarketplaceExtensionRequest) {
+  if (!/^\/api\/v2\/bridge\/extensions\/[a-z][a-z0-9-]{0,63}(?:\/[A-Za-z0-9][A-Za-z0-9._~-]{0,159}){1,10}$/.test(path) ||
+      (method === 'GET' ? body !== undefined || requestKey !== undefined : cursor !== undefined || !requestKey || !body)) return;
+  return createHash('sha256').update(JSON.stringify([method, path, cursor ?? '', requestKey ?? '', body ?? ''])).digest('hex');
+}
+
 export interface EnrollmentPlacement {
   intentId: string;
   spokeId: string;
@@ -112,6 +126,11 @@ export function spokeMarketplaceEnrollment(raw: string, hub: string) {
       return 'decision' in operation
         ? { grant, approval: sign(path, 'approved-' + purpose, now, reauthorizationId, digest) } : { grant };
     },
+    extensionProof(input: MarketplaceExtensionRequest, reauthorizationId?: string, now = Date.now()) {
+      const selection = extensionTarget(input);
+      if (!selection) throw new Error('Invalid Marketplace extension request');
+      return sign(input.path, 'extension-bridge', now, reauthorizationId, selection);
+    },
     serviceRelayProof(operation: ServiceRelayOperation, reauthorizationId?: string, now = Date.now()) {
       const { path, purpose, digest } = serviceRelayTarget(operation);
       return sign(path, purpose, now, reauthorizationId, digest);
@@ -174,6 +193,11 @@ export function verifyMarketplaceListingDecision(secret: string, hub: string, to
   if (owner && owner.spokeId === grant.spokeId && owner.intentId === grant.intentId &&
       owner.registryDigest === grant.registryDigest && owner.hubTeamId === grant.hubTeamId &&
       owner.actorId === grant.actorId) return grant;
+}
+
+export function verifyMarketplaceExtension(secret: string, hub: string, token: string, input: MarketplaceExtensionRequest, now = Date.now()) {
+  const selection = extensionTarget(input);
+  return selection ? verifyBridge(secret, hub, token, now, input.path, 'extension-bridge', selection) : undefined;
 }
 
 export function verifyServiceRelay(secret: string, hub: string, token: string, operation: ServiceRelayOperation, now = Date.now()) {

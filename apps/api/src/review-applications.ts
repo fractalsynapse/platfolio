@@ -1,3 +1,4 @@
+import type { bindSharedFleetReviews } from './shared-fleet-reviews.ts';
 import type { managedRunnerReviews } from './managed-runner-reviews.ts';
 import type { bindServerRunners } from './server-runners.ts';
 import type { bindIntegrationMarketplace } from './integration-marketplace.ts';
@@ -28,7 +29,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
   starters?: ReturnType<typeof starterReviews>, deployments?: ReturnType<typeof deploymentExecution>,
   builds?: ReturnType<typeof sourceBuilds>, retryRetention?: ReturnType<typeof bindSpokeAcquisitions>['retryOperation'],
   domains?: ReturnType<typeof bindAppDomains>, retryCheckpoint?: ReturnType<typeof appCheckpoints>['retry'],
-  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>) {
+  handover?: ReturnType<typeof bindAppHandover>, services?: ReturnType<typeof bindServiceDrafts>, appAccess?: ReturnType<typeof appAccessReviews>, releases?: ReturnType<typeof releasePublications>, listing?: ReturnType<typeof marketplaceListingDecisions>, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>, sharedFleet?: ReturnType<typeof bindSharedFleetReviews>) {
   const { store } = context;
   async function cancel(personId: string, id: string) {
     const saved = await store.readWorkspaceReview(id, personId);
@@ -49,6 +50,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       if ('kind' in review && isAppAccessReview(review) && operator.claims.clientId !== 'platfolio-web') return { status: 403 };
       const input = body as components['schemas']['Apply'];
       if (input.digest !== saved.digest || input.approvalId !== saved.approvalId) return { status: 412 };
+      if ('kind' in review && review.kind === 'shared-server-fleet') return await sharedFleet?.apply(review, operator) ?? { status: 404 };
       if ('kind' in review && review.kind === 'managed-server-runner-rollout') {
         return await managedRunners?.apply(review, operator) ?? { status: 404 };
       }
@@ -159,6 +161,7 @@ export function bindReviewApplications(contract: ProductContract, context: Kerne
       const review = saved.document as StoredReviewDocument;
       if ('kind' in review && review.kind === 'server-spoke') return serverSpokes?.observe(review, personId);
       if ('kind' in review && review.kind === 'managed-server-runner-rollout') return managedRunners?.observe(review);
+      if ('kind' in review && review.kind === 'shared-server-fleet') return sharedFleet?.observe(review, personId);
       if ('kind' in review && review.kind === 'server-fabric-workspace') return serverSpokes?.fabric.observe(review, personId);
       if ('kind' in review && review.kind === 'integration-activation') return integrations?.observe(review, personId);
       if ('kind' in review && review.kind === 'managed-update-local') {

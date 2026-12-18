@@ -32,6 +32,7 @@ export type ReadConnection = (scope: AppDraftScope & { appId?: string }, connect
 
 export type ReviewAppIntegrations = (target: HostingTarget, plan: InfraPlan) => Promise<{
   evidence?: AppIntegrationEvidence;
+  placement?: Plan['serverFabricPlacement'];
   blocker?: Plan['blockers'][number];
 }>;
 
@@ -103,11 +104,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     }
     const { server, r2 } = selected.evidence;
     if (server) {
-      changes.push('Use Compose project ' + server.project + ' on the authorized Server connection.');
+      changes.push(selected.placement ? 'Place the app on an eligible runner in the approved Server fleet.' :
+        'Use Compose project ' + server.project + ' on the authorized Server connection.');
       if (server.ingress) changes.push('Verify HTTPS at ' + server.ingress.hostname + '.');
     }
     if (r2) changes.push('Attach the verified Cloudflare R2 bucket ' + r2.bucket + ' to ' + r2.service + ' using its Vault grant.');
-    return selected.evidence;
+    return selected;
   }
   const reserve: ReviewReservation = async (review, address, requestKey, intentDigest) => {
     const { id, digest, expiresAt } = review.plan;
@@ -167,11 +169,14 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (plan.provider === 'server' && selected.length !== plan.environments[0]?.services.length) {
       review.plan.blockers.push({ code: 'unsupported_capability', message: 'Redeploy the full Server environment.' });
     }
-    review.appIntegrations = await scopedIntegrations(plan, target, appSlug, review.plan.blockers, review.plan.changes);
+    delete review.plan.serverFabricPlacement;
+    const integrations = await scopedIntegrations(plan, target, appSlug, review.plan.blockers, review.plan.changes);
+    review.appIntegrations = integrations?.evidence;
+    if (integrations?.placement) review.plan.serverFabricPlacement = integrations.placement;
     if (input.service && review.appIntegrations?.r2 && input.service !== review.appIntegrations.r2.service) {
       review.plan.blockers.push({ code: 'unsupported_capability', message: 'Choose the R2 consumer or redeploy the full environment.' });
     }
-    if (review.appIntegrations) review.plan.digest = 'sha256:' + hash([review.plan.digest, review.appIntegrations]);
+    if (review.appIntegrations) review.plan.digest = 'sha256:' + hash([review.plan.digest, review.appIntegrations, ...(review.plan.serverFabricPlacement ? [review.plan.serverFabricPlacement] : [])]);
     if (!review.plan.blockers.length && sameConnection && checkRedeploy) {
       const blocker = await checkRedeploy(review, personId);
       if (blocker) review.plan.blockers.push(blocker);
@@ -325,7 +330,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       rollbackTargetId: selected, providerPlan: candidate.review.providerPlan, ...(workspace ? { providerTarget: workspace } : {}),
       ...(candidate.review.artifactReceiptId ? { artifactReceiptId: candidate.review.artifactReceiptId } : {}),
       ...(candidate.review.buildId ? { buildId: candidate.review.buildId } : {}), ...(probe ? { rollbackProbe: probe } : {}) };
-    review.appIntegrations = await scopedIntegrations(review.providerPlan, workspace, app.slug, blockers, plan.changes);
+    const integrations = await scopedIntegrations(review.providerPlan, workspace, app.slug, blockers, plan.changes);
+    review.appIntegrations = integrations?.evidence;
+    if (integrations?.placement) plan.serverFabricPlacement = integrations.placement;
     if (!blockers.length) {
       const checked = await checkRollback?.(review, personId);
       if (!checked || 'blocker' in checked) blockers.push(checked?.blocker ??
@@ -337,7 +344,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       }
     }
     plan.digest = 'sha256:' + hash([id, intentDigest, expiresAt, installed.record.id, candidate.record.id,
-      candidate.review.providerPlan.planHash, review.rollbackProbe, review.rollbackWitness, review.appIntegrations]);
+      candidate.review.providerPlan.planHash, review.rollbackProbe, review.rollbackWitness, review.appIntegrations, ...(plan.serverFabricPlacement ? [plan.serverFabricPlacement] : [])]);
     return reserve(review, address, requestKey, intentDigest);
   }
 
@@ -497,14 +504,17 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
-    const appIntegrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
+    const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
+    const appIntegrations = integrations?.evidence;
+    const serverFabricPlacement = integrations?.placement;
     const artifactReceiptId = release && packageRecord?.receipt.id;
     const readinessOverrides = new Set(settings.mappings.services.filter(({ healthPath }) => healthPath !== undefined).map(({ service }) => service));
     const plan: Plan = {
-      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash, ...(appIntegrations ? [appIntegrations] : []), ...(artifactReceiptId ? [artifactReceiptId] : [])]),
+      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash, ...(appIntegrations ? [appIntegrations] : []), ...(serverFabricPlacement ? [serverFabricPlacement] : []), ...(artifactReceiptId ? [artifactReceiptId] : [])]),
       expiresAt, action: 'deploy',
       scope: { installationId, teamId, appId, environment }, approval: 'human', blockers: blockers.slice(0, 100), changes: changes.slice(0, 100),
       ...(connection ? { targetConnection: connection } : {}),
+      ...(serverFabricPlacement ? { serverFabricPlacement } : {}),
       ...(providerPlan ? { services: projection(providerPlan, prior ? 'update' : 'create', readinessOverrides).slice(0, 100) } : {}),
       ...(proposed ? { proposed } : {}), ...(prior && applied?.plan.proposed ? { expected: applied.plan.proposed } : {}),
       review: { rel: 'review', href },

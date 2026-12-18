@@ -1,5 +1,5 @@
 export { runtimeIntegrationManifest } from '../../contracts/src/runtime-integration.ts';
-export type { RuntimeIntegrationManifest, RuntimeIntegrationCapability } from '../../contracts/src/runtime-integration.ts';
+export type { RuntimeIntegrationManifest, RuntimeIntegrationCapability, RuntimeProductContribution } from '../../contracts/src/runtime-integration.ts';
 
 /** Separate from the startup profile SDK so existing startup locks keep their version. */
 export const runtimeIntegrationSdkVersion = '1.0.0';

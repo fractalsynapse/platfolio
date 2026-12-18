@@ -1,8 +1,9 @@
+import { updateFleetRunner } from './local-fleet-updater.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFile, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '@platfolio/workspaces/server-runner-wire';
+import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '../fleet/server-runner-wire.ts';
 import { ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startManagedServerEngine, startServerEngine } from './engine.ts';
@@ -37,6 +38,7 @@ function argumentsForConfiguration(args: string[]) {
 }
 
 async function main([command, ...args]: string[]) {
+  if (command === 'fleet-update') { await updateFleetRunner(await loadRunnerContract()); return; }
   if (command === '--version') { console.log('platfolio-server-runner ' + runnerVersion); return; }
   if (command === 'configure') {
     if (process.getuid?.() !== 0) throw new Error('Configure the runner as root');

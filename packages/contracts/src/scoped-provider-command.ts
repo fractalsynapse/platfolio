@@ -22,7 +22,6 @@ export function scopedProviderCommand(command: ProviderCommand): {
     return { package: '@platfolio/railway', capability: 'hosting',
       target: { id: command.body.target.consumerInstanceId, teamId: command.body.target.teamId } };
   }
-  if (action === 'hosting-server-connection') return { package: '@platfolio/server', capability: 'hosting' };
   if (action === 'hosting-app-provider') {
     const adapter = command.body.adapter;
     return { package: `@platfolio/${adapter}`, capability: adapter === 'cloudflare' ? 'object-storage' : 'hosting',
@@ -57,9 +56,7 @@ export function scopedProviderCommand(command: ProviderCommand): {
 }
 
 export function scopedBucketCommand(command: ProviderCommand) {
-  if (command.action === 'hosting-apply' || command.action === 'hosting-redeploy-reviewed' ||
-      command.action === 'hosting-app-provider' && command.body.adapter === 'server' &&
-      ['apply', 'redeploy', 'rollback'].includes(command.body.mode)) {
+  if (command.action === 'hosting-apply' || command.action === 'hosting-redeploy-reviewed') {
     const { target, plan } = command.body;
     if (plan && appBucketInputs(plan).length) return { target, plan };
   }
