@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.38
+  version: 0.1.39
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1837,8 +1837,11 @@ paths:
       operationId: planSpokeChange
       summary: Review launch, update, or removal for a pinned spoke
       tags: [ Spokes ]
-      description: Review the selected spoke package, private installation, provider workspace grant, and any
-        removal. Require packageEvidenceDigest for a custom package admitted to this team and bind the
+      description: Review the selected spoke package, private installation, matching provider grant, and any
+        removal. An update of an existing Railway spoke requires live project consent matching its recorded
+        Railway workspace and project. Bind the project, recorded deployment environment, and immutable release
+        to the review. Return provider_authorization_required with the original spoke page if the grant is missing
+        or expired. Require packageEvidenceDigest for a custom package admitted to this team and bind the
         selected evidence to the saved plan digest and operation. Withdrawal prevents new selections.
         Server-hosted installations use planServerSpokeChange. This operation does not modify a Server placement.
         Resume an approved attempt with the original saved selection and reconcile before writing.
@@ -3946,6 +3949,12 @@ paths:
         repository and backup grants are configured and kept on the responsible spoke. On a spoke, resolve the
         requested Marketplace DNS release and consent flow, store any refresh grant in that spoke’s Vault and
         return to its saved TLS settings. Hub runner bootstrap uses the target’s temporary authorization flow.
+        For an existing Railway spoke update, begin consent on the managing hub using the journaled original
+        workspace and project through the team’s active Railway installation adapter. When the adapter does
+        not support project reconnect, return unavailable. Request Railway project:member and the identity
+        scopes required for the exchange.
+        Always show project consent. Never request workspace or offline access for this handoff. A reconnect for
+        an existing approved update uses the same saved deployment target and does not authorize a different pin.
       x-installation: both
       security:
         - InteractiveOperator: []
@@ -4012,6 +4021,8 @@ paths:
     post:
       operationId: reauthorizeConnection
       summary: Reauthorize the same integration target and resume its saved action
+      description: For a hub Railway project connection, use the recorded spoke and exact original project
+        again. The same browser-only project consent and verification apply after expiry.
       tags: [ Connections ]
       x-installation: both
       security:
@@ -4099,6 +4110,11 @@ paths:
         selected account, zone and granted scope, and return to the rollout target. Keep the temporary hub
         access token in the live authorization broker’s memory. Store an authorized spoke refresh token only
         in that spoke’s Vault. Redirect without a credential, code or provider error in the location.
+        For hub Railway project consent, verify the one-use S256 PKCE return against the initiating owner,
+        team, spoke, saved selection or operation, original workspace and project, and active Railway integration
+        release. Verify provider grants contain exactly that single project and no workspace or offline access.
+        Keep access in the managing hub’s memory until expiry. Preserve an existing valid connection if consent
+        fails, and return to the original task with a sanitized result.
       x-installation: both
       security: []
       x-policy: { actor: provider_callback, scope: provider_flow, capability: connect:write, effect: handoff }
@@ -7501,6 +7517,9 @@ paths:
         scoped team or platform, or by the installation administrator for workspace defaults.
         A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local
         review mediates the signed Hub application and retains the same journaled operation on replay.
+        A Railway spoke update uses the exact project, environment and installer recorded in its review. Recheck
+        project access and placement before provider writes. Project consent allows the reviewed update only.
+        It conveys no authority for launch, removal, domain changes, or another project or environment.
         Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact
         runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job.
         Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID
@@ -14749,6 +14768,16 @@ components:
             method: { type: string, enum: [ oauth, workspace_token ] }
             rotation: { type: string, enum: [ scheduled, action_needed ] }
             rotationDueAt: { $ref: "#/components/schemas/Timestamp" }
+        railwayProject:
+          type: object
+          additionalProperties: false
+          required: [ spokeId, projectId, expiresAt ]
+          description: For a hub Railway update connection, show the exact spoke and Railway project and the
+            expiry of its temporary grant. The project ID is the sole allowed resource on this connection.
+          properties:
+            spokeId: { $ref: "#/components/schemas/Id" }
+            projectId: { $ref: "#/components/schemas/Id" }
+            expiresAt: { $ref: "#/components/schemas/Timestamp" }
         evidence: { $ref: "#/components/schemas/Observation" }
         usedBy:
           type: array
@@ -14773,7 +14802,11 @@ components:
       properties:
         integrationId: { $ref: "#/components/schemas/Id" }
         label: { type: string, minLength: 1, maxLength: 120 }
-        continuation: { $ref: "#/components/schemas/Id" }
+        continuation:
+          $ref: "#/components/schemas/Id"
+          description: For a hub Railway update from the spoke record, use workspace-update-{spokeId}.
+            Existing approved-operation continuations resolve the saved workspace update or retry.
+            The hub finds the trusted provider target from the authorized spoke journal.
         resource: { type: string, minLength: 1, maxLength: 256 }
         runnerDnsReleaseId:
           $ref: "#/components/schemas/Id"

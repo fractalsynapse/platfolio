@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.26
+version: 0.1.27
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -73,6 +73,10 @@ bindings:
     delivery to the hub. Bridge intake and upload grants are installation-worker only.
     Spoke-initiated workspace update review, approval, apply, retry and local verification require an
     interactive local owner. The shared journal mutation tools cannot execute this action.
+    For a Railway update of an existing spoke, a hub owner completes the project-scoped reconnect in the
+    browser. Agent previews and authorized operation reads may expose a sanitized reconnect blocker and
+    the original spoke link. Generic apply and retry must honor the project grant and original approved
+    installer and cannot initiate or complete provider consent.
     Server runner plans may be previewed and their authorized evidence read. Applying them, and retrying or
     cancelling their operations, require an interactive hub team owner. Runner lifecycle decisions and job RPC never
     enter the generic journal mutation tools.
@@ -129,6 +133,8 @@ bindings:
     - issueAgentApiKey
     - revokeAgentApiKey
     - beginConnection
+    - reauthorizeConnection
+    - completeIntegration
     - enrollMarketplace
     - authorizeSupportAgent
     - startCheckout
@@ -2466,6 +2472,8 @@ tools:
   platfolio_plan_spoke_change:
     description: Review launch, update, or removal for a pinned spoke. For custom packages, use the evidence
       digest from the team-scoped package read. An approved attempt resumes from that saved review.
+      A Railway update without a matching project grant returns a reconnect blocker. Continue in the hub’s
+      original spoke browser page for Railway consent.
     audience: product
     operationId: planSpokeChange
     installation: hub

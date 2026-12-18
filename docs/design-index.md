@@ -530,6 +530,8 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Accept when** The same workspace runs the intended pinned update. Local access, data, and existing app pins remain usable.
 
+**Draft Railway reconnect** [Existing spoke project consent and acceptance](design/18-hub-and-private-installations.md#proposed-railway-project-reconnect-for-updates) · [Sitemap](sitemap.yaml#L660) · [OpenAPI](openapi.yaml#L3945) · [MCP](mcp.yaml#L2472). Uses the existing workspace update screens.
+
 **Draft owner entry from the spoke** [Exact contract and authority](design/18-hub-and-private-installations.md#contract-and-acceptance) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
 
 **Draft mockups** [Administration and Repository CI](#draft-workspace-update-availability) · [Exact release review](#draft-exact-workspace-update-review) · [Progress and verification](#draft-workspace-update-progress-and-verification) · [Inventory](design/mockups/README.md#draft-spoke-initiated-workspace-updates)
