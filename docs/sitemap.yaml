@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.20
+version: 0.1.21
 governance:
   state: locked
   approval:
@@ -36,6 +36,7 @@ governance:
       Publish the approved transition and sunset when a public interface changes incompatibly.
 references: { openapi: openapi.yaml, mcp: mcp.yaml, product: design.md, service: workflows.md }
 address:
+  # The existing app Deploy and fleet views consume delegated capacity and workload status through their local gateway.
   origin: The active installation origin is part of the address. The same relative URL on another installation
     never confers access.
   placeholders: Braces designate full path segments. Encode values as data. Resolve teamSlug and appSlug to

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.43
+  version: 0.1.44
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6886,6 +6886,40 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/delegations/{delegationId}/capacity:
+    get:
+      operationId: getDelegatedServerFleetCapacity
+      summary: Read sanitized placement capacity for an accepted fleet delegation
+      description: >-
+        Verify the installation link and both approved delegation decisions. Return the current fleet revision, desired
+        release and eligible capacity for this delegation. Omit host addresses, hostnames, peer keys, unrelated work
+        and approval records. A private spoke initiates this request outbound while preparing its local deployment review.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:read, effect: read }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: delegationId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Current sanitized placement capacity
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/DelegatedServerFleetCapacity" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/extensions/server/fleets/{fleetId}/offers:
     post:
       operationId: submitSharedServerFleetOffer
@@ -6894,7 +6928,8 @@ paths:
         Receive a short-lived scoped installation grant bound to the fleet API, consumer installation, team, workload,
         exact approved plan digest and apply operation. Verify the delegation and proof of interactive apply.
         Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round.
-        Offer creation carries exact image and service evidence or scoped references, without credentials.
+        Offer creation carries the signed local apply receipt and the exact reviewed placement and recipe. Verify the
+        receipt using the accepted consumer installation key. Intersect reviewed candidates with current owner eligibility.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -6908,7 +6943,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/SharedServerFleetOfferInput" }
+            schema: { $ref: "#/components/schemas/DelegatedServerFleetOfferSubmission" }
       responses:
         "201":
           description: Authorized result
@@ -7113,6 +7148,9 @@ paths:
         Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host
         X25519 key bound by the runner’s signed request. The fleet relays the sealed bytes and receives no plaintext.
         Refuse new input delivery after revocation or expiry. Stable idempotency permits replay of the same sealed envelope.
+        For delegated workloads the runner connects directly to the originating spoke over authorized HTTPS. The spoke
+        verifies its stored local approval, the current delegation and the fleet-signed runner identity before reading
+        its Vault. The fleet issuer never forwards a Vault request to the originating spoke.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -7124,6 +7162,14 @@ paths:
         - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
         - { name: placementId, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
         - { name: Platfolio-Placement-Lease, in: header, required: true, schema: { type: string, maxLength: 16384 } }
+        - name: Platfolio-Fleet-Input-Authority
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 16384
+            x-payload-schema: '#/components/schemas/DelegatedServerFleetInputAuthorityClaims'
+          description: Required when the broker and fleet issuer are different installations. Verify the short-lived fleet-signed authority and the host proof for this exact request.
         - { $ref: "#/components/parameters/Idempotency" }
       requestBody:
         required: true
@@ -13992,6 +14038,69 @@ components:
         must bind the same workload and exact verified predecessor and use its existing host, placement, volumes and routes.
         Renew readback and reconcile uncertain execution before accepting another successor. Keep the predecessor serving
         and retain its reservation until independent verification promotes the successor.
+    DelegatedServerFleetCapacity:
+      type: object
+      additionalProperties: false
+      required: [ fleetId, fleetRevision, delegationRevision, desiredRelease, candidates ]
+      properties:
+        fleetId: { $ref: "#/components/schemas/Id" }
+        fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        candidates: { $ref: "#/components/schemas/ServerFabricPlacementPlan/properties/candidates" }
+      description: Eligible opaque runner IDs and their observed capacity at one fleet revision. Omit identifying GPU fields and private host detail.
+    DelegatedServerFleetOfferSubmission:
+      type: object
+      additionalProperties: false
+      required: [ offer, placement, recipe, signedApproval ]
+      properties:
+        offer: { $ref: "#/components/schemas/SharedServerFleetOfferInput" }
+        placement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
+        recipe: { $ref: "#/components/schemas/SharedServerFleetAppRecipe" }
+        signedApproval:
+          type: string
+          maxLength: 16384
+          x-payload-schema: '#/components/schemas/DelegatedServerFleetApprovalClaims'
+      description: Carry the exact immutable approved deployment and nonsecret recipe. Authenticate the current bilateral Marketplace link independently of the signed proof of interactive apply.
+    DelegatedServerFleetApprovalClaims:
+      type: object
+      additionalProperties: false
+      required: [ fleetId, delegationId, delegationRevision, consumer, consumerApi, operationId, approvalId, offerDigest, placementDigest, recipeDigest, expiresAt ]
+      properties:
+        fleetId: { $ref: "#/components/schemas/Id" }
+        delegationId: { $ref: "#/components/schemas/Id" }
+        delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        consumerApi: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        operationId: { $ref: "#/components/schemas/Id" }
+        approvalId: { $ref: "#/components/schemas/Id" }
+        offerDigest: { $ref: "#/components/schemas/Digest" }
+        placementDigest: { $ref: "#/components/schemas/Digest" }
+        recipeDigest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+      description: Consumer Ed25519 proof of one durably recorded human apply. Match the current delegation, the linked consumer's pinned HTTPS origin and the exact nonce-bound request. A retry reuses the same reviewed operation.
+    DelegatedServerFleetInputAuthorityClaims:
+      type: object
+      additionalProperties: false
+      required: [ fleetId, delegationId, delegationRevision, consumer, audience, operationId, placementId, assignmentId, runnerId, runnerPublicKey, bindingRevision, servicePlanDigest, expiresAt ]
+      properties:
+        fleetId: { $ref: "#/components/schemas/Id" }
+        delegationId: { $ref: "#/components/schemas/Id" }
+        delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        audience: { $ref: "#/components/schemas/ServerRunnerOrigin" }
+        operationId: { $ref: "#/components/schemas/Id" }
+        placementId: { $ref: "#/components/schemas/Id" }
+        assignmentId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        runnerPublicKey: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        servicePlanDigest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+      description: >-
+        Signed by the fleet owner and valid only while the matching live assignment remains authorized. Bind the exact
+        host key, audience, consumer, delegation revision and service recipe. The runner signs its input refs, ephemeral
+        recipient key and request address separately. The spoke reads the workload status outbound before releasing sealed inputs.
     SharedServerFleetExecutionPlan:
       type: object
       additionalProperties: false
@@ -14001,6 +14110,17 @@ components:
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
         plan: { $ref: "#/components/schemas/Link" }
         scopedInputRefs: { $ref: "#/components/schemas/ContributionNames" }
+        inputBroker:
+          type: object
+          additionalProperties: false
+          required: [ link, signedAuthority ]
+          properties:
+            link: { $ref: "#/components/schemas/Link" }
+            signedAuthority:
+              type: string
+              maxLength: 16384
+              x-payload-schema: '#/components/schemas/DelegatedServerFleetInputAuthorityClaims'
+          description: Present for delegated app inputs. Resolve the exact HTTPS broker from the accepted consumer installation and live lease.
       description: The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy.
     SharedServerFleetRecipe:
       type: object
@@ -14100,6 +14220,19 @@ components:
         operationId: { $ref: "#/components/schemas/Id" }
         placement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
         routes: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetRoute" } }
+        verifiedServicePlanDigest: { $ref: "#/components/schemas/Digest" }
+        inputLease:
+          type: object
+          additionalProperties: false
+          required: [ assignmentId, runnerId, bindingRevision, servicePlanDigest, expiresAt ]
+          properties:
+            assignmentId: { $ref: "#/components/schemas/Id" }
+            runnerId: { $ref: "#/components/schemas/Id" }
+            bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            servicePlanDigest: { $ref: "#/components/schemas/Digest" }
+            expiresAt: { $ref: "#/components/schemas/Timestamp" }
+          description: Present only for the current, acknowledged execute lease on this exact workload and an active delegation. Omit during reconciliation or after revocation, expiry, supersession or completion.
+      description: The originating installation uses the exact observed recipe digest for completion and confirms the current lease before sealing app inputs.
     SharedServerFleetRunnerWork:
       type: object
       additionalProperties: false

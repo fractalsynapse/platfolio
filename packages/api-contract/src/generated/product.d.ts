@@ -2927,6 +2927,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/server/fleets/{fleetId}/delegations/{delegationId}/capacity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read sanitized placement capacity for an accepted fleet delegation
+         * @description Verify the installation link and both approved delegation decisions. Return the current fleet revision, desired release and eligible capacity for this delegation. Omit host addresses, hostnames, peer keys, unrelated work and approval records. A private spoke initiates this request outbound while preparing its local deployment review.
+         */
+        get: operations["getDelegatedServerFleetCapacity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/offers": {
         parameters: {
             query?: never;
@@ -2938,7 +2958,7 @@ export interface paths {
         put?: never;
         /**
          * Submit a reviewed workload from a linked installation
-         * @description Receive a short-lived scoped installation grant bound to the fleet API, consumer installation, team, workload, exact approved plan digest and apply operation. Verify the delegation and proof of interactive apply. Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round. Offer creation carries exact image and service evidence or scoped references, without credentials.
+         * @description Receive a short-lived scoped installation grant bound to the fleet API, consumer installation, team, workload, exact approved plan digest and apply operation. Verify the delegation and proof of interactive apply. Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round. Offer creation carries the signed local apply receipt and the exact reviewed placement and recipe. Verify the receipt using the accepted consumer installation key. Intersect reviewed candidates with current owner eligibility.
          */
         post: operations["submitSharedServerFleetOffer"];
         delete?: never;
@@ -3058,7 +3078,7 @@ export interface paths {
         put?: never;
         /**
          * Resolve and seal only the reviewed workload inputs
-         * @description Bind the request to the acknowledged runner lease, operation, approved recipe digest, and exact input references. Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host X25519 key bound by the runner’s signed request. The fleet relays the sealed bytes and receives no plaintext. Refuse new input delivery after revocation or expiry. Stable idempotency permits replay of the same sealed envelope.
+         * @description Bind the request to the acknowledged runner lease, operation, approved recipe digest, and exact input references. Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host X25519 key bound by the runner’s signed request. The fleet relays the sealed bytes and receives no plaintext. Refuse new input delivery after revocation or expiry. Stable idempotency permits replay of the same sealed envelope. For delegated workloads the runner connects directly to the originating spoke over authorized HTTPS. The spoke verifies its stored local approval, the current delegation and the fleet-signed runner identity before reading its Vault. The fleet issuer never forwards a Vault request to the originating spoke.
          */
         post: operations["resolveSharedServerFleetInputs"];
         delete?: never;
@@ -6127,12 +6147,62 @@ export interface components {
                 predecessorPlanDigest: components["schemas"]["Digest"];
             };
         };
+        /** @description Eligible opaque runner IDs and their observed capacity at one fleet revision. Omit identifying GPU fields and private host detail. */
+        DelegatedServerFleetCapacity: {
+            fleetId: components["schemas"]["Id"];
+            fleetRevision: components["schemas"]["ServerRunnerRevision"];
+            delegationRevision: components["schemas"]["ServerRunnerRevision"];
+            desiredRelease: components["schemas"]["SharedServerFleetRelease"];
+            candidates: components["schemas"]["ServerFabricPlacementPlan"]["candidates"];
+        };
+        /** @description Carry the exact immutable approved deployment and nonsecret recipe. Authenticate the current bilateral Marketplace link independently of the signed proof of interactive apply. */
+        DelegatedServerFleetOfferSubmission: {
+            offer: components["schemas"]["SharedServerFleetOfferInput"];
+            placement: components["schemas"]["ServerFabricPlacementPlan"];
+            recipe: components["schemas"]["SharedServerFleetAppRecipe"];
+            signedApproval: string;
+        };
+        /** @description Consumer Ed25519 proof of one durably recorded human apply. Match the current delegation, the linked consumer's pinned HTTPS origin and the exact nonce-bound request. A retry reuses the same reviewed operation. */
+        DelegatedServerFleetApprovalClaims: {
+            fleetId: components["schemas"]["Id"];
+            delegationId: components["schemas"]["Id"];
+            delegationRevision: components["schemas"]["ServerRunnerRevision"];
+            consumer: components["schemas"]["ServerRunnerIssuerScope"];
+            consumerApi: components["schemas"]["ServerRunnerOrigin"];
+            operationId: components["schemas"]["Id"];
+            approvalId: components["schemas"]["Id"];
+            offerDigest: components["schemas"]["Digest"];
+            placementDigest: components["schemas"]["Digest"];
+            recipeDigest: components["schemas"]["Digest"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        /** @description Signed by the fleet owner and valid only while the matching live assignment remains authorized. Bind the exact host key, audience, consumer, delegation revision and service recipe. The runner signs its input refs, ephemeral recipient key and request address separately. The spoke reads the workload status outbound before releasing sealed inputs. */
+        DelegatedServerFleetInputAuthorityClaims: {
+            fleetId: components["schemas"]["Id"];
+            delegationId: components["schemas"]["Id"];
+            delegationRevision: components["schemas"]["ServerRunnerRevision"];
+            consumer: components["schemas"]["ServerRunnerIssuerScope"];
+            audience: components["schemas"]["ServerRunnerOrigin"];
+            operationId: components["schemas"]["Id"];
+            placementId: components["schemas"]["Id"];
+            assignmentId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            runnerPublicKey: string;
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
         /** @description The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy. */
         SharedServerFleetExecutionPlan: {
             placementId: components["schemas"]["Id"];
             servicePlanDigest: components["schemas"]["Digest"];
             plan: components["schemas"]["Link"];
             scopedInputRefs: components["schemas"]["ContributionNames"];
+            /** @description Present for delegated app inputs. Resolve the exact HTTPS broker from the accepted consumer installation and live lease. */
+            inputBroker?: {
+                link: components["schemas"]["Link"];
+                signedAuthority: string;
+            };
         };
         /** @description Bind canonical recipe bytes to the approved service plan digest and the lease. Workspace launches reuse the signed Server workspace installer and its existing verified job protocol. */
         SharedServerFleetRecipe: {
@@ -6186,11 +6256,21 @@ export interface components {
             /** @description Authenticated sealed input values with the originating scope, lease assignment ID, recipient key and exact recipe digest in the authenticated transcript. */
             sealedInputs: string;
         };
+        /** @description The originating installation uses the exact observed recipe digest for completion and confirms the current lease before sealing app inputs. */
         SharedServerFleetWorkload: {
             id: components["schemas"]["Id"];
             operationId: components["schemas"]["Id"];
             placement: components["schemas"]["ServerFabricPlacementProgress"];
             routes: components["schemas"]["SharedServerFleetRoute"][];
+            verifiedServicePlanDigest?: components["schemas"]["Digest"];
+            /** @description Present only for the current, acknowledged execute lease on this exact workload and an active delegation. Omit during reconciliation or after revocation, expiry, supersession or completion. */
+            inputLease?: {
+                assignmentId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+                bindingRevision: components["schemas"]["ServerRunnerRevision"];
+                servicePlanDigest: components["schemas"]["Digest"];
+                expiresAt: components["schemas"]["Timestamp"];
+            };
         };
         SharedServerFleetRunnerWork: {
             fleetRevision: components["schemas"]["ServerRunnerRevision"];
@@ -15594,6 +15674,39 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getDelegatedServerFleetCapacity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                delegationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current sanitized placement capacity */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DelegatedServerFleetCapacity"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     submitSharedServerFleetOffer: {
         parameters: {
             query?: never;
@@ -15607,7 +15720,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SharedServerFleetOfferInput"];
+                "application/json": components["schemas"]["DelegatedServerFleetOfferSubmission"];
             };
         };
         responses: {
@@ -15824,6 +15937,8 @@ export interface operations {
             };
             header: {
                 "Platfolio-Placement-Lease": string;
+                /** @description Required when the broker and fleet issuer are different installations. Verify the short-lived fleet-signed authority and the host proof for this exact request. */
+                "Platfolio-Fleet-Input-Authority"?: string;
                 "Idempotency-Key": components["parameters"]["Idempotency"];
             };
             path: {
