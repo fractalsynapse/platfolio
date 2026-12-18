@@ -680,8 +680,9 @@ On a hub or spoke, enable the signed, reviewed Server release at the installatio
 team or workspace scope, then open **Connections → Server runners → Server fabrics**.
 Select an existing named fleet only when needed. Download one private file per
 server and run `sudo sh ./platfolio-runner-1.sh` from that server’s local session.
-The launcher uses the host’s curl and OpenSSL to verify the signed native package
-before installing it. The launcher selects the host’s native DEB or RPM package
+The launcher installs curl and OpenSSL from the host’s configured package
+repositories if needed, then verifies the signed runner package before
+installing it. The launcher selects the host’s native DEB or RPM package
 for x86_64 or arm64. A numeric distribution version is reported when available
 and does not gate registration. The runner needs systemd, Docker Engine and
 Docker Compose. It detects the private listener and sends its signed
@@ -691,6 +692,10 @@ The discovery acceptance matrix on x86-64 covers Ubuntu 26.04 LTS, Debian 13,
 Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE
 Leap 16.0. It checks the signed download, fingerprint approval, TLS and
 health readback, and a fresh heartbeat from the same runner after reboot.
+For the local Marketplace DNS-01 check, start with curl and OpenSSL absent.
+Select the test DNS connection on the spoke and use a local ACME test CA.
+Verify that the runner serves the issued wildcard and removes the TXT record.
+Reboot and check the certificate and runner identity again.
 Minimal Rocky Linux images may install kernel modules for a newer kernel
 when Docker is installed. Reboot into the updated kernel and run the same
 download again if Docker fails to start before registration.

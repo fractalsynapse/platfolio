@@ -31,7 +31,7 @@
         <h2>Add a server</h2>
         <label class="field">Fleet <select><option>Default fleet</option><option>Studio fleet</option></select></label>
         <p><strong>Supported operating systems verified on x86-64.</strong> Ubuntu 26.04 LTS, Debian 13, Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE Leap 16.0.</p>
-        <p>Use a systemd host with curl, OpenSSL, a private address, and outbound HTTPS. The installer picks the signed DEB or RPM for your CPU and sets up Docker and Compose if needed. Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
+        <p>Use a systemd host with a private address, outbound HTTPS, and access to its package repositories. The installer verifies the signed DEB or RPM for your CPU and installs Docker and Compose if needed. It installs curl and OpenSSL from those repositories if either is missing. Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
         <ol>
           <li>Review the certificate policy and download one private installer per server.</li>
           <li>Run it from that server’s local sudo session.</li>

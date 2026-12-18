@@ -25,11 +25,11 @@ trap 'exit 130' HUP INT TERM
 download() {
   curl --fail --silent --show-error --proto '=https' --proto-redir '=https' --location --max-redirs 3 --max-time 180 --max-filesize 134217728 "$1" -o "$2"
 }
+if ! install_runner_prerequisites || ! command -v curl >/dev/null 2>&1 || ! command -v openssl >/dev/null 2>&1; then
+  printf '%s\n' 'Could not install curl and OpenSSL. Check the host’s operating system repositories and run this download again.' >&2
+  exit 2
+fi
 if [ "${discovery:-0}" = 1 ]; then
-  command -v openssl >/dev/null 2>&1 && command -v curl >/dev/null 2>&1 || {
-    printf '%s\n' 'Install curl and OpenSSL from the operating system, then run this download again.' >&2
-    exit 2
-  }
   {
     printf '\060\052\060\005\006\003\053\145\160\003\041\000'
     printf '%s=' "$profile_key" | tr '_-' '/+' | base64 -d
@@ -37,8 +37,6 @@ if [ "${discovery:-0}" = 1 ]; then
   printf '%s' "$profile_signature" | base64 -d > "$work/profile.sig"
   printf '%s' "$profile_bytes" | base64 -d > "$work/profile.bytes"
   openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/issuer.der" -rawin -in "$work/profile.bytes" -sigfile "$work/profile.sig"
-else
-  install_runner_prerequisites
 fi
 package="$work/runner.$format"
 download "$package_url" "$package"

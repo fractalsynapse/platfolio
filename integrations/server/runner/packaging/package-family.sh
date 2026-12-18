@@ -33,16 +33,24 @@ select_runner_package() {
 }
 
 install_runner_prerequisites() {
+  if command -v curl >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1; then return; fi
+  set -- ca-certificates
+  if ! command -v curl >/dev/null 2>&1; then set -- "$@" curl; fi
+  if ! command -v openssl >/dev/null 2>&1; then set -- "$@" openssl; fi
+
   case "$format" in
     deb)
-      apt-get update
-      apt-get install -y --no-remove ca-certificates curl openssl
+      apt-get update || return 1
+      if apt-get install -y --no-remove --fix-broken "$@"; then return; fi
+      # APT can keep the installed libcurl even when the CLI needs the exact newer version.
+      ! command -v curl >/dev/null 2>&1 && [ "$(dpkg-query -W -f '${db:Status-Status}' libcurl4t64 2>/dev/null)" = installed ] &&
+        apt-get install -y --no-remove --fix-broken "$@" libcurl4t64
       ;;
     rpm)
-      if command -v dnf >/dev/null 2>&1; then dnf install -y ca-certificates curl openssl
-      elif command -v yum >/dev/null 2>&1; then yum install -y ca-certificates curl openssl
-      elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install ca-certificates curl openssl
-      else command -v curl >/dev/null 2>&1 && command -v openssl >/dev/null 2>&1; fi
+      if command -v dnf >/dev/null 2>&1; then dnf install -y "$@"
+      elif command -v yum >/dev/null 2>&1; then yum install -y "$@"
+      elif command -v zypper >/dev/null 2>&1; then zypper --non-interactive install "$@"
+      else return 1; fi
       ;;
   esac
 }
