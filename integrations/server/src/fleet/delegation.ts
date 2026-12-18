@@ -1,5 +1,5 @@
 import type { KeyObject } from 'node:crypto';
-import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
+import { validateAgainst, type SpecDocument } from '../../../../packages/api-contract/src/index.ts';
 import { changeFleetDelegation, type SharedServerFleetJournal } from './shared-server-fleet.ts';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
 import { runnerDigest, runnerDocumentDigest, signFleetDelegationDecision, verifyFleetDelegationDecision, type RunnerSchemas as Model } from './server-runner-wire.ts';
