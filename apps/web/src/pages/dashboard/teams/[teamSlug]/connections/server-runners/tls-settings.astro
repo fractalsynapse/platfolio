@@ -15,7 +15,7 @@ const path = { teamId: team.id };
 const result = await client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path } }).catch(() => null);
 if (!result?.data) return sessionUnavailable();
 const policy = result.data;
-const choices = policy.dnsChoices.filter(choice => choice.state === 'available').flatMap(choice =>
+const choices = policy.dnsChoices.filter(choice => (choice.state === 'available' || choice.state === 'authorization_required')).flatMap(choice =>
   (choice.zones ?? []).map(zone => ({ choice, zone, id: choice.connectionId + '/' + zone.id })));
 const current = policy.defaultPreference;
 const selected = current.mode === 'existing_certificate' ? 'existing' : current.connectionId + '/' + current.zoneId;
@@ -27,7 +27,9 @@ if (Astro.request.method === 'POST') {
   const preference: components['schemas']['ServerRunnerTlsPreference'] | undefined = option === 'existing' ? {
     mode: 'existing_certificate', certificateSlot: String(form?.get('certificate') ?? ''), keySlot: String(form?.get('privateKey') ?? ''),
   } : target ? { mode: 'dns_01', connectionId: target.choice.connectionId, connectionRevision: target.choice.connectionRevision,
-    dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name } : undefined;
+    dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name,
+          ...(target.choice.credentialMode ? { credentialMode: target.choice.credentialMode } : {}),
+          ...(target.choice.providerAccountId ? { providerAccountId: target.choice.providerAccountId } : {}) } : undefined;
   if (!preference) error = 'Choose a certificate policy and an authorized DNS zone if required.';
   if (preference) {
     const saved = await client.PUT('/teams/{teamId}/server-runner-tls-policy', {
@@ -49,11 +51,13 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <p><label>Certificate policy <select name="mode">
         <option value="existing" selected={selected === 'existing'}>Existing certificate files</option>
-        {choices.map(row => <option value={row.id} selected={selected === row.id}>{row.choice.packageName + ' · ' + row.zone.name}</option>)}
+        {choices.map(row => <option value={row.id} selected={selected === row.id}>{row.choice.packageName + ' · ' + row.zone.name + (row.choice.credentialMode === 'hub_oauth_bootstrap' ? ' · Cloudflare account ' + row.choice.providerAccountId : '')}</option>)}
       </select></label></p>
       <p><label>Existing certificate slot <input name="certificate" value={current.mode === 'existing_certificate' ? current.certificateSlot : 'server-cert'} /></label></p>
       <p><label>Existing key slot <input name="privateKey" value={current.mode === 'existing_certificate' ? current.keySlot : 'server-key'} /></label></p>
-      {!choices.length && <p class="workspace-notice">Connect a Marketplace DNS provider with an authorized certificate challenge zone to enable automatic renewal.</p>}
+      {!choices.length && <p class="workspace-notice">{Astro.locals.gateway.role === 'hub'
+        ? 'An installation operator must configure an OAuth client and DNS zone for this team before you can use temporary DNS consent.'
+        : 'Connect a Marketplace DNS provider with an authorized certificate challenge zone to enable automatic renewal.'}</p>}
       <button type="submit" class="button primary">Save default</button>
       <a class="button secondary" href={base + '/fabrics'}>Server fabrics</a>
     </form>

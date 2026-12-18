@@ -707,11 +707,28 @@ the issuing installation. For the Cloudflare adapter, the provider base is
 `/zones/<zoneId>/dns_records`. Use a DNS credential limited to the reviewed
 zone. The runner keeps its account and certificate keys on the host.
 
-For hub enrollment, keep DNS provider credentials in an independently available
-DNS integration. The hub does not load a DNS Vault grant. A spoke hosted on
-that same fabric cannot provide its bootstrap DNS access. Until an independent
-broker is connected, choose existing certificate files when reviewing the hub
-rollout. [Server fabric design](design/31-server-runner-fabric.md)
+For staging hub enrollment, register a Cloudflare authorization-code client
+with token authentication set to **None**, S256 PKCE, and the exact redirect
+`https://preview.platfolio.dev/callback`. Configure `zone.read` and `dns.write`
+and verify Cloudflare's API accepts the resulting grant for the approved
+account and zone. Use an independently available validation zone and review
+target-specific CNAME delegations when provider-side scope requires it.
+[Cloudflare OAuth client setup](https://developers.cloudflare.com/fundamentals/oauth/create-an-oauth-client/)
+
+Set the staging environment variable `PLATFOLIO_SERVER_RUNNER_DNS_OAUTH` to a JSON
+array of allowed connections. Each entry has `teamId`, `id`, `revision`,
+`releaseId`, `bundleDigest`, the public `clientId`, `accountId` and
+`zone: { id, name }`. An optional `delegatedOwners` object maps the target
+challenge name to its verified CNAME destination. Enable the exact admitted
+Cloudflare release for the team. Increment the revision when changing the
+client, account, zone or delegation. After staging deploys that configuration,
+select the DNS connection in **TLS settings**, apply an enrollment rollout and
+download the configured installer. After the operator installs it and the owner
+approves its fingerprint, use **Authorize DNS for this server** on the target.
+The staging API keeps temporary access in memory. Restarting the API requires
+fresh consent. Use the target's cleanup action for recorded residual TXT
+records and fresh consent for renewal. Existing-certificate policies continue
+to work independently. [Server fabric design](design/31-server-runner-fabric.md)
 
 Run `pnpm exec tsx scripts/sign-server-runner-distribution.ts NATIVE_DIRECTORY PRIVATE_PEM NEW_OUTPUT_DIRECTORY HTTPS_BASE/`
 to sign the four native packages and their launcher. It verifies the signatures

@@ -5,11 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-### Draft — Temporary DNS consent for Server fabric bootstrap
+### Added — Temporary DNS consent for Server fabric bootstrap
 
-Propose browser OAuth consent for one DNS-01 certificate operation on a
-reviewed hub runner target. Spokes can keep ongoing DNS credentials in their
-own Vault. The hub needs no durable provider grant to bootstrap a fleet.
+Use browser OAuth for a reviewed Server runner certificate with an enabled
+Cloudflare Marketplace release. The staging hub binds temporary access to
+the approved runner and keeps it in memory. Spokes keep ongoing DNS grants
+in their own Vault. Native integration review allows time to verify the
+signed package downloads.
 
 ### Added — Automatic private workspace placement
 

@@ -1,3 +1,4 @@
+import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
 import { verifyNativeDistribution } from './server-native-release.ts';
@@ -442,12 +443,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         try {
           const dnsVault = installation.role === 'spoke' && env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT && integrationRuntime ?
             runnerDnsVault(env.PLATFOLIO_SERVER_RUNNER_DNS_VAULT, fetchKeys) : undefined;
+          const oauth = installation.role === 'hub' && integrationRuntime && env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH
+            ? cloudflareRunnerOAuth(env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH, siteOrigin, fetchKeys) : undefined;
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
               ...(nativeRunnerTrust ? { nativePublisher: nativeRunnerTrust.key } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
+              ...(oauth && integrationRuntime ? { oauth, dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, oauth.choices),
+                useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime) } : {}),
             });
         } catch {
           context.logger.warn('Managed Server runner signing configuration is invalid.');
@@ -593,10 +598,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);
-      if (providerFlow) {
-        app.get(providerFlow.callbackPath, ({ req }) => providerFlow.callback(req.raw, req.param('integrationId') ?? ''));
-        app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
+      const runnerOAuth = managedServerRunners?.oauth;
+      const integrationReturn = providerFlow?.callbackPath ?? runnerOAuth?.callback.callbackPath;
+      if (integrationReturn) {
+        app.get(integrationReturn, ({ req }) => {
+          const provider = req.param('integrationId') ?? '';
+          if (provider === 'cloudflare' && runnerOAuth) return runnerOAuth.callback.callback(req.raw, provider);
+          return providerFlow?.callback(req.raw, provider) ?? productProblem(404);
+        });
       }
+      if (providerFlow) app.get(providerFlow.callbackAlias, ({ req }) => providerFlow.callback(req.raw, 'railway'));
       app.get(avatarAssetPrefix + '/:id', ({ req }) => readAvatarAsset(context, req.raw, req.param('id') ?? ''));
       app.get(session.path, (request) => session.read(request.req.raw));
       app.post(teamBindings.create.path, ({ req }) => teamBindings.create.handle(req.raw));
@@ -624,6 +635,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         stopProviderRoute?.();
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
+        await runnerOAuth?.close();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

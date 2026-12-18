@@ -66,9 +66,13 @@ export function verifyNativeDistribution(trust: NativeTrust, request: typeof fet
   return async (manifest: RuntimeIntegrationManifest) => {
     const distribution = manifest.platfolioIntegration.nativeDistribution;
     if (!distribution || distribution.publisherKeyId !== id) return false;
+    const launchers = new Map<string, string>();
     for (const target of distribution.targets) {
-      if (!await confirm(target.launcher, target.launcherDigest, 65536) ||
-          !await confirm(target.artifact, target.artifactDigest, 134217728)) return false;
+      if (launchers.get(target.launcher) !== target.launcherDigest) {
+        if (!await confirm(target.launcher, target.launcherDigest, 65536)) return false;
+        launchers.set(target.launcher, target.launcherDigest);
+      }
+      if (!await confirm(target.artifact, target.artifactDigest, 134217728)) return false;
     }
     return true;
   };

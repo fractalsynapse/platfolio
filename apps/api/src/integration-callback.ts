@@ -4,7 +4,7 @@ import { declaredParameters, operationPath, validateParameters } from './public-
 
 type Consent = { code: string; state: string; issuer: string; error: string };
 
-export function integrationCallback(contract: ProductContract, siteOrigin: string, provider: string, complete: (input: Consent) => Promise<string | undefined>) {
+export function integrationCallback(contract: ProductContract, siteOrigin: string, provider: string, complete: (input: Consent, request: Request) => Promise<string | undefined>) {
   const operation = contract.operations.get('completeIntegration')!;
   const callbackPath = operationPath(contract.base, operation);
   const parameters = declaredParameters(contract.api, operation);
@@ -16,7 +16,7 @@ export function integrationCallback(contract: ProductContract, siteOrigin: strin
     const checked = validateParameters(contract.api, parameters, { path: { integrationId }, query: Object.fromEntries(query) });
     if (!checked.valid) return productProblem(400);
     const destination = await complete({ state: String(checked.input.query.state), code: String(checked.input.query.code ?? ''),
-      error: String(checked.input.query.error ?? ''), issuer: query.get('iss') ?? '' });
+      error: String(checked.input.query.error ?? ''), issuer: query.get('iss') ?? '' }, input);
     if (!destination) return productProblem(404);
     return new Response(null, { status: 303, headers: { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer',
       Location: new URL(destination, siteOrigin).href } });
