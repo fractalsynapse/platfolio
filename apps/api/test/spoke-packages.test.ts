@@ -441,6 +441,13 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     const missingProject = await reviewUpdate('fixture-needs-project-consent');
     assert.equal(missingProject.error?.code, 'provider_authorization_required');
     assert.ok(missingProject.error?.next?.href.endsWith('/spokes/' + priorId));
+    const mcpMissingProject = await mcp.callTool({ name: 'platfolio_plan_spoke_change',
+      arguments: { ...path, requestKey: randomUUID(),
+        input: { action: 'update', spokeId: priorId, expectedReleaseId: priorReleaseId, packageReleaseId: release.id } } });
+    assert.equal(mcpMissingProject.isError, true);
+    const mcpProblem = (mcpMissingProject.structuredContent as { problem?: typeof missingProject.error } | undefined)?.problem;
+    assert.equal(mcpProblem?.code, 'provider_authorization_required');
+    assert.equal(mcpProblem?.next?.href, missingProject.error?.next?.href);
     const projectConsent = await rest.POST('/teams/{teamId}/connections', { headers: interactive,
       params: { path, header: { 'Idempotency-Key': randomUUID() } },
       body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-update-' + priorId, resource: 'other-project' } });

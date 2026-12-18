@@ -27,6 +27,7 @@ import type { workspaceRemoval } from './workspace-removal.ts';
 import { presentRegistryHandoverPlan } from '@platfolio/deployments/registry-handover';
 import { HandoverSelectionSchema, type HandoverSelection } from '../../../packages/contracts/src/handover-evidence.ts';
 import { bindRecordTool } from './record-tool.ts';
+import type { ProductProblem } from './product-problem.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 import type { ServicePublicationReview } from '@platfolio/deployments/service-publications';
 import type { ServiceBindingReview } from '@platfolio/deployments/service-binding-changes';
@@ -46,6 +47,8 @@ export type StoredReviewDocument = ManagedRunnerReview | WorkspaceFabricReview |
   ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
+type WorkspacePreview = { status: 201; body: components['schemas']['Plan']; location: string } |
+  { status: 403 | 404 | 409 | 422 | 503; reason?: string; code?: ProductProblem['code']; next?: ProductProblem['next'] };
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
@@ -53,13 +56,12 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
-  const plan = bindProtectedOperation(contract, context, 'planSpokeChange', async ({ operator, path, body, headers }) => {
-    const owner = { teamId: String(path.teamId), personId: operator.person.id };
+  async function preview(owner: { teamId: string; personId: string }, intent: components['schemas']['SpokePlanInput'],
+    key: string, email?: string): Promise<WorkspacePreview> {
     const member = await store.getTeamMember(owner.teamId, owner.personId);
     if (!member.ok) return { status: 404 };
     if (member.value.role !== 'owner') return { status: 403 };
-    const intent = body as components['schemas']['SpokePlanInput'];
-    if (intent.action === 'remove') return await removal?.preview(owner, intent, headers.get('Idempotency-Key')!) ?? { status: 503 };
+    if (intent.action === 'remove') return await removal?.preview(owner, intent, key) ?? { status: 503 };
     const selected = await packages.get(owner, intent.packageReleaseId);
     if (!selected) return intent.packageReleaseId.startsWith('spoke-custom-') ? { status: 404 }
       : packages.standard ? { status: 409, reason: 'The offered package changed. Review the current release.' }
@@ -72,7 +74,6 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       ...(recipe ? { recipe } : {}), createdAt: new Date().toISOString() };
     let record: WorkspaceReview;
     if (intent.action === 'launch') {
-      const email = operator.claims.emailVerified ? operator.claims.email : undefined;
       if (!email) return { status: 422, reason: 'Verify the owner email address before reviewing the launch' };
       if (!secret) return { status: 503, reason: 'This hub cannot prepare the first owner sign-in' };
       const connection = connections?.list(owner).find(({ id, status, allowedResources }) => id === intent.hostingConnectionId &&
@@ -116,7 +117,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       }
       record = createWorkspaceReview({ ...base, intent, workspaceName: grant.project.name, hostingConnectionId: connectionId, target, expected });
     }
-    const requestKey = hash(headers.get('Idempotency-Key'));
+    const requestKey = hash(key);
     const intentDigest = hash([installationId, record.intent, release.pin.digest,
       'target' in record ? [record.target, record.hostingConnectionId] : [record.ownerAddressFingerprint, record.teamSlug]]);
     const stored = await store.reserveWorkspaceReview({ id: record.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
@@ -124,7 +125,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 409, reason: 'This request key already refers to different launch details' };
     const view = presentWorkspaceReview(stored.document as WorkspaceReview, siteOrigin);
     return { status: 201, body: view, location: view.review!.href };
-  });
+  }
+  const plan = bindProtectedOperation(contract, context, 'planSpokeChange', ({ operator, path, body, headers }) =>
+    preview({ teamId: String(path.teamId), personId: operator.person.id }, body as components['schemas']['SpokePlanInput'],
+      headers.get('Idempotency-Key')!, operator.claims.emailVerified ? operator.claims.email : undefined));
 
   const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }, operator) => {
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
@@ -267,8 +271,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
 
   const removalTool = removal && bindRecordTool(contract, 'planSpokeChange', async (args, personId) => {
     const intent = args.input as components['schemas']['SpokePlanInput'];
-    if (intent.action !== 'remove') return { status: 422, reason: 'Review launch and update in the hub.' };
-    return removal.preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
+    if (intent.action === 'launch') return { status: 422, reason: 'Review the launch in the hub.' };
+    return preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
   }, 'preview');
   return { plan, approve, reader, removalTool };
 }
