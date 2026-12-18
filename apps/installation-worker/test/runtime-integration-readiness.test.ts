@@ -149,10 +149,16 @@ test('enables worker adapters only once their exact approved bundles load on the
       const legacy = { id: 'railway', revision: 'fixture', authorize() { return assert.fail('the legacy installer was called'); } };
       const hub = { kind: 'team', teamId } as const;
       const warnings: string[] = [];
+      let tokenRequests = 0;
       const authorize = bindScopedRailwayAuthorization(legacy, {
         clientId: 'fixture-client', callback: 'https://hub.example.test/integrations/railway/callback',
         templateCode: 'fixture', templateDigest: 'fixture', revision: 'fixture',
-      }, runtime, async () => assert.fail('the disabled connection contacted Railway'), message => warnings.push(message));
+      }, runtime, async input => {
+        assert.equal(input, 'https://backboard.railway.com/oauth/token');
+        tokenRequests++;
+        return Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600,
+          scope: 'openid project:member offline_access private-fixture-scope' });
+      }, message => warnings.push(message));
       assert.equal(await authorizeInstallation(legacy, teamId), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub, changeId: randomUUID() })).kind, 'changed');
       const pending = await authorizeInstallation(legacy, teamId);
@@ -161,12 +167,18 @@ test('enables worker adapters only once their exact approved bundles load on the
         id: 'fixture-spoke', projectId: 'fixture-project', workspaceId: 'fixture-workspace', name: 'starter-web', requested: ['production'],
       });
       assert.ok(projectConsent);
+      await assert.rejects(projectConsent.complete({ code: 'fixture-code', issuer: 'https://backboard.railway.com',
+        state: projectConsent.state, error: '' }), /Railway did not authorize deployment/);
       assert.equal(await authorizeInstallation(legacy, 'other-team'), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub,
         changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
       await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
       await assert.rejects(projectConsent.complete({ code: 'private-fixture', issuer: '', state: projectConsent.state, error: '' }), /Enable this Railway release/);
-      assert.deepEqual(warnings, ['Railway project reconnect failed: integration activation changed']);
+      assert.deepEqual(warnings, [
+        'Railway project reconnect failed: token evidence rejected - refresh token present - offline scope present - unexpected scope present',
+        'Railway project reconnect failed: integration activation changed',
+      ]);
+      assert.equal(tokenRequests, 1, 'disabled grants do not exchange another code');
       authorize();
     }
     const digest = 'sha256:' + 'a'.repeat(64);
