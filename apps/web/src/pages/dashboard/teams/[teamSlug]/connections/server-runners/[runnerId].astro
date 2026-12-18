@@ -25,7 +25,7 @@ if (!result?.data && !managed?.data) return sessionUnavailable();
 const runner = result?.data;
 const policy = managed?.data;
 const defaults = policy ? await client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
-const choices = defaults?.data?.dnsChoices.flatMap(choice => (choice.state === 'available' ? choice.zones ?? [] : []).map(zone =>
+const choices = defaults?.data?.dnsChoices.flatMap(choice => ((choice.state === 'available' || choice.state === 'authorization_required') ? choice.zones ?? [] : []).map(zone =>
   ({ choice, zone, id: choice.connectionId + '/' + zone.id }))) ?? [];
 let error: string | undefined;
 if (Astro.request.method === 'POST' && policy) {
@@ -45,7 +45,9 @@ if (Astro.request.method === 'POST' && policy) {
     const override: components['schemas']['ServerRunnerTlsPreference'] | null | undefined = selected === 'inherit' ? null :
       selected === 'existing' ? { mode: 'existing_certificate', certificateSlot: String(form?.get('certificate') ?? ''), keySlot: String(form?.get('privateKey') ?? '') } :
         target ? { mode: 'dns_01', connectionId: target.choice.connectionId, connectionRevision: target.choice.connectionRevision,
-          dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name } : undefined;
+          dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name,
+          ...(target.choice.credentialMode ? { credentialMode: target.choice.credentialMode } : {}),
+          ...(target.choice.providerAccountId ? { providerAccountId: target.choice.providerAccountId } : {}) } : undefined;
     if (override === undefined) error = 'Choose a supported certificate policy.';
     else {
       const response = await client.PUT('/teams/{teamId}/server-runners/{runnerId}/tls-policy', {
@@ -88,7 +90,7 @@ const statuses = { checking: 'Waiting for verified heartbeat', ready: 'Ready for
         <option value="inherit" selected={!policy.override}>Inherit team default</option>
         <option value="existing" selected={policy.override?.mode === 'existing_certificate'}>Existing certificate files</option>
         {choices.map(row => <option value={row.id} selected={policy.override?.mode === 'dns_01' &&
-          policy.override.connectionId === row.choice.connectionId && policy.override.zoneId === row.zone.id}>{row.choice.packageName + ' · ' + row.zone.name}</option>)}
+          policy.override.connectionId === row.choice.connectionId && policy.override.zoneId === row.zone.id}>{row.choice.packageName + ' · ' + row.zone.name + (row.choice.credentialMode === 'hub_oauth_bootstrap' ? ' · Temporary OAuth' : '')}</option>)}
       </select></label></p>
       <p><label>Existing certificate slot <input name="certificate" value={policy.desired.mode === 'existing_certificate' ? policy.desired.certificateSlot : 'server-cert'} /></label></p>
       <p><label>Existing key slot <input name="privateKey" value={policy.desired.mode === 'existing_certificate' ? policy.desired.keySlot : 'server-key'} /></label></p>

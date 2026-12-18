@@ -1,3 +1,6 @@
+import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
+import { managedRunnerDnsOAuth } from './managed-runner-dns-oauth.ts';
+import type { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { managedRunnerDns } from './managed-runner-dns.ts';
 import type { runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { randomUUID, type KeyObject } from 'node:crypto';
@@ -23,6 +26,7 @@ type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublisher?: string;
     dnsChoices?: (scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>;
     useDns?: ReturnType<typeof runnerDnsRuntime>;
+    oauth?: ReturnType<typeof cloudflareRunnerOAuth>;
   };
 const defaults: Model['ServerRunnerTlsPreference'] = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' };
 const privateRanges = new BlockList();
@@ -59,13 +63,6 @@ function projectOverride(managed: ManagedServerRunners, scope: Model['ServerRunn
     ...(runner.observed ? { observed: runner.observed.tls } : {}) };
 }
 
-function prefAvailable(policy: Model['ServerRunnerTlsPolicy'], preference: Model['ServerRunnerTlsPreference']) {
-  if (preference.mode === 'existing_certificate') return true;
-  return policy.dnsChoices.some(choice => choice.state === 'available' && choice.connectionId === preference.connectionId &&
-    choice.connectionRevision === preference.connectionRevision && choice.releaseId === preference.dnsReleaseId &&
-    choice.bundleDigest === preference.bundleDigest && choice.zones?.some(zone => zone.id === preference.zoneId && zone.name === preference.zoneName));
-}
-
 const member = (managed: ManagedServerRunners, runner: ManagedServerRunners['runners'][string], now: number): Model['ServerFabricMember'] => {
   const { runnerId, state, bindingRevision } = runner.receipt;
   const age = runner.receiptEvidenceAt ? now - runner.receiptEvidenceAt : Infinity;
@@ -81,6 +78,8 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
   site: string, api: string, key: KeyObject, dependencies: Dependencies, clock = Date.now) {
   const store = context.store.serverRunners;
   const ledger = serverRunnerState(store, issuer.installationId, site, api, clock);
+  const oauth = dependencies.oauth && dependencies.dnsChoices && dependencies.useDns ?
+    managedRunnerDnsOAuth(contract, context, ledger, site, dependencies.oauth, dependencies.useDns, dependencies.dnsChoices, clock) : undefined;
   const scope = (teamId: string) => ({ ...issuer, teamId });
   async function owner(team: string, actor: string) {
     const membership = await context.store.getTeamMember(team, actor);
@@ -108,7 +107,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
       }
       if (name === 'getServerRunnerRollout') {
         const body = managed.rollouts[String(path.rolloutId)];
-        return body ? { status: 200, body } : missing;
+        return body ? { status: 200, body: oauth?.view(managed, body) ?? body } : missing;
       }
       const fabrics = Object.values(managed.fabrics).map(fabric => ({ ...fabric, runnerCount: Object.values(managed.runners)
         .filter(runner => runner.target.fabricId === fabric.id && runner.receipt.bindingRevision).length }));
@@ -137,7 +136,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     const stored = name === 'prepareServerRunnerInstallers' ? await context.store.readWorkspaceReview(rolloutId, actor) : undefined;
     const choices = name === 'setServerRunnerTlsPolicy' || name === 'setServerRunnerTlsOverride'
       ? await dependencies.dnsChoices?.(scope(team)).catch(() => undefined) : undefined;
-    return await ledger.change(team, actor, ({ managed, requests, revocations }, now) => {
+    const outcome = await ledger.change(team, actor, ({ managed, requests, revocations }, now) => {
       const previous = requests[idempotency];
       if (previous) return previous.digest === digest ? previous.reply as { status: 200 | 201; body: object } : { status: 409 } as const;
       const save = <T extends object>(result: T, status: 200 | 201 = 200) => {
@@ -164,7 +163,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
       if (name === 'setServerRunnerTlsPolicy') {
         const write = body as Model['ServerRunnerTlsPolicyWrite'];
         if (policy.revision !== write.expectedRevision) return { status: 412 } as const;
-        if (!prefAvailable(policy, write.preference)) return { status: 422 } as const;
+        if (!runnerTlsPreferenceAvailable(policy.dnsChoices, issuer.installationRole, write.preference)) return { status: 422 } as const;
         managed.tls = { ...policy, revision: policy.revision + 1, defaultPreference: write.preference };
         return save(managed.tls);
       }
@@ -174,7 +173,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
         const current = projectOverride(managed, scope(team), runnerId);
         if (!current) return missing;
         if (current.revision !== write.expectedRevision || current.bindingRevision !== write.expectedBindingRevision) return { status: 412 } as const;
-        if (write.override && !prefAvailable(policy, write.override)) return { status: 422 } as const;
+        if (write.override && !runnerTlsPreferenceAvailable(policy.dnsChoices, issuer.installationRole, write.override)) return { status: 422 } as const;
         const updated: Model['ServerRunnerTlsOverride'] = { ...current, revision: current.revision + 1, override: write.override,
           source: write.override ? 'runner_override' : 'team_default', desired: write.override ?? policy.defaultPreference };
         managed.tlsOverrides[runnerId] = updated;
@@ -206,10 +205,14 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
       }
       return save(runner.receipt);
     }) ?? missing;
+    if (name === 'revokeServerRunnerProfileBinding' && outcome.status === 200) {
+      await oauth?.revoke(team, String(path.runnerId)).catch(() => undefined);
+    }
+    return outcome;
   }));
 
   const reviews = managedRunnerReviews(context, ledger, issuer, site, api,
-    serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublisher), clock);
+    serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublisher), dependencies.dnsChoices, dependencies.oauth?.resolve, clock);
   const preview = bindProtectedOperation(contract, context, 'planServerRunnerRollout', ({ operator, path, body, headers }) => {
     if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('server-runners:plan')) return Promise.resolve({ status: 403 });
     return reviews.preview(String(path.teamId), operator.person.id, String(path.fabricId), body as Model['ServerRunnerRolloutInput'],
@@ -218,7 +221,8 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
   const tool = bindRecordTool(contract, 'planServerRunnerRollout', (args, actor) =>
     reviews.preview(String(args.teamId), actor, String(args.fabricId), args.input as Model['ServerRunnerRolloutInput'], String(args.requestKey)), 'preview');
   const bridge = managedRunnerBridge(contract, ledger, issuer, api, key, { ...dependencies,
-    ...(dependencies.useDns ? { dns: managedRunnerDns(ledger, dependencies.useDns) } : {}),
+    ...(oauth ? { dns: managedRunnerDns(ledger, oauth.use), observedDns: oauth.observed } :
+      issuer.installationRole === 'spoke' && dependencies.useDns ? { dns: managedRunnerDns(ledger, dependencies.useDns) } : {}),
     teamForCredential: verifier => store.teamForCode(issuer.installationId, verifier) }, clock);
-  return { reads, routes: [...routes, preview], bridge, reviews, tool };
+  return { reads, routes: [...routes, preview, ...oauth?.routes ?? []], bridge, reviews, tool, oauth };
 }

@@ -54,6 +54,8 @@ export const VerifiedClaimsSchema = z.object({
   expiresAt: z.string().min(1),
   /** The issuer's original authentication time. A refreshed token does not prove a new sign-in. */
   authenticatedAt: z.iso.datetime().optional(),
+  /** Issuer-verified session identifier for browser continuations. */
+  sessionId: z.string().min(1).max(255).optional(),
   /** GitHub-environment claim, carried only when present; the production gate in the attestation contract needs it. */
   environment: z.string().optional(),
   /**
@@ -201,6 +203,7 @@ function judge(payload: Record<string, unknown>, config: IdentityConfig, require
     scope,
     expiresAt: new Date(exp * 1000).toISOString(),
     ...(authenticatedAt ? { authenticatedAt } : {}),
+    ...(typeof payload.sid === 'string' && payload.sid.length > 0 && payload.sid.length <= 255 ? { sessionId: payload.sid } : {}),
     ...(environment === undefined ? {} : { environment }),
     ...(email === undefined ? {} : { email }),
     ...(emailVerified === undefined ? {} : { emailVerified }),
