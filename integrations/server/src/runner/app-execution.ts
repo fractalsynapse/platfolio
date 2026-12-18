@@ -17,7 +17,7 @@ const placementPattern = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const safeName = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const safeVariable = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const escaped = (value: string) => value.replaceAll('$', '$$$$');
-const inputKey = (reference: string) => 'PLATFOLIO_INPUT_' + reference.slice(6).toUpperCase();
+const inputKey = (reference: string) => 'FLEET_APP_INPUT_' + reference.slice(6).toUpperCase();
 
 const dockerRun: Docker = async (args, { signal, env }) =>
   (await execute(docker, args, { signal, timeout: 240_000, maxBuffer: 524288,
