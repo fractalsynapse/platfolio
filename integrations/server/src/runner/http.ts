@@ -51,8 +51,11 @@ export const enrollmentPath = 'enrollment-challenges';
 export type { Model };
 
 export class FleetHttpError extends Error {
-  constructor(readonly status: number) {
+  readonly status: number;
+
+  constructor(status: number) {
     super('Fleet request failed with status ' + status);
+    this.status = status;
   }
 }
 

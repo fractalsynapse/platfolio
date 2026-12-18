@@ -14,6 +14,7 @@ type Delegation = Model['SharedServerFleetDelegation'];
 type Observation = Model['SharedServerFleetObservation'];
 type ServerView = Model['SharedServerFleetServer'];
 type Offer = Model['SharedServerFleetOfferInput'];
+type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' | 'servicePlanDigest'>;
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
 type RecordedRelease = { release: Release; native: Record<string, NativePackage> };
@@ -24,7 +25,7 @@ export type SharedServerFleetJournal = {
   owner: Scope;
   revision: number;
   delegations: Record<string, Delegation>;
-  workloads: Record<string, { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string }>;
+  workloads: Record<string, { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan }>;
   placements: ServerFabricPlacements;
   observations: Record<string, Observation>;
   rollouts: Record<string, { id: string; generation: number; desired: RecordedRelease; assignments: Record<string, Assignment>;
@@ -122,9 +123,9 @@ export function changeFleetDelegation(fleet: SharedServerFleetJournal, actor: Sc
 }
 
 /** Called with the consumer's verified interactive review, inside the fleet owner's journal transaction. */
-export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, input: Offer, reviewed: Review, now: number) {
+export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, input: Offer, reviewed: Review, now: number, execution?: RetainedPlan) {
   if (!canUse(fleet, scope, input.delegationId)) return failure.forbidden;
-  const digest = runnerDocumentDigest([scope, input, reviewed]);
+  const digest = runnerDocumentDigest(execution ? [scope, input, reviewed, execution] : [scope, input, reviewed]);
   const previous = fleet.workloads[input.workloadId];
   if (previous) {
     if (!equals(previous.consumer, scope)) return failure.missing;
@@ -138,7 +139,7 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   if (!openFabricPlacement(fleet.placements, input.operationId, { scope, pin: input.desiredPin, planDigest: input.planDigest, review: reviewed }, now)) {
     return failure.invalid;
   }
-  const row = { id: input.workloadId, operationId: input.operationId, consumer: scope, delegationId: input.delegationId, digest };
+  const row = { id: input.workloadId, operationId: input.operationId, consumer: scope, delegationId: input.delegationId, digest, ...(execution ? { execution } : {}) };
   fleet.workloads[row.id] = row;
   return { status: 201, body: row } as const;
 }
@@ -166,6 +167,23 @@ export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: Manage
   const reservations = Object.fromEntries([...Object.entries(managed.placements).map(([id, row]) => ['retained:' + id, row] as const),
     ...Object.entries(fleet.placements)]);
   return claimFabricPlacement(reservations, runner, claim, requestKey, now);
+}
+
+export function readFleetExecutionPlan(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string,
+  placementId: string, lease: Model['ServerFabricAssignment'], now: number) {
+  const runner = managed.runners[runnerId];
+  const record = fleet.placements[lease.operationId];
+  const attempt = record?.attempt;
+  if (!runner || runner.receipt.state === 'revoked' || lease.runnerId !== runnerId || lease.bindingRevision !== runner.receipt.bindingRevision) {
+    return failure.forbidden;
+  }
+  if (!attempt || !attempt.started || record.cancelled || record.verified || lease.placementId !== placementId ||
+      Date.parse(lease.expiresAt) <= now || !equals(attempt.assignment, lease)) return failure.stale;
+  const workload = Object.values(fleet.workloads).find(row => row.operationId === lease.operationId);
+  if (!workload?.execution) return failure.missing;
+  if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+  return { status: 200, body: { ...workload.execution, placementId,
+    servicePlanDigest: record.review.servicePlanDigest } satisfies Model['SharedServerFleetExecutionPlan'] } as const;
 }
 
 export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope, workloadId: string, now: number):

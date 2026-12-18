@@ -4,23 +4,24 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import {
-  claimFleetOffer, issueFleetUpdate, listFleetOffers, observeFleetRunner,
+  claimFleetOffer, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan,
 } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
-  readFleetRunnerProof, runnerDigest, signFabricAssignment, signFleetUpdate, verifyRunnerProof, type RunnerSchemas as Model,
+  readFleetRunnerProof, runnerDigest, runnerRawKey, signFabricAssignment, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
 } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 import { runnerIntegrationScope } from './server-native-release.ts';
 
-const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation'] as const;
+const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation', 'getSharedServerFleetExecutionPlan'] as const;
 type Name = typeof names[number];
 type Handler = {
   listFleetOffers: typeof listFleetOffers;
   issueFleetUpdate: typeof issueFleetUpdate;
   claimFleetOffer: typeof claimFleetOffer;
   observeFleetRunner: typeof observeFleetRunner;
+  readFleetExecutionPlan: typeof readFleetExecutionPlan;
 };
 
 export function sharedServerFleetBridge(contract: ProductContract, context: KernelContext,
@@ -32,8 +33,11 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
     if (!operation?.security.includes('ServerFleetRunnerProof') || operation.contributionOwner !== '@platfolio/server') {
       throw new Error('Shared fleet runner routes require the reviewed product contribution');
     }
-    const method = name === 'getSharedServerFleetRunnerWork' ? 'GET' : 'POST';
+    const method = operation.method;
+    if (method !== 'GET' && method !== 'POST') throw new Error('Invalid shared fleet runner method');
     const parameters = declaredParameters(contract.api, operation);
+    const leaseHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Platfolio-Placement-Lease');
+    if (name === 'getSharedServerFleetExecutionPlan' && !leaseHeader) throw new Error('The fleet plan route requires a signed lease');
     const keyHeader = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Idempotency-Key');
     return { method, path: operationPath(contract.base, operation), async request(request: Request, groups: Groups) {
       try {
@@ -56,6 +60,14 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         const row = saved.runners[runnerId];
         if (fleet?.id !== fleetId || !row || !verifyRunnerProof(proof, row.key)) return productProblem(401);
         const payload: unknown = body ? JSON.parse(body) : undefined;
+        let leasedPlan: { placementId: string; lease: Model['ServerFabricAssignment'] } | undefined;
+        if (leaseHeader) {
+          const envelope = request.headers.get(leaseHeader.name);
+          if (!envelope || !validateAgainst(contract.api, leaseHeader.schema, envelope).ok) return productProblem(400);
+          const lease = verifyFabricAssignment(envelope, runnerRawKey(issuerKey));
+          if (!validateAgainst(contract.api, { $ref: '#/components/schemas/ServerFabricAssignment' }, lease).ok) return productProblem(401);
+          leasedPlan = { placementId: String(parametersResult.input.query.placementId), lease: lease as Model['ServerFabricAssignment'] };
+        }
         if (method === 'GET' ? body !== '' : !validateRequestBody(contract.api, name, payload).ok) return productProblem(400);
         const outcome = await runtime.use(runnerIntegrationScope(fleet.owner), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
           const release = await context.store.runtimeIntegrations.release(pin.releaseId);
@@ -76,7 +88,9 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
             const replayKey = requestKey && runnerDigest(JSON.stringify([name, runnerId, requestKey]));
             const previous = replayKey ? requests[replayKey] : undefined;
             if (previous) return previous.digest === inputDigest ? previous.reply as ReturnType<typeof dispatch> : { status: 409 } as const;
-            const response = dispatch(name, handlers, current, managed, runnerId, payload, requestKey, issuerKey, now);
+            const response = leasedPlan
+              ? handlers.readFleetExecutionPlan(current, managed, runnerId, leasedPlan.placementId, leasedPlan.lease, now)
+              : dispatch(name, handlers, current, managed, runnerId, payload, requestKey, issuerKey, now);
             if (replayKey && 'body' in response && name === 'recordSharedServerFleetObservation') {
               requests[replayKey] = { digest: inputDigest, expiresAt: now + 15 * 60_000, reply: response };
             }

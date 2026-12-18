@@ -4,7 +4,7 @@ import test from 'node:test';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
   activateFleetRelease, changeFleetDelegation, claimFleetOffer, issueFleetUpdate, listFleetOffers,
-  newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetWorkload, submitFleetOffer,
+  newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
   readFleetRunnerProof, runnerDiscoveryPlatforms, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
@@ -101,6 +101,40 @@ test('hub and authorized spoke claims compete for the same reservation after rel
   assert.equal(changeFleetDelegation(reloaded, hub, { action: 'revoke_delegation', expectedRevision: reloaded.revision, delegationId: offer.body.id }).status, 200);
   assert.equal(claimFleetOffer(reloaded, state, runnerId, claim(second!), 'app-after-revoke', now).status, 403);
   assert.equal(readFleetWorkload(reloaded, spoke, 'app', now)?.placement.state, 'offering');
+});
+
+test('a runner can read only the retained plan for its acknowledged, current placement lease', () => {
+  const { fleet, state } = enrolled();
+  const review = { policy: 'first_eligible', fabricId: fleet.id, fabricRevision: fleet.revision,
+    subject: { kind: 'workspace', name: 'starter-web', packageReleaseId: 'release' },
+    servicePlanDigest: digest('f'), integrationDigest: previous.release.bundleDigest, serviceNames: ['web'], resources,
+    candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }] } satisfies Model['ServerFabricPlacementPlan'];
+  const input = { delegationId: fleet.id, operationId: 'operation', workloadId: 'workspace',
+    planDigest: digest('b'), servicePlanDigest: review.servicePlanDigest, requirements: resources,
+    desiredPin: { kind: 'release', releaseId: 'release', digest: digest('f') } } satisfies Model['SharedServerFleetOfferInput'];
+  const execution = { plan: { rel: 'execution-plan', href: 'https://fleet.example/approved-plan' }, scopedInputRefs: [] };
+  assert.equal(submitFleetOffer(fleet, hub, input, review, now, execution).status, 201);
+  assert.equal(submitFleetOffer(fleet, hub, input, review, now, { ...execution, scopedInputRefs: ['different'] }).status, 409);
+  const [offer] = listFleetOffers(fleet, state, runnerId, now);
+  assert.ok(offer);
+  const claim = claimFleetOffer(fleet, state, runnerId, { bindingRevision: 1, offerId: offer.id, planDigest: offer.planDigest,
+    round: offer.round, capacity: observation().capacity }, 'workspace-claim', now);
+  assert.ok('body' in claim);
+  const initial = claim.body;
+  assert.equal(readFleetExecutionPlan(fleet, state, runnerId, initial.placementId, initial, now).status, 412);
+  const started = observeFleetRunner(fleet, state, runnerId, { ...observation(previous, now + 1000),
+    deployment: { assignmentId: initial.id, sequence: 1, state: 'started' } }, false, now + 1000);
+  const lease = 'body' in started ? started.body.deployment?.assignment : undefined;
+  assert.ok(lease);
+  assert.deepEqual(readFleetExecutionPlan(fleet, state, runnerId, lease.placementId, lease, now + 1000), {
+    status: 200, body: { ...execution, placementId: lease.placementId, servicePlanDigest: review.servicePlanDigest },
+  });
+  assert.equal(readFleetExecutionPlan(fleet, state, randomUUID(), lease.placementId, lease, now + 1000).status, 403);
+  assert.equal(readFleetExecutionPlan(fleet, state, runnerId, 'another-placement', lease, now + 1000).status, 412);
+  assert.equal(readFleetExecutionPlan(fleet, state, runnerId, lease.placementId, lease, Date.parse(lease.expiresAt)).status, 412);
+  const revoked = structuredClone(state);
+  revoked.runners[runnerId]!.receipt.state = 'revoked';
+  assert.equal(readFleetExecutionPlan(fleet, revoked, runnerId, lease.placementId, lease, now + 1000).status, 403);
 });
 
 test('a signed update belongs to one host and generation and can rejoin only after the pinned version verifies', () => {
