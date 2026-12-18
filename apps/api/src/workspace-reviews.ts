@@ -12,7 +12,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
-import type { workspaceConnections } from '@platfolio/workspaces/connections';
+import { railwayProjectConnectionId, type workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, createWorkspaceReview, presentWorkspaceReview, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { presentDomainReview, type DomainReview } from '@platfolio/workspaces/domains';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -27,6 +27,7 @@ import type { workspaceRemoval } from './workspace-removal.ts';
 import { presentRegistryHandoverPlan } from '@platfolio/deployments/registry-handover';
 import { HandoverSelectionSchema, type HandoverSelection } from '../../../packages/contracts/src/handover-evidence.ts';
 import { bindRecordTool } from './record-tool.ts';
+import type { ProductProblem } from './product-problem.ts';
 import type { bindSpokeRecovery, SpokeRestoreReview } from './spoke-recovery.ts';
 import type { ServicePublicationReview } from '@platfolio/deployments/service-publications';
 import type { ServiceBindingReview } from '@platfolio/deployments/service-binding-changes';
@@ -46,6 +47,8 @@ export type StoredReviewDocument = ManagedRunnerReview | WorkspaceFabricReview |
   ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
+type WorkspacePreview = { status: 201; body: components['schemas']['Plan']; location: string } |
+  { status: 403 | 404 | 409 | 422 | 503; reason?: string; code?: ProductProblem['code']; next?: ProductProblem['next'] };
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
@@ -53,13 +56,12 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
-  const plan = bindProtectedOperation(contract, context, 'planSpokeChange', async ({ operator, path, body, headers }) => {
-    const owner = { teamId: String(path.teamId), personId: operator.person.id };
+  async function preview(owner: { teamId: string; personId: string }, intent: components['schemas']['SpokePlanInput'],
+    key: string, email?: string): Promise<WorkspacePreview> {
     const member = await store.getTeamMember(owner.teamId, owner.personId);
     if (!member.ok) return { status: 404 };
     if (member.value.role !== 'owner') return { status: 403 };
-    const intent = body as components['schemas']['SpokePlanInput'];
-    if (intent.action === 'remove') return await removal?.preview(owner, intent, headers.get('Idempotency-Key')!) ?? { status: 503 };
+    if (intent.action === 'remove') return await removal?.preview(owner, intent, key) ?? { status: 503 };
     const selected = await packages.get(owner, intent.packageReleaseId);
     if (!selected) return intent.packageReleaseId.startsWith('spoke-custom-') ? { status: 404 }
       : packages.standard ? { status: 409, reason: 'The offered package changed. Review the current release.' }
@@ -72,7 +74,6 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       ...(recipe ? { recipe } : {}), createdAt: new Date().toISOString() };
     let record: WorkspaceReview;
     if (intent.action === 'launch') {
-      const email = operator.claims.emailVerified ? operator.claims.email : undefined;
       if (!email) return { status: 422, reason: 'Verify the owner email address before reviewing the launch' };
       if (!secret) return { status: 503, reason: 'This hub cannot prepare the first owner sign-in' };
       const connection = connections?.list(owner).find(({ id, status, allowedResources }) => id === intent.hostingConnectionId &&
@@ -103,13 +104,20 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (expected.images?.some(({ service }) => !release.pin.images?.some((workload) => workload.service === service))) {
         return { status: 422, reason: 'The offered package removes an installed service. Review its removal separately.' };
       }
-      const connection = connections?.list(owner).find(({ status, allowedResources }) => status === 'verified' && allowedResources?.includes(row.workspaceId));
-      if (!connection?.label) return { status: 422, reason: 'Reconnect the original Railway workspace before reviewing its update' };
       const { id, projectId, workspaceId, name, requested } = row;
-      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label, hostingConnectionId: connection.id,
-        target: { id, projectId, workspaceId, name, requested }, expected });
+      const target = { id, projectId, workspaceId, name, requested };
+      const connectionId = railwayProjectConnectionId(owner, target);
+      const grant = connections?.projectGrant(owner, connectionId, target);
+      if (!grant?.maintain || !grant.project) {
+        const team = await store.getTeam(owner.teamId);
+        return { status: 422, code: 'provider_authorization_required',
+          reason: 'Reconnect the original Railway project before reviewing its update.',
+          ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',
+            href: new URL(`/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}`, siteOrigin).href } } : {}) };
+      }
+      record = createWorkspaceReview({ ...base, intent, workspaceName: grant.project.name, hostingConnectionId: connectionId, target, expected });
     }
-    const requestKey = hash(headers.get('Idempotency-Key'));
+    const requestKey = hash(key);
     const intentDigest = hash([installationId, record.intent, release.pin.digest,
       'target' in record ? [record.target, record.hostingConnectionId] : [record.ownerAddressFingerprint, record.teamSlug]]);
     const stored = await store.reserveWorkspaceReview({ id: record.id, actorId: owner.personId, teamId: owner.teamId, requestKey,
@@ -117,7 +125,10 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (!stored) return { status: 409, reason: 'This request key already refers to different launch details' };
     const view = presentWorkspaceReview(stored.document as WorkspaceReview, siteOrigin);
     return { status: 201, body: view, location: view.review!.href };
-  });
+  }
+  const plan = bindProtectedOperation(contract, context, 'planSpokeChange', ({ operator, path, body, headers }) =>
+    preview({ teamId: String(path.teamId), personId: operator.person.id }, body as components['schemas']['SpokePlanInput'],
+      headers.get('Idempotency-Key')!, operator.claims.emailVerified ? operator.claims.email : undefined));
 
   const reader = bindOperatorReader(contract, context, 'getPlan', async (personId, { path }, operator) => {
     const stored = await store.readWorkspaceReview(String(path.planId), personId);
@@ -165,7 +176,17 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       if (review.kind !== 'domain') return { status: 200, body: review.plan };
       return review.command.action === 'probe' ? { status: 404 } : { status: 200, body: presentDomainReview(review, siteOrigin) };
     }
-    return { status: 200, body: presentWorkspaceReview(review, siteOrigin) };
+    const body = presentWorkspaceReview(review, siteOrigin);
+    if ('target' in review && !stored.operation) {
+      const owner = { teamId: review.teamId, personId };
+      if (!connections?.projectGrant(owner, railwayProjectConnectionId(owner, review.target), review.target)?.maintain) {
+        const team = await store.getTeam(owner.teamId);
+        body.blockers = [{ code: 'provider_authorization_required', message: 'Reconnect the original Railway project to continue.',
+          ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',
+            href: new URL(`/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(review.target.id)}?railway=project-expired`, siteOrigin).href } } : {}) }];
+      }
+    }
+    return { status: 200, body };
   });
 
   const approve = bindProtectedOperation(contract, context, 'approvePlan', async ({ operator, path, body }) => {
@@ -250,8 +271,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
 
   const removalTool = removal && bindRecordTool(contract, 'planSpokeChange', async (args, personId) => {
     const intent = args.input as components['schemas']['SpokePlanInput'];
-    if (intent.action !== 'remove') return { status: 422, reason: 'Review launch and update in the hub.' };
-    return removal.preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
+    if (intent.action === 'launch') return { status: 422, reason: 'Review the launch in the hub.' };
+    return preview({ teamId: String(args.teamId), personId }, intent, String(args.requestKey));
   }, 'preview');
   return { plan, approve, reader, removalTool };
 }

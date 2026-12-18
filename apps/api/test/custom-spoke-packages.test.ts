@@ -72,6 +72,15 @@ test('a team resumes, upgrades, and removes its original project on attested pac
         },
       };
     } }),
+    authorizeProject(target) {
+      const authorization = this.authorize();
+      return { state: 'fixture-project-state', url: 'https://railway.example.test/authorize?state=fixture-project-state', async complete(input) {
+        const grant = await authorization.complete(input);
+        return { expires: grant.expires, workspaces: [], maintain: grant.maintain!,
+          project: { id: target.projectId, workspaceId: target.workspaceId, name: target.name, spokeId: target.id },
+          async launch() { assert.fail('Project consent cannot launch a spoke'); } };
+      } };
+    },
   } };
   const database = process.env.PLATFOLIO_DB_URL;
   const schema = 'custom_spoke_' + randomUUID().replaceAll('-', '');
@@ -167,6 +176,11 @@ test('a team resumes, upgrades, and removes its original project on attested pac
   assert.equal(submissions, 1);
   assert.equal(retries, 1);
 
+  const projectConsent = await rest.POST('/teams/{teamId}/connections', { headers, params: { path, header: key() },
+    body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-update-' + plan.id } });
+  assert.equal(projectConsent.response.status, 200, JSON.stringify(projectConsent.error));
+  assert.equal((await fetch(origin + installationAuthorizationCallback +
+    callback.replace('fixture-admission-state', 'fixture-project-state'), { redirect: 'manual' })).status, 303);
   const update = (await rest.POST('/teams/{teamId}/spoke-plans', { headers, params: { path, header: key() },
     body: { action: 'update', spokeId: plan.id, expectedReleaseId: first.release.id, packageReleaseId: second.release.id,
       packageEvidenceDigest: second.release.buildEvidence!.digest } })).data;

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import { installationDeploymentControlVariable } from '../src/installation-provider.ts';
-import type { InstallationEnvironment, InstallationObserver, InstallationRecovery } from '../src/installation-provider.ts';
+import type { InstallationEnvironment, InstallationObserver, InstallationRecovery, InstallationTarget } from '../src/installation-provider.ts';
 import { reconcileInstallation, type InstallationDeploymentPlan } from '../src/installation-deployment.ts';
 import { inspectRailwayInstaller, railwayInstallationAccess, railwayInstallationProvider, replayRailwayInstaller } from '../src/railway-installation.ts';
 import { spokeRegistryBackendName, spokeRegistryPort, workerStart } from '../src/customer-installation-services.ts';
@@ -45,6 +45,9 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
   let created: object | undefined;
   let projectVisible = true;
   let challenge = '';
+  let projectScope = false;
+  let returnedScope = 'openid email profile project:member';
+  let returnedProjects = [{ id: projectId, name: input.name }];
   let interrupted = false;
   const revisions = new Map<string, number>();
   const namedDomains = new Map<string, string>();
@@ -59,7 +62,8 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       const body = new URLSearchParams(String(options?.body));
       assert.equal(body.get('redirect_uri'), callback);
       assert.equal(createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url'), challenge);
-      return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600, scope: 'openid workspace:admin' });
+      return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600,
+        scope: projectScope ? returnedScope : 'openid workspace:admin' });
     }
     if (String(url).endsWith('/sign-in') && namedDomains.size) {
       assert.equal(options?.redirect, 'manual');
@@ -97,6 +101,13 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.deepEqual(credential, { kind: 'workspace', token: 'fixture-oauth-grant' });
       switch (operation) {
         case 'authorizedWorkspaces': return { me: { workspaces: approved } } as T;
+        case 'authorizedInstallationProject':
+          return { externalWorkspaces: [{ id: workspaceId, projects: returnedProjects }] } as T;
+        case 'installationProject': {
+          assert.equal(variables?.id, projectId);
+          return { project: { ...created, workspaceId, environments: { edges: environments.map((node) => ({ node })),
+            pageInfo: { hasNextPage: false } } } } as T;
+        }
         case 'template': {
           const serializedConfig = change === 'drift' ? { services: {} } : offered;
           return { template: { id: 'pinned-template', serializedConfig } } as T;
@@ -260,10 +271,10 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     },
   };
   const plans: InstallationDeploymentPlan[] = [];
-  const connect = (installer: RailwayTemplateConfig) => {
+  const connect = (installer: RailwayTemplateConfig, target?: InstallationTarget) => {
     offered = installer;
     const provider = railwayInstallationProvider({ clientId: 'fixture-client', templateCode: 'pinned-template', templateDigest: railwayTemplateDigest(installer),
-      revision: 'a'.repeat(40), callback,
+      revision: 'a'.repeat(40), callback, ...(target ? { installer } : {}),
       async verifyServiceAddress(role, ingress, selected, siteDomainId) {
         assert.equal(role, 'site');
         assert.equal(ingress, 'https://private-site-production.up.railway.app');
@@ -276,9 +287,11 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
         return reconcileInstallation.run(plan, operation);
       },
     });
-    const auth = provider.authorize();
+    projectScope = Boolean(target);
+    const auth = target ? provider.authorizeProject!(target) : provider.authorize();
     const consent = new URL(auth.url);
-    assert.ok(consent.searchParams.get('scope')?.includes('workspace:admin'));
+    assert.equal(consent.searchParams.get('scope'), 'openid email profile ' + (target ? 'project:member' : 'workspace:admin'));
+    assert.equal(consent.searchParams.get('prompt'), 'consent');
     assert.ok(!consent.searchParams.get('scope')?.includes('offline_access'));
     challenge = consent.searchParams.get('code_challenge')!;
     return auth.complete({ code: 'one-use', state: auth.state, issuer: railwayIssuer, error: '' });
@@ -289,6 +302,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
     step() {}, project: (value) => assert.equal(value, projectId), environment: (name) => { completed.push(name); },
   };
   return { grant, connect, plans, calls, deployments, environments, observer, completed, domainUpdates, removalVolumes, unrelatedProjects,
+    setProjectGrant(scope: string, projects: typeof returnedProjects) { returnedScope = scope; returnedProjects = projects; },
     revealCreatedProject() { projectVisible = true; },
     setIncompleteRemovalInventory(value: boolean) { incompleteRemovalInventory = value; },
     issueDomainCertificate() { customDomain!.status!.certificateStatus = 'CERTIFICATE_STATUS_TYPE_VALID'; } };
@@ -612,6 +626,46 @@ test('recovery observes the existing deployment and expansion deploys only the n
   assert.equal(run.calls.filter((operation) => operation === 'projectCreate').length, 1);
 });
 
+
+test('Railway project consent updates the original production environment and rejects broader or moved targets', async () => {
+  const run = fixture();
+  const launch = await run.grant;
+  const observe = {
+    async step() {},
+    async project(id: string) { run.observer.project(id); },
+    async environment(name: InstallationEnvironment, origin: string) { run.observer.environment(name, origin); },
+  };
+  const target = { id: 'marked-launch', projectId, workspaceId, name: input.name, requested: ['production'] as const };
+  await launch.recover!({ ...input, environments: ['production'] }, observe,
+    { id: target.id, verified: [], submitted: [], async beforeWrite() {} });
+  const exact = { id: projectId, name: input.name };
+  const scope = 'openid email profile project:member';
+  run.setProjectGrant(scope + ' workspace:admin', [exact]);
+  await assert.rejects(run.connect(raw, target), /did not authorize deployment/);
+  run.setProjectGrant(scope, [exact, { id: 'another-project', name: 'another' }]);
+  await assert.rejects(run.connect(raw, target), /only the original Railway project/);
+  run.setProjectGrant(scope, [{ id: 'another-project', name: input.name }]);
+  await assert.rejects(run.connect(raw, target), /only the original Railway project/);
+  run.setProjectGrant(scope, [exact]);
+  const start = run.calls.length;
+  const grant = await run.connect(raw, target);
+  assert.deepEqual(grant.project, { ...exact, workspaceId, spokeId: target.id });
+  assert.deepEqual(grant.workspaces, []);
+  assert.equal(grant.domains, undefined);
+  assert.equal(grant.recover, undefined);
+  assert.equal(grant.inspectRemoval, undefined);
+  const noWrites = async () => assert.fail('Mismatched placement reached the provider write fence');
+  await assert.rejects(grant.maintain!(target, { action: 'wipe' }, observe, noWrites), /limited to updating/);
+  await assert.rejects(grant.maintain!({ ...target, projectId: 'another-project' },
+    { action: 'update', environment: 'production' }, observe, noWrites), /limited to updating/);
+  await assert.rejects(grant.maintain!(target, { action: 'update', environment: 'staging' }, observe, noWrites), /limited to updating/);
+  await grant.maintain!(target, { action: 'update', environment: 'production' }, observe, async () => {});
+  assert.equal(run.plans.at(-1)?.projectId, projectId);
+  assert.ok(run.calls.slice(start).includes('serviceInstanceDeploy'));
+  assert.ok(!run.calls.slice(start).some(name => ['projects', 'authorizedWorkspaces', 'template', 'projectDelete'].includes(name)));
+  run.environments[0]!.id = 'another-production-environment';
+  await assert.rejects(grant.maintain!(target, { action: 'update', environment: 'production' }, observe, noWrites), /environment changed/);
+});
 
 test('maintenance updates the installed environment in place and wipes only the verified project', async () => {
   const run = fixture();

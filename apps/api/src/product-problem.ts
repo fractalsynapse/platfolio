@@ -22,8 +22,8 @@ export function describeProblem(status: ErrorStatus, title?: string, code?: Prod
     status, requestId: randomUUID(), retryable: status === 503 };
 }
 
-export function productProblem(status: ErrorStatus, title?: string, code?: ProductProblem['code']): Response {
-  return Response.json(describeProblem(status, title, code), { status, headers: {
+export function productProblem(status: ErrorStatus, title?: string, code?: ProductProblem['code'], next?: ProductProblem['next']): Response {
+  return Response.json({ ...describeProblem(status, title, code), ...(next ? { next } : {}) }, { status, headers: {
     'Cache-Control': 'no-store', 'Content-Type': 'application/problem+json',
     ...(status === 401 ? { 'WWW-Authenticate': 'Bearer' } : {}),
   } });

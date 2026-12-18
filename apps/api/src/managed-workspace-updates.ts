@@ -4,7 +4,7 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { railwayWorkspaceConnectionId, type workspaceConnections } from '@platfolio/workspaces/connections';
+import { railwayProjectConnectionId, type workspaceConnections } from '@platfolio/workspaces/connections';
 import { workspaceServiceAddress } from '@platfolio/workspaces/domains';
 import { hubUpdateKey, managedUpdateReplyHeader, managedUpdateSelectionDigest, readManagedUpdateProof, signUpdateReply, updateDigest, verifyManagedUpdateProof }
   from '@platfolio/workspaces/managed-update-proof';
@@ -87,11 +87,13 @@ export function bindManagedWorkspaceUpdates(contract: ProductContract, context: 
     return { ...installed, offers };
   }
 
-  const access = (review: Review) => connections.grant({ teamId: review.teamId, personId: review.actorId },
-    review.hostingConnectionId, review.target.workspaceId)?.maintain;
+  const access = (review: Review) => {
+    const owner = { teamId: review.teamId, personId: review.actorId };
+    return connections.projectGrant(owner, railwayProjectConnectionId(owner, review.target), review.target)?.maintain;
+  };
   const reconnect = (kind: 'changes' | 'operations', id: string) =>
     ({ rel: 'reconnect_railway', href: route(kind, id), label: 'Reconnect Railway' });
-  const blocked = { code: 'provider_authorization_required', message: 'Reconnect the original Railway workspace to continue.' } as const;
+  const blocked = { code: 'provider_authorization_required', message: 'Reconnect the original Railway project to continue.' } as const;
 
   function browserReturn(row: InstallationJournal, kind: 'changes' | 'operations', id: string) {
     const site = workspaceServiceAddress(row, 'site')?.url ?? row.environments.find(({ name }) => name === 'production')?.origin;
@@ -165,7 +167,7 @@ export function bindManagedWorkspaceUpdates(contract: ProductContract, context: 
         input.expectedReleaseId !== list.installed.releaseId || input.expectedPackageDigest !== list.installed.packageDigest ||
         input.packageDigest !== selected.packageDigest || input.recipeDigest !== selected.recipeDigest ||
         input.buildEvidenceDigest !== selected.buildEvidenceDigest) return { status: 409, reason: 'The installed or offered release changed. Check for updates again.' };
-    const connectionId = railwayWorkspaceConnectionId(scope(row), row.workspaceId);
+    const connectionId = railwayProjectConnectionId(scope(row), { id: row.id, projectId: row.projectId, workspaceId: row.workspaceId });
     const original = await store.readWorkspaceReview(row.id, row.personId);
     const label = connections.list(scope(row)).find(({ id }) => id === connectionId)?.label ??
       (original?.document as WorkspaceReview | undefined)?.workspaceName ?? row.workspaceId;

@@ -45,10 +45,15 @@ test('signed spoke update keeps the exact approved target across reconnect, prov
   let updates = 0;
   let failed = false;
   const provider: InstallationProvider = {
-    id: 'railway', revision: nextCommit, authorize() {
+    id: 'railway', revision: nextCommit,
+    authorize() { throw new Error('Workspace-wide consent is outside this update'); },
+    authorizeProject(placement) {
+      assert.equal(placement.id, binding);
+      assert.equal(placement.projectId, projectId);
       consentState = randomUUID();
       return { state: consentState, url: 'https://railway.fixture.test/oauth', async complete() {
-        return { expires, workspaces: [{ id: workspaceId, name: 'Original workspace' }],
+        return { expires, workspaces: [], project: { id: placement.projectId, workspaceId: placement.workspaceId,
+          spokeId: placement.id, name: placement.name },
           async launch() { assert.fail('Update cannot launch a project'); },
           async maintain(target, action, observe, beforeWrite) {
             assert.equal(target.id, binding);

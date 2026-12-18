@@ -129,6 +129,29 @@ show the result and remaining recovery choices.
 The [original rollout record](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/18-hub-and-private-installations.md)
 retains earlier pilot configurations and acceptance evidence.
 
+#### Proposed Railway project reconnect for updates
+
+On the hub’s existing spoke page, show the original Railway project beside
+**Reconnect Railway** when an update needs access. Preserve the selected installer
+through consent and return to review. If the owner already approved the update,
+return to the original operation and reconcile it before retrying.
+
+The active Railway installation adapter requests `project:member` for the
+selected project. Compare Railway’s grant readback with the original workspace and
+project in the spoke journal. Require exactly one selected project. Keep the
+short-lived token in hub memory and show only the authorized resource and expiry.
+The executor also checks the original environment and installer pin at apply and
+retry. A release of the adapter without project reconnect support blocks the action.
+Launch, removal, domain changes and spoke-local app hosting keep their existing
+authorization paths. [Railway scope selection](https://docs.railway.com/integrations/oauth/scopes-and-user-consent) · [Project grant readback](https://docs.railway.com/integrations/oauth/fetching-workspaces-or-projects)
+
+Acceptance covers cancellation, expiry, callback replay, owner or adapter changes,
+wrong or multiple projects, broader grants, and a provider interruption after apply.
+On staging, select only the original rehearsal project and review the exact
+approved installer. Verify the spoke’s Site and API build, data and local sign-in,
+then open **Connections → Manage server runners → Server fabrics** and verify
+the installer download and command as a spoke owner.
+
 ## Proposed spoke-initiated updates
 
 **Draft for review.** A local owner can start and approve an update to a Hub-managed

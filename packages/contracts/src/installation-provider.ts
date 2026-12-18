@@ -6,6 +6,7 @@ export type InstallationEnvironment = z.infer<typeof installationEnvironment>;
 export interface InstallationWorkspace { id: string; name: string }
 export interface InstallationAuthorization {
   workspaces: readonly InstallationWorkspace[];
+  project?: { workspaceId: string; id: string; name: string; spokeId: string };
   expires: number;
   launch(input: InstallationLaunchInput, observe: InstallationObserver): Promise<void>;
   recover?(input: InstallationLaunchInput, observe: InstallationCheckpointObserver, recovery: InstallationRecovery): Promise<void>;
@@ -110,4 +111,5 @@ export interface InstallationProvider {
   id: string;
   revision: string;
   authorize(): InstallationAuthorizationRequest;
+  authorizeProject?(target: InstallationTarget): InstallationAuthorizationRequest;
 }
