@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.18
+version: 0.1.19
 governance:
   state: locked
   approval:
@@ -505,9 +505,10 @@ routes:
     access: team_owner
     navigation: false
     contributionOwner: '@platfolio/server'
-    operations: [ getSharedServerFleet, planSharedServerFleetChange ]
-    description: Review delegation to a verified installation and team, accept a delegation addressed to this installation,
-      or revoke future use while preserving authorized placement and recovery evidence.
+    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange ]
+    description: Review delegation to a verified installation and team. The receiving team owner sees the exact inbound
+      offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
+      Revoke future use while preserving authorized placement and recovery evidence.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings

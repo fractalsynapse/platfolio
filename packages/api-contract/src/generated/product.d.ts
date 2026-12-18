@@ -2883,6 +2883,50 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions/server/teams/{teamId}/fleet/delegation-offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List inbound fleet delegation offers for the local team
+         * @description Resolve the addressed team from a local owner session. Show reviewable offers and pending delivery states for linked installations. A consumer may have inbound offers before it owns or can use a fleet. Exclude approval proofs, signing keys, credentials, and any offers addressed to another installation or team.
+         */
+        get: operations["listSharedServerFleetDelegationOffers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/delegation-decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Deliver verified fleet decisions to the addressed installation
+         * @description The linking Hub is the relay for its active managed installation links. Derive the recipient from its signed existing InstallationGrant and active team mapping. Page addressed offer, acceptance and revocation decisions through an authority-bound cursor. Local Hub consumers read the same journal through their own scoped adapter. The relay exchanges signed decisions and public issuer identities, without private keys or provider credentials.
+         */
+        get: operations["listSharedServerFleetDelegationDecisions"];
+        put?: never;
+        /**
+         * Relay an exact interactive fleet decision from a linked installation
+         * @description Bind the source to the active managed installation link, exact body digest and idempotency key. Accept only the participant's signed receipt of an applied interactive plan. Countersign acceptance over the exact unrevoked owner offer digest and revisions. Require the fleet owner to verify both approvals against its current ledger and linking authority before accepting scoped work. Revocation fences new operations and readies outstanding deployments for reconciliation. Applying fleet changes and recording matching relay decisions are retry-safe.
+         */
+        post: operations["recordSharedServerFleetDelegationDecision"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/offers": {
         parameters: {
             query?: never;
@@ -5912,6 +5956,34 @@ export interface components {
             /** @enum {string} */
             state: "awaiting_acceptance" | "active" | "revoked";
         };
+        /** @description Use the verified offer digest and both participant scopes in the consumer's interactive plan digest. */
+        SharedServerFleetDelegationOffer: {
+            fleetId: components["schemas"]["Id"];
+            owner: components["schemas"]["ServerRunnerIssuerScope"];
+            fleetRevision: components["schemas"]["ServerRunnerRevision"];
+            offerDigest: components["schemas"]["Digest"];
+            delegation: components["schemas"]["SharedServerFleetDelegation"];
+        };
+        SharedServerFleetDelegationDecision: {
+            /** @description Ed25519 JWS of the isolated fleet delegation decision type. Verify against the linked issuer key. */
+            signedDecision: string;
+        };
+        /** @description A durable proof of an already applied owner decision. Verify the signing participant and reconstruct the approved digest. A proof alone is not an InstallationGrant. Authorize offers and readback through independently signed short-lived requests bound to the current delegation and link revisions. Neither participant can approve for the other. */
+        SharedServerFleetDelegationDecisionClaims: {
+            /** @enum {string} */
+            action: "offer" | "accept" | "revoke";
+            relay: components["schemas"]["ServerRunnerHttpsUrl"];
+            fleetId: components["schemas"]["Id"];
+            owner: components["schemas"]["ServerRunnerIssuerScope"];
+            consumer: components["schemas"]["ServerRunnerIssuerScope"];
+            delegationId: components["schemas"]["Id"];
+            delegationRevision: components["schemas"]["ServerRunnerRevision"];
+            fleetRevision: components["schemas"]["ServerRunnerRevision"];
+            offerDigest?: components["schemas"]["Digest"];
+            planId: components["schemas"]["Id"];
+            planDigest: components["schemas"]["Digest"];
+            operationId: components["schemas"]["Id"];
+        } & unknown;
         SharedServerFleetServer: {
             id: components["schemas"]["Id"];
             hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
@@ -5997,7 +6069,7 @@ export interface components {
             firstBlocker?: components["schemas"]["Issue"];
             link?: components["schemas"]["Link"];
         };
-        /** @description Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. Use the same path for verified updates or rollback on an existing placement. Freeze the existing binding until separate migration approval. */
+        /** @description Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. A successor must bind the same workload and exact verified predecessor and use its existing host, placement, volumes and routes. Renew readback and reconcile uncertain execution before accepting another successor. Keep the predecessor serving and retain its reservation until independent verification promotes the successor. */
         SharedServerFleetOfferInput: {
             delegationId: components["schemas"]["Id"];
             operationId: components["schemas"]["Id"];
@@ -6006,6 +6078,12 @@ export interface components {
             servicePlanDigest: components["schemas"]["Digest"];
             requirements: components["schemas"]["ServerFabricPlacementResources"];
             desiredPin: components["schemas"]["Pin"];
+            successor?: {
+                /** @enum {string} */
+                action: "update" | "rollback";
+                placementId: components["schemas"]["Id"];
+                predecessorPlanDigest: components["schemas"]["Digest"];
+            };
         };
         /** @description The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy. */
         SharedServerFleetExecutionPlan: {
@@ -15288,6 +15366,114 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SharedServerFleetRollout"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSharedServerFleetDelegationOffers: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Sanitized offers for the local team */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SharedServerFleetDelegationOffer"][];
+                        nextCursor?: components["schemas"]["Cursor"];
+                    };
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listSharedServerFleetDelegationDecisions: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Addressed decisions, in relay sequence */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        items: components["schemas"]["SharedServerFleetDelegationDecision"][];
+                        nextCursor?: components["schemas"]["Cursor"];
+                    };
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordSharedServerFleetDelegationDecision: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetDelegationDecision"];
+            };
+        };
+        responses: {
+            /** @description Persisted decision or exact retry receipt */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetDelegationDecision"];
                 };
             };
             400: components["responses"]["Invalid"];
