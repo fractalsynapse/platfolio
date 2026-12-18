@@ -882,30 +882,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/server-runner-setup": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Read enrollment availability and setup revision
-         * @description Return the current code status and expiry, hub address, team and public installer link without returning the code. Require the first-party team owner session.
-         */
-        get: operations["getServerRunnerSetup"];
-        put?: never;
-        /**
-         * Issue or reset the team’s one-time setup code
-         * @description Require fresh interactive team-owner step-up. Use expectedRevision zero for the first setup. Issue a high- entropy one-use code bound to this hub and team, expiring in 15 minutes. Reset atomically rotates the setup revision and invalidates unused codes and their challenges. Retain completed registrations, approved identities and placements. Deliver the code only on the first successful response. A retry deduplicates rotation and returns 409 verification_required with no secret; the owner may reset again. Never include the code in URLs, logs, audit, caching, generic reads or MCP.
-         */
-        post: operations["issueServerRunnerSetupCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/teams/{teamId}/server-runner-registrations": {
         parameters: {
             query?: never;
@@ -2796,15 +2772,11 @@ export interface paths {
         };
         /**
          * List the team’s Server fabrics
-         * @description List only the addressed installation and team’s private network fabrics. Bind cursors to actor, authority and filters.
+         * @description List the addressed installation and team’s discovery fleet and retained named fabrics. Bind cursors to actor, authority and filters. Existing network metadata is historical configuration.
          */
         get: operations["listServerFabrics"];
         put?: never;
-        /**
-         * Create a Server fabric
-         * @description Record the operator-owned network description and address allowances. Establish no network peering or placement authority for any enrolled host.
-         */
-        post: operations["createServerFabric"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2823,11 +2795,7 @@ export interface paths {
          * @description Return observed per-host capacity, current work and valid placement purposes. Missing, stale and unreachable evidence keeps a runner ineligible. Do not infer shared disk, storage or spare capacity across the group.
          */
         get: operations["getServerFabric"];
-        /**
-         * Update the fabric settings
-         * @description Compare the current revision. A changed network fence invalidates affected unapplied reviews. Reconcile active membership before accepting a narrower range that excludes any bound runner.
-         */
-        put: operations["updateServerFabric"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -10621,73 +10589,6 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    getServerRunnerSetup: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Enrollment setup */
-            200: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerRunnerSetup"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    issueServerRunnerSetupCode: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": components["parameters"]["Idempotency"];
-            };
-            path: {
-                teamId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServerRunnerSetupWrite"];
-            };
-        };
-        responses: {
-            /** @description One-time setup code */
-            201: {
-                headers: {
-                    "Cache-Control"?: "no-store";
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerRunnerSetupCode"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["Precondition"];
-            422: components["responses"]["Semantic"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
     listServerRunnerRegistrations: {
         parameters: {
             query?: {
@@ -14759,42 +14660,6 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    createServerFabric: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": components["parameters"]["Idempotency"];
-            };
-            path: {
-                teamId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServerFabricSettings"];
-            };
-        };
-        responses: {
-            /** @description Result */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerFabric"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            409: components["responses"]["Conflict"];
-            422: components["responses"]["Semantic"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
     getServerFabric: {
         parameters: {
             query?: {
@@ -14823,44 +14688,6 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    updateServerFabric: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": components["parameters"]["Idempotency"];
-            };
-            path: {
-                teamId: components["schemas"]["Id"];
-                fabricId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ServerFabricUpdate"];
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ServerFabric"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            409: components["responses"]["Conflict"];
-            412: components["responses"]["Precondition"];
-            422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

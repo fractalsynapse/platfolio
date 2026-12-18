@@ -1,5 +1,7 @@
 # Platfolio implementation plan
 
+See the [Server fleet and release plan](server-fleet-delivery-plan.md) for the Marketplace rollout, the local fixes to carry forward, and the staging and production release gates.
+
 Build the reviewed Platfolio site locally with Docker Compose, then prove the same workflows on staging. The finished platform lets a visitor discover a release, sign in, launch and enroll a private workspace, and deploy and operate applications there. It also lets publishers ship releases, run support, and offer eligible paid benefits in the sandbox. The browser, API, and authorized MCP clients must agree on scope, approval, and observed results.
 
 Start from the current staging head containing design baseline `54d8c13`. Use the locked `0.1.0` [sitemap](sitemap.yaml), [OpenAPI contract](openapi.yaml), and [MCP command language](mcp.yaml) together. The [design index](design-index.md) maps each workflow to routes, operations, tools, and specific [mockups](design/mockups/README.md). Use the [product design](design.md), [palette](design/platfolio-color-palette.png), and [UI architecture](ui-architecture.md) for composition, and the [workflow guide](workflows.md) and [application architecture](architecture.md) for behavior and ownership. Track completion and handoffs in the [implementation checklist](checklist.md).

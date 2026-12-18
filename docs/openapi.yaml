@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.39
+  version: 0.1.40
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1977,80 +1977,6 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ServerRunner" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "412": { $ref: "#/components/responses/Precondition" }
-        "422": { $ref: "#/components/responses/Semantic" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/server-runner-setup:
-    get:
-      operationId: getServerRunnerSetup
-      summary: Read enrollment availability and setup revision
-      description: >-
-        Return the current code status and expiry, hub address, team and public installer link without returning
-        the code. Require the first-party team owner session.
-      tags: [ Server runners ]
-      x-installation: hub
-      security:
-        - InteractiveOperator: []
-      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: read }
-      parameters:
-        - name: teamId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
-      responses:
-        "200":
-          description: Enrollment setup
-          headers:
-            Cache-Control: { schema: { const: no-store } }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ServerRunnerSetup" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-    post:
-      operationId: issueServerRunnerSetupCode
-      summary: Issue or reset the team’s one-time setup code
-      description: >-
-        Require fresh interactive team-owner step-up. Use expectedRevision zero for the first setup. Issue a high-
-        entropy one-use code bound to this hub and team, expiring in 15 minutes. Reset atomically rotates the setup
-        revision and invalidates unused codes and their challenges. Retain completed registrations, approved
-        identities and placements. Deliver the code only on the first successful response. A retry deduplicates
-        rotation and returns 409 verification_required with no secret; the owner may reset again. Never include the
-        code in URLs, logs, audit, caching, generic reads or MCP.
-      tags: [ Server runners ]
-      x-installation: hub
-      security:
-        - InteractiveOperator: []
-      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:manage, effect: handoff }
-      parameters:
-        - name: teamId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
-        - { $ref: "#/components/parameters/Idempotency" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ServerRunnerSetupWrite" }
-      responses:
-        "201":
-          description: One-time setup code
-          headers:
-            Cache-Control: { schema: { const: no-store } }
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ServerRunnerSetupCode" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -6617,8 +6543,8 @@ paths:
       operationId: listServerFabrics
       summary: List the team’s Server fabrics
       description: >-
-        List only the addressed installation and team’s private network fabrics. Bind cursors to actor, authority
-        and filters.
+        List the addressed installation and team’s discovery fleet and retained named fabrics. Bind cursors to
+        actor, authority and filters. Existing network metadata is historical configuration.
       tags: [ Server runners ]
       x-installation: both
       security:
@@ -6638,39 +6564,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-    post:
-      operationId: createServerFabric
-      summary: Create a Server fabric
-      description: >-
-        Record the operator-owned network description and address allowances. Establish no network peering or
-        placement authority for any enrolled host.
-      tags: [ Server runners ]
-      x-installation: both
-      security:
-        - InteractiveOperator: []
-      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
-      parameters:
-        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
-        - { $ref: "#/components/parameters/Idempotency" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ServerFabricSettings" }
-      responses:
-        "201":
-          description: Result
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ServerFabric" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/server-fabrics/{fabricId}:
@@ -6701,41 +6594,6 @@ paths:
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-    put:
-      operationId: updateServerFabric
-      summary: Update the fabric settings
-      description: >-
-        Compare the current revision. A changed network fence invalidates affected unapplied reviews. Reconcile
-        active membership before accepting a narrower range that excludes any bound runner.
-      tags: [ Server runners ]
-      x-installation: both
-      security:
-        - InteractiveOperator: []
-      x-policy: { actor: interactive_operator, scope: team, capability: server-runners:configure, effect: record }
-      parameters:
-        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
-        - { name: fabricId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
-        - { $ref: "#/components/parameters/Idempotency" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/ServerFabricUpdate" }
-      responses:
-        "200":
-          description: Result
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/ServerFabric" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "409": { $ref: "#/components/responses/Conflict" }
-        "412": { $ref: "#/components/responses/Precondition" }
-        "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/server-runner-discovery:

@@ -680,9 +680,25 @@ On a hub or spoke, enable the signed, reviewed Server release at the installatio
 team or workspace scope, then open **Connections → Server runners → Server fabrics**.
 Select an existing named fleet only when needed. Download one private file per
 server and run `sudo sh ./platfolio-runner-1.sh` from that server’s local session.
-The launcher uses the host’s curl and OpenSSL to verify the signed native package
-before installing it. The runner detects its Debian or RHEL version, CPU and
-private listener, then sends its signed registration over outbound HTTPS.
+The launcher installs curl and OpenSSL from the host’s configured package
+repositories if needed, then verifies the signed runner package before
+installing it. The launcher selects the host’s native DEB or RPM package
+for x86_64 or arm64. A numeric distribution version is reported when available
+and does not gate registration. The runner needs systemd, Docker Engine and
+Docker Compose. It detects the private listener and sends its signed
+registration over outbound HTTPS.
+
+The discovery acceptance matrix on x86-64 covers Ubuntu 26.04 LTS, Debian 13,
+Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE
+Leap 16.0. It checks the signed download, fingerprint approval, TLS and
+health readback, and a fresh heartbeat from the same runner after reboot.
+For the local Marketplace DNS-01 check, start with curl and OpenSSL absent.
+Select the test DNS connection on the spoke and use a local ACME test CA.
+Verify that the runner serves the issued wildcard and removes the TXT record.
+Reboot and check the certificate and runner identity again.
+Minimal Rocky Linux images may install kernel modules for a newer kernel
+when Docker is installed. Reboot into the updated kernel and run the same
+download again if Docker fails to start before registration.
 Compare the terminal fingerprint with the pending record. Approval can happen
 after the download expires. Choose the DNS connection in **Runner TLS settings**.
 Hub DNS-01 requests consent on the approved target. A spoke uses its local Vault.
@@ -696,20 +712,14 @@ To keep prior installers verifiable during publisher rotation, add public
 `{ releaseOrigin, releaseKey }` entries to `additionalPublishers`. Scope each
 entry to its versioned artifact base.
 
-**Legacy enrollment**
+Previously approved runners keep their bindings and local TLS configuration.
+Use the signed discovery download for new servers.
 
-The hub owner opens **Connections → Server runners → Add server runner**. Install on the destination host and confirm the terminal fingerprint from the hub's registration review. A fresh verified heartbeat makes the host selectable from **Launch private workspace → Server**. The host needs systemd, a private DNS suffix that routes to the host, and an exact private HTTPS listen address. The installer offers Debian 12/13 and RHEL 9/10 builds. It uses the distribution package manager for Docker Engine and Compose when they are missing. It starts a dedicated outbound service user and an operator-owned execution engine. The engine holds local Docker and ingress authority. The service user has access to its Unix socket without Docker group membership. For unattended enrollment, pass the team, domain, `--listen-address`, owner and TLS options and provide the code on standard input with `--code-stdin`. [Server runner workflow](design/30-integration-journeys.md#proposed-hub-launch-with-a-server-runner)
-
-Choose **existing** TLS to use `--certificate` and `--certificate-key` with a trusted wildcard certificate. Choose **cloudflare** to issue and renew the wildcard locally using Let's Encrypt DNS-01. Supply a Cloudflare API token with DNS edit access scoped to the public authoritative zone for the suffix. Put `dns_cloudflare_api_token = YOUR_TOKEN` in a root-owned `0600` file on the server. Use `--cloudflare-credentials /absolute/path/to/cloudflare.ini` to select this mode. In unattended mode supply `--agree-acme-terms` after accepting the Let's Encrypt Subscriber Agreement. Public DNS needs to serve the challenge TXT record. Workspace address records can stay on the VPN resolver. The installer uses the workspace owner's email for the ACME account. [Cloudflare credentials](https://certbot-dns-cloudflare.readthedocs.io/en/stable/#credentials) · [Let's Encrypt Subscriber Agreement](https://letsencrypt.org/repository/)
-
-For Cloudflare TLS, the installer runs a pinned Certbot image and keeps the credential and ACME state under `/var/lib/platfolio-server-acme` on the host. The systemd timer `platfolio-server-certificate.timer` checks twice daily with a randomized delay. View renewal status with `sudo systemctl status platfolio-server-certificate.timer` or run `sudo systemctl start platfolio-server-certificate.service` for an immediate check. After renewal the engine verifies the certificate and rebinds the HTTPS listener. The workspace containers keep running. A failed renewal leaves the previous certificate in service. The service journal reports failures and Certbot's detailed logs stay in the root-only ACME state directory.
-
-- Staging configuration supplies `PLATFOLIO_SERVER_RUNNER_BOOTSTRAP` to the site and `PLATFOLIO_SERVER_RUNNER_INSTALLERS` to the API. Bootstrap configuration has an immutable HTTPS `releaseOrigin`, the public Ed25519 `releaseKey` for package and installer artifact verification, and the public Ed25519 `jobKey` for this hub. Represent both public keys as raw 32-byte unpadded base64url. The API retains the base64url PKCS8 job signing key in `PLATFOLIO_SERVER_RUNNER_SIGNING_KEY`. Configure the public values together and keep the API signing key out of release artifacts. The Server integration release must include the hub `installation` capability and be approved and enabled for the team.
 - Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` can point to the previously compiled binary for the selected architecture. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
   verifies detached signatures for those files against the configured native publisher.
-- Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Configure private image access in the engine's root-owned Docker configuration when required.
+- Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Set `PLATFOLIO_SERVER_RUNNER_INSTALLERS` on the hub API to the resulting inventory entries. Configure private image access in the engine's root-owned Docker configuration when required.
 The managed Server download takes no arguments. It bundles the signed host profile
 and a one-use enrollment credential in a private artifact. The installer starts a
 systemd enrollment service. Owner approval is recorded separately from download

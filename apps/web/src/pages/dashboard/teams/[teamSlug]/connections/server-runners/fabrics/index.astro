@@ -107,15 +107,7 @@ if (Astro.request.method === 'POST') {
     if (result?.data) return redirect(Astro.url.pathname);
     error = result?.error?.detail ?? 'Platfolio couldn’t record the decision. Refresh the reported facts and confirm the terminal fingerprint.';
   }
-  if (action === 'legacy-fabric') {
-    const result = await client.POST('/teams/{teamId}/server-fabrics', { params,
-      body: { name: String(form?.get('name') ?? '').trim(), network: form?.get('network') === 'lan' ? 'lan' : 'vpn',
-        privateRanges: String(form?.get('ranges') ?? '').split(/[\s,]+/).filter(Boolean) },
-    }).catch(() => null);
-    if (result?.data) return redirect(base + '/fabrics/' + encodeURIComponent(result.data.id));
-    if (result?.error?.code === 'verification_required') return stepUp();
-    error = result?.error?.detail ?? 'Platfolio couldn’t create the legacy fabric. Check its name and private IP ranges.';
-  }
+
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS and host readiness', ready: 'Verified and ready',
@@ -137,7 +129,15 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <input type="hidden" name="requestKey" value={randomUUID()} />
       {namedFabrics.length > 0 && <p><label>Fleet <select name="fabricId"><option value="">Default fleet</option>{namedFabrics.map(fabric =>
         <option value={fabric.id}>{fabric.settings.name}</option>)}</select></label></p>}
-      <p>Download a separate installer for each server. Run it from the server’s local sudo session.</p>
+      {discoveryRelease.version === '0.13.3'
+        ? <p><strong>Supported operating systems for Server 0.13.3.</strong> Debian 12 or 13, and Red Hat Enterprise Linux 9 or 10. Install curl and OpenSSL before running this version.</p>
+        : <p><strong>Supported operating systems verified on x86-64.</strong> Ubuntu 26.04 LTS, Debian 13, Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE Leap 16.0.</p>}
+      <p>Use a systemd host with a private address, outbound HTTPS, and access to its package repositories. The installer verifies the signed DEB or RPM for your CPU and installs Docker and Compose if needed. {discoveryRelease.version !== '0.13.3' && 'It installs curl and OpenSSL from those repositories if either is missing. '}Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
+      <ol>
+        <li>Review the <a href={base + '/tls-settings'}>certificate policy</a> and download one private installer per server.</li>
+        <li>Run it from that server’s local sudo session.</li>
+        <li>Compare its terminal fingerprint with the pending registration below and approve it. The server can take work after TLS and host checks pass.</li>
+      </ol>
       <pre><code>sudo sh ./platfolio-runner-1.sh</code></pre>
       <button type="submit" name="action" value="download" class="button primary">Download installer</button>
     </form>}
@@ -149,7 +149,7 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <h3>{row.host.hostname} · {labels[row.state]}</h3>
       <WorkspaceFacts>
         <div><dt>Fleet</dt><dd>{row.fabricId === defaultFleetId ? 'Default fleet' : namedFabrics.find(fabric => fabric.id === row.fabricId)?.settings.name ?? 'Named fabric'}</dd></div>
-        <div><dt>Host</dt><dd>{row.host.distribution} {row.host.distributionVersion} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
+        <div><dt>Host</dt><dd>{row.host.distribution === 'debian' ? 'DEB' : 'RPM'} packages{row.host.distributionVersion !== '0' && ` · OS version ${row.host.distributionVersion}`} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
         <div><dt>Listener</dt><dd>{row.host.listenerAddress ?? 'No unique private listener'}</dd></div>
         <div><dt>Reported addresses</dt><dd class="workspace-wrap-code">{row.host.addresses.join(', ') || 'None'}</dd></div>
         {row.proposedWorkspaceDomain && <div><dt>Certificate suffix</dt><dd>{row.proposedWorkspaceDomain}</dd></div>}
@@ -177,15 +177,5 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
       <a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners
     </li>)}</ul> : <p>Servers join the default fleet when they register.</p>}
     {fabrics.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
-    <details>
-      <summary>Legacy fabric settings</summary>
-      <form method="post" class="workspace-form">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <p><label>Name <input name="name" required maxlength="100" /></label></p>
-        <p><label>Network <select name="network"><option value="vpn">VPN</option><option value="lan">LAN</option></select></label></p>
-        <p><label>Private IP ranges <input name="ranges" required /></label></p>
-        <button type="submit" name="action" value="legacy-fabric" class="button secondary">Create legacy fabric</button>
-      </form>
-    </details>
   </section>}
 </Workspace>

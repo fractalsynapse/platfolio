@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.27
+version: 0.1.28
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -107,15 +107,11 @@ bindings:
   browserOnly:
     - setServerRunnerTlsPolicy
     - setServerRunnerTlsOverride
-    - createServerFabric
-    - updateServerFabric
     - prepareServerRunnerInstallers
     - decideServerRunnerRolloutTarget
     - revokeServerRunnerProfileBinding
     - beginServerRunnerDnsAuthorization
     - cancelServerRunnerDnsAuthorization
-    - getServerRunnerSetup
-    - issueServerRunnerSetupCode
     - listServerRunnerRegistrations
     - getServerRunnerRegistration
     - decideServerRunnerRegistration
@@ -2279,7 +2275,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner
   platfolio_list_server_fabrics:
-    description: List the team’s Server fabrics
+    description: List the team’s discovery fleet and retained named fabrics
     audience: product
     operationId: listServerFabrics
     installation: both

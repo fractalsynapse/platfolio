@@ -223,13 +223,13 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ## Hub Server runners (draft)
 
-The **Server fabrics** discovery mockup covers both hub and spoke. It adapts to 1440 px and 360 px.
+The **Server fabrics** discovery mockup covers both hub and spoke at 1440 px and 360 px. The download state shows the verified operating systems, access to package repositories for automatic curl and OpenSSL setup, and the path to fingerprint approval and TLS readiness.
 [Download blocker, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
 [Download, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·
 [Pending approval, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-light) · [Pending approval, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#pending-dark) ·
 [Verified, light](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-light) · [Verified, dark](dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#ready-dark).
 
-The earlier screens record the legacy enrollment flow.
+The earlier screens below are superseded. Use the discovery mockups above for new enrollment.
 
 Open the [interactive Server runner preview](marketplace/integrations/preview.html#hub/server-runners). The [proposed journey](../30-integration-journeys.md#proposed-hub-launch-with-a-server-runner) covers setup, team approval, host eligibility, and deployment evidence. The installer command and registration code in these mockups are illustrative.
 

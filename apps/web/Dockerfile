@@ -27,7 +27,6 @@ COPY packages/contracts/src/generated/contract-version.ts ./packages/contracts/s
 COPY packages/api-contract/src ./packages/api-contract/src
 COPY packages/catalog/src/help.ts ./packages/catalog/src/
 COPY integrations/server/src/runner/installer.ts ./integrations/server/src/runner/
-COPY integrations/server/runner/packaging/legacy-installer.sh ./integrations/server/runner/packaging/
 COPY docs/openapi.yaml ./docs/
 COPY docs/design/mockups/assets ./docs/design/mockups/assets
 RUN pnpm --filter @platfolio/web build

@@ -42,7 +42,7 @@ if (server && Astro.request.method === 'POST') {
         path: base, maxAge: 1800, httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:',
       });
     }
-    return redirect(base + '/connections/server-runners/setup');
+    return redirect(base + '/connections/server-runners/fabrics');
   }
   const target = runners.find(runner => runner.id === form?.get('runner'));
   if (automatic && fabricId && installer) {
@@ -118,7 +118,7 @@ if (server && Astro.request.method === 'POST') {
       </> : runners.length ? <>
         <label>Server<select name="runner" required>{runners.map(item => <option value={item.id}>{item.host.hostname}</option>)}</select></label>
         <button class="button primary" type="submit">Review launch</button>
-      </> : <button class="button primary" name="action" value="setup" type="submit">Save draft and set up runner</button>}
+      </> : <button class="button primary" name="action" value="setup" type="submit">Save draft and add a server</button>}
     </form> : <a href={base + '/connections/server-runners'}>Manage server runners</a>}
     <a href={base + '/connections/server-runners/fabrics'}>Choose a Server fabric</a>
   </section> : !standard || !connected?.data ? <p class="workspace-error" role="status">

@@ -13,10 +13,12 @@ const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const gateway = Astro.locals.gateway;
 const includedServices = gateway.has('local-connections');
-const [items, registry] = await Promise.all([
+const [items, registry, runnerFabrics] = await Promise.all([
   readConnections(client, team.id),
   includedServices ? client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } })
     .then(({ data }) => data).catch(() => undefined) : undefined,
+  client.GET('/teams/{teamId}/server-fabrics', { params: { path: { teamId: team.id }, query: { limit: 1 } } })
+    .then(({ data }) => data).catch(() => undefined),
 ]);
 if (!items) Astro.response.status = 503;
 const providers = items?.filter(({ integrationId }) => integrationId !== 'marketplace') ?? [];
@@ -34,21 +36,21 @@ const providerItems = providers.map((item) => {
     href: base + '/connections/' + encodeURIComponent(item.id), action: status === 'verified' ? 'View connection' : 'Review access',
     accessibleAction: `Review ${name} access` };
 });
+providerItems.push({
+  name: 'Server', glyph: '▣',
+  description: gateway.role === 'hub' ? 'Private Linux hosts for this team’s workspaces' : 'Private Linux hosts for this workspace’s apps',
+  status: runnerFabrics ? 'Available' : 'Setup required', tone: runnerFabrics ? 'success' : 'attention',
+  href: base + '/connections/server-runners', action: 'Manage server runners', accessibleAction: 'Manage server runners',
+});
 ---
 <Workspace title="Connections" team={team} teams={teams}>
   <WorkspaceHeading title="Connections" description={gateway.connectionDescription}>
     <a class="button primary" href="/integrations">Browse integrations</a>
   </WorkspaceHeading>
   <section class="workspace-block workspace-full">
-    <h2>Connected providers</h2>
-    {providerItems.length ? <ConnectionRows items={providerItems} /> : items ? <p>No connections have been recorded for this team.</p> :
-      <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
-  </section>
-  <section class="workspace-block workspace-full">
-    <h2>Server runners</h2>
-    <p>{gateway.role === 'hub' ? 'Register and manage private Linux hosts for this team’s workspaces.'
-      : 'Register and manage private Linux hosts for this workspace’s apps.'}</p>
-    <a class="button secondary" href={base + '/connections/server-runners'}>Manage server runners</a>
+    <h2>Providers</h2>
+    {!items && <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
+    <ConnectionRows items={providerItems} />
   </section>
   {includedServices && <section class="workspace-block workspace-full">
     <h2>Included services</h2>
