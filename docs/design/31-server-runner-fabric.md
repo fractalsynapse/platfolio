@@ -86,6 +86,26 @@ SSH workflow removal before implementation.
 This proposal replaces the separate per-installation runner processes and
 named fabrics described below once the matched revision is approved.
 
+### Matched contract review
+
+The draft is Sitemap 0.1.18, OpenAPI 0.1.41, and MCP 0.1.29. The
+Server-owned browser destinations are **Server runners**, **Fleet access**,
+**Review Server fleet change**, and **Fleet update**. The former discovery
+inventory URL redirects after checking the team. Recorded fabric and
+rollout links retain authorized historical readback. Transition metadata
+never grants deployment or credential authority.
+
+| Review location | Contract decision |
+| --- | --- |
+| Server package contributions | The immutable release declares approved route IDs, operation IDs and tool names plus the schema digest. Core rejects collisions and mismatches before activation. The gateway applies the reviewed policy, and in-flight work keeps the active integration revision recorded in its operation. |
+| Shared fleet and delegations | The fleet owner retains membership and the desired release. A consumer installation and team receive an independently revocable binding after owner review on both sides. Consumer views disclose only usable capacity, their own workloads, and scoped rollout status. Keep approval fingerprints in the interactive browser, and installer contents in the protected download. |
+| Placement and proxy | Consumers submit the exact reviewed plan through the scoped installation grant. A host claims one authoritative lease against shared resource reservations. Keep uncertain writes on the original reservation until verified. The runner reports route, TLS and proxy evidence, while the proxy runs in a separate Compose project. A deployment keeps its stable HTTPS name across reviewed moves. |
+| Updater | Owner activation pins the native and proxy artifacts in one durable generation. The runner fetches its signed assignment, drains writes, applies at idle, and reports the verified revision or local rollback. A consumer's integration update checks compatibility separately. Keep host bootstrap and per-installation DNS credentials in their agreed scopes. |
+| Migration and failure | Provision the shared binding alongside recorded fleet state. Preserve the existing lease and old route through adoption or migration review. After successful readback, retire the old SSH path for new work. Keep previous artifacts and state for recovery. Block release if migration requires losing data, widening a provider grant, or skipping unresolved deployment reconciliation. |
+| Agent boundary | MCP allows scoped fleet and rollout reads and an immutable change preview. Fleet apply, enrollment, consent, credential downloads, and machine calls keep their separate authorization. The browser uses the existing interactive approval and operation history. |
+
+[Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml)
+
 ## Bootstrap with temporary DNS authorization
 
 The hub persists no DNS provider credentials. A hub owner can authorize one

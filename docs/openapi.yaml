@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.40
+  version: 0.1.41
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -20,6 +20,16 @@ x-design:
   mcp: mcp.yaml
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
+  runtimeContributions:
+    manifest: { $ref: "#/components/schemas/RuntimeProductContribution" }
+    registration: >-
+      Match package name, namespace, installation roles and declared browser route IDs, HTTP operation IDs and MCP tool
+      names to approved ownership in these three contracts. Validate the manifest before accepting the package or switching
+      scoped activation. Route through the shared gateway and enforce the approved policy before invoking package code.
+      Keep product page rendering inside registered components. Reject name collisions and unsupported component references.
+      An inactive namespace hides its navigation and tools and rejects new work. Retained operation reads and started work
+      keep their exact revision until reconciliation. Only native publishers explicitly trusted by the installation may ship
+      privileged Server artifacts. Sandbox activation confers no product contribution or native execution authority.
   webSession: The first-party web adapter holds the installation-local session. It validates browser intent
     and delegates the actual user's authority for allowlisted operations. Product REST authorization remains
     bearer-based. Interactive and step-up authority cannot be constructed from an agent grant or key.
@@ -1836,6 +1846,10 @@ paths:
     post:
       operationId: planSpokeChange
       summary: Review launch, update, or removal for a pinned spoke
+      x-shared-server-fleet: >-
+        A new Server-hosted private workspace uses the eligible shared fleet delegated to this hub team.
+        Resolve the exact fleet binding and use the shared reservation and execution plan on apply. Preserve
+        existing placement IDs for update and recovery.
       tags: [ Spokes ]
       description: Review the selected spoke package, private installation, matching provider grant, and any
         removal. An update of an existing Railway spoke requires live project consent matching its recorded
@@ -3361,6 +3375,11 @@ paths:
       summary: Preview a team or hosted platform integration change
       description: Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision,
         source, capabilities, dependencies and eligibility are bound to interactive approval.
+      x-server-fleet-activation: >-
+        For the fleet-owner Server activation, include the immutable runner and proxy release and current fleet revision
+        in interactive review. Successful apply writes the desired revision and an update assignment for every enrolled
+        host atomically with the activation journal. A delegated activation validates its compatibility with the owner’s
+        desired revision and changes no host package. Current approved deployment leases retain their exact revision.
       tags:
         - Integrations
       x-installation: both
@@ -3452,6 +3471,10 @@ paths:
       summary: Preview a workspace integration default
       description: Workspace scope is inferred from the installation. The plan rejects platformId and requires an
         interactive installation administrator to approve and apply.
+      x-server-fleet-activation: >-
+        Only the fleet-owner activation can change the host release. Apply an approved Server workspace revision with
+        the exact desired native and proxy descriptor and queue assignments in the same durable activation journal.
+        Delegated activation requires release compatibility at the fleet and changes no native host packages.
       tags:
         - Integrations
       x-installation: spoke
@@ -5267,6 +5290,10 @@ paths:
     post:
       operationId: planEnvironmentChange
       summary: Review deployment, configuration, release, or app lifecycle changes
+      x-shared-server-fleet: >-
+        A reviewed Server hosting change resolves the current shared fleet grant for the exact spoke team, app
+        and environment. Use the fleet executor on apply. Accept SSH-backed deployments only for existing-state
+        readback, reconciliation and reviewed adoption during transition.
       tags: [ Deployments ]
       description: Resolve effective provider, original Compose or release pin, public exposure, inputs, and
         dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged
@@ -6538,9 +6565,426 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet:
+    get:
+      operationId: getSharedServerFleet
+      summary: Read the shared fleet and its servers
+      description: >-
+        Resolve the one fleet for this team or an exact accepted delegation. Bind cursors to the actor, installation and fleet.
+        Owners see enrolled servers and the pending queue. Delegated owners see eligible server capacity, first blockers and
+        their own placement evidence. Omit other consumers’ workloads, private endpoints and pending approval evidence.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleet" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/installer:
+    post:
+      operationId: prepareSharedServerFleetInstaller
+      summary: Prepare a private zero-argument fleet installer
+      description: >-
+        Require fresh interactive fleet owner authority. Resolve the admitted release and fleet revision. Enroll with one
+        single-use credential or issue an upgrade-bootstrap download for an exact existing runner and installed pin.
+        Disclose the protected download only to its interactive requester. Expiration leaves recorded pending consent intact.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:setup, effect: record }
+      security:
+        - InteractiveOperator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetInstallerInput" }
+      responses:
+        "201":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetInstaller" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/installer/{downloadId}:
+    get:
+      operationId: downloadSharedServerFleetInstaller
+      summary: Download the prepared private runner installer
+      description: >-
+        Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that
+        prepared the download. Bind the ID to the current fleet and release revision. Browser retry follows the
+        protected download policy and cannot redisclose an already redeemed enrollment credential.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: interactive_team_owner, scope: team, capability: server-runners:setup, effect: read }
+      security:
+        - InteractiveOperator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: downloadId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Protected zero-argument installer
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+            Content-Disposition: { schema: { type: string } }
+          content:
+            application/x-sh:
+              schema: { type: string, format: binary }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "412": { $ref: "#/components/responses/Precondition" }
+  /extensions/server/teams/{teamId}/fleet/plans:
+    post:
+      operationId: planSharedServerFleetChange
+      summary: Preview a shared fleet change
+      description: >-
+        Resolve the fleet owner for grant or membership changes and the workload owner for placement or migration.
+        Bind the exact revision, consumer, operation, affected workloads and immutable evidence into the plan. A preview
+        creates no assignment, reservation, credential or provider write. Use the shared interactive plan approval and apply flow.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:plan, effect: preview }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetChange" }
+      responses:
+        "201":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/plans/{planId}:
+    get:
+      operationId: getSharedServerFleetPlan
+      summary: Read the exact Server fleet review evidence
+      description: Resolve the authorized immutable plan and the exact Server release that produced it. Show role-safe candidate exclusions and first blockers.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: planId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Exact scoped review details
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetPlan" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/rollouts/{rolloutId}:
+    get:
+      operationId: getSharedServerFleetRollout
+      summary: Read one fleet rollout
+      description: >-
+        Read desired and observed release pins, per-host convergence, first blockers and rollback. Restrict consumers to
+        the scope of their delegation and expose host diagnostics without credentials or foreign workload data.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: rolloutId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetRollout" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/offers:
+    post:
+      operationId: submitSharedServerFleetOffer
+      summary: Submit a reviewed workload from a linked installation
+      description: >-
+        Receive a short-lived scoped installation grant bound to the fleet API, consumer installation, team, workload,
+        exact approved plan digest and apply operation. Verify the delegation and proof of interactive apply.
+        Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round.
+        Offer creation carries exact image and service evidence or scoped references, without credentials.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:operate, effect: record }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetOfferInput" }
+      responses:
+        "201":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/work:
+    get:
+      operationId: getSharedServerFleetRunnerWork
+      summary: Poll for scoped fleet work
+      description: >-
+        Return offers, the current eligible update assignment, and the required route revision. Bind signed references to this host. Preserve cached work while reconciling.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetRunnerWork" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims:
+    post:
+      operationId: claimSharedServerFleetWork
+      summary: Claim one placement round
+      description: >-
+        Reserve CPU, memory, storage and GPUs atomically against one ledger across all installations. Check fresh capacity, binding and rollout generations, exact workload digest and compatibility. Issue only the first eligible contender a signed fenced lease.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ServerFabricPlacementClaim" }
+      responses:
+        "201":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ServerFabricPlacementLease" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/observations:
+    post:
+      operationId: recordSharedServerFleetObservation
+      summary: Record workload, runner and proxy evidence
+      description: >-
+        Check the current binding, exact assignment and execution fence before accepting progress. Require a recorded start acknowledgement before writes. Renew the lease of started work through current observations and retain uncertainty until the same host is reconciled. Verify the reported install and applied routes before reopening claims.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: record }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetObservation" }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetObservationReceipt" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/plan:
+    get:
+      operationId: getSharedServerFleetExecutionPlan
+      summary: Read the reviewed execution plan under a lease
+      description: >-
+        Require a signed execution lease presented in addition to the runner request proof for the requested operation. Deliver the reviewed workload plan and opaque credential references for this installation, workload and service. Pending, revoked or stale leases cannot read the plan.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: placementId, in: query, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: Platfolio-Placement-Lease, in: header, required: true, schema: { type: string, maxLength: 16384 } }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetExecutionPlan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/workloads/{workloadId}:
+    get:
+      operationId: getSharedServerFleetWorkload
+      summary: Read a delegated workload placement and status
+      description: >-
+        Verify a revocable InstallationGrant scoped to this fleet, consumer, team and workload. Return only the exact
+        reviewed deployment’s sanitized state and route evidence. Readbacks survive network retry without new writes.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: installation_bridge, scope: installation_target, capability: server-runners:operate, effect: read }
+      security:
+        - InstallationGrant: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: workloadId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+      responses:
+        "200":
+          description: Authorized result
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetWorkload" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/server-fabrics:
     get:
       operationId: listServerFabrics
+      deprecated: true
       summary: List the team’s Server fabrics
       description: >-
         List the addressed installation and team’s discovery fleet and retained named fabrics. Bind cursors to
@@ -6569,6 +7013,7 @@ paths:
   /teams/{teamId}/server-fabrics/{fabricId}:
     get:
       operationId: getServerFabric
+      deprecated: true
       summary: Read a fabric and its runner inventory
       description: >-
         Return observed per-host capacity, current work and valid placement purposes. Missing, stale and
@@ -6705,6 +7150,7 @@ paths:
   /teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans:
     post:
       operationId: planServerRunnerRollout
+      deprecated: true
       summary: Preview a Server runner rollout
       description: >-
         Resolve exact reviewed release artifacts, target and issuer scope, TLS revisions, capacity preconditions
@@ -7140,6 +7586,7 @@ paths:
   /teams/{teamId}/server-fabrics/{fabricId}/placement-plans:
     post:
       operationId: planServerFabricPlacement
+      deprecated: true
       summary: Preview automatic placement for an unplaced workload
       description: >-
         The hub accepts a private workspace launch and the spoke accepts an unplaced app environment. Resolve exact
@@ -7365,6 +7812,10 @@ paths:
     post:
       operationId: applyPlan
       summary: Apply exactly the approved immutable plan
+      x-shared-server-fleet: >-
+        Accept Server fleet change plans only with the persisted interactive owner approval and matching scope,
+        delegation and reviewed revision. Product MCP may preview the change and follow an authorized
+        operation, but may not apply it.
       tags: [ Change journal ]
       description: Verify the approved digest, actor, target, current executor authorization for the underlying
         action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan
@@ -12084,6 +12535,15 @@ components:
       type: http
       scheme: bearer
       description: Opaque per-target credential embedded in the protected installer download. Bind the one-use verifier to issuer, team, target, profile digest, wave and pre-redemption expiry. Only challenge and registration accept it. A submitted registration has no approval deadline.
+    ServerFleetRunnerProof:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: >-
+        A fleet-registered host Ed25519 key signs a distinct proof with protected type platfolio-server-fleet-runner-proof+jwt.
+        Bind fleet ID, runner ID, binding revision, audience fleet API origin, HTTP method and encoded path, body digest,
+        idempotency key if present, and a one-use jti with at most 60 seconds of validity. Resolve the key from the exact
+        fleet binding and fence stale or revoked bindings. A runner proof never grants installation or operator authority.
     ServerRunnerInstallationProof:
       type: http
       scheme: bearer
@@ -12253,6 +12713,15 @@ components:
       properties:
         descriptorDigest: { $ref: "#/components/schemas/Digest" }
         publisherKeyId: { $ref: "#/components/schemas/Id" }
+        proxy:
+          type: object
+          additionalProperties: false
+          required: [ image, digest, configurationProtocol ]
+          properties:
+            image: { type: string, minLength: 1, maxLength: 768, pattern: '^[^\s@]+@sha256:[a-f0-9]{64}$' }
+            digest: { $ref: "#/components/schemas/Digest" }
+            configurationProtocol: { $ref: "#/components/schemas/Id" }
+          description: A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation.
         targets:
           type: array
           minItems: 1
@@ -12301,6 +12770,7 @@ components:
           minLength: 1
           maxLength: 160
         nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
+        productContribution: { $ref: "#/components/schemas/RuntimeProductContribution" }
       required:
         - id
         - package
@@ -13056,6 +13526,321 @@ components:
         utilizationPermille: { type: integer, minimum: 0, maximum: 1000 }
         allocatable: { type: boolean }
       description: Opaque inventory ID per device. Allocatable accounts for compatible runtime and operator policy. Absent usage means unknown.
+    RuntimeProductContribution:
+      type: object
+      additionalProperties: false
+      required: [ namespace, sdk, schemaDigest, routeIds, operationIds, tools ]
+      properties:
+        namespace: { $ref: "#/components/schemas/Slug" }
+        sdk: { type: string, minLength: 1, maxLength: 80 }
+        schemaDigest: { $ref: "#/components/schemas/Digest" }
+        routeIds: { $ref: "#/components/schemas/ContributionNames" }
+        operationIds: { $ref: "#/components/schemas/ContributionNames" }
+        tools: { $ref: "#/components/schemas/ContributionNames" }
+      description: Bind these contribution IDs and the approved schema and policy digest into the exact admitted package release. Resolve approved roles and permissions from the matched contracts.
+    ContributionNames:
+      type: array
+      maxItems: 100
+      uniqueItems: true
+      items: { $ref: "#/components/schemas/Id" }
+    RuntimeProductPlan:
+      type: object
+      additionalProperties: false
+      required: [ namespace, integrationReleaseId, detailsDigest, details ]
+      properties:
+        namespace: { $ref: "#/components/schemas/Slug" }
+        integrationReleaseId: { $ref: "#/components/schemas/Id" }
+        detailsDigest: { $ref: "#/components/schemas/Digest" }
+        details: { $ref: "#/components/schemas/Link" }
+      description: Scope and authorize the link through the exact integration contribution. Keep the referenced human review and candidate digest in the durable reviewed plan. Persist the active integration revision for execution and reconciliation.
+    SharedServerFleetRelease:
+      type: object
+      additionalProperties: false
+      required: [ integrationReleaseId, version, bundleDigest, nativeDescriptorDigest, proxyDigest, protocol ]
+      properties:
+        integrationReleaseId: { $ref: "#/components/schemas/Id" }
+        version: { type: string, minLength: 1, maxLength: 80 }
+        bundleDigest: { $ref: "#/components/schemas/Digest" }
+        nativeDescriptorDigest: { $ref: "#/components/schemas/Digest" }
+        proxyDigest: { $ref: "#/components/schemas/Digest" }
+        protocol: { $ref: "#/components/schemas/Id" }
+      description: Immutable admitted release evidence for the fleet. Resolve the executable runner and exact proxy image from the verified native descriptor.
+    SharedServerFleet:
+      type: object
+      additionalProperties: false
+      required: [ id, revision, mode, servers, awaitingApproval ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        mode: { type: string, enum: [ owner, delegated ] }
+        desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        ingress: { $ref: "#/components/schemas/SharedServerFleetRoute" }
+        servers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetServer" } }
+        awaitingApproval:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, hostname ]
+            properties:
+              id: { $ref: "#/components/schemas/Id" }
+              hostname: { $ref: "#/components/schemas/ServerRunnerHost/properties/hostname" }
+              firstBlocker: { $ref: "#/components/schemas/Issue" }
+          description: Sanitized queue entries even for the fleet owner. Interactive discovery review supplies the full facts and fingerprint.
+        delegations: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetDelegation" } }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+      description: Resolve the one fleet by the authorized team binding. Omit delegations and return an empty approval queue to delegates. Page at the authorized scope before collecting evidence.
+    SharedServerFleetDelegation:
+      type: object
+      additionalProperties: false
+      required: [ id, consumer, revision, state ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        state: { type: string, enum: [ awaiting_acceptance, active, revoked ] }
+      description: Bind each delegation to the fleet and an authenticated installation and team. Require both owners' exact approval before exchanging a fleet-specific grant. Revocation fences new work and leaves the old serving routes and workload records available during reconciliation.
+    SharedServerFleetServer:
+      type: object
+      additionalProperties: false
+      required: [ id, hostname, bindingRevision, state ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        hostname: { $ref: "#/components/schemas/ServerRunnerHost/properties/hostname" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        state: { type: string, enum: [ checking, ready, queued, draining, upgrading, rolled_back, blocked, offline, revoked ] }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
+        observedArtifactDigest: { $ref: "#/components/schemas/Digest" }
+        observedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+    SharedServerFleetProxyObservation:
+      type: object
+      additionalProperties: false
+      required: [ imageDigest, configurationDigest, observedAt, state ]
+      properties:
+        imageDigest: { $ref: "#/components/schemas/Digest" }
+        configurationDigest: { $ref: "#/components/schemas/Digest" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ verified, checking, failed, retained_previous ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+    SharedServerFleetRoute:
+      type: object
+      additionalProperties: false
+      required: [ origin, revision, dns, https ]
+      properties:
+        origin: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        dns: { type: string, enum: [ pending, verified, failed ] }
+        https: { type: string, enum: [ pending, verified, failed ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: A stable HTTPS service or fleet entry point. The host and route registry track placement separately. Report public or private DNS proof and application HTTPS readback independently.
+    SharedServerFleetInstallerInput:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ action, expectedRevision ]
+          properties:
+            action: { const: enroll }
+            expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        - type: object
+          additionalProperties: false
+          required: [ action, expectedRevision, runnerId, expectedBindingRevision, installedArtifactDigest ]
+          properties:
+            action: { const: bootstrap_updater }
+            expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            runnerId: { $ref: "#/components/schemas/Id" }
+            expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            installedArtifactDigest: { $ref: "#/components/schemas/Digest" }
+    SharedServerFleetInstaller:
+      type: object
+      additionalProperties: false
+      required: [ filename, digest, expiresAt, download ]
+      properties:
+        filename: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,90}\.sh$' }
+        digest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        download: { $ref: "#/components/schemas/Link" }
+      description: Interactive same-session single-use private download, assembled from exact signed release bytes. Contains no consumer Vault data. An updater bootstrap preserves the registered key and consumes proof bound to the current host.
+    SharedServerFleetChange:
+      type: object
+      additionalProperties: false
+      required: [ action, expectedRevision ]
+      properties:
+        action: { type: string, enum: [ offer_delegation, accept_delegation, revoke_delegation, adopt_ssh_placement, place, retry_rollout, recover_runner ] }
+        expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
+        delegationId: { $ref: "#/components/schemas/Id" }
+        workload: { $ref: "#/components/schemas/ServerFabricPlacementSubject" }
+        workloadId: { $ref: "#/components/schemas/Id" }
+        predecessorDigest: { $ref: "#/components/schemas/Digest" }
+        resources: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
+        rolloutId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+      allOf:
+        - if: { properties: { action: { const: offer_delegation } } }
+          then: { required: [ consumer ] }
+        - if: { properties: { action: { enum: [ accept_delegation, revoke_delegation ] } } }
+          then: { required: [ delegationId ] }
+        - if: { properties: { action: { const: adopt_ssh_placement } } }
+          then: { required: [ workloadId, predecessorDigest ] }
+        - if: { properties: { action: { const: place } } }
+          then: { required: [ workload ] }
+        - if: { properties: { action: { const: retry_rollout } } }
+          then: { required: [ rolloutId ] }
+        - if: { properties: { action: { const: recover_runner } } }
+          then: { required: [ rolloutId, runnerId ] }
+      description: Reject fields outside the chosen action. Placement takes reviewed workload inputs and uses only current eligible claims. Scope migration to an already authorized app and preserve its exact image and retained volumes. Recovery pins the known compatible revision and creates no new enrollment.
+    SharedServerFleetPlan:
+      type: object
+      additionalProperties: false
+      required: [ planId, detailsDigest, fleetId, revision, intent, affectedWorkloads, blockers ]
+      properties:
+        planId: { $ref: "#/components/schemas/Id" }
+        detailsDigest: { $ref: "#/components/schemas/Digest" }
+        fleetId: { $ref: "#/components/schemas/Id" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        intent: { $ref: "#/components/schemas/SharedServerFleetChange" }
+        release: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        placement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
+        affectedWorkloads: { $ref: "#/components/schemas/ContributionNames" }
+        blockers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Issue" } }
+      description: Immutable review details covered by the shared Plan digest. Resolve owner and delegation revisions and versioned workload predecessor evidence when preparing or applying the plan.
+    SharedServerFleetRollout:
+      type: object
+      additionalProperties: false
+      required: [ id, revision, desiredRelease, servers ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        servers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetServer" } }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+        link: { $ref: "#/components/schemas/Link" }
+      description: Read durable convergence across all assigned servers. Keep old rollout evidence read-only when superseded. Reopen placements only with current compatibility and health evidence.
+    SharedServerFleetOfferInput:
+      type: object
+      additionalProperties: false
+      required: [ delegationId, operationId, workloadId, planDigest, servicePlanDigest, requirements, desiredPin ]
+      properties:
+        delegationId: { $ref: "#/components/schemas/Id" }
+        operationId: { $ref: "#/components/schemas/Id" }
+        workloadId: { $ref: "#/components/schemas/Id" }
+        planDigest: { $ref: "#/components/schemas/Digest" }
+        servicePlanDigest: { $ref: "#/components/schemas/Digest" }
+        requirements: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
+        desiredPin: { $ref: "#/components/schemas/Pin" }
+      description: Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. Use the same path for verified updates or rollback on an existing placement. Freeze the existing binding until separate migration approval.
+    SharedServerFleetExecutionPlan:
+      type: object
+      additionalProperties: false
+      required: [ placementId, servicePlanDigest, plan, scopedInputRefs ]
+      properties:
+        placementId: { $ref: "#/components/schemas/Id" }
+        servicePlanDigest: { $ref: "#/components/schemas/Digest" }
+        plan: { $ref: "#/components/schemas/Link" }
+        scopedInputRefs: { $ref: "#/components/schemas/ContributionNames" }
+      description: The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy.
+    SharedServerFleetWorkload:
+      type: object
+      additionalProperties: false
+      required: [ id, operationId, placement, routes ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        operationId: { $ref: "#/components/schemas/Id" }
+        placement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
+        routes: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetRoute" } }
+    SharedServerFleetRunnerWork:
+      type: object
+      additionalProperties: false
+      required: [ fleetRevision, offers ]
+      properties:
+        fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        offers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/ServerFabricOffer" } }
+        updateAssignment:
+          type: string
+          minLength: 1
+          maxLength: 65536
+          x-payload-schema: '#/components/schemas/SharedServerFleetUpdateAssignment'
+          description: Ed25519 JWS with the protected type platfolio-server-fleet-update+jwt. Verify the pinned fleet issuer.
+        routesRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        signedRouteConfiguration:
+          type: string
+          maxLength: 262144
+          x-payload-schema: '#/components/schemas/SharedServerFleetRouteConfiguration'
+          description: Signed fleet configuration for this specific proxy. Retain the last verified routes if the next revision fails.
+    SharedServerFleetRouteConfiguration:
+      type: object
+      additionalProperties: false
+      required: [ fleetId, runnerId, revision, entries ]
+      properties:
+        fleetId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        entries:
+          type: array
+          maxItems: 1000
+          items:
+            type: object
+            additionalProperties: false
+            required: [ host, placementId, backend, backendIdentity, placementRevision ]
+            properties:
+              host: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+              placementId: { $ref: "#/components/schemas/Id" }
+              backend: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+              backendIdentity: { $ref: "#/components/schemas/Id" }
+              placementRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+      description: Unique approved hostnames only. Validate backend authentication, health, and route ownership before activation. Local TLS keys stay on the host.
+    SharedServerFleetUpdateAssignment:
+      type: object
+      additionalProperties: false
+      required: [ id, fleetId, runnerId, bindingRevision, generation, desiredRelease, nativePackage, previousArtifactDigest, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        fleetId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        generation: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        nativePackage: { $ref: "#/components/schemas/ServerRunnerNativePackage" }
+        previousArtifactDigest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+      description: Deliver assignments to all registered runners after exact interactive activation. Fetch the current generation and renew unclaimed expiring assignments after reconnect. Drain existing deployment writes before local apply. Allow an authorized local fallback only to the retained verified previous package.
+    SharedServerFleetObservationReceipt:
+      type: object
+      additionalProperties: false
+      required: [ acceptedAt, fleetRevision ]
+      properties:
+        acceptedAt: { $ref: "#/components/schemas/Timestamp" }
+        fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        deployment: { $ref: "#/components/schemas/ServerFabricPlacementMachineReceipt" }
+        update: { $ref: "#/components/schemas/SharedServerFleetServer" }
+      description: A started deployment gets its acknowledgement and same-claim renewed lease if current. Stale or superseded writes require reconciliation.
+    SharedServerFleetObservation:
+      type: object
+      additionalProperties: false
+      required: [ bindingRevision, observedAt, capacity, proxy, artifactDigest, installedRelease ]
+      properties:
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
+        proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
+        artifactDigest: { $ref: "#/components/schemas/Digest" }
+        installedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        deployment: { $ref: "#/components/schemas/ServerFabricPlacementEvent" }
+        update:
+          type: object
+          additionalProperties: false
+          required: [ assignmentId, generation, sequence, state ]
+          properties:
+            assignmentId: { $ref: "#/components/schemas/Id" }
+            generation: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            sequence: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            state: { type: string, enum: [ draining, applying, verified, rolled_back, blocked ] }
+            firstBlocker: { $ref: "#/components/schemas/Issue" }
+
     ServerFabricPlacementResources:
       type: object
       additionalProperties: false
@@ -16087,6 +16872,7 @@ components:
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverRunnerRollout: { $ref: "#/components/schemas/ServerRunnerRolloutPlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
+        integrationContribution: { $ref: "#/components/schemas/RuntimeProductPlan" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.
@@ -16209,6 +16995,7 @@ components:
       properties:
         serverSpoke: { $ref: "#/components/schemas/ServerSpokePlanDetails" }
         serverFabricPlacement: { $ref: "#/components/schemas/ServerFabricPlacementProgress" }
+        integrationContribution: { $ref: "#/components/schemas/RuntimeProductPlan" }
         spokePackage:
           $ref: "#/components/schemas/SpokePackageEvidence"
           description: The exact evidence recorded for a custom private Platfolio build.

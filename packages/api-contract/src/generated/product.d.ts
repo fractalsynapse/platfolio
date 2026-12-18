@@ -2763,6 +2763,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions/server/teams/{teamId}/fleet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the shared fleet and its servers
+         * @description Resolve the one fleet for this team or an exact accepted delegation. Bind cursors to the actor, installation and fleet. Owners see enrolled servers and the pending queue. Delegated owners see eligible server capacity, first blockers and their own placement evidence. Omit other consumers’ workloads, private endpoints and pending approval evidence.
+         */
+        get: operations["getSharedServerFleet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/installer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Prepare a private zero-argument fleet installer
+         * @description Require fresh interactive fleet owner authority. Resolve the admitted release and fleet revision. Enroll with one single-use credential or issue an upgrade-bootstrap download for an exact existing runner and installed pin. Disclose the protected download only to its interactive requester. Expiration leaves recorded pending consent intact.
+         */
+        post: operations["prepareSharedServerFleetInstaller"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/installer/{downloadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the prepared private runner installer
+         * @description Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that prepared the download. Bind the ID to the current fleet and release revision. Browser retry follows the protected download policy and cannot redisclose an already redeemed enrollment credential.
+         */
+        get: operations["downloadSharedServerFleetInstaller"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview a shared fleet change
+         * @description Resolve the fleet owner for grant or membership changes and the workload owner for placement or migration. Bind the exact revision, consumer, operation, affected workloads and immutable evidence into the plan. A preview creates no assignment, reservation, credential or provider write. Use the shared interactive plan approval and apply flow.
+         */
+        post: operations["planSharedServerFleetChange"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/plans/{planId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the exact Server fleet review evidence
+         * @description Resolve the authorized immutable plan and the exact Server release that produced it. Show role-safe candidate exclusions and first blockers.
+         */
+        get: operations["getSharedServerFleetPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/rollouts/{rolloutId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read one fleet rollout
+         * @description Read desired and observed release pins, per-host convergence, first blockers and rollback. Restrict consumers to the scope of their delegation and expose host diagnostics without credentials or foreign workload data.
+         */
+        get: operations["getSharedServerFleetRollout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/offers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Submit a reviewed workload from a linked installation
+         * @description Receive a short-lived scoped installation grant bound to the fleet API, consumer installation, team, workload, exact approved plan digest and apply operation. Verify the delegation and proof of interactive apply. Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round. Offer creation carries exact image and service evidence or scoped references, without credentials.
+         */
+        post: operations["submitSharedServerFleetOffer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/work": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Poll for scoped fleet work
+         * @description Return offers, the current eligible update assignment, and the required route revision. Bind signed references to this host. Preserve cached work while reconciling.
+         */
+        get: operations["getSharedServerFleetRunnerWork"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Claim one placement round
+         * @description Reserve CPU, memory, storage and GPUs atomically against one ledger across all installations. Check fresh capacity, binding and rollout generations, exact workload digest and compatibility. Issue only the first eligible contender a signed fenced lease.
+         */
+        post: operations["claimSharedServerFleetWork"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/observations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record workload, runner and proxy evidence
+         * @description Check the current binding, exact assignment and execution fence before accepting progress. Require a recorded start acknowledgement before writes. Renew the lease of started work through current observations and retain uncertainty until the same host is reconciled. Verify the reported install and applied routes before reopening claims.
+         */
+        post: operations["recordSharedServerFleetObservation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the reviewed execution plan under a lease
+         * @description Require a signed execution lease presented in addition to the runner request proof for the requested operation. Deliver the reviewed workload plan and opaque credential references for this installation, workload and service. Pending, revoked or stale leases cannot read the plan.
+         */
+        get: operations["getSharedServerFleetExecutionPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/server/fleets/{fleetId}/workloads/{workloadId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a delegated workload placement and status
+         * @description Verify a revocable InstallationGrant scoped to this fleet, consumer, team and workload. Return only the exact reviewed deployment’s sanitized state and route evidence. Readbacks survive network retry without new writes.
+         */
+        get: operations["getSharedServerFleetWorkload"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/server-fabrics": {
         parameters: {
             query?: never;
@@ -2772,6 +3012,7 @@ export interface paths {
         };
         /**
          * List the team’s Server fabrics
+         * @deprecated
          * @description List the addressed installation and team’s discovery fleet and retained named fabrics. Bind cursors to actor, authority and filters. Existing network metadata is historical configuration.
          */
         get: operations["listServerFabrics"];
@@ -2792,6 +3033,7 @@ export interface paths {
         };
         /**
          * Read a fabric and its runner inventory
+         * @deprecated
          * @description Return observed per-host capacity, current work and valid placement purposes. Missing, stale and unreachable evidence keeps a runner ineligible. Do not infer shared disk, storage or spare capacity across the group.
          */
         get: operations["getServerFabric"];
@@ -2874,6 +3116,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a Server runner rollout
+         * @deprecated
          * @description Resolve exact reviewed release artifacts, target and issuer scope, TLS revisions, capacity preconditions and ordered waves. On a hub require approved official releases. On a spoke native fork admission additionally requires local operator publisher trust. Report blockers without creating installation profiles or enrollment credentials. Approve and apply through the shared plan journal.
          */
         post: operations["planServerRunnerRollout"];
@@ -3094,6 +3337,7 @@ export interface paths {
         put?: never;
         /**
          * Preview automatic placement for an unplaced workload
+         * @deprecated
          * @description The hub accepts a private workspace launch and the spoke accepts an unplaced app environment. Resolve exact artifacts, adapter and service plan, required reservations and compatible approved candidate binding revisions. Resolve workload ownership, canonical requirements and capacity before saving. Return first blockers and exclusions. Bind all reviewed data into the plan digest. Create no offers or reservations until interactive apply.
          */
         post: operations["planServerFabricPlacement"];
@@ -5194,6 +5438,12 @@ export interface components {
         IntegrationNativeDistributionEvidence: {
             descriptorDigest: components["schemas"]["Digest"];
             publisherKeyId: components["schemas"]["Id"];
+            /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
+            proxy?: {
+                image: string;
+                digest: components["schemas"]["Digest"];
+                configurationProtocol: components["schemas"]["Id"];
+            };
             targets: {
                 target: components["schemas"]["Id"];
                 launcherDigest: components["schemas"]["Digest"];
@@ -5214,6 +5464,7 @@ export interface components {
             publishedAt: string;
             publisher: string;
             nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
+            productContribution?: components["schemas"]["RuntimeProductContribution"];
         };
         IntegrationPackageReleasePage: {
             items: components["schemas"]["IntegrationPackageRelease"][];
@@ -5608,6 +5859,224 @@ export interface components {
             memoryUsedBytes?: number;
             utilizationPermille?: number;
             allocatable: boolean;
+        };
+        /** @description Bind these contribution IDs and the approved schema and policy digest into the exact admitted package release. Resolve approved roles and permissions from the matched contracts. */
+        RuntimeProductContribution: {
+            namespace: components["schemas"]["Slug"];
+            sdk: string;
+            schemaDigest: components["schemas"]["Digest"];
+            routeIds: components["schemas"]["ContributionNames"];
+            operationIds: components["schemas"]["ContributionNames"];
+            tools: components["schemas"]["ContributionNames"];
+        };
+        ContributionNames: components["schemas"]["Id"][];
+        /** @description Scope and authorize the link through the exact integration contribution. Keep the referenced human review and candidate digest in the durable reviewed plan. Persist the active integration revision for execution and reconciliation. */
+        RuntimeProductPlan: {
+            namespace: components["schemas"]["Slug"];
+            integrationReleaseId: components["schemas"]["Id"];
+            detailsDigest: components["schemas"]["Digest"];
+            details: components["schemas"]["Link"];
+        };
+        /** @description Immutable admitted release evidence for the fleet. Resolve the executable runner and exact proxy image from the verified native descriptor. */
+        SharedServerFleetRelease: {
+            integrationReleaseId: components["schemas"]["Id"];
+            version: string;
+            bundleDigest: components["schemas"]["Digest"];
+            nativeDescriptorDigest: components["schemas"]["Digest"];
+            proxyDigest: components["schemas"]["Digest"];
+            protocol: components["schemas"]["Id"];
+        };
+        /** @description Resolve the one fleet by the authorized team binding. Omit delegations and return an empty approval queue to delegates. Page at the authorized scope before collecting evidence. */
+        SharedServerFleet: {
+            id: components["schemas"]["Id"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            mode: "owner" | "delegated";
+            desiredRelease?: components["schemas"]["SharedServerFleetRelease"];
+            ingress?: components["schemas"]["SharedServerFleetRoute"];
+            servers: components["schemas"]["SharedServerFleetServer"][];
+            /** @description Sanitized queue entries even for the fleet owner. Interactive discovery review supplies the full facts and fingerprint. */
+            awaitingApproval: {
+                id: components["schemas"]["Id"];
+                hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
+                firstBlocker?: components["schemas"]["Issue"];
+            }[];
+            delegations?: components["schemas"]["SharedServerFleetDelegation"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        /** @description Bind each delegation to the fleet and an authenticated installation and team. Require both owners' exact approval before exchanging a fleet-specific grant. Revocation fences new work and leaves the old serving routes and workload records available during reconciliation. */
+        SharedServerFleetDelegation: {
+            id: components["schemas"]["Id"];
+            consumer: components["schemas"]["ServerRunnerIssuerScope"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            state: "awaiting_acceptance" | "active" | "revoked";
+        };
+        SharedServerFleetServer: {
+            id: components["schemas"]["Id"];
+            hostname: components["schemas"]["ServerRunnerHost"]["hostname"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            state: "checking" | "ready" | "queued" | "draining" | "upgrading" | "rolled_back" | "blocked" | "offline" | "revoked";
+            observedAt?: components["schemas"]["Timestamp"];
+            capacity?: components["schemas"]["ServerRunnerObservedCapacity"];
+            observedArtifactDigest?: components["schemas"]["Digest"];
+            observedRelease?: components["schemas"]["SharedServerFleetRelease"];
+            proxy?: components["schemas"]["SharedServerFleetProxyObservation"];
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        SharedServerFleetProxyObservation: {
+            imageDigest: components["schemas"]["Digest"];
+            configurationDigest: components["schemas"]["Digest"];
+            observedAt: components["schemas"]["Timestamp"];
+            /** @enum {string} */
+            state: "verified" | "checking" | "failed" | "retained_previous";
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        /** @description A stable HTTPS service or fleet entry point. The host and route registry track placement separately. Report public or private DNS proof and application HTTPS readback independently. */
+        SharedServerFleetRoute: {
+            origin: components["schemas"]["ServerRunnerHttpsUrl"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            /** @enum {string} */
+            dns: "pending" | "verified" | "failed";
+            /** @enum {string} */
+            https: "pending" | "verified" | "failed";
+            firstBlocker?: components["schemas"]["Issue"];
+        };
+        SharedServerFleetInstallerInput: {
+            /** @constant */
+            action: "enroll";
+            expectedRevision: components["schemas"]["ServerRunnerRevision"];
+        } | {
+            /** @constant */
+            action: "bootstrap_updater";
+            expectedRevision: components["schemas"]["ServerRunnerRevision"];
+            runnerId: components["schemas"]["Id"];
+            expectedBindingRevision: components["schemas"]["ServerRunnerRevision"];
+            installedArtifactDigest: components["schemas"]["Digest"];
+        };
+        /** @description Interactive same-session single-use private download, assembled from exact signed release bytes. Contains no consumer Vault data. An updater bootstrap preserves the registered key and consumes proof bound to the current host. */
+        SharedServerFleetInstaller: {
+            filename: string;
+            digest: components["schemas"]["Digest"];
+            expiresAt: components["schemas"]["Timestamp"];
+            download: components["schemas"]["Link"];
+        };
+        /** @description Reject fields outside the chosen action. Placement takes reviewed workload inputs and uses only current eligible claims. Scope migration to an already authorized app and preserve its exact image and retained volumes. Recovery pins the known compatible revision and creates no new enrollment. */
+        SharedServerFleetChange: {
+            /** @enum {string} */
+            action: "offer_delegation" | "accept_delegation" | "revoke_delegation" | "adopt_ssh_placement" | "place" | "retry_rollout" | "recover_runner";
+            expectedRevision: components["schemas"]["ServerRunnerRevision"];
+            consumer?: components["schemas"]["ServerRunnerIssuerScope"];
+            delegationId?: components["schemas"]["Id"];
+            workload?: components["schemas"]["ServerFabricPlacementSubject"];
+            workloadId?: components["schemas"]["Id"];
+            predecessorDigest?: components["schemas"]["Digest"];
+            resources?: components["schemas"]["ServerFabricPlacementResources"];
+            rolloutId?: components["schemas"]["Id"];
+            runnerId?: components["schemas"]["Id"];
+        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+        /** @description Immutable review details covered by the shared Plan digest. Resolve owner and delegation revisions and versioned workload predecessor evidence when preparing or applying the plan. */
+        SharedServerFleetPlan: {
+            planId: components["schemas"]["Id"];
+            detailsDigest: components["schemas"]["Digest"];
+            fleetId: components["schemas"]["Id"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            intent: components["schemas"]["SharedServerFleetChange"];
+            release?: components["schemas"]["SharedServerFleetRelease"];
+            placement?: components["schemas"]["ServerFabricPlacementPlan"];
+            affectedWorkloads: components["schemas"]["ContributionNames"];
+            blockers: components["schemas"]["Issue"][];
+        };
+        /** @description Read durable convergence across all assigned servers. Keep old rollout evidence read-only when superseded. Reopen placements only with current compatibility and health evidence. */
+        SharedServerFleetRollout: {
+            id: components["schemas"]["Id"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            desiredRelease: components["schemas"]["SharedServerFleetRelease"];
+            servers: components["schemas"]["SharedServerFleetServer"][];
+            firstBlocker?: components["schemas"]["Issue"];
+            link?: components["schemas"]["Link"];
+        };
+        /** @description Accept only the authenticated consumer’s immutable interactive approval and exact service evidence. Use the same path for verified updates or rollback on an existing placement. Freeze the existing binding until separate migration approval. */
+        SharedServerFleetOfferInput: {
+            delegationId: components["schemas"]["Id"];
+            operationId: components["schemas"]["Id"];
+            workloadId: components["schemas"]["Id"];
+            planDigest: components["schemas"]["Digest"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            requirements: components["schemas"]["ServerFabricPlacementResources"];
+            desiredPin: components["schemas"]["Pin"];
+        };
+        /** @description The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy. */
+        SharedServerFleetExecutionPlan: {
+            placementId: components["schemas"]["Id"];
+            servicePlanDigest: components["schemas"]["Digest"];
+            plan: components["schemas"]["Link"];
+            scopedInputRefs: components["schemas"]["ContributionNames"];
+        };
+        SharedServerFleetWorkload: {
+            id: components["schemas"]["Id"];
+            operationId: components["schemas"]["Id"];
+            placement: components["schemas"]["ServerFabricPlacementProgress"];
+            routes: components["schemas"]["SharedServerFleetRoute"][];
+        };
+        SharedServerFleetRunnerWork: {
+            fleetRevision: components["schemas"]["ServerRunnerRevision"];
+            offers: components["schemas"]["ServerFabricOffer"][];
+            /** @description Ed25519 JWS with the protected type platfolio-server-fleet-update+jwt. Verify the pinned fleet issuer. */
+            updateAssignment?: string;
+            routesRevision?: components["schemas"]["ServerRunnerRevision"];
+            /** @description Signed fleet configuration for this specific proxy. Retain the last verified routes if the next revision fails. */
+            signedRouteConfiguration?: string;
+        };
+        /** @description Unique approved hostnames only. Validate backend authentication, health, and route ownership before activation. Local TLS keys stay on the host. */
+        SharedServerFleetRouteConfiguration: {
+            fleetId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            revision: components["schemas"]["ServerRunnerRevision"];
+            entries: {
+                host: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+                placementId: components["schemas"]["Id"];
+                backend: components["schemas"]["ServerRunnerHttpsUrl"];
+                backendIdentity: components["schemas"]["Id"];
+                placementRevision: components["schemas"]["ServerRunnerRevision"];
+            }[];
+        };
+        /** @description Deliver assignments to all registered runners after exact interactive activation. Fetch the current generation and renew unclaimed expiring assignments after reconnect. Drain existing deployment writes before local apply. Allow an authorized local fallback only to the retained verified previous package. */
+        SharedServerFleetUpdateAssignment: {
+            id: components["schemas"]["Id"];
+            fleetId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            generation: components["schemas"]["ServerRunnerRevision"];
+            desiredRelease: components["schemas"]["SharedServerFleetRelease"];
+            nativePackage: components["schemas"]["ServerRunnerNativePackage"];
+            previousArtifactDigest: components["schemas"]["Digest"];
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        /** @description A started deployment gets its acknowledgement and same-claim renewed lease if current. Stale or superseded writes require reconciliation. */
+        SharedServerFleetObservationReceipt: {
+            acceptedAt: components["schemas"]["Timestamp"];
+            fleetRevision: components["schemas"]["ServerRunnerRevision"];
+            deployment?: components["schemas"]["ServerFabricPlacementMachineReceipt"];
+            update?: components["schemas"]["SharedServerFleetServer"];
+        };
+        SharedServerFleetObservation: {
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            observedAt: components["schemas"]["Timestamp"];
+            capacity: components["schemas"]["ServerRunnerObservedCapacity"];
+            proxy: components["schemas"]["SharedServerFleetProxyObservation"];
+            artifactDigest: components["schemas"]["Digest"];
+            installedRelease: components["schemas"]["SharedServerFleetRelease"];
+            deployment?: components["schemas"]["ServerFabricPlacementEvent"];
+            update?: {
+                assignmentId: components["schemas"]["Id"];
+                generation: components["schemas"]["ServerRunnerRevision"];
+                sequence: components["schemas"]["ServerRunnerRevision"];
+                /** @enum {string} */
+                state: "draining" | "applying" | "verified" | "rolled_back" | "blocked";
+                firstBlocker?: components["schemas"]["Issue"];
+            };
         };
         /** @description Hard reservation requirements derived from the approved service plan and any explicit operator input. Reserve compatible devices distinctly. */
         ServerFabricPlacementResources: {
@@ -7397,6 +7866,7 @@ export interface components {
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverRunnerRollout?: components["schemas"]["ServerRunnerRolloutPlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementPlan"];
+            integrationContribution?: components["schemas"]["RuntimeProductPlan"];
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
@@ -7441,6 +7911,7 @@ export interface components {
         Operation: {
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementProgress"];
+            integrationContribution?: components["schemas"]["RuntimeProductPlan"];
             /** @description The exact evidence recorded for a custom private Platfolio build. */
             spokePackage?: components["schemas"]["SpokePackageEvidence"];
             id: components["schemas"]["Id"];
@@ -14616,6 +15087,426 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ServerRunnerProfileReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleet: {
+        parameters: {
+            query?: {
+                cursor?: components["schemas"]["Cursor"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleet"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    prepareSharedServerFleetInstaller: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetInstallerInput"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetInstaller"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    downloadSharedServerFleetInstaller: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                downloadId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Protected zero-argument installer */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    "Content-Disposition"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/x-sh": string;
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            412: components["responses"]["Precondition"];
+        };
+    };
+    planSharedServerFleetChange: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetChange"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleetPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                planId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact scoped review details */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetPlan"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleetRollout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                rolloutId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetRollout"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    submitSharedServerFleetOffer: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetOfferInput"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleetRunnerWork: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetRunnerWork"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    claimSharedServerFleetWork: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ServerFabricPlacementClaim"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServerFabricPlacementLease"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    recordSharedServerFleetObservation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetObservation"];
+            };
+        };
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetObservationReceipt"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleetExecutionPlan: {
+        parameters: {
+            query: {
+                placementId: components["schemas"]["Id"];
+            };
+            header: {
+                "Platfolio-Placement-Lease": string;
+            };
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetExecutionPlan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getSharedServerFleetWorkload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                workloadId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Authorized result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetWorkload"];
                 };
             };
             400: components["responses"]["Invalid"];

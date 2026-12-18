@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
-version: 0.1.28
+version: 0.1.29
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -98,6 +98,10 @@ bindings:
     exposedToProductClients: false
     authorization: Team setup codes for enrollment, registered key proof for the runner channel, and
       signed target-bound leases for work. Product clients have no machine operation mapping.
+  sharedServerFleet:
+    exposedToProductClients: false
+    authorization: Exact fleet runner proof for work, placement and observations. Verified installation delegation for workload submission and readback.
+    contributions: Only tools in the approved product manifest can be advertised. Resolve the active package and scoped role for each tool invocation. Bootstrap installers, runner state changes, consent, update assignments and fleet apply use their own interactive or machine bindings.
   serverRunnerInstallProtocol:
     audience: Linux Server runner installing a reviewed target on its owning hub or spoke
     exposedToProductClients: false
@@ -105,6 +109,11 @@ bindings:
       key proof is required for readiness, DNS challenges, placement offers, claims and progress.
       No machine operation mapping is exposed.
   browserOnly:
+    - prepareSharedServerFleetInstaller
+    - downloadSharedServerFleetInstaller
+    - prepareServerRunnerDiscoveryInstallers
+    - listServerRunnerDiscovery
+    - decideDiscoveredServerRunner
     - setServerRunnerTlsPolicy
     - setServerRunnerTlsOverride
     - prepareServerRunnerInstallers
@@ -2274,8 +2283,103 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner
+  platfolio_get_shared_server_fleet:
+    description: Read the authorized shared Server fleet and update status
+    audience: product
+    operationId: getSharedServerFleet
+    installation: both
+    contributionOwner: '@platfolio/server'
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SharedServerFleet }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runners
+  platfolio_plan_shared_server_fleet_change:
+    description: Preview fleet access, placement, adoption or recovery for human review
+    audience: product
+    operationId: planSharedServerFleetChange
+    installation: both
+    contributionOwner: '@platfolio/server'
+    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/SharedServerFleetChange }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-runners
+  platfolio_get_shared_server_fleet_rollout:
+    description: Read the verified and desired releases and per-server rollout state
+    audience: product
+    operationId: getSharedServerFleetRollout
+    installation: both
+    contributionOwner: '@platfolio/server'
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, rolloutId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        rolloutId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { teamId: path:teamId, rolloutId: path:rolloutId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SharedServerFleetRollout }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-fleet-update
   platfolio_list_server_fabrics:
-    description: List the team’s discovery fleet and retained named fabrics
+    description: Read the authorized historical fleet list during migration
     audience: product
     operationId: listServerFabrics
     installation: both
@@ -2306,7 +2410,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner-fabrics
   platfolio_get_server_fabric:
-    description: Read a fabric and its runner inventory
+    description: Read one authorized historical fleet record during migration
     audience: product
     operationId: getServerFabric
     installation: both
@@ -2330,73 +2434,6 @@ tools:
           properties:
             ok: { const: true }
             result: { $ref: openapi.yaml#/components/schemas/ServerFabricDetail }
-        - type: object
-          additionalProperties: false
-          required: [ ok, problem ]
-          properties:
-            ok: { const: false }
-            problem: { $ref: openapi.yaml#/components/schemas/Problem }
-    uiRoute: server-runner-fabric
-  platfolio_plan_server_runner_rollout:
-    description: >-
-      Preview a reviewed Server runner rollout for explicitly addressed or existing targets. Discovery starts with the browser’s
-      team-scoped installer. Discovery downloads, enrollment credentials, key fingerprints for approval, and approval actions
-      stay in the interactive setup flow.
-    audience: product
-    operationId: planServerRunnerRollout
-    installation: both
-    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-    inputSchema:
-      type: object
-      additionalProperties: false
-      required: [ teamId, fabricId, requestKey, input ]
-      properties:
-        teamId: { $ref: openapi.yaml#/components/schemas/Id }
-        fabricId: { $ref: openapi.yaml#/components/schemas/Id }
-        requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/ServerRunnerRolloutInput }
-    argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, requestKey: header:Idempotency-Key, input: body }
-    outputSchema:
-      oneOf:
-        - type: object
-          additionalProperties: false
-          required: [ ok, result ]
-          properties:
-            ok: { const: true }
-            result: { $ref: openapi.yaml#/components/schemas/Plan }
-        - type: object
-          additionalProperties: false
-          required: [ ok, problem ]
-          properties:
-            ok: { const: false }
-            problem: { $ref: openapi.yaml#/components/schemas/Problem }
-    uiRoute: server-runner-fabric
-  platfolio_plan_server_fabric_placement:
-    description: Preview automatic placement for an unplaced workload
-    audience: product
-    operationId: planServerFabricPlacement
-    installation: both
-    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
-    inputSchema:
-      type: object
-      additionalProperties: false
-      required: [ teamId, fabricId, requestKey, input ]
-      properties:
-        teamId: { $ref: openapi.yaml#/components/schemas/Id }
-        fabricId: { $ref: openapi.yaml#/components/schemas/Id }
-        requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/ServerFabricPlacementInput }
-    argumentBindings: { teamId: path:teamId, fabricId: path:fabricId, requestKey: header:Idempotency-Key, input: body }
-    outputSchema:
-      oneOf:
-        - type: object
-          additionalProperties: false
-          required: [ ok, result ]
-          properties:
-            ok: { const: true }
-            result: { $ref: openapi.yaml#/components/schemas/Plan }
         - type: object
           additionalProperties: false
           required: [ ok, problem ]
