@@ -148,18 +148,25 @@ test('enables worker adapters only once their exact approved bundles load on the
       assert.equal(railwayReads, 1, 'the packaged adapter fails at the sealed Vault');
       const legacy = { id: 'railway', revision: 'fixture', authorize() { return assert.fail('the legacy installer was called'); } };
       const hub = { kind: 'team', teamId } as const;
+      const warnings: string[] = [];
       const authorize = bindScopedRailwayAuthorization(legacy, {
         clientId: 'fixture-client', callback: 'https://hub.example.test/integrations/railway/callback',
         templateCode: 'fixture', templateDigest: 'fixture', revision: 'fixture',
-      }, runtime, async () => assert.fail('the disabled connection contacted Railway'));
+      }, runtime, async () => assert.fail('the disabled connection contacted Railway'), message => warnings.push(message));
       assert.equal(await authorizeInstallation(legacy, teamId), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub, changeId: randomUUID() })).kind, 'changed');
       const pending = await authorizeInstallation(legacy, teamId);
       assert.equal(new URL(pending!.url).searchParams.get('client_id'), 'fixture-client');
+      const projectConsent = await authorizeInstallation(legacy, teamId, {
+        id: 'fixture-spoke', projectId: 'fixture-project', workspaceId: 'fixture-workspace', name: 'starter-web', requested: ['production'],
+      });
+      assert.ok(projectConsent);
       assert.equal(await authorizeInstallation(legacy, 'other-team'), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub,
         changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
       await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
+      await assert.rejects(projectConsent.complete({ code: 'private-fixture', issuer: '', state: projectConsent.state, error: '' }), /Enable this Railway release/);
+      assert.deepEqual(warnings, ['Railway project reconnect failed: integration activation changed']);
       authorize();
     }
     const digest = 'sha256:' + 'a'.repeat(64);

@@ -11,7 +11,7 @@ export function authorizeInstallation(provider: InstallationProvider, teamId: st
 }
 
 export function bindScopedRailwayAuthorization(provider: InstallationProvider, config: RailwayInstallationConfig,
-  runtime: ReturnType<typeof runtimeIntegrations>, request: typeof fetch) {
+  runtime: ReturnType<typeof runtimeIntegrations>, request: typeof fetch, warn: (message: string) => void) {
   scoped.set(provider, async (teamId, target) => {
     const scope = { kind: 'team' as const, teamId };
     const name = '@platfolio/railway';
@@ -30,7 +30,10 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
         return outcome.result;
       }
       return { ...pending, async complete(input: Parameters<typeof pending.complete>[0]): Promise<InstallationAuthorization> {
-        const grant = await useGrant(() => pending.complete(input));
+        const grant = await useGrant(() => pending.complete(input)).catch((error: unknown) => {
+          if (target) warn('Railway project reconnect failed: ' + projectReconnectFailure(error));
+          throw error;
+        });
         const { recover, maintain, inspectRemoval, domains } = grant;
         return {
           expires: grant.expires, workspaces: grant.workspaces, ...(grant.project ? { project: grant.project } : {}),
@@ -44,4 +47,23 @@ export function bindScopedRailwayAuthorization(provider: InstallationProvider, c
     }).catch(() => undefined);
   });
   return () => { scoped.delete(provider); };
+}
+
+function projectReconnectFailure(error: unknown) {
+  // Provider errors can echo request data. Emit only fixed categories.
+  const message = error instanceof Error ? error.message : '';
+  switch (message) {
+    case 'Railway authorization was not completed': return 'callback rejected';
+    case 'Railway authorization expired or was refused': return 'token exchange refused';
+    case 'Railway did not authorize deployment': return 'token evidence rejected';
+    case 'Authorize only the original Railway project': return 'provider grant did not match the saved project';
+    case 'Could not verify the original Railway project': return 'provider project read-back was incomplete';
+    case 'The original project could not be verified': return 'provider project read-back did not match the saved project';
+    case 'The project contains an unexpected environment': return 'unexpected provider environment';
+    case 'The original production environment is missing': return 'production environment missing';
+    case 'Enable this Railway release or reconnect using the active release.': return 'integration activation changed';
+  }
+  if (/^railway (?:transport: )?authorizedInstallationProject\b/.test(message)) return 'provider grant lookup failed';
+  if (/^railway (?:transport: )?installationProject\b/.test(message)) return 'provider project lookup failed';
+  return 'verification failed';
 }
