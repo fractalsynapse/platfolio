@@ -1,8 +1,9 @@
+import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from './fleet/app-deployments.ts';
 import { queueFleetDecision } from './fleet/delegation.ts';
 import { applyFleetReview, reviewFleetChange, reviewInboundFleetOffer } from './fleet/review.ts';
 import { prepareFleetDownload, takeFleetDownload, verifyFleetLauncher } from './fleet/shared-fleet-installer.ts';
 import { admittedFleetRelease } from './fleet/admitted-release.ts';
-import { claimFleetOffer, convergeFleetRelease, fleetInventory, fleetPeerConfiguration, fleetRollout, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan } from './fleet/shared-server-fleet.ts';
+import { claimFleetOffer, convergeFleetRelease, fleetInventory, fleetPeerConfiguration, fleetRollout, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload } from './fleet/shared-server-fleet.ts';
 import { serverPayload, type ServerPayload } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import { openSshServerRunner } from './ssh.ts';
 import { serverConnection, serverDeployment, observedDeployment, type ServerConnection, type ServerDeployment } from './contract.ts';
@@ -49,7 +50,7 @@ function workspaceOrigins(name: string, suffix: string) {
 }
 
 export default defineRuntimeIntegration(() => ({
-  installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, fleetPeerConfiguration,
+  installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp, admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload, fleetPeerConfiguration,
     prepareFleetDownload, takeFleetDownload, verifyFleetLauncher, applyFleetReview, reviewFleetChange, queueFleetDecision, reviewInboundFleetOffer } },
   hosting: { connect, openSshServerRunner },
 }));

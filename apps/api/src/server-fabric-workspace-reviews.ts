@@ -6,6 +6,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { openFabricPlacement, placementCapacityIsCurrent, projectFabricPlacement } from '../../../integrations/server/src/fleet/server-fabric-placement.ts';
+import { projectFleetServer, submitFleetOffer } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { liveFabricBinding } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
 import { missing, stale, stamp, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
@@ -68,15 +69,16 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     const now = clock();
     for (const row of Object.values(managed.runners)) {
       if (row.target.fabricId !== fabricId || !row.receipt.bindingRevision) continue;
-      const binding = liveFabricBinding(row, now);
       const { runnerId, bindingRevision } = row.receipt;
-      const capacity = binding?.capacity;
+      const shared = managed.sharedFleet?.id === fabricId ? projectFleetServer(managed.sharedFleet, managed, runnerId, now) : undefined;
+      const binding = liveFabricBinding(row, now);
+      const capacity = shared?.capacity ?? binding?.capacity;
       const candidate = { runnerId, bindingRevision, ...(capacity ? { capacity } : {}) };
       let endpoints: Model['ServerSpokeOrigins'] | undefined;
       try { endpoints = active.origins(input.subject.name, row.target.workspaceDomain); } catch { /* DNS name cannot be placed here. */ }
       if (!endpoints || Object.values(jobs).some(job => job.state !== 'cancelled' && job.intent.reviewed.origins.site === endpoints!.site)) {
         candidates.push({ ...candidate, state: 'excluded', blocker: { code: 'provider_state_uncertain', message: 'This runner cannot use the reviewed workspace address.' } });
-      } else if (!binding?.ready || !capacity || !placementCapacityIsCurrent(capacity, now)) {
+      } else if (!(managed.sharedFleet?.id === fabricId ? shared?.state === 'ready' : binding?.ready) || !capacity || !placementCapacityIsCurrent(capacity, now)) {
         candidates.push({ ...candidate, state: 'excluded', blocker: { code: 'service_unreachable', message: 'Wait for a fresh runner heartbeat and verified TLS.' } });
       } else if (input.resources.cpuMillis > capacity.cpuCores * 1000 || input.resources.memoryBytes > capacity.memoryBytes ||
           input.resources.storageBytes > capacity.storageBytes) {
@@ -146,22 +148,30 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
       const teamId = plan.scope.teamId!;
       if (operator.claims.clientId !== 'platfolio-web' || await owner(teamId, operator.person.id) !== 200) return missing;
       const saved = await ledger.read(teamId);
-      const existing = saved.managed.placements[plan.id];
+      const existing = saved.managed.sharedFleet?.placements[plan.id] ?? saved.managed.placements[plan.id];
       if (existing) return reply(operation(review, existing, saved.jobs[existing.attempt?.assignment.placementId ?? '']?.intent.reviewed));
       const blocked = await canApprove(review, operator);
       if (blocked) return blocked;
       const body = await ledger.change(teamId, operator.person.id, ({ managed, jobs }, now) => {
         const details = plan.serverFabricPlacement;
         if (runnerFabric(managed, details.fabricId)?.revision !== details.fabricRevision) return;
-        if (Object.values(managed.placements).some(row => !row.cancelled && row.operationId !== plan.id &&
+        const fleet = managed.sharedFleet?.id === details.fabricId ? managed.sharedFleet : undefined;
+        const placements = fleet?.placements ?? managed.placements;
+        if (Object.values(placements).some(row => !row.cancelled && row.operationId !== plan.id &&
             row.review.fabricId === details.fabricId && row.review.subject.kind === 'workspace' && details.subject.kind === 'workspace' &&
             row.review.subject.name === details.subject.name)) return;
         const reserved = new Set(Object.values(jobs).filter(job => job.state !== 'cancelled').map(job => job.intent.reviewed.origins.site));
         if (Object.values(review.origins).some(origins => reserved.has(origins.site))) return;
-        if (!openFabricPlacement(managed.placements, plan.id, { scope: { installationId: hubId, installationRole: 'hub', teamId },
-          planDigest: plan.digest, pin: plan.proposed, review: details, workspace: { spokeId: plan.scope.spokeId!, approvalId,
-            adapterRevision: review.revision, installer: review.installer, origins: review.origins } }, now)) return;
-        return operation(review, managed.placements[plan.id]!);
+        const scope = { installationId: hubId, installationRole: 'hub', teamId } as const;
+        const workspace = { spokeId: plan.scope.spokeId!, approvalId,
+          adapterRevision: review.revision, installer: review.installer, origins: review.origins };
+        if (fleet) {
+          const queued = submitFleetOffer(fleet, scope, { delegationId: fleet.id, operationId: plan.id, workloadId: workspace.spokeId,
+            planDigest: plan.digest, servicePlanDigest: details.servicePlanDigest, requirements: details.resources,
+            desiredPin: plan.proposed }, details, now, undefined, workspace);
+          if (!('body' in queued)) return;
+        } else if (!openFabricPlacement(placements, plan.id, { scope, planDigest: plan.digest, pin: plan.proposed, review: details, workspace }, now)) return;
+        return operation(review, placements[plan.id]!);
       });
       return body ? reply(body) : stale;
     },
@@ -169,7 +179,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
       const team = review.plan.scope.teamId!;
       if (review.plan.scope.installationId !== hubId || await owner(team, actor) !== 200) return;
       const saved = await ledger.read(team);
-      const row = saved.managed.placements[review.plan.id];
+      const row = saved.managed.sharedFleet?.placements[review.plan.id] ?? saved.managed.placements[review.plan.id];
       if (row) return reply(operation(review, row, saved.jobs[row.attempt?.assignment.placementId ?? '']?.intent.reviewed));
     },
   };

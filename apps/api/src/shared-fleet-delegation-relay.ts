@@ -5,6 +5,7 @@ import type { KernelContext } from '@platfolio/kernel';
 import { verifyMarketplaceExtension } from '@platfolio/workspaces/marketplace-enrollment';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { acceptFleetDelegation, recordFleetDecision, verifyFleetDecision } from '../../../integrations/server/src/fleet/delegation.ts';
+import type { readFleetWorkload } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
   fleetDelegationSigner, runnerDocumentDigest, runnerRawKey, verifyFleetDelegationDecision, type RunnerSchemas as Model,
@@ -12,7 +13,8 @@ import {
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 
-const operations = ['listSharedServerFleetDelegationDecisions', 'recordSharedServerFleetDelegationDecision'] as const;
+const operations = ['listSharedServerFleetDelegationDecisions', 'recordSharedServerFleetDelegationDecision', 'getSharedServerFleetWorkload'] as const;
+type ReadWorkload = typeof readFleetWorkload;
 type Scope = Model['ServerRunnerIssuerScope'];
 type Decision = Model['SharedServerFleetDelegationDecision'];
 type Claims = Model['SharedServerFleetDelegationDecisionClaims'];
@@ -34,7 +36,7 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
       throw new Error('Fleet delegation must use the reviewed installation bridge');
     }
     const path = operationPath(contract.base, operation);
-    const method = name === operations[0] ? 'GET' : 'POST';
+    const method = name === operations[1] ? 'POST' : 'GET';
     const parameters = declaredParameters(contract.api, operation);
     const idempotency = parameters.find(parameter => parameter.in === 'header' && parameter.name === 'Idempotency-Key');
     return { method, path, async request(request: Request, groups: Groups) {
@@ -47,16 +49,33 @@ export function bindSharedFleetDelegationRelay(contract: ProductContract, { stor
       const raw = await request.text();
       const requestKey = request.headers.get('Idempotency-Key') ?? undefined;
       if (idempotency && !validateAgainst(contract.api, idempotency.schema, requestKey).ok || method === 'GET' && raw) return productProblem(400);
-      const grant = verifyMarketplaceExtension(secret, api, token, { method, path, cursor, requestKey, body: method === 'POST' ? raw : undefined });
+      const requestPath = new URL(request.url).pathname;
+      const grant = verifyMarketplaceExtension(secret, api, token, { method, path: requestPath, cursor, requestKey, body: method === 'POST' ? raw : undefined });
       if (!grant) return productProblem(401);
       const { hubTeamId, spokeId, registryDigest } = grant;
       try {
         const source = await store.readMarketplaceLinkRevision(hubTeamId, spokeId);
         if (source !== registryDigest) return productProblem(404);
         const body = await runtime.use({ kind: 'team', teamId: hubTeamId }, '@platfolio/server', 'api', 'installation',
-          async (_, pin) => {
+          async (binding, pin) => {
             const release = await store.runtimeIntegrations.release(pin.releaseId);
             if (!release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds.includes(name)) return;
+            if (name === 'getSharedServerFleetWorkload') {
+              const managed = (await state.read(hubTeamId)).managed;
+              const { fleetId, workloadId } = parsed.input.path as { fleetId: string; workloadId: string };
+              const fleet = managed.sharedFleet;
+              if (fleet?.id !== fleetId || fleet.activationRevision !== pin.revision) return { status: 404 } as const;
+              const workload = fleet.workloads[workloadId];
+              const approval = workload && managed.fleetDelegationRelay?.[runnerDocumentDigest([fleet.id, workload.delegationId])];
+              const scope = workload?.consumer;
+              const approved = scope && scope.installationRole === 'spoke' && scope.installationId === spokeId &&
+                approval?.acceptance && !approval.revocation && approval.consumerLink === runnerDocumentDigest([scope, source]) &&
+                fleet.delegations[workload.delegationId]?.state === 'active';
+              if (!approved) return { status: 404 } as const;
+              const read = (binding as { fleet?: { readFleetWorkload?: ReadWorkload } }).fleet?.readFleetWorkload;
+              const found = read?.(fleet, scope, workloadId, Date.now());
+              return found ? { status: 200, body: found } as const : { status: 404 } as const;
+            }
             if (method === 'GET') {
               const managed = (await state.read(hubTeamId)).managed;
               const items = new Map<string, { id: string; decision: Decision; }>();

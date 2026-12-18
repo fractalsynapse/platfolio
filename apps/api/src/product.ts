@@ -1,3 +1,4 @@
+import { bindSharedFleetApps } from './shared-fleet-apps.ts';
 import { bindSharedFleetDelegationRelay } from './shared-fleet-delegation-relay.ts';
 import { bindSharedFleetReviews } from './shared-fleet-reviews.ts';
 import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
@@ -14,7 +15,7 @@ import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts
 import { appBucketInputs, appIntegrationEvidence, appProviderProblem, serverConnectionInfo, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
-import type { ReviewAppIntegrations } from '../../../packages/deployments/src/deployment-reviews.ts';
+import type { DeploymentReview, ReviewAppIntegrations } from '../../../packages/deployments/src/deployment-reviews.ts';
 import { codexRuntimeDriver } from './codex-runtime-driver.ts';
 import { privateIntegrationNpmIntake } from './private-integration-npm.ts';
 import { installationIntegrationDriver } from './installation-integration-driver.ts';
@@ -176,6 +177,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const worker = customer && customerLaunch(customer, fetchKeys);
       const readServerConnection = async (teamId: string, appId?: string, metadataOnly = false) => {
         if (!integrationRuntime || !worker || teamId !== customer?.teamId) return;
+        const fleet = await fleetApps?.connection(appId);
+        if (fleet) return fleet;
         const response = await worker.call(metadataOnly ? 'server-connection-info' : 'hosting-server-connection', undefined, appId);
         if (!response.ok) return;
         const info = serverConnectionInfo.safeParse(response.body).data;
@@ -190,7 +193,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const required = [...(plan.provider === 'server' ? ['server' as const] : []),
           ...(appBucketInputs(plan).length ? ['cloudflare' as const] : [])];
         let evidence: AppIntegrationEvidence = {};
+        let placement: Awaited<ReturnType<ReviewAppIntegrations>>['placement'];
         for (const adapter of required) {
+          if (adapter === 'server' && target.workspaceId?.startsWith('fleet-')) {
+            const selection = await fleetApps?.review(target, plan);
+            if (!selection) return { blocker: { code: 'provider_unavailable',
+              message: 'Check that the Server fleet has an eligible runner and supports the reviewed services.' } };
+            evidence = { ...evidence, ...selection.evidence };
+            placement = selection.placement;
+            continue;
+          }
           if (adapter === 'cloudflare' && plan.provider === 'railway') {
             const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
             if (!railway?.ok) return { blocker: { code: 'unsupported_capability',
@@ -206,9 +218,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           }
           evidence = { ...evidence, ...selected };
         }
-        return { evidence };
+        return { evidence, ...(placement ? { placement } : {}) };
       };
-      async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget, plan: InfraPlan) {
+      async function serverApp(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget, plan: InfraPlan, review?: DeploymentReview) {
+        if (target.workspaceId?.startsWith('fleet-')) return fleetApps?.execute(mode, target, plan, review);
         const response = await worker?.call('hosting-app-provider', { adapter: 'server', mode, target, plan });
         if (response?.ok) return mode === 'rollback-check' ? true as const : StateSnapshotSchema.safeParse(response.body).data;
       }
@@ -242,6 +255,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
           artifact => acceptsProductContribution(artifact.evidence.manifest)) : undefined;
+      const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
+        customer.teamId, apiOrigin, fetchKeys);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
       const railwayInstaller = config.installation && context.infra.installation('railway')?.workspace;
       const stopRailway = integrationRuntime && config.installation && railwayInstaller &&
@@ -464,7 +479,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const sharedFleetBridge = (() => {
         if (!runnerSigningKey || !integrationRuntime) return [];
         try {
-          return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey));
+          return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
+            customer && worker ? async (lease, recipe, input) => {
+              if (recipe.scope.installationId !== id || recipe.scope.teamId !== customer.teamId ||
+                  recipe.environment !== 'staging' && recipe.environment !== 'production') return;
+              const result = await worker.call('hosting-fleet-sealed-inputs', { teamId: recipe.scope.teamId, appId: recipe.appId,
+                environment: recipe.environment, assignmentId: lease.id, placementId: lease.placementId, operationId: lease.operationId,
+                servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt, ephemeralPublicKey: input.ephemeralPublicKey,
+                inputs: recipe.inputs }, recipe.appId);
+              if (result.ok) return result.body;
+            } : undefined);
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];

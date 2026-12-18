@@ -6,7 +6,7 @@ import type { BootConfig } from '@platfolio/control-plane';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { cancelRunnerJob, queueRunnerJob, runnerJobState, runnerWorkspace, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
-import { workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
+import { queueFleetWorkspaceSuccessor, workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
 import { missing, presentRunner, stamp, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -193,10 +193,11 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
         const runnerId = plan.serverSpoke.placement.runnerId;
         const managed = plan.serverSpoke.action !== 'launch' && rows.managed.runners[runnerId];
         const target = rows.runners[runnerId]?.runner ?? (managed ? workspaceFabricRunner(managed, now) : undefined);
-        return queueRunnerJob(rows, {
-          id: plan.id, operationId: plan.id, scope: { hubId, teamId }, spokeId: plan.scope.spokeId!, runnerId: plan.serverSpoke.placement.runnerId,
-          planDigest: plan.digest, approvalId: approval, reviewed: plan.serverSpoke, ...(plan.expected ? { expected: plan.expected } : {}),
-        }, review.adapterRevision, now, target);
+        const intent = { id: plan.id, operationId: plan.id, scope: { hubId, teamId }, spokeId: plan.scope.spokeId!, runnerId,
+          planDigest: plan.digest, approvalId: approval, reviewed: plan.serverSpoke, ...(plan.expected ? { expected: plan.expected } : {}) };
+        return rows.managed.sharedFleet?.workloads[intent.spokeId]
+          ? queueFleetWorkspaceSuccessor(rows, intent, review.adapterRevision, now, target)
+          : queueRunnerJob(rows, intent, review.adapterRevision, now, target);
       });
       return work ? operationReply(work) : unavailable;
     },

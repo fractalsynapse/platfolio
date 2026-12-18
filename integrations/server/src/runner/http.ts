@@ -61,14 +61,19 @@ export class FleetHttpError extends Error {
 
 export function fleetRunnerHttp(api: string, contract: SpecDocument,
   binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
-  return async (name: string, endpoint: 'work' | 'claims' | 'observations', input?: object, requestKey?: string) => {
-    const path = '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
+  return async (name: string, endpoint: 'work' | 'claims' | 'observations' | 'plan' | 'recipe' | 'inputs',
+    input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string }) => {
+    const prefix = '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
       '/runners/' + encodeURIComponent(binding.runnerId) + '/' + endpoint;
+    const url = new URL(prefix, api);
+    if (review) url.searchParams.set('placementId', review.placementId);
+    if (review?.link && new URL(review.link).href !== url.href) throw new Error('The approved recipe link does not address this runner and lease');
+    const path = url.pathname + url.search;
     const body = input ? JSON.stringify(input) : '';
     const method = input ? 'POST' : 'GET';
     const proof = writeFleetRunnerProof({ method, path, body, ...(requestKey ? { requestKey } : {}) }, binding, api, key, Date.now());
-    const response = await fetch(new URL(path, api), { method, redirect: 'error', signal: AbortSignal.timeout(12_000),
-      headers: { authorization: 'Bearer ' + proof, ...(input ? { 'Content-Type': 'application/json' } : {}),
+    const response = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(12_000),
+      headers: { authorization: 'Bearer ' + proof, ...(review ? { 'Platfolio-Placement-Lease': review.signedAssignment } : {}), ...(input ? { 'Content-Type': 'application/json' } : {}),
         ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(input ? { body } : {}) });
     if (!response.ok) throw new FleetHttpError(response.status);
     const value: unknown = await response.json();

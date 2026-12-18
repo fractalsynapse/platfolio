@@ -17,6 +17,7 @@ export type WorkspaceFabricExecution = {
   adapterRevision: string;
   installer: Model['ServerSpokeInstaller'];
   origins: Record<string, Model['ServerSpokeOrigins']>;
+  change?: { action: 'update' | 'rollback'; expected: Model['Pin']; recoveryPoint?: Model['ServerRunnerRecoveryPoint'] };
 };
 
 const leaseLifetime = 120_000;

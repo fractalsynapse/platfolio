@@ -138,18 +138,29 @@ export async function composeServerProxy(directory: string, settings: ProxySetti
 
 
 async function verifyProxyListener(settings: ProxySettings, port: number, certificate: Buffer) {
-  const leaf = new X509Certificate(certificate).raw;
-  const host = 'platfolio-check.' + settings.domain;
+  await verifyProxyResponse(settings, port, certificate, 'platfolio-check.' + settings.domain, '/', code => code === 404);
+}
+
+export async function verifyFleetAppIngress(settings: ProxySettings, host: string, healthPath: string) {
+  const { cert } = await readIngressCertificate(settings);
+  await verifyProxyResponse(settings, 443, cert, host, healthPath, code => code >= 200 && code < 300);
+}
+
+async function verifyProxyResponse(settings: ProxySettings, port: number, certificate: Buffer, host: string, path: string,
+  expectedStatus: (code: number) => boolean) {
+  const presented = new X509Certificate(certificate);
+  if (!presented.checkHost(host, { subject: 'never' })) throw new Error('The Server certificate does not cover the approved hostname');
   const deadline = Date.now() + 10_000;
   do {
     const verified = await new Promise<boolean>(resolve => {
-      // This health probe connects directly to the local listener and pins the exact leaf bytes.
-      const probe = request({ host: settings.listenAddress, port, servername: host, headers: { Host: host },
+      // Connect to the host-owned listener and pin the exact configured certificate leaf.
+      const probe = request({ host: settings.listenAddress, port, servername: host, headers: { Host: host }, path,
         rejectUnauthorized: false, signal: AbortSignal.timeout(1500) }, response => {
         response.resume();
-        resolve(response.statusCode === 404 && probe.socket === response.socket &&
-          'getPeerCertificate' in response.socket &&
-          leaf.equals((response.socket as import('node:tls').TLSSocket).getPeerCertificate().raw ?? Buffer.alloc(0)));
+        const socket = response.socket as import('node:tls').TLSSocket;
+        resolve(expectedStatus(response.statusCode ?? 0) && probe.socket === socket &&
+          typeof socket.getPeerCertificate === 'function' &&
+          presented.raw.equals(socket.getPeerCertificate().raw ?? Buffer.alloc(0)));
       });
       probe.once('error', () => resolve(false));
       probe.end();
@@ -157,5 +168,5 @@ async function verifyProxyListener(settings: ProxySettings, port: number, certif
     if (verified) return;
     await wait(200);
   } while (Date.now() < deadline);
-  throw new Error('The independent Server proxy did not serve its expected TLS certificate');
+  throw new Error('The Server proxy did not verify the approved HTTPS endpoint');
 }

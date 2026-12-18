@@ -5,13 +5,17 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
+import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
+import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
   activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
-  newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetWorkload, submitFleetOffer,
+  newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
-  readFleetRunnerProof, runnerDiscoveryPlatforms, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
+  readFleetRunnerProof, runnerDiscoveryPlatforms, runnerDocumentDigest, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
   writeFleetRunnerProof, type RunnerSchemas as Model,
 } from '../src/fleet/server-runner-wire.ts';
 
@@ -48,17 +52,17 @@ function observation(installation = previous, observed = now): Model['SharedServ
     proxy: { state: 'verified', observedAt: stamp(observed), imageDigest: installation.release.proxyDigest, configurationDigest: digest('e') } };
 }
 
-function enrolled() {
+function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   const state = managedServerRunners();
-  const fleet = newSharedServerFleet(hub);
+  const fleet = newSharedServerFleet(scope);
   const host = { hostname: 'cp1.example', workspaceDomain: 'cp1.example', distribution: 'debian',
     distributionVersion: '13', architecture: 'x86_64', runnerVersion: previous.release.version } as const;
   state.runners[runnerId] = {
     key: 'fixture',
-    receipt: { runnerId, scope: hub, targetId: 'target', fingerprint: 'fingerprint', installProfileDigest: digest('a'),
+    receipt: { runnerId, scope, targetId: 'target', fingerprint: 'fingerprint', installProfileDigest: digest('a'),
       state: 'ready', bindingRevision: 1 },
     host, receiptEvidenceAt: now,
-    target: { targetId: 'target', scope: hub, fabricId: fleet.id, label: 'cp1', hostname: host.hostname,
+    target: { targetId: 'target', scope, fabricId: fleet.id, label: 'cp1', hostname: host.hostname,
       workspaceDomain: host.workspaceDomain, privateAddress: '10.0.0.10', tlsPolicyRevision: 1,
       tls: { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' },
       package: previous.native['debian-x86_64']!, issuer: localhost, api: localhost,
@@ -139,6 +143,70 @@ test('a runner can read only the retained plan for its acknowledged, current pla
   const revoked = structuredClone(state);
   revoked.runners[runnerId]!.receipt.state = 'revoked';
   assert.equal(readFleetExecutionPlan(fleet, revoked, runnerId, lease.placementId, lease, now + 1000).status, 403);
+});
+
+test('the spoke reviews, leases, and rolls back an exact app recipe on the serving placement', async () => {
+  const { fleet, state } = enrolled(spoke);
+  const appId = randomUUID();
+  const snapshots = [
+    { image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('1'), digest: digest('1') },
+    { image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('2'), digest: digest('2') },
+  ];
+  const initial = samplePlan().environments[1]!;
+  const target: HostingTarget = { id: appId, teamId: spoke.teamId, name: 'starter-web', provider: 'server', workspaceId: fleet.id };
+
+  async function deploy(revision: number, time: number, prior?: string, rollback = false) {
+    const capacity = { ...observation(previous, time).capacity, memoryBytes: 16 * 1024 ** 3, storageBytes: 64 * 1024 ** 3,
+      availableStorageBytes: 64 * 1024 ** 3 - 1000 };
+    const sample = { ...observation(previous, time), capacity };
+    assert.equal(observeFleetRunner(fleet, state, runnerId, sample, false, time).status, 200);
+    const image = snapshots[revision]!;
+    const plan = samplePlan({ provider: 'server', teamId: spoke.teamId, instanceId: appId, planHash: 'revision-' + revision, environments: [{
+      ...initial, databases: [], services: [{ ...initial.services[0]!, ...image, secrets: [{ name: 'WEBHOOK_KEY', source: 'customer-held' }] }],
+    }] });
+    const selected = reviewFleetApp(fleet, state, target, plan, previous.release.bundleDigest, 1, time);
+    assert.ok(selected);
+    const approved = { id: randomUUID(), digest: digest('4'), proposed: { kind: 'source' as const, digest: image.digest, sourceCommit: String(revision + 1).repeat(40), composeDigest: digest('b') },
+      serverFabricPlacement: selected.placement };
+    assert.equal(canRollbackFleetApp(fleet, approved), rollback);
+    const reviewed = { ...target, appIntegrations: selected.evidence, serverOperation: { id: approved.id, ...(prior ? { previous: prior } : {}) } };
+    assert.equal(queueFleetApp(fleet, reviewed, plan, approved, localhost, rollback, time), true);
+    assert.equal(queueFleetApp(fleet, reviewed, plan, approved, localhost, rollback, time), undefined);
+    const [offer] = listFleetOffers(fleet, state, runnerId, time);
+    assert.ok(offer);
+    const claimed = claimFleetOffer(fleet, state, runnerId, { bindingRevision: 1, offerId: offer.id, planDigest: offer.planDigest,
+      round: offer.round, capacity }, 'claim-' + approved.id, time);
+    assert.ok('body' in claimed);
+    assert.equal(readFleetRecipe(fleet, state, runnerId, claimed.body.placementId, claimed.body, time).status, 412);
+    const begun = observeFleetRunner(fleet, state, runnerId, { ...sample,
+      deployment: { assignmentId: claimed.body.id, sequence: 1, state: 'started' } }, false, time);
+    const started = 'body' in begun ? begun.body.deployment?.assignment : undefined;
+    assert.ok(started);
+    const wrong = { ...started, scope: outsider };
+    assert.equal(readFleetRecipe(fleet, state, runnerId, started.placementId, wrong, time).status, 412);
+    const recipe = readFleetRecipe(fleet, state, runnerId, started.placementId, started, time);
+    assert.ok('body' in recipe);
+    assert.equal(recipe.body.recipe.services[0]?.image, image.image);
+    assert.deepEqual(recipe.body.recipe.inputs.map(input => input.variable), ['WEBHOOK_KEY']);
+    const report = { ...sample, deployment: { assignmentId: started.id, sequence: 2, state: 'verified' as const,
+      observedDigest: started.servicePlanDigest } };
+    assert.equal(await observeFleetApp(fleet, state, reviewed, plan, approved.id, time, async () => false), 'pending');
+    assert.equal(observeFleetRunner(fleet, state, runnerId, report, false, time).status, 409);
+    assert.equal(observeFleetRunner(fleet, state, runnerId, report, true, time).status, 200);
+    const snapshot = await observeFleetApp(fleet, state, reviewed, plan, approved.id, time, async () => false);
+    assert.equal(typeof snapshot === 'object' && snapshot.services[0]?.deployedDigest, image.digest);
+    return { operation: approved.id, placement: started.placementId, digest: started.servicePlanDigest };
+  }
+
+  const original = await deploy(0, now);
+  const updated = await deploy(1, now + 1000, original.digest);
+  const restored = await deploy(0, now + 2000, updated.digest, true);
+  assert.equal(original.placement, updated.placement);
+  assert.equal(updated.placement, restored.placement);
+  assert.equal(original.digest, restored.digest);
+  assert.equal(fleet.placements[original.operation]?.released, true);
+  assert.equal(fleet.placements[updated.operation]?.released, true);
+  assert.equal(fleet.placements[restored.operation]?.verified, true);
 });
 
 test('a signed update belongs to one host and generation and can rejoin only after the pinned version verifies', () => {
@@ -471,14 +539,47 @@ test('the fleet attests only the current approved host address and withdraws rev
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer: { ...peer, endpoint: 'https://10.0.0.11:' + fleetPeerPort } },
     false, instant).status, 422);
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer }, false, instant).status, 200);
-  const routes = fleetPeerConfiguration(fleet, state, runnerId, instant);
-  assert.deepEqual(routes?.approvedPeers, [peer]);
+  const allowed = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', consumer: spoke, expectedRevision: fleet.revision });
+  assert.ok('body' in allowed);
+  assert.equal(changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', expectedRevision: fleet.revision,
+    delegationId: allowed.body.id }).status, 200);
+  const recipe: Model['SharedServerFleetAppRecipe'] = { kind: 'app_environment', appId: randomUUID(), scope: spoke, environment: 'staging',
+    releaseId: 'reviewed-release', services: [{ name: 'web', image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('1'),
+      cpuMillis: 6000, memoryBytes: 16000, volumes: [], environment: {}, privatePort: 8080, healthPath: '/healthz' }], inputs: [] };
+  const servicePlanDigest = runnerDocumentDigest(recipe);
+  const review: Model['ServerFabricPlacementPlan'] = { fabricId: fleet.id, fabricRevision: fleet.revision, resources,
+    subject: { kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId },
+    policy: 'first_eligible', servicePlanDigest, integrationDigest: previous.release.bundleDigest, serviceNames: ['web'],
+    candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }] };
+  const submission = submitFleetOffer(fleet, spoke, { workloadId: 'starter-web', delegationId: allowed.body.id, operationId: 'app-placement',
+    desiredPin: { kind: 'source', digest: digest('1'), sourceCommit: 'a'.repeat(40), composeDigest: digest('1') }, requirements: resources,
+    planDigest: digest('f'), servicePlanDigest }, review, instant, { recipe, plan: { rel: 'execution-recipe', href: localhost }, scopedInputRefs: [] });
+  assert.equal(submission.status, 201);
+  const [offer] = listFleetOffers(fleet, state, runnerId, instant);
+  assert.ok(offer);
+  const claim = claimFleetOffer(fleet, state, runnerId, { offerId: offer.id, round: offer.round, planDigest: offer.planDigest, bindingRevision: 1,
+    capacity: report.capacity }, 'peer-app-claim', instant);
+  assert.ok('body' in claim);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report,
+    deployment: { assignmentId: claim.body.id, sequence: 1, state: 'started' } }, false, instant).status, 200);
   const other = randomUUID();
   state.runners[other] = structuredClone(state.runners[runnerId]!);
   state.runners[other]!.receipt.runnerId = other;
+  assert.deepEqual(fleetPeerConfiguration(fleet, state, other, instant)?.entries, []);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report,
+    deployment: { assignmentId: claim.body.id, sequence: 2, state: 'verified', observedDigest: servicePlanDigest } }, true, instant).status, 200);
+  const routes = fleetPeerConfiguration(fleet, state, runnerId, instant);
+  assert.deepEqual(routes?.approvedPeers, [peer]);
+  assert.deepEqual(routes?.entries, []);
+  const remote = fleetPeerConfiguration(fleet, state, other, instant);
+  assert.deepEqual(remote?.entries.map(({ host, backend, placementId }) => ({ host, backend, placementId })), [{
+    host: fleetAppHostname(spoke, recipe.appId, 'staging', state.runners[runnerId]!.target.workspaceDomain),
+    backend: peer.endpoint, placementId: claim.body.placementId,
+  }]);
   state.runners[runnerId]!.receipt.state = 'revoked';
   assert.equal(fleetPeerConfiguration(fleet, state, runnerId, instant), undefined);
   const nextRoutes = fleetPeerConfiguration(fleet, state, other, instant);
   assert.equal(nextRoutes?.revision, (routes?.revision ?? 0) + 1);
   assert.deepEqual(nextRoutes?.approvedPeers, []);
+  assert.deepEqual(nextRoutes?.entries, []);
 });

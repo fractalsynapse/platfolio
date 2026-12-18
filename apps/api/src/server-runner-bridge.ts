@@ -80,7 +80,8 @@ export function serverRunnerBridge(contract: ProductContract, state: ReturnType<
                     original.intent.runnerId !== runner.id) return { status: 404 };
                 return reportRunnerJob(ledger, runner, jobId, report, active, requestKey!, now);
               }
-              const assigned = Object.values(ledger.managed.placements).some(row => row.attempt && row.attempt.assignment.id === requestKey &&
+              const assigned = [...Object.values(ledger.managed.placements), ...Object.values(ledger.managed.sharedFleet?.placements ?? {})]
+                .some(row => row.workspace && row.attempt && row.attempt.assignment.id === requestKey &&
                 row.attempt.assignment.runnerId === sub);
               const claim = assigned ? claimFabricWorkspaceJob(ledger, runner, active, requestKey!, now) :
                 claimRunnerJob(ledger, runner, active, requestKey!, now);

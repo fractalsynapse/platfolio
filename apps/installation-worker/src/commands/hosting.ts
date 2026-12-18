@@ -1,5 +1,6 @@
 import { customerDeploymentCommands } from '@platfolio/deployments/hosting/customer-deployment-commands';
 import { releaseSwitchBlockers } from '../../../../packages/contracts/src/marketplace-release-update.ts';
+import { sealServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { recoveryBlockers } from '../../../../packages/contracts/src/marketplace-recovery.ts';
 import { runPrivateImageChange } from '@platfolio/deployments/hosting/private-railway-execution';
 import { registryAlias } from '../runtime.ts';
@@ -19,6 +20,19 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
   bind: Parameters<typeof customerDeploymentCommands>[2]) {
   const { hosting, gatewayOrigin, registryRetention, bao, team } = dependencies;
   const deploy = customerDeploymentCommands(team, hosting, bind, bao);
+  on('hosting-fleet-sealed-inputs', async ({ body }, reply) => {
+    const { teamId, appId, environment, inputs, ephemeralPublicKey, assignmentId, expiresAt, placementId, operationId, servicePlanDigest } = body;
+    if (team !== teamId || Date.parse(expiresAt) <= Date.now()) return reply(404, null);
+    const values: Record<string, string> = {};
+    for (const { ref, service, variable } of inputs) {
+      const value = await bao.appSecrets.read({ appId, environment, name: variable }, service);
+      if (!value) return reply(422, null);
+      values[ref] = value;
+    }
+    const sealedInputs = await sealServiceBindingCredential({ id: assignmentId, algorithm: 'x25519-sealed-box-v1', publicKey: ephemeralPublicKey },
+      { assignmentId, placementId, operationId, servicePlanDigest, expiresAt, teamId, appId, environment, values });
+    return reply(200, { placementId, operationId, servicePlanDigest, expiresAt, sealedInputs });
+  });
   on('hosting-staging-release', async (command, reply) => {
     const { target, plan, previous, bindingVariables, recovery, readOnly } = command.body;
     try { reply(200, await hosting.switchStagingRelease(target, plan, previous, bindingVariables, recovery, readOnly)); }

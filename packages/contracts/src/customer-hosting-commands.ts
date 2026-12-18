@@ -326,6 +326,13 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   })),
   command('hosting-server-connection', empty),
   command('server-connection-info', empty),
+  command('hosting-fleet-sealed-inputs', z.strictObject({
+    teamId: z.string().max(160), appId: z.string().max(160), environment: z.enum(['staging', 'production']),
+    assignmentId: z.uuid(), operationId: z.uuid(), placementId: z.uuid(), servicePlanDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    expiresAt: z.iso.datetime({ offset: true }), ephemeralPublicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    inputs: z.array(z.strictObject({ ref: z.string().regex(/^input-[a-f0-9]{64}$/), service: z.string().regex(/^[a-z0-9-]{1,160}$/),
+      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(100),
+  })),
   command('hosting-app-provider', z.strictObject({
     adapter: z.enum(['server', 'cloudflare', 'railway']),
     mode: z.enum(['preview', 'apply', 'observe', 'redeploy', 'rollback-check', 'rollback']),
