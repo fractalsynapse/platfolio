@@ -473,7 +473,8 @@ routes:
       The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
       proxy health and the installed and desired release. Add server prepares a private zero-argument download.
       Bootstrap the updater on an existing runner through its own reviewed download. Review the terminal fingerprint
-      in the owner browser. Delegated installations see their allowed scope and cannot add or approve hosts.
+      in the owner browser. Discovered, approved runners establish their private peer identity automatically.
+      Delegated installations see their allowed scope and cannot add or approve hosts.
   server-fleet-review:
     label: Review Server fleet change
     path: /dashboard/teams/{teamSlug}/connections/server-runners/reviews/{planId}

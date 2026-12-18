@@ -6057,6 +6057,8 @@ export interface components {
             intent: components["schemas"]["SharedServerFleetChange"];
             release?: components["schemas"]["SharedServerFleetRelease"];
             placement?: components["schemas"]["ServerFabricPlacementPlan"];
+            /** @description Exact verified inbound offer included in the consumer’s interactive approval digest. */
+            delegationOffer?: components["schemas"]["SharedServerFleetDelegationOffer"];
             affectedWorkloads: components["schemas"]["ContributionNames"];
             blockers: components["schemas"]["Issue"][];
         };
@@ -6112,6 +6114,8 @@ export interface components {
             fleetId: components["schemas"]["Id"];
             runnerId: components["schemas"]["Id"];
             revision: components["schemas"]["ServerRunnerRevision"];
+            /** @description Exact current public peer identities. Apply this trust set together with the matching route revision. Drop revoked or replaced bindings. */
+            approvedPeers?: components["schemas"]["SharedServerFleetPeer"][];
             entries: {
                 host: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
                 placementId: components["schemas"]["Id"];
@@ -6119,6 +6123,15 @@ export interface components {
                 backendIdentity: components["schemas"]["Id"];
                 placementRevision: components["schemas"]["ServerRunnerRevision"];
             }[];
+        };
+        /** @description Use the runner's outbound signed observation to submit its public peer certificate. The fleet owner attests the endpoint through the approved discovery address and current runner binding before distributing it in a signed route revision. Clients verify the exact backend leaf, server name and private endpoint. Runners hold their own private keys. The stable entry proxy uses mutually authenticated HTTPS for private forwarding. */
+        SharedServerFleetPeer: {
+            runnerId: components["schemas"]["Id"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            endpoint: components["schemas"]["ServerRunnerHttpsUrl"];
+            serverName: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            /** @description Canonical base64 DER for the host-generated public leaf certificate. */
+            certificate: string;
         };
         /** @description Deliver assignments to all registered runners after exact interactive activation. Fetch the current generation and renew unclaimed expiring assignments after reconnect. Drain existing deployment writes before local apply. Allow an authorized local fallback only to the retained verified previous package. */
         SharedServerFleetUpdateAssignment: {
@@ -6142,6 +6155,8 @@ export interface components {
         SharedServerFleetObservation: {
             bindingRevision: components["schemas"]["ServerRunnerRevision"];
             observedAt: components["schemas"]["Timestamp"];
+            /** @description Publish or rotate the local public peer identity. Verify the reported listener against approved discovery and the request signer. */
+            peer?: components["schemas"]["SharedServerFleetPeer"];
             capacity: components["schemas"]["ServerRunnerObservedCapacity"];
             proxy: components["schemas"]["SharedServerFleetProxyObservation"];
             artifactDigest: components["schemas"]["Digest"];

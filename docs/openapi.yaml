@@ -13869,6 +13869,9 @@ components:
         intent: { $ref: "#/components/schemas/SharedServerFleetChange" }
         release: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         placement: { $ref: "#/components/schemas/ServerFabricPlacementPlan" }
+        delegationOffer:
+          $ref: "#/components/schemas/SharedServerFleetDelegationOffer"
+          description: Exact verified inbound offer included in the consumer’s interactive approval digest.
         affectedWorkloads: { $ref: "#/components/schemas/ContributionNames" }
         blockers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Issue" } }
       description: Immutable review details covered by the shared Plan digest. Resolve owner and delegation revisions and versioned workload predecessor evidence when preparing or applying the plan.
@@ -13955,6 +13958,11 @@ components:
         fleetId: { $ref: "#/components/schemas/Id" }
         runnerId: { $ref: "#/components/schemas/Id" }
         revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        approvedPeers:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SharedServerFleetPeer" }
+          description: Exact current public peer identities. Apply this trust set together with the matching route revision. Drop revoked or replaced bindings.
         entries:
           type: array
           maxItems: 1000
@@ -13969,6 +13977,25 @@ components:
               backendIdentity: { $ref: "#/components/schemas/Id" }
               placementRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
       description: Unique approved hostnames only. Validate backend authentication, health, and route ownership before activation. Local TLS keys stay on the host.
+    SharedServerFleetPeer:
+      type: object
+      additionalProperties: false
+      required: [ runnerId, bindingRevision, endpoint, serverName, certificate ]
+      properties:
+        runnerId: { $ref: "#/components/schemas/Id" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        endpoint: { $ref: "#/components/schemas/ServerRunnerHttpsUrl" }
+        serverName: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        certificate:
+          type: string
+          minLength: 1
+          maxLength: 4096
+          description: Canonical base64 DER for the host-generated public leaf certificate.
+      description: >-
+        Use the runner's outbound signed observation to submit its public peer certificate. The fleet owner attests
+        the endpoint through the approved discovery address and current runner binding before distributing it in a
+        signed route revision. Clients verify the exact backend leaf, server name and private endpoint. Runners hold
+        their own private keys. The stable entry proxy uses mutually authenticated HTTPS for private forwarding.
     SharedServerFleetUpdateAssignment:
       type: object
       additionalProperties: false
@@ -14001,6 +14028,9 @@ components:
       properties:
         bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
+        peer:
+          $ref: "#/components/schemas/SharedServerFleetPeer"
+          description: Publish or rotate the local public peer identity. Verify the reported listener against approved discovery and the request signer.
         capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
         proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }
