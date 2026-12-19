@@ -436,8 +436,8 @@ export function fleetInventory(fleet: SharedServerFleetJournal, managed: Managed
       ...(row.capacity ? { capacity: { ...row.capacity,
         gpus: (row.capacity.gpus ?? []).map((gpu, index) => ({ ...gpu, deviceId: 'device-' + (index + 1) })) } } : {}) }];
   });
-  const awaitingApproval = owner ? Object.values(managed.discovery.registrations).flatMap(row =>
-    row.receipt.state === 'pending_approval' ? [{ id: row.receipt.runnerId, hostname: row.host.hostname }] : []) : [];
+  const awaitingApproval = owner ? Object.entries(managed.discovery.registrations).flatMap(([id, row]) =>
+    row.receipt.state === 'pending_approval' && !managed.runners[id] ? [{ id, hostname: row.host.hostname }] : []) : [];
   return { id: fleet.id, revision: fleet.revision, mode: owner ? 'owner' : 'delegated', servers, awaitingApproval,
     ...(desired ? { desiredRelease: desired } : {}), ...(owner ? { delegations: Object.values(fleet.delegations).slice(0, 100) } : {}) };
 }

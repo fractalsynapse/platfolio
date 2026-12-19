@@ -45,7 +45,7 @@ if (Astro.request.method === 'POST') {
 <Workspace title="Runner TLS settings" {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">TLS settings</span></nav>
   <WorkspaceHeading title="Runner TLS settings" description="Choose the default certificate policy for new rollout reviews." />
-  <section class="workspace-block workspace-full">
+  <section class="workspace-block workspace-full panel panel-body">
     {error && <p class="workspace-error" role="alert">{error}</p>}
     <form method="post" class="workspace-form runner-tls-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
@@ -53,18 +53,23 @@ if (Astro.request.method === 'POST') {
         <option value="existing" selected={selected === 'existing'}>Existing certificate files</option>
         {choices.map(row => <option value={row.id} selected={selected === row.id}>{row.choice.packageName + ' · ' + row.zone.name + (row.choice.credentialMode === 'hub_oauth_bootstrap' ? ' · Cloudflare account ' + row.choice.providerAccountId : '')}</option>)}
       </select></label></p>
+      <div class="certificate-slots">
       <p><label>Existing certificate slot <input name="certificate" value={current.mode === 'existing_certificate' ? current.certificateSlot : 'server-cert'} /></label></p>
       <p><label>Existing key slot <input name="privateKey" value={current.mode === 'existing_certificate' ? current.keySlot : 'server-key'} /></label></p>
+      </div>
       {!choices.length && <p class="workspace-notice">{Astro.locals.gateway.role === 'hub'
         ? 'An installation operator must configure an OAuth client and DNS zone for this team before you can use temporary DNS consent.'
         : 'Connect a Marketplace DNS provider with an authorized certificate challenge zone to enable automatic renewal.'}</p>}
-      <button type="submit" class="button primary">Save default</button>
-      <a class="button secondary" href={base + '/fabrics'}>Server fabrics</a>
+      <div class="workspace-actions">
+        <button type="submit" class="button primary">Save default</button>
+        <a class="button secondary" href={base}>Back to runners</a>
+      </div>
     </form>
   </section>
 </Workspace>
 
 <style>
   .runner-tls-form { grid-template-columns: minmax(0, 1fr); }
+  .runner-tls-form:not(:has(option[value="existing"]:checked)) .certificate-slots { display: none; }
   .runner-tls-form select { inline-size: 100%; min-inline-size: 0; text-overflow: ellipsis; }
 </style>

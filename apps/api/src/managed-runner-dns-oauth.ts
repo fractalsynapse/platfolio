@@ -275,7 +275,9 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
         const address = { teamId: row.target.scope.teamId, rolloutId: rollout.id, targetId: row.target.targetId };
         const attempt = active.get(addressKey(address));
         const status = row.dnsAuthorization;
-        if (!status) return { ...row, dnsAuthorization: inactive('Authorize DNS after approving the runner fingerprint.') };
+        if (!status) return { ...row, dnsAuthorization: inactive(row.installProfileDigest
+          ? 'Authorize DNS for this server to start the certificate check.'
+          : 'Approve the runner fingerprint before authorizing DNS.') };
         if (['authorized', 'awaiting_consent'].includes(status.state) && (!attempt || attempt.expires <= clock())) {
           const pending = row.runnerId && Object.values(state.dnsProofs).some(proof => proof.runnerId === row.runnerId && proof.state !== 'removed');
           return { ...row, dnsAuthorization: { state: pending ? 'cleanup_pending' as const : 'expired' as const,
