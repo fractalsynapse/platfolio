@@ -43,7 +43,7 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
   {fleet.servers.length ? <ul class="panel workspace-list fleet-servers">
     {fleet.servers.map(server => {
       const registration = registrations.find(row => row.id === server.id);
-      const awaitingReadiness = server.state === 'checking' && registration?.state === 'checking';
+      const awaitingReadiness = registration?.state === 'checking';
       const readiness = registration && base + '/rollouts/' + encodeURIComponent(server.id) + '/targets/' + encodeURIComponent(server.id);
       return <li>
         <div class="runner-record">
@@ -54,7 +54,9 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
             {' '}{gb(server.capacity.availableStorageBytes)} GiB free disk
             {Boolean(server.capacity.gpus?.length) && ' · ' + server.capacity.gpus!.length + ' GPU' + (server.capacity.gpus!.length === 1 ? '' : 's')}</p>}
           {server.firstBlocker && <p role="status">{server.firstBlocker.message}</p>}
-          {awaitingReadiness && !server.firstBlocker && <p>Complete the TLS and host checks before this server can take work.</p>}
+          {awaitingReadiness && !server.firstBlocker && <p>{server.state === 'offline'
+            ? 'No recent heartbeat. TLS and host checks are still pending.'
+            : 'Complete the TLS and host checks before this server can take work.'}</p>}
         </div>
         <div class="runner-actions">
           <StatusChip tone={server.state === 'ready' ? 'success' : server.state === 'blocked' || server.state === 'offline' ? 'attention' : 'info'}>{labels[server.state]}</StatusChip>
