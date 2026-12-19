@@ -1,4 +1,5 @@
-import { challengeDiscoveredRunner, discoveryBinding, registerDiscoveredRunner, runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
+import { certificateRenewalAgent, observeCertificateRenewal, runnerCertificateAssignment } from '../../../integrations/server/src/fleet/certificate-renewals.ts';
+import { challengeDiscoveredRunner, discoveryBinding, fleetEnrollmentPin, registerDiscoveredRunner, runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -22,6 +23,8 @@ type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Bindings = {
   dns?: ReturnType<typeof managedRunnerDns>;
   observedDns?(teamId: string, runnerId: string): Promise<void>;
+  useFleetEnrollment?<T>(teamId: string, pin: { releaseId: string; activationRevision?: number },
+    action: () => Promise<T>): Promise<T | undefined>;
   teamForCredential(verifier: string): Promise<string | undefined>;
   workspacePlacement?: ServerAdapter;
 };
@@ -54,9 +57,11 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
         if (schema.requestBody ? !validateRequestBody(contract.api, name, body).ok : raw !== '') return productProblem(400);
         if (name === 'challengeServerRunnerProfileEnrollment' || name === 'registerServerRunnerProfile') {
           if (!/^[A-Za-z0-9_-]{43}$/.test(token) || Buffer.from(token, 'base64url').toString('base64url') !== token) return productProblem(401);
-          const team = await dependencies.teamForCredential(runnerDigest(token));
+          const verifier = runnerDigest(token);
+          const team = await dependencies.teamForCredential(verifier);
           if (!team) return productProblem(401);
-          const result = await ledger.change(team, undefined, ({ managed }, now) => {
+          const pin = fleetEnrollmentPin((await ledger.read(team)).managed, verifier);
+          const enroll = () => ledger.change(team, undefined, ({ managed }, now) => {
             if (name === 'registerServerRunnerProfile') {
               const proof = body as Model['ServerRunnerEnrollmentProof'];
               return registerDiscoveredRunner(managed, token, proof, requestKey!, now) ??
@@ -66,8 +71,10 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
               ? challengeDiscoveredRunner(managed, token, body as Model['ServerRunnerDiscoveryEnrollment'], now)
               : challengeManagedRunner(managed, token, body as Model['ServerRunnerProfileEnrollment'], now);
           });
+          const result = pin ? await dependencies.useFleetEnrollment?.(team, pin, enroll) : await enroll();
           return respond(result ?? { status: 401 });
         }
+        const compatibleRenewal = request.headers.get('user-agent') === certificateRenewalAgent;
         const now = clock();
         const proof = readInstallationRunnerProof(token, { method: op.method as 'GET' | 'POST', path: new URL(request.url).pathname, body: raw,
           ...(requestKey ? { requestKey } : {}) }, issuer, api, now);
@@ -107,9 +114,15 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           if (!current || current.key !== key || current.receipt.targetId !== targetId ||
               current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return { status: 401 };
           nonces[jti] = exp * 1000;
-          if (name === 'getServerRunnerProfileBinding') return { status: 200, body: current.receipt };
+          if (name === 'getServerRunnerProfileBinding') {
+            const assignment = compatibleRenewal && runnerCertificateAssignment(managed, runnerId, at);
+            return { status: 200, body: { ...current.receipt, ...(assignment ? { certificateRenewalAssignment: assignment } : {}) } };
+          }
           if (name === 'recordServerRunnerProfileHeartbeat') {
-            return heartbeatManagedRunner(managed, runnerId, body as Model['ServerRunnerProfileHeartbeat'], at);
+            const heartbeat = body as Model['ServerRunnerProfileHeartbeat'];
+            const response = heartbeatManagedRunner(managed, runnerId, heartbeat, at);
+            if (response.status === 200) observeCertificateRenewal(managed, runnerId, heartbeat, compatibleRenewal, at);
+            return response;
           }
           if (current.receipt.state !== 'ready') return { status: 403 };
           const binding = liveFabricBinding(current, at);

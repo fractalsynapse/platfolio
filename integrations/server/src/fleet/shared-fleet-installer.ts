@@ -1,7 +1,7 @@
 import { createHash, sign, verify, type KeyObject } from 'node:crypto';
 import type { SpecDocument } from '@platfolio/api-contract';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
-import { prepareRunnerDiscovery } from './server-runner-discovery.ts';
+import { currentFleetEnrollment, fleetEnrollmentProfile, openFleetEnrollment } from './server-runner-discovery.ts';
 import {
   fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDocumentDigest, runnerPublicKey, runnerRawKey, type RunnerSchemas as Model,
   type runnerNativeTrust,
@@ -16,22 +16,27 @@ type Installer = Model['ServerRunnerDiscoveryInstallerBatch']['installers'][numb
 export type SharedFleetDownload = {
   actor: string; sessionDigest: string; requestDigest: string;
   intent: Model['SharedServerFleetInstaller']; installer: Omit<Installer, 'enrollmentCredential'>;
-  revision: number; releaseId: string; consumed?: boolean;
+  revision: number; releaseId: string; grantId?: string; requestIntent?: string; consumed?: boolean;
 };
 
-function credentialFor(id: string, sessionDigest: string, issuer: KeyObject) {
+function legacyCredential(id: string, sessionDigest: string, issuer: KeyObject) {
   return createHash('sha256').update(sign(null, Buffer.from(JSON.stringify(['server-fleet-installer', id, sessionDigest])), issuer)).digest('base64url');
 }
 
-function render(download: SharedFleetDownload, id: string, actor: Actor, issuer: KeyObject, distribution: Distribution, spec: SpecDocument, now: number) {
-  return renderDiscoveryRunnerInstaller({ ...download.installer, enrollmentCredential: credentialFor(id, actor.sessionDigest, issuer) },
+function grantCredential(id: string, profile: Pick<Installer['profile'], 'scope' | 'fabricId'>, issuer: KeyObject) {
+  const input = runnerDocumentDigest(['shared-fleet-enrollment-v1', id, profile.scope, profile.fabricId]);
+  return createHash('sha256').update(sign(null, Buffer.from(input), issuer)).digest('base64url');
+}
+
+function render(download: SharedFleetDownload, credential: string, actor: Actor, issuer: KeyObject, distribution: Distribution, spec: SpecDocument, now: number) {
+  return renderDiscoveryRunnerInstaller({ ...download.installer, enrollmentCredential: credential },
     spec, distribution.launcher, { issuer: download.installer.profile.issuer, issuerKey: runnerRawKey(issuer),
       publisherKey: distribution.publisherKey, ...(actor.email ? { ownerEmail: actor.email } : {}) }, now);
 }
 
 export function prepareFleetDownload(managed: ManagedServerRunners, id: string, expectedRevision: number, requestKey: string,
   actor: Actor, origin: { api: string; site: string; operationPath: string }, issuer: KeyObject, distribution: Distribution,
-  spec: SpecDocument, now: number) {
+  spec: SpecDocument, now: number, replaceGeneration?: number) {
   const fleet = managed.sharedFleet;
   if (!fleet || fleet.revision !== expectedRevision) return { status: 412 } as const;
   const releaseId = distribution.packages[0]?.integrationReleaseId;
@@ -39,23 +44,33 @@ export function prepareFleetDownload(managed: ManagedServerRunners, id: string, 
   const downloads = fleet.downloads ??= {};
   for (const [id, record] of Object.entries(downloads)) if (Date.parse(record.intent.expiresAt) <= now) delete downloads[id];
   const requestDigest = runnerDocumentDigest([actor.id, actor.sessionDigest, requestKey, expectedRevision]);
+  const requestIntent = runnerDocumentDigest(replaceGeneration ?? null);
   const prior = Object.values(downloads).find(record => record.requestDigest === requestDigest);
-  if (prior) return prior.consumed ? { status: 409 } as const : { status: 201, body: prior.intent } as const;
+  const active = currentFleetEnrollment(managed, now);
+  if (prior) {
+    if (prior.consumed || prior.requestIntent && prior.requestIntent !== requestIntent) return { status: 409 } as const;
+    if (prior.grantId && prior.grantId !== active?.id) return { status: 412 } as const;
+    return { status: 201, body: prior.intent } as const;
+  }
   if (Object.keys(downloads).length >= 100) return { status: 429 } as const;
-
-  const credential = credentialFor(id, actor.sessionDigest, issuer);
-  const prepared = prepareRunnerDiscovery(managed, { count: 1, integrationReleaseId: releaseId, fabricId: fleet.id },
-    { packages: distribution.packages, scope: fleet.owner, issuer: origin.site, api: origin.api }, requestDigest, issuer, now, () => credential);
-  if (prepared.status !== 201) return prepared;
-  const installer = prepared.body.installers[0];
-  if (!installer) return { status: 409 } as const;
-  const { enrollmentCredential: _credential, ...safeInstaller } = installer;
-  const download: SharedFleetDownload = { actor: actor.id, sessionDigest: actor.sessionDigest, requestDigest,
-    installer: safeInstaller, revision: fleet.revision, releaseId, intent: {
-      filename: installer.fileName, expiresAt: installer.profile.expiresAt, digest: '',
+  if (replaceGeneration !== undefined && fleet.enrollment?.generation !== replaceGeneration) return { status: 412 } as const;
+  const grantId = replaceGeneration === undefined && active ? active.id : id;
+  const credential = grantCredential(grantId, { scope: fleet.owner, fabricId: fleet.id }, issuer);
+  const grant = active?.id === grantId ? active :
+    openFleetEnrollment(managed, grantId, runnerDigest(credential), origin.site, origin.api, distribution.packages, issuer, now);
+  if (!grant) return { status: 429 } as const;
+  const profile = fleetEnrollmentProfile(managed, grant, issuer);
+  if (!profile || grant.verifier !== runnerDigest(credential) || profile.profile.api !== origin.api ||
+      profile.profile.issuer !== origin.site || runnerDocumentDigest(profile.profile.packages) !== runnerDocumentDigest(distribution.packages)) {
+    return { status: 412 } as const;
+  }
+  const filename = 'platfolio-fleet-' + grant.generation + '.sh';
+  const download: SharedFleetDownload = { actor: actor.id, sessionDigest: actor.sessionDigest, requestDigest, requestIntent, grantId,
+    installer: { ...profile, fileName: filename }, revision: fleet.revision, releaseId, intent: {
+      filename, expiresAt: grant.expiresAt, digest: '',
       download: { rel: 'installer', href: new URL(origin.operationPath + '/' + encodeURIComponent(id), origin.api).href },
     } };
-  download.intent.digest = runnerDigest(render(download, id, actor, issuer, distribution, spec, now));
+  download.intent.digest = runnerDigest(render(download, credential, actor, issuer, distribution, spec, now));
   downloads[id] = download;
   return { status: 201, body: download.intent } as const;
 }
@@ -66,9 +81,14 @@ export function takeFleetDownload(managed: ManagedServerRunners, id: string, act
   const download = fleet?.downloads?.[id];
   if (!download || download.actor !== actor.id || download.sessionDigest !== actor.sessionDigest) return { status: 404 } as const;
   if (download.consumed || Date.parse(download.intent.expiresAt) <= now || download.revision !== fleet!.revision ||
-      download.releaseId !== distribution.packages[0]?.integrationReleaseId ||
-      managed.discovery.issuances[runnerDigest(credentialFor(id, actor.sessionDigest, issuer))]?.replay) return { status: 412 } as const;
-  const body = render(download, id, actor, issuer, distribution, spec, now);
+      download.releaseId !== distribution.packages[0]?.integrationReleaseId) return { status: 412 } as const;
+  const credential = download.grantId ? grantCredential(download.grantId, download.installer.profile, issuer) :
+    legacyCredential(id, actor.sessionDigest, issuer);
+  if (download.grantId) {
+    const grant = currentFleetEnrollment(managed, now);
+    if (grant?.id !== download.grantId || grant.verifier !== runnerDigest(credential)) return { status: 412 } as const;
+  } else if (managed.discovery.issuances[runnerDigest(credential)]?.replay) return { status: 412 } as const;
+  const body = render(download, credential, actor, issuer, distribution, spec, now);
   if (runnerDigest(body) !== download.intent.digest) return { status: 412 } as const;
   download.consumed = true;
   return { status: 200, body, filename: download.intent.filename } as const;

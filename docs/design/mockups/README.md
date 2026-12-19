@@ -223,14 +223,40 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ## Hub Server runners (draft)
 
+### Reusable fleet installer proposal
+
+The [fleet enrollment design](../31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers one installer for multiple servers, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
+
+| Runner installer state | Light | Dark |
+| --- | --- | --- |
+| Reusable installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
+| Enrollment expired | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-dark) |
+| Replace installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
+
+### Runner certificates and CLI proposal
+
+The [fleet certificate and CLI design](../31-server-runner-fabric.md#fleet-certificates-and-the-runner-cli-proposal) links the Server runners page to the scoped certificate inventory, spoke renewal review, and the signed runner CLI. These draft certificate states cover desktop and 360 px in both themes.
+
+| Runner certificates state | Light | Dark |
+| --- | --- | --- |
+| Expiring in 30 days | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-dark) |
+| All certificates | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-dark) |
+| DNS connection blocker | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-dark) |
+| Bulk renewal review | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-dark) |
+| Renewal progress | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-dark) |
+| Verified HTTPS | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-dark) |
+| Hub certificate inventory | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-dark) |
+
 ### Shared Server fleet draft
 
 This proposal covers hub and spoke at desktop and 360 px. All states use the same responsive shell. Enrollment approvals, versions, hostnames and digests in the mockups are illustrative. The earlier discovery mockups below represent the baseline.
 
 | Route and state | Light | Dark |
 | --- | --- | --- |
-| Server runners · Servers and awaiting approval | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) |
-| Server runners · Private installer download | [Add server](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Add server](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
+| Server runners · Offline runner and awaiting approval | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) |
+| Server runners · Private installer download | [Installer](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Installer](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
+| Server runners · Registration blocked | [First blocker](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-light) | [First blocker](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-dark) |
+| Server runners · Approved and waiting for DNS | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-light) | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-dark) |
 | Server fleet review · Placement candidates | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-light) | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-dark) |
 | Fleet access · Scoped spoke authorization | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-light) | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-dark) |
 | Fleet update · First blocker and local rollback | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-light) | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-dark) |

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.44
+  version: 0.1.46
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -22,9 +22,22 @@ x-design:
     future mobile. Native provider endpoints are used where interoperability requires it.
   runtimeContributions:
     manifest: { $ref: "#/components/schemas/RuntimeProductContribution" }
+    cli:
+      server:
+        package: "@platfolio/server"
+        namespace: runner
+        commands: [ runner.status, runner.doctor, runner.logs, runner.jobs.list, runner.jobs.show,
+          runner.certificates.list, runner.connections.list, runner.connections.show, runner.connections.connect,
+          runner.connections.disconnect, runner.updates.status, runner.updates.check, runner.updates.retry ]
+        policy: >-
+          Register exact IDs through the kernel and match the verified package and native release. The signed native
+          installer ships the full CLI. Local read authority is granted through a restricted on-host channel. Changes
+          require local administration and the existing installation approvals and update policy. JSON commands never
+          reveal credentials, create new grants, approve plans or make arbitrary deployments. See the Server runner
+          design for command semantics, output and compatibility.
     registration: >-
       Match package name, namespace, installation roles and declared browser route IDs, HTTP operation IDs and MCP tool
-      names to approved ownership in these three contracts. Validate the manifest before accepting the package or switching
+      names and optional CLI command IDs to approved ownership in these three contracts. Validate the manifest before accepting the package or switching
       scoped activation. Route through the shared gateway and enforce the approved policy before invoking package code.
       Keep product page rendering inside registered components. Reject name collisions and unsupported component references.
       An inactive namespace hides its navigation and tools and rejects new work. Retained operation reads and started work
@@ -6605,9 +6618,11 @@ paths:
       operationId: prepareSharedServerFleetInstaller
       summary: Prepare a private zero-argument fleet installer
       description: >-
-        Require fresh interactive fleet owner authority. Resolve the admitted release and fleet revision. Enroll with one
-        single-use credential or issue an upgrade-bootstrap download for an exact existing runner and installed pin.
-        Disclose the protected download only to its interactive requester. Expiration leaves recorded pending consent intact.
+        Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment
+        grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted
+        native distribution for seven days from issuance. A deliberate replacement fences the expected enrollment generation and invalidates previously
+        downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity,
+        and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -6645,8 +6660,10 @@ paths:
       summary: Download the prepared private runner installer
       description: >-
         Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that
-        prepared the download. Bind the ID to the current fleet and release revision. Browser retry follows the
-        protected download policy and cannot redisclose an already redeemed enrollment credential.
+        prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser
+        download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct
+        runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through
+        a new interactive request. Use a distinct fleet installer filename for each generation.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -6669,6 +6686,84 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "412": { $ref: "#/components/responses/Precondition" }
+  /extensions/server/teams/{teamId}/fleet/certificates:
+    get:
+      operationId: listSharedServerFleetCertificates
+      summary: List scoped runner certificates and 30-day renewal status
+      description: >-
+        Resolve the authorized team and its binding scope at first page access. Freeze the issuer's observation time
+        and the 30-day selection through all cursors. Include the snapshot digest for the full matching renewal set,
+        independent of page size. Show verified expiry separately from unknown or stale observations, and distinguish
+        certificates that have expired, use existing files, or lack a usable binding or DNS grant. Never return provider
+        credentials, challenge values, private keys or the ingress identities of unrelated installations.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:read, effect: read }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: view, in: query, schema: { type: string, enum: [ all, due ], default: due } }
+        - { name: cursor, in: query, schema: { $ref: "#/components/schemas/Cursor" } }
+        - { name: limit, in: query, schema: { type: integer, minimum: 1, maximum: 100 } }
+      responses:
+        "200":
+          description: Scoped certificate inventory
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SharedServerFleetCertificates" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /extensions/server/teams/{teamId}/fleet/certificates/renewal-plans:
+    post:
+      operationId: planSharedServerFleetCertificateRenewal
+      summary: Preview an exact batch of spoke runner certificate renewals
+      description: >-
+        Preview the complete eligible set from the 30-day snapshot with the blockers and exclusions. This creates no
+        assignment, provider write or credential. Apply through the shared interactive owner approval and operation.
+        Bind the approved team, Server release, prior certificates, runner binding revisions and DNS connection
+        capabilities into the plan. Recheck before dispatch. Reuse compatible in-flight renewal, record already
+        completed targets, and expose per-target results only for the authorized scope. A spoke can renew only
+        certificates covered by its own saved DNS authorization and issued through bindings it owns.
+      tags: [ Server runners ]
+      x-installation: spoke
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: owner, scope: team, capability: server-runners:plan, effect: preview }
+      security:
+        - Operator: []
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/SharedServerFleetCertificateRenewalInput" }
+      responses:
+        "201":
+          description: Authorized renewal plan
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /extensions/server/teams/{teamId}/fleet/plans:
     post:
       operationId: planSharedServerFleetChange
@@ -7645,8 +7740,10 @@ paths:
         current rollout wave, expiry, permitted platform, reviewed private listener address and expected host
         or previously registered key before
         returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at
-        enrollment. For discovery, use the team-scoped installer profile and bind the locally detected package and host facts
-        to the key challenge.
+        enrollment. A reusable fleet download binds the current grant and immutable release to a distinct locally generated
+        public key, the detected host facts and a reserved runner target. Verify the current grant, issuer, team, fleet,
+        release and signed profile on each challenge. Bound pending challenges per grant and key. Older per-host
+        discovery issuances remain single-use.
       tags: [ Server runners ]
       x-installation: both
       security:
@@ -7682,10 +7779,12 @@ paths:
       operationId: registerServerRunnerProfile
       summary: Register a runner for the reviewed profile and target
       description: >-
-        Verify the enrollment credential, exact signed challenge bytes, wire audience and key proof. Consume the
-        credential atomically with registration journal creation. While the original challenge is valid, an
-        identical signed request with the same credential and request key returns the original receipt. Reject other
-        attempts to reuse the credential. A registration outside its approved wave or pending owner approval cannot publish DNS or accept jobs.
+        Verify the enrollment credential, exact signed challenge bytes, wire audience and key proof. For reusable fleet
+        enrollment, atomically redeem the host's challenge into one pending registration for that verified key. Distinct
+        keys receive distinct target IDs. Identical retry returns its original receipt during the original challenge
+        window. One key cannot reserve or register another target. Reject expired or replaced grants before new writes.
+        Consume single-use credentials for per-host profiles and earlier discovery downloads as before. Pending
+        owner approval confers no authority to publish DNS or accept jobs.
       tags: [ Server runners ]
       x-installation: both
       security:
@@ -13771,6 +13870,61 @@ components:
         utilizationPermille: { type: integer, minimum: 0, maximum: 1000 }
         allocatable: { type: boolean }
       description: Opaque inventory ID per device. Allocatable accounts for compatible runtime and operator policy. Absent usage means unknown.
+    SharedServerFleetCertificates:
+      type: object
+      additionalProperties: false
+      required: [ asOf, expiresThrough, snapshotDigest, eligibleCount, items ]
+      properties:
+        asOf: { type: string, format: date-time }
+        expiresThrough: { type: string, format: date-time }
+        snapshotDigest: { $ref: "#/components/schemas/Digest" }
+        eligibleCount: { type: integer, minimum: 0 }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/SharedServerFleetCertificate" }
+    SharedServerFleetCertificate:
+      type: object
+      additionalProperties: false
+      required: [ bindingId, runnerId, hostname, status, renewal ]
+      properties:
+        bindingId: { $ref: "#/components/schemas/Id" }
+        runnerId: { $ref: "#/components/schemas/Id" }
+        hostname: { type: string, minLength: 1, maxLength: 253 }
+        validUntil: { type: string, format: date-time }
+        observedAt: { type: string, format: date-time }
+        status: { type: string, enum: [ verified, expiring, expired, unverified ] }
+        renewal: { type: string, enum: [ automatic, manual_hub, unmanaged, queued, running, renewed, blocked ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+        connectionId: { $ref: "#/components/schemas/Id" }
+        operationId: { $ref: "#/components/schemas/Id" }
+    SharedServerFleetCertificateRenewalInput:
+      type: object
+      additionalProperties: false
+      required: [ asOf, snapshotDigest ]
+      properties:
+        asOf: { type: string, format: date-time }
+        snapshotDigest: { $ref: "#/components/schemas/Digest" }
+    ServerRunnerCertificateRenewalAssignment:
+      type: object
+      additionalProperties: false
+      required: [ assignmentId, bindingRevision, priorCertificateDigest, expiresAt ]
+      properties:
+        assignmentId: { $ref: "#/components/schemas/Id" }
+        bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        priorCertificateDigest: { $ref: "#/components/schemas/Digest" }
+        expiresAt: { type: string, format: date-time }
+      description: Exact approved renewal of the existing binding. No DNS credentials or new provider authority are carried by the assignment.
+    ServerRunnerCertificateRenewalResult:
+      type: object
+      additionalProperties: false
+      required: [ assignmentId, state ]
+      properties:
+        assignmentId: { $ref: "#/components/schemas/Id" }
+        state: { type: string, enum: [ renewing, renewed, blocked ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: Associate a signed heartbeat with its current renewal assignment. A renewed result requires fresh peer HTTPS evidence for the existing identity and a newer leaf certificate.
     RuntimeProductContribution:
       type: object
       additionalProperties: false
@@ -13782,6 +13936,11 @@ components:
         routeIds: { $ref: "#/components/schemas/ContributionNames" }
         operationIds: { $ref: "#/components/schemas/ContributionNames" }
         tools: { $ref: "#/components/schemas/ContributionNames" }
+        cliCommands:
+          type: array
+          maxItems: 100
+          uniqueItems: true
+          items: { type: string, minLength: 3, maxLength: 120, pattern: '^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$' }
       description: Bind these contribution IDs and the approved schema and policy digest into the exact admitted package release. Resolve approved roles and permissions from the matched contracts.
     ContributionNames:
       type: array
@@ -13818,6 +13977,9 @@ components:
         id: { $ref: "#/components/schemas/Id" }
         revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         mode: { type: string, enum: [ owner, delegated ] }
+        enrollment:
+          $ref: "#/components/schemas/SharedServerFleetEnrollment"
+          description: Owner-only summary of the active enrollment grant. Never return its credential, proof, or download URL. Authorized linked installations use their delegation to place work on approved runners.
         desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         ingress: { $ref: "#/components/schemas/SharedServerFleetRoute" }
         servers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetServer" } }
@@ -13927,6 +14089,14 @@ components:
         https: { type: string, enum: [ pending, verified, failed ] }
         firstBlocker: { $ref: "#/components/schemas/Issue" }
       description: A stable HTTPS service or fleet entry point. The host and route registry track placement separately. Report public or private DNS proof and application HTTPS readback independently.
+    SharedServerFleetEnrollment:
+      type: object
+      additionalProperties: false
+      required: [ generation, expiresAt, registrationCount ]
+      properties:
+        generation: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        registrationCount: { type: integer, minimum: 0 }
     SharedServerFleetInstallerInput:
       oneOf:
         - type: object
@@ -13944,6 +14114,13 @@ components:
             runnerId: { $ref: "#/components/schemas/Id" }
             expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
             installedArtifactDigest: { $ref: "#/components/schemas/Digest" }
+        - type: object
+          additionalProperties: false
+          required: [ action, expectedRevision, expectedEnrollmentGeneration ]
+          properties:
+            action: { const: replace_enrollment }
+            expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            expectedEnrollmentGeneration: { $ref: "#/components/schemas/ServerRunnerRevision" }
     SharedServerFleetInstaller:
       type: object
       additionalProperties: false
@@ -13953,7 +14130,11 @@ components:
         digest: { $ref: "#/components/schemas/Digest" }
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
         download: { $ref: "#/components/schemas/Link" }
-      description: Interactive same-session single-use private download, assembled from exact signed release bytes. Contains no consumer Vault data. An updater bootstrap preserves the registered key and consumes proof bound to the current host.
+      description: >-
+        Interactive same-session single-disclosure download assembled from exact signed release bytes. Enrollment
+        expires at the grant deadline, while the downloaded file supports multiple distinct hosts in its fleet.
+        An updater bootstrap preserves the registered key and consumes proof bound to the current host.
+        Neither download contains consumer Vault data.
     SharedServerFleetChange:
       type: object
       additionalProperties: false
@@ -15067,6 +15248,9 @@ components:
         pendingChangeProfile:
           $ref: "#/components/schemas/ServerRunnerInstallProfile"
           description: Approved staged change for this binding and currently open wave. Require a request signed by the existing registered runner key. The original placement remains authoritative while checking.
+        certificateRenewalAssignment:
+          $ref: "#/components/schemas/ServerRunnerCertificateRenewalAssignment"
+          description: Only sent to a compatible approved spoke binding over the existing signed channel, including while HTTPS is degraded.
       allOf:
         - if: { properties: { state: { enum: [ checking, ready ] } } }
           then: { required: [ bindingRevision ] }
@@ -15082,6 +15266,7 @@ components:
         preflight: { $ref: "#/components/schemas/ServerRunnerPreflight" }
         capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
         tls: { $ref: "#/components/schemas/ServerRunnerTlsEvidence" }
+        certificateRenewalResult: { $ref: "#/components/schemas/ServerRunnerCertificateRenewalResult" }
       description: Report fresh evidence over registered key proof. Bind the capacity measurement and leaf certificate observation to the exact installed profile. Validate private ingress HTTPS and the expected certificate identity before reporting passed. Use the issuer clock for freshness and wave advancement.
     ServerRunnerScope:
       type: object

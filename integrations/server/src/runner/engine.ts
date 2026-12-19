@@ -1,5 +1,6 @@
+import { listenRunnerDiagnostics, type LocalJob } from './diagnostics.ts';
 import { fleetAppHostname } from '../fleet/app-recipe.ts';
-import { readActiveFleetApps } from './app-execution.ts';
+import { listRetainedFleetJobs, readActiveFleetApps } from './app-execution.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { runFleetAppWork, selectFleetAppWork } from './fleet-app-work.ts';
 import { localFleetPeer } from './local-fleet-peer.ts';
@@ -221,8 +222,10 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
   select: (input: string) => Promise<SelectedJob | undefined>, legacyHealth = false,
   proxy?: { refresh: () => Promise<unknown>; read: () => Model['SharedServerFleetProxyObservation'] | undefined;
     peer?: () => Promise<Model['SharedServerFleetPeer']>; routes?: (envelope: string) => Promise<void>;
-    app?: (input: string) => (() => Promise<void>) | undefined }) {
+    app?: (input: string) => { run: () => Promise<void>; job: LocalJob } | undefined }) {
   let work: Promise<unknown> | undefined;
+  let active: LocalJob | undefined;
+  function finished() { work = undefined; active = undefined; }
   await unlink(paths.socket).catch(error => { if (error.code !== 'ENOENT') throw error; });
   const server = createServer({ requestTimeout: 12000, maxHeaderSize: 4096 }, async (request, response) => {
     try {
@@ -254,19 +257,23 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
         if (work) { response.writeHead(409).end(); return; }
         const candidate = proxy.app(await envelope(request));
         if (!candidate || work) { response.writeHead(403).end(); return; }
-        work = candidate().finally(() => { work = undefined; });
+        active = candidate.job;
+        work = candidate.run().finally(finished);
         response.writeHead(202).end();
       } else if (request.url === '/job' && request.method === 'POST') {
         if (work) { response.writeHead(409).end(); return; }
         const selected = await select(await envelope(request));
         if (!selected || work) { response.writeHead(403).end(); return; }
-        work = runWorkspaceJob(selected.job, settings, contract, selected.http, destinations, proxy?.refresh).finally(() => { work = undefined; });
+        active = { id: selected.job.operationId, installationId: selected.job.scope.hubId, teamId: selected.job.scope.teamId,
+          placementId: selected.job.reviewed.placement.placementId, state: 'applying' };
+        work = runWorkspaceJob(selected.job, settings, contract, selected.http, destinations, proxy?.refresh).finally(finished);
         response.writeHead(202).end();
       } else response.writeHead(404).end();
     } catch { response.writeHead(422).end(); }
   });
   await new Promise<void>((resolve, reject) => server.once('error', reject).listen(paths.socket, resolve));
   await chmod(paths.socket, 0o660);
+  return () => active;
 }
 
 export async function startServerEngine(settings: ServerConfig, contract: SpecDocument) {
@@ -364,7 +371,9 @@ export async function startManagedServerEngine(contract: SpecDocument) {
       const lease = selectFleetAppWork(contract, binding, config.settings.jobKey, parsed.signedAssignment);
       const initial = parsed.observation as Model['SharedServerFleetObservation'];
       if (!lease || initial.bindingRevision !== bindingRevision) return;
-      return () => runFleetAppWork(contract, binding, { lease, initial, api: config.settings.api, issuerKey: config.settings.jobKey,
+      const job: LocalJob = { id: lease.operationId, installationId: lease.scope.installationId, teamId: lease.scope.teamId,
+        placementId: lease.placementId, state: 'applying' };
+      return { job, run: () => runFleetAppWork(contract, binding, { lease, initial, api: config.settings.api, issuerKey: config.settings.jobKey,
         privateKey: config.privateKey, proxy: () => observation, root: apps,
         async applyIngress(recipe, ports) {
           const target = appDestination(recipe, ports);
@@ -379,7 +388,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
               throw error;
             }
           });
-        } });
+        } }) };
     } } : {}),
     ...(peer ? { peer: peer.peer, routes: async (envelope: string) => {
       await queue(async () => {
@@ -392,7 +401,14 @@ export async function startManagedServerEngine(contract: SpecDocument) {
       });
     } } : {}),
   } : undefined;
-  await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input), false, proxy);
+  const activeJob = await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input), false, proxy);
+  await listenRunnerDiagnostics({ installationId: config.installationId, role: config.scopeRole ?? 'hub', teamId: config.settings.teamId,
+    api: config.settings.api, site: config.settings.hub, ...(runnerId ? { runnerId } : {}), ...(fleetId ? { fleetId } : {}) },
+  () => observation, async () => {
+    const active = activeJob();
+    const jobs = await listRetainedFleetJobs(apps);
+    return active ? [active, ...jobs.filter(job => job.id !== active.id)] : jobs;
+  }).catch(() => console.error('The read-only runner diagnostics channel is unavailable'));
   if (proxy) {
     const restore = () => void proxy.refresh().catch(() => undefined);
     restore();

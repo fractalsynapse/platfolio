@@ -1,6 +1,7 @@
+import { certificateSnapshot, certificateOperation, observeCertificateRenewal, queueCertificateRenewals, runnerCertificateAssignment } from '../src/fleet/certificate-renewals.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomUUID, X509Certificate } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +12,7 @@ import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
 import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
-  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
@@ -73,6 +74,54 @@ function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   assert.equal(observeFleetRunner(fleet, state, runnerId, observation(), false, now).status, 200);
   return { fleet, state };
 }
+
+test('certificate batches coalesce across restart and require a verified replacement under the reviewed binding', () => {
+  const { state } = enrolled(spoke);
+  const runner = state.runners[runnerId]!;
+  const tls = { mode: 'dns_01', connectionId: 'dns', connectionRevision: 3, dnsReleaseId: 'dns-release',
+    bundleDigest: digest('5'), zoneId: 'zone', zoneName: 'example' } as const;
+  runner.target.tls = tls;
+  runner.target.tlsPolicyRevision = 0;
+  runner.certificateRenewalCapable = true;
+  const original = { state: 'verified', checkedAt: stamp(now), certificateFingerprint: digest('6'),
+    validUntil: stamp(now + 11 * 86_400_000) } as const;
+  runner.observed = { bindingRevision: 1, installProfileDigest: runner.receipt.installProfileDigest,
+    artifactDigest: runner.target.package.artifactDigest, privateAddress: runner.target.privateAddress,
+    preflight: { service: 'passed', compose: 'passed', storage: 'passed', registry: 'passed', ingress: 'passed' },
+    capacity: observation().capacity, tls: original };
+  const choice = { connectionId: tls.connectionId, connectionRevision: tls.connectionRevision, releaseId: tls.dnsReleaseId,
+    bundleDigest: tls.bundleDigest, packageName: '@platfolio/cloudflare', state: 'available',
+    zones: [{ id: tls.zoneId, name: tls.zoneName }] } as const satisfies Model['ServerRunnerDnsChoice'];
+  const choices = [choice];
+  const snapshot = certificateSnapshot(state, spoke, choices, now, now);
+  assert.equal(snapshot.items[0]?.status, 'expiring');
+  assert.equal(snapshot.items[0]?.renewal, 'automatic');
+  assert.equal(snapshot.targets.length, 1);
+  assert.equal(certificateSnapshot(state, outsider, choices, now, now).items.length, 0);
+  assert.equal(certificateSnapshot(state, spoke, [], now, now).targets.length, 0);
+  assert.equal(certificateSnapshot(state, spoke, choices, now, now + 100_000).items[0]?.status, 'unverified');
+  const downgraded = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  downgraded.runners[runnerId]!.certificateRenewalCapable = false;
+  assert.equal(certificateSnapshot(downgraded, spoke, choices, now, now).targets.length, 0);
+
+  queueCertificateRenewals(state, 'initial', snapshot.targets, choices, now);
+  const assignment = runnerCertificateAssignment(state, runnerId, now);
+  assert.ok(assignment);
+  const recovered = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  queueCertificateRenewals(recovered, 'parallel', snapshot.targets, choices, now);
+  assert.equal(runnerCertificateAssignment(recovered, runnerId, now)?.assignmentId, assignment.assignmentId);
+  assert.equal(Object.keys(recovered.certificateRenewals!.assignments).length, 1);
+  observeCertificateRenewal(recovered, runnerId, { ...runner.observed,
+    certificateRenewalResult: { assignmentId: assignment.assignmentId, state: 'renewed' } }, true, now);
+  assert.equal(certificateOperation(recovered, 'initial', now)?.[0]?.state, 'running');
+  const laterLeaf = { ...original, certificateFingerprint: digest('7'), validUntil: stamp(now + 80 * 86_400_000) };
+  observeCertificateRenewal(recovered, runnerId, { ...runner.observed, tls: laterLeaf }, true, now);
+  assert.equal(certificateOperation(recovered, 'initial', now)?.[0]?.state, 'renewed');
+  assert.equal(certificateOperation(recovered, 'parallel', now)?.[0]?.state, 'renewed');
+  assert.equal(runnerCertificateAssignment(recovered, runnerId, now), undefined);
+  queueCertificateRenewals(recovered, 'revoked-grant', snapshot.targets, [], now);
+  assert.equal(certificateOperation(recovered, 'revoked-grant', now)?.[0]?.state, 'blocked');
+});
 
 test('hub and authorized spoke claims compete for the same reservation after reload', () => {
   const { fleet, state } = enrolled();
@@ -249,12 +298,11 @@ test('fleet-specific proof binds the encoded request, issuer and scoped key', ()
   assert.equal(readFleetRunnerProof(token, target, 'fleet-one', runnerId, localhost, now + 60_000), undefined);
 });
 
-test('zero-argument downloads are single-use, bound to the requesting session and retain signed discovery', async () => {
+test('a seven-day fleet installer registers distinct keys and browser downloads stay session-bound and single-disclosure', async () => {
   const { loadSpec } = await import('@platfolio/api-contract');
   const { prepareFleetDownload, takeFleetDownload } = await import('../src/fleet/shared-fleet-installer.ts');
-  const { discoverRunnerChallenge } = await import('../src/fleet/server-runner-discovery.ts').then(module => ({
-    discoverRunnerChallenge: module.challengeDiscoveredRunner,
-  }));
+  const { challengeDiscoveredRunner, registerDiscoveredRunner, discoveredRunnerProposal, decideDiscoveredRunner } =
+    await import('../src/fleet/server-runner-discovery.ts');
   const { runnerDigest, runnerFingerprint } = await import('../src/fleet/server-runner-wire.ts');
   const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
   const state = managedServerRunners();
@@ -283,13 +331,79 @@ test('zero-argument downloads are single-use, bound to the requesting session an
   assert.equal(takeFleetDownload(state, id, actor, issuer.privateKey, distribution, spec, now).status, 412);
   const encoded = /^profile_envelope='([^']+)'/m.exec(delivered.body)?.[1];
   assert.ok(encoded);
-  const { profileDigest, credential } = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as { profileDigest: string; credential: string };
+  const { profileDigest, credential, profile } = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as {
+    profileDigest: string; credential: string; profile: Model['ServerRunnerDiscoveryInstallerProfile'];
+  };
+  const day = 86_400_000;
+  assert.equal(Date.parse(profile.expiresAt) - Date.parse(profile.issuedAt), 7 * day);
   assert.equal(JSON.stringify(state).includes(credential), false);
-  const host = { hostname: 'cp1.example', architecture: 'x86_64', distribution: 'debian', distributionVersion: '13',
-    runnerVersion: '1.0.0', addresses: ['10.0.0.10'], listenerAddress: '10.0.0.10', artifactDigest: packages[0]!.artifactDigest } as const;
-  const challenge = discoverRunnerChallenge(state, credential, { protocol, installProfileDigest: profileDigest,
-    signingPublicKey: runnerRawKey(generateKeyPairSync('ed25519').publicKey), host: { ...host, addresses: [...host.addresses] } }, now);
-  assert.equal(challenge?.status, 201);
+  assert.equal(prepared.body.filename, 'platfolio-fleet-1.sh');
+  const another = prepareFleetDownload(state, randomUUID(), fleet.revision, 'another-download', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day);
+  assert.ok('body' in another);
+  assert.equal(another.body.expiresAt, prepared.body.expiresAt);
+  assert.equal(another.body.digest, prepared.body.digest);
+  const unclaimed = another.body.download.href.split('/').at(-1)!;
+  assert.equal(fleetInventory(fleet, state, hub, now)?.enrollment?.registrationCount, 0);
+
+  const host = (index: number): Model['ServerRunnerDiscoveredHost'] => ({ hostname: 'cp' + index + '.example',
+    architecture: 'x86_64', distribution: 'debian', distributionVersion: '13', runnerVersion: '1.0.0',
+    addresses: ['10.0.0.' + index], listenerAddress: '10.0.0.' + index, artifactDigest: packages[0]!.artifactDigest });
+  const hostInput = (index: number, keys: { publicKey: ReturnType<typeof generateKeyPairSync>['publicKey'] }) => ({
+    protocol, installProfileDigest: profileDigest, signingPublicKey: runnerRawKey(keys.publicKey), host: host(index),
+  });
+  const makeHost = (index: number, clock: number) => {
+    const keys = generateKeyPairSync('ed25519');
+    const input = hostInput(index, keys);
+    const challenge = challengeDiscoveredRunner(state, credential, input, clock);
+    assert.equal(challenge.status, 201);
+    assert.ok('body' in challenge);
+    const proof = { challengeId: challenge.body.id,
+      signature: sign(null, Buffer.from(challenge.body.signingBytes, 'base64url'), keys.privateKey).toString('base64url') };
+    return { proof, input, challenge: challenge.body, requestKey: 'register-host-' + index };
+  };
+  const cp1 = makeHost(1, now);
+  const cp2 = makeHost(2, now);
+  assert.deepEqual(challengeDiscoveredRunner(state, credential, cp1.input, now), { status: 201, body: cp1.challenge });
+  assert.notEqual(cp1.challenge.targetId, cp2.challenge.targetId);
+  const registration = registerDiscoveredRunner(state, credential, cp1.proof, cp1.requestKey, now);
+  assert.equal(registration?.status, 201);
+  assert.ok(registration && 'body' in registration);
+  const recovered = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(registerDiscoveredRunner(recovered, credential, cp1.proof, cp1.requestKey, now + 1000), registration);
+  assert.equal(registerDiscoveredRunner(recovered, credential, cp1.proof, 'different-request', now + 1000)?.status, 409);
+  assert.equal(challengeDiscoveredRunner(state, credential, cp1.input, now + 1000).status, 409);
+  assert.equal(challengeDiscoveredRunner(managedServerRunners(), credential, cp1.input, now + 1000).status, 401);
+  assert.equal(registerDiscoveredRunner(state, credential, cp2.proof, cp2.requestKey, now + 1000)?.status, 201);
+
+  const cp3 = makeHost(3, now + day);
+  assert.equal(registerDiscoveredRunner(state, credential, cp3.proof, cp3.requestKey, now + day)?.status, 201);
+  assert.equal(fleetInventory(fleet, state, hub, now + day)?.enrollment?.registrationCount, 3);
+  assert.equal(challengeDiscoveredRunner(state, credential, hostInput(5, generateKeyPairSync('ed25519')), now + 7 * day).status, 401);
+  const offer = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', expectedRevision: fleet.revision, consumer: spoke });
+  assert.ok('body' in offer);
+  assert.ok('body' in changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', delegationId: offer.body.id, expectedRevision: fleet.revision }));
+  assert.equal(fleetInventory(fleet, state, spoke, now + day)?.enrollment, undefined);
+
+  const unused = makeHost(4, now + day);
+  const replacement = prepareFleetDownload(state, randomUUID(), fleet.revision, 'replace-download', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1);
+  assert.ok('body' in replacement);
+  assert.equal(replacement.body.filename, 'platfolio-fleet-2.sh');
+  assert.equal(takeFleetDownload(state, unclaimed, actor, issuer.privateKey, distribution, spec, now + day).status, 412);
+  assert.equal(registerDiscoveredRunner(state, credential, unused.proof, unused.requestKey, now + day)?.status, 401);
+  assert.equal(prepareFleetDownload(state, randomUUID(), fleet.revision, 'stale-replacement', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1).status, 412);
+
+  const idToApprove = registration.body.runnerId;
+  assert.equal(fleetInventory(fleet, state, hub, now + 8 * day)?.awaitingApproval.length, 3);
+  const review = discoveredRunnerProposal(state, idToApprove)!.view;
+  assert.equal(decideDiscoveredRunner(state, idToApprove, { action: 'approve', expectedDigest: review.reviewDigest,
+    keyFingerprint: review.fingerprint }, actor.id, issuer.privateKey, now + 8 * day).status, 200);
+  assert.equal(state.discovery.registrations[idToApprove]!.receipt.state, 'pending_approval');
+  const approved = fleetInventory(fleet, state, hub, now + 8 * day);
+  assert.equal(approved?.awaitingApproval.length, 2);
+  assert.equal(approved?.servers.find(row => row.id === idToApprove)?.state, 'checking');
 });
 
 test('the browser and MCP capability declarations are locked to the approved operation schemas', async () => {
@@ -313,6 +427,9 @@ test('the browser and MCP capability declarations are locked to the approved ope
   });
   const check = verify(contract);
   assert.equal(check(manifest), true);
+  assert.ok(contribution.cliCommands?.includes('runner.doctor'));
+  assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
+    productContribution: { ...contribution, cliCommands: ['runner.shell'] } } }), false);
   assert.equal(check({ ...manifest, name: '@platfolio/another' }), false);
   assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
     productContribution: { ...contribution, operationIds: [...contribution.operationIds, 'approvePlan'] } } }), false);

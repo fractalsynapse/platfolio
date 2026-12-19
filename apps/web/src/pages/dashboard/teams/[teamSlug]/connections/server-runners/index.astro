@@ -21,7 +21,10 @@ const shared = await client.GET('/extensions/server/teams/{teamId}/fleet', { par
   ...params, query: cursor ? { cursor } : {},
 } }).catch(() => null);
 const fleet = shared?.data;
-const discovered = fleet?.mode === 'owner' && fleet.awaitingApproval.length
+const certificates = fleet?.mode === 'owner' ? await client.GET('/extensions/server/teams/{teamId}/fleet/certificates', {
+  params: { ...params, query: { limit: 1 } },
+}).catch(() => null) : null;
+const discovered = fleet?.mode === 'owner' && (fleet.awaitingApproval.length || fleet.servers.length)
   ? await client.GET('/teams/{teamId}/server-runner-discovery', { params: { ...params, query: { limit: 100 } } }).catch(() => null)
   : null;
 let actionError: string | undefined;
@@ -30,9 +33,14 @@ if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
   const action = form?.get('action');
   const key = String(form?.get('requestKey') ?? '');
   const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
-  if (action === 'download') {
+  if (action === 'download' || action === 'replace-installer') {
+    const enrollment = fleet.enrollment;
+    if (action === 'replace-installer' && !enrollment) return redirect(Astro.url.pathname);
     const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-      params: { ...params, header: { 'Idempotency-Key': key } }, body: { action: 'enroll', expectedRevision: fleet.revision },
+      params: { ...params, header: { 'Idempotency-Key': key } }, body: action === 'replace-installer' && enrollment
+        ? { action: 'replace_enrollment', expectedRevision: fleet.revision,
+          expectedEnrollmentGeneration: Number(form?.get('expectedEnrollmentGeneration')) }
+        : { action: 'enroll', expectedRevision: fleet.revision },
     }).catch(() => null);
     if (prepared?.error?.code === 'verification_required') return stepUp();
     const local = Astro.locals.identity;
@@ -61,6 +69,8 @@ if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
       if (decision?.error?.code === 'verification_required') return stepUp();
       if (decision?.data) return redirect(Astro.url.pathname);
       actionError = decision?.error?.detail ?? 'Check the current registration and terminal fingerprint.';
+    } else {
+      actionError = 'This registration has changed. Review the current runner status.';
     }
   }
 }
@@ -77,10 +87,13 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
 ---
 <Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
-  <WorkspaceHeading title="Server runners" description="Register and review the private Linux servers that can host this team’s workspaces.">
-    {fleet?.mode === 'owner' && <a class="button primary" href="#add-server">Add server</a>}
-    {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
-    {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+  <WorkspaceHeading title="Server runners" description={hub ? "Manage the private servers that host this team’s workspaces." : "Manage the private servers that host this workspace’s apps."}>
+    {(fabrics?.data || fleet) && <div class="workspace-actions">
+      {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
+      {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+      {certificates?.data && <a class="button secondary" href={base + '/certificates'}>Certificates</a>}
+      {fleet && <a class="button secondary" href={base + '/access'}>Fleet access</a>}
+    </div>}
   </WorkspaceHeading>
   {actionError && <p class="workspace-error" role="alert">{actionError}</p>}
   {fleet && <SharedFleetInventory {fleet} {base} registrations={discovered?.data?.items ?? []} />}

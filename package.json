@@ -9,7 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "platfolio": "tsx scripts/plugins.ts",
+    "platfolio": "tsx apps/cli/src/workspace.ts",
     "plugin:sdk:build": "tsx scripts/build-plugin-sdk.ts",
     "spoke-package": "tsx scripts/spoke-package-admission.ts",
     "spoke:recovery": "tsx scripts/spoke-recovery.ts",

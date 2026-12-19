@@ -60,6 +60,8 @@ export const runtimeProductContribution = z.strictObject({
   routeIds: contributionNames,
   operationIds: contributionNames,
   tools: contributionNames,
+  cliCommands: z.array(z.string().max(120).regex(/^[a-z][a-z0-9-]*(\.[a-z][a-z0-9-]*)+$/)).max(100)
+    .refine(ids => new Set(ids).size === ids.length, 'CLI commands must be unique').optional(),
 });
 export type RuntimeProductContribution = z.infer<typeof runtimeProductContribution>;
 

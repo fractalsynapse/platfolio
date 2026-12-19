@@ -3,6 +3,7 @@ import type { HostingTarget } from '../../contracts/src/customer-hosting-command
 import type { InstallationDeploymentProviderFactory } from '../../contracts/src/installation-deployment.ts';
 import type { PluginProcess, PluginRole, PluginSelection } from '../../contracts/src/plugin-profile.ts';
 
+export type { CliCommand, CliContribution, CliExit, CliResult } from '../../contracts/src/cli.ts';
 export type { ApplyResult, DeleteOptions, DeleteResult, InfraPlan, InfraProvider, StateSnapshot } from '../../contracts/src/infra.ts';
 export type { InstallationDeploymentProviderFactory } from '../../contracts/src/installation-deployment.ts';
 export type { PluginProcess, PluginRole } from '../../contracts/src/plugin-profile.ts';

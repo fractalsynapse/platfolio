@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.21
+version: 0.1.23
 governance:
   state: locked
   approval:
@@ -472,10 +472,28 @@ routes:
       downloadSharedServerFleetInstaller, decideDiscoveredServerRunner, planSharedServerFleetChange ]
     description: >-
       The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
-      proxy health and the installed and desired release. Add server prepares a private zero-argument download.
-      Bootstrap the updater on an existing runner through its own reviewed download. Review the terminal fingerprint
-      in the owner browser. Discovered, approved runners establish their private peer identity automatically.
-      Delegated installations see their allowed scope and cannot add or approve hosts.
+      proxy health and the installed and desired release. Download the private zero-argument installer once and run
+      the same file on hosts in this fleet during the seven-day enrollment window. Show the deadline and distinguish installer
+      replacement from downloading another copy. The owner reviews each host and fingerprint. Pending review does
+      not expire with an enrollment grant. Bootstrap the updater on an existing runner through its own exact download.
+      Discovered, approved runners establish their private peer identity automatically.
+      Delegated installations see their allowed scope and cannot add or approve hosts. Link to Runner certificates.
+  server-fleet-certificates:
+    label: Runner certificates
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/certificates
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ listSharedServerFleetCertificates ]
+    roleOperations:
+      spoke: [ planSharedServerFleetCertificateRenewal, getPlan, approvePlan, applyPlan, getOperation ]
+    description: >-
+      Open from Server runners. Show verified expiration and renewal state by TLS binding and runner. Freeze a
+      30-day window at page access and separate expired, unmanaged and unverified certificates. On a spoke,
+      review and authorize one renewal plan for all eligible certificates in the window. Show the first blocker
+      and verified HTTPS outcome per target. On the hub, keep temporary DNS authorization on the target page.
   server-fleet-review:
     label: Review Server fleet change
     path: /dashboard/teams/{teamSlug}/connections/server-runners/reviews/{planId}

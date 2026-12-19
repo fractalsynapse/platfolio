@@ -63,12 +63,14 @@ export function sharedServerInstallerRoutes(contract: ProductContract, context: 
     const person = await actor(team, operator);
     if (person.status !== 200) return person;
     const input = body as Model['SharedServerFleetInstallerInput'];
-    if (input.action !== 'enroll') return { status: 422, reason: 'Updater bootstrap has no verified local migration for this host yet.' };
+    if (input.action === 'bootstrap_updater') return { status: 422, reason: 'Updater bootstrap has no verified local migration for this host yet.' };
     try {
       return await run(team, prepareName, (handlers, distribution, revision) =>
         state.change(team, person.id, ({ managed }, now) => managed.sharedFleet?.activationRevision !== revision ? { status: 412 } as const :
+          input.action === 'replace_enrollment' && managed.sharedFleet?.enrollment?.activationRevision !== revision ? { status: 412 } as const :
           handlers.prepareFleetDownload(managed, randomUUID(), input.expectedRevision, headers.get('Idempotency-Key')!, person,
-            { api, site, operationPath: preparePath.replace(':teamId', encodeURIComponent(team)) }, issuerKey, distribution, contract.api, now)))
+            { api, site, operationPath: preparePath.replace(':teamId', encodeURIComponent(team)) }, issuerKey, distribution, contract.api, now,
+            input.action === 'replace_enrollment' ? input.expectedEnrollmentGeneration : undefined)))
         ?? { status: 422, reason: 'Enable a reviewed Server release with verified native assets.' };
     } catch { return { status: 503, reason: 'The signed Server launcher could not be verified.' }; }
   });

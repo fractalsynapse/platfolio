@@ -15,34 +15,87 @@
     <nav aria-label="Breadcrumb" class="breadcrumbs"><span>Connections</span> / <span aria-current="page">Server runners</span></nav>
     <nav class="preview-states" aria-label="Mockup states">
       <a href="#inventory" data-state="inventory">Inventory</a>
-      <a href="#install" data-state="install">Add server</a>
+      <a href="#install" data-state="install">Installer</a>
+      <a href="#installerexpired" data-state="installerexpired">Enrollment expired</a>
+      <a href="#installerreplace" data-state="installerreplace">Replace installer</a>
+      <a href="#registrationblocked" data-state="registrationblocked">Registration blocked</a>
+      <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
       <a href="#access" data-state="access">Fleet access</a>
       <a href="#blocked" data-state="blocked">Update blocked</a>
       <a href="#verified" data-state="verified">Update verified</a>
     </nav>
     <section class="section" data-view="inventory">
-      <div class="section-heading"><h1>Server runners</h1><a class="button primary" href="#install">Add server</a></div>
-      <p><a href="#access">Fleet access</a> · <a href="#blocked">Update status</a></p>
-      <h2>Servers</h2>
-      <article class="card"><div class="section-heading"><h3>cp1</h3><span class="status success">Ready</span></div>
-        <p>32 GB free RAM · 250 GB free storage · Sample 12 seconds ago</p>
-        <p>Server 0.14.0 installed · Proxy healthy</p>
+      <div class="section-heading"><h1>Server runners</h1>
+        <div class="actions"><a class="button" href="#readiness">TLS settings</a><a class="button" href="#access">Fleet access</a></div>
+      </div>
+      <article class="card section-heading"><div><h2>Runner installer</h2>
+        <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
+        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+      </div><a class="button primary" href="#install">Download installer</a></article>
+      <div class="section-heading"><div><h2>Servers</h2><p>Fleet release <strong>0.13.5</strong></p></div>
+        <a class="button" href="#blocked">Update status</a>
+      </div>
+      <article class="card">
+        <div class="section-heading"><h3>cp1</h3><span class="status attention">Offline</span></div>
+        <p>No recent heartbeat. TLS and host checks are still pending.</p>
+        <div class="actions"><a class="button primary" href="#readiness">Review readiness</a></div>
       </article>
       <h2>Awaiting approval</h2>
-      <article class="card"><div class="section-heading"><h3>cp2</h3><span class="status attention">Pending fingerprint</span></div>
-        <p>Ubuntu 26.04 LTS · x86-64</p>
-        <p><code>SHA256:k2Q4fV1gJ9CvY3_PeFcDzwrXIb8TpsLrIgYYRGl8s8g</code></p>
-        <label class="field">Fingerprint shown on cp2 <input type="text"></label>
-        <div class="actions"><button class="button primary" type="button">Approve runner</button><button class="button danger-outline" type="button">Reject</button></div>
+      <article class="card"><div class="section-heading"><h3>cp2</h3><span class="status attention">Pending review</span></div>
+        <p>Server 0.13.5 · DEB · x86_64</p>
+        <div class="fingerprint"><strong>Runner fingerprint</strong>
+          <code>SHA256:k2Q4fV1gJ9CvY3_PeFcDzwrXIb8TpsLrIgYYRGl8s8g</code>
+          <p>Compare with the fingerprint shown in the server’s terminal before approving.</p>
+        </div>
+        <div class="actions"><button class="button primary" type="button">Approve runner</button>
+          <details><summary class="button">Reject registration</summary><label class="field">Rejection reason <input required></label>
+            <button class="button" type="button">Reject cp2</button></details>
+        </div>
       </article>
     </section>
     <section class="section" data-view="install" hidden>
-      <h1>Add server</h1>
-      <p>Download one private installer for each Linux host. Run it on that host from a local sudo session.</p>
-      <p><code>sudo sh ./platfolio-runner-1.sh</code></p>
-      <p>The installer detects the native package family and CPU, then prints a fingerprint for approval.</p>
-      <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#inventory">Back to servers</a></div>
+      <h1>Runner installer</h1>
+      <article class="card">
+        <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
+        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+        <p>Accepts new registrations until December 26, 2026 at 16:00 UTC. Two hosts have registered.</p>
+        <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#installerreplace">Replace installer</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="installerexpired" hidden>
+      <h1>Runner installer</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Enrollment has expired</h2><span class="status attention">Expired</span></div>
+        <p>Download a current installer before registering another server. Submitted registrations can still be approved.</p>
+        <a class="button primary" href="#install">Prepare installer</a>
+      </article>
+    </section>
+    <section class="section" data-view="installerreplace" hidden>
+      <h1>Replace fleet installer</h1>
+      <article class="card">
+        <p>The current installer will stop registering new hosts. Servers already approved and registrations awaiting approval keep their place.</p>
+        <div class="actions"><a class="button" href="#install">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="registrationblocked" hidden>
+      <h1>Server runners</h1>
+      <h2>Awaiting approval</h2>
+      <article class="card">
+        <div class="section-heading"><h3>cp2</h3><span class="status attention">Needs attention</span></div>
+        <p class="notice attention">Choose a team DNS policy or use a fully qualified hostname and a local wildcard certificate.</p>
+        <details><summary class="button">Reject registration</summary><label class="field">Rejection reason <input required></label>
+          <button class="button" type="button">Reject cp2</button></details>
+      </article>
+    </section>
+    <section class="section" data-view="readiness" hidden>
+      <div class="section-heading"><h1>cp1</h1><a class="button" href="#inventory">Back to runners</a></div>
+      <article class="card">
+        <div class="section-heading"><h2>DNS authorization</h2><span class="status attention">Checking readiness</span></div>
+        <dl><dt>Certificate suffix</dt><dd>cp1.example.test</dd><dt>DNS zone</dt><dd>example.test</dd></dl>
+        <p>Authorize this certificate request to continue the TLS checks.</p>
+        <button class="button primary" type="button">Authorize DNS for this server</button>
+      </article>
     </section>
     <section class="section" data-view="review" hidden>
       <h1>Review Starter Web placement</h1>
@@ -93,6 +146,10 @@
     .preview-states { border-block-end: 1px solid var(--line); padding-block-end: 12px; }
     .preview-states [aria-current="page"] { font-weight: 650; }
     code { overflow-wrap: anywhere; }
+    .fingerprint { display: grid; gap: .35rem; padding: .75rem; border: 1px solid var(--line); border-radius: .5rem; background: var(--subtle); }
+    .fingerprint p { margin: 0; color: var(--muted); }
+    summary { list-style: none; }
+    summary::-webkit-details-marker { display: none; }
     dt { font-weight: 650; }
     dd { margin: 0 0 8px; }
     @media (max-width: 480px) { .button { min-height: 44px; } }

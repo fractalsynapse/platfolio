@@ -29,6 +29,22 @@ type Enrollment = DiscoverySetup & {
 const setupPath = '/etc/platfolio-server-runner/discovery.json';
 const timer = 'platfolio-server-runner-discovery.timer';
 
+export class RunnerDiscoveryError extends Error {}
+
+function rejectedEnrollment(error: unknown, phase: 'challenge' | 'registration'): never {
+  if (error instanceof ServerRunnerHttpError) {
+    if (error.status === 401 || error.status === 412) {
+      throw new RunnerDiscoveryError(phase === 'challenge'
+        ? 'The hub or spoke rejected this enrollment. Download the current installer from Server runners and try again.'
+        : 'The enrollment proof was not accepted. Retry while the installer is valid, or download its replacement.');
+    }
+    if (error.status === 409) throw new RunnerDiscoveryError('This runner key already has a registration or an outstanding challenge. Check Server runners before retrying.');
+    if (error.status === 429) throw new RunnerDiscoveryError('The fleet is processing too many enrollment requests. Retry in a few minutes.');
+    throw new RunnerDiscoveryError('The hub or spoke could not complete runner ' + phase + ' (HTTP ' + error.status + ').');
+  }
+  throw new RunnerDiscoveryError('The runner could not complete the enrollment exchange. Check outbound HTTPS to the owning installation.');
+}
+
 function verifiedSetup(contract: SpecDocument, setup: DiscoverySetup) {
   if (!setup || !validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerDiscoveryInstallerProfile' }, setup.profile).ok ||
       !/^[A-Za-z0-9_-]{43}$/.test(setup.issuerKey) || !/^[A-Za-z0-9_-]{43}$/.test(setup.publisherKey) ||
@@ -82,7 +98,7 @@ async function readEnrollment() {
 async function register(contract: SpecDocument, state: Enrollment) {
   const { profile, credential, privateKey, host, profileDigest } = state;
   if (!credential || !/^[A-Za-z0-9_-]{43}$/.test(credential) || Date.parse(profile.expiresAt) <= Date.now()) {
-    throw new Error('Download a fresh Server installer. A registered runner can wait for approval without expiry.');
+    throw new RunnerDiscoveryError('This installer is past its enrollment deadline. Download the current fleet installer from Server runners.');
   }
   const key = createPrivateKey({ key: Buffer.from(privateKey, 'base64url'), type: 'pkcs8', format: 'der' });
   const http = managedHttp(profile, contract);
@@ -90,7 +106,7 @@ async function register(contract: SpecDocument, state: Enrollment) {
   let proof = state.proof;
   if (!proof) {
     const body: Model['ServerRunnerDiscoveryEnrollment'] = { protocol: runnerDiscoveryProtocol, installProfileDigest: profileDigest, signingPublicKey, host };
-    const challenge = await http('challengeServerRunnerProfileEnrollment', { credential, body }) as Model['ServerRunnerProfileChallenge'];
+    const challenge = await http('challengeServerRunnerProfileEnrollment', { credential, body }).catch(error => rejectedEnrollment(error, 'challenge')) as Model['ServerRunnerProfileChallenge'];
     const bytes = Buffer.from(challenge.signingBytes, 'base64url');
     const transcript = JSON.parse(bytes.toString('utf8')) as unknown[];
     if (transcript[0] !== runnerDiscoveryProtocol || transcript[1] !== profile.api ||
@@ -106,7 +122,7 @@ async function register(contract: SpecDocument, state: Enrollment) {
   const { requestKey, ...body } = proof;
   const receipt = await http('registerServerRunnerProfile', { credential, key: requestKey, body }).catch(async error => {
     if (error instanceof ServerRunnerHttpError && error.status === 401) await jsonFile(setupPath, { ...state, proof: undefined });
-    throw error;
+    rejectedEnrollment(error, 'registration');
   }) as Receipt;
   if (receipt.scope.teamId !== profile.scope.teamId || receipt.scope.installationId !== profile.scope.installationId ||
       receipt.scope.installationRole !== profile.scope.installationRole || receipt.installProfileDigest !== profileDigest ||
@@ -147,9 +163,13 @@ export async function installDiscoveredRunner(contract: SpecDocument) {
   if (state?.receipt && state.host.listenerAddress) {
     throw new Error('Review the existing pending registration in Server fabrics before replacing it');
   }
-  if (!state || state.profileDigest !== setup.profileDigest || state.receipt) {
-    state = { ...setup, host: await discoveredHost(profile),
-      privateKey: generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url') };
+  if (!state || state.profileDigest !== setup.profileDigest || state.credential !== setup.credential || state.receipt) {
+    const previousKey = state && !state.receipt && state.profile.api === profile.api && state.profile.issuer === profile.issuer &&
+      state.profile.fabricId === profile.fabricId && runnerDocumentDigest(state.profile.scope) === runnerDocumentDigest(profile.scope)
+      ? state.privateKey : undefined;
+    const privateKey = previousKey ??
+      generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
+    state = { ...setup, host: await discoveredHost(profile), privateKey };
     await jsonFile(setupPath, state);
   }
   const pending = await register(contract, state);

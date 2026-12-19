@@ -1,3 +1,4 @@
+import { runnerCertificateAssignment } from '../../../integrations/server/src/fleet/certificate-renewals.ts';
 import type { DnsProofScope } from './runner-dns-broker.ts';
 import { randomUUID } from 'node:crypto';
 import type { RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
@@ -16,6 +17,8 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
         runner.receipt.bindingRevision !== input.bindingRevision || runner.receipt.installProfileDigest !== input.installProfileDigest) {
       return { status: 403 } as const;
     }
+    const renewal = /^certificate-renewal:([a-f0-9-]{36}):[a-f0-9-]{36}$/.exec(requestKey)?.[1];
+    if (requestKey.startsWith('certificate-renewal:') && !renewal) return { status: 403 } as const;
     const operation = async (connection: OpenRunnerDns) => {
       function result(proofId: string, state: Model['ServerRunnerDnsChallengeReceipt']['state']) {
         return { status: 200, body: { proofId, state, checkedAt: new Date(now).toISOString() } } as const;
@@ -26,7 +29,8 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
       if (input.action === 'present') {
         const idempotency = runnerDocumentDigest([runnerId, input.bindingRevision, requestKey]);
         const intent = runnerDocumentDigest(input);
-        const reservation = await ledger.change(team, undefined, ({ managed }) => {
+        const reservation = await ledger.change(team, undefined, ({ managed }, at) => {
+          if (renewal && runnerCertificateAssignment(managed, runnerId, at)?.assignmentId !== renewal) return;
           const current = managed.runners[runnerId]?.receipt;
           if (!current || current.bindingRevision !== input.bindingRevision || !['ready', 'checking'].includes(current.state)) return;
           const previous = Object.entries(managed.dnsProofs).find(([, proof]) => proof.requestDigest.startsWith(idempotency + '.'));

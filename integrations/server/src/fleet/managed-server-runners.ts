@@ -4,6 +4,7 @@ import {
   type RunnerSchemas as Model,
 } from './server-runner-wire.ts';
 import type { RunnerDnsChallengeRecord } from '../../../../packages/contracts/src/runner-dns-challenge.ts';
+import type { CertificateRenewals } from './certificate-renewals.ts';
 import type { FleetDelegationJournal } from './delegation.ts';
 import type { SharedServerFleetJournal } from './shared-server-fleet.ts';
 import type { ServerFabricPlacements } from './server-fabric-placement.ts';
@@ -35,6 +36,7 @@ type ManagedRunner = {
   host: Model['ServerRunnerHost'];
   observed?: Model['ServerRunnerProfileHeartbeat'];
   receiptEvidenceAt?: number;
+  certificateRenewalCapable?: boolean;
 };
 
 export type StoredRunnerDnsProof = {
@@ -55,6 +57,7 @@ export type ManagedServerRunners = {
   runners: Record<string, ManagedRunner>;
   placements: ServerFabricPlacements;
   sharedFleet?: SharedServerFleetJournal;
+  certificateRenewals?: CertificateRenewals;
   fleetDelegationInbox?: FleetDelegationJournal;
   fleetDelegationRelay?: FleetDelegationJournal;
   fleetRelayOrigin?: string;

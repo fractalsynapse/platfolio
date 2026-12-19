@@ -29,7 +29,10 @@ export function bindSharedServerFleet(contract: ProductContract, context: Kernel
       const { managed } = await state.read(teamId);
       if (!managed.sharedFleet || managed.sharedFleet.activationRevision !== pin.revision) return;
       if (name === 'getSharedServerFleetRollout') return rollout?.(managed.sharedFleet, managed, scope, String(path.rolloutId), clock());
-      return inventory?.(managed.sharedFleet, managed, scope, clock());
+      const inventoryView = inventory?.(managed.sharedFleet, managed, scope, clock());
+      if (!inventoryView) return;
+      // Released adapters may list an approved discovery receipt until the runner acknowledges its profile.
+      return { ...inventoryView, awaitingApproval: inventoryView.awaitingApproval.filter(row => !managed.runners[row.id]) };
     });
     if (!view) return { status: 404 } as const;
     if (!('mode' in view)) return { status: 200, body: view } as const;

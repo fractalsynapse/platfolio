@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.32
+version: 0.1.34
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -109,9 +109,11 @@ bindings:
   serverRunnerInstallProtocol:
     audience: Linux Server runner installing a reviewed target on its owning hub or spoke
     exposedToProductClients: false
-    authorization: A one-use credential in the protected setup download for profile enrollment. Registered
-      key proof is required for readiness, DNS challenges, placement offers, claims and progress.
-      No machine operation mapping is exposed.
+    authorization: A protected fleet installer may challenge distinct hosts within its owning fleet before its grant expires
+      or is replaced. Each host redeems one exact key challenge and requires a separate owner approval. Per-target
+      installers retain their one-use credential. Registered key proof is required for readiness, DNS challenges, placement
+      offers, claims and progress. Installer preparation, replacement, download and enrollment have no MCP tool.
+      The owner-scoped inventory may return the current enrollment deadline and generation without access material.
   browserOnly:
     - listSharedServerFleetDelegationOffers
     - prepareSharedServerFleetInstaller
@@ -2288,6 +2290,71 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runner
+  platfolio_list_shared_server_fleet_certificates:
+    description: Read verified expirations and scoped runner certificate renewal status
+    audience: product
+    operationId: listSharedServerFleetCertificates
+    installation: both
+    contributionOwner: '@platfolio/server'
+    policy: { scope: team, actor: owner, capability: server-runners:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        view: { type: string, enum: [ all, due ], default: due }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100 }
+    argumentBindings: { teamId: path:teamId, view: query:view, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/SharedServerFleetCertificates }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-fleet-certificates
+  platfolio_plan_shared_server_fleet_certificate_renewal:
+    description: Preview a spoke certificate batch for interactive owner approval
+    audience: product
+    operationId: planSharedServerFleetCertificateRenewal
+    installation: spoke
+    contributionOwner: '@platfolio/server'
+    policy: { scope: team, actor: owner, capability: server-runners:plan, effect: preview }
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ teamId, requestKey, input ]
+      properties:
+        teamId: { $ref: openapi.yaml#/components/schemas/Id }
+        requestKey: { type: string, minLength: 16, maxLength: 160 }
+        input: { $ref: openapi.yaml#/components/schemas/SharedServerFleetCertificateRenewalInput }
+    argumentBindings: { teamId: path:teamId, requestKey: header:Idempotency-Key, input: body }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/Plan }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: server-fleet-certificates
   platfolio_get_shared_server_fleet:
     description: Read the authorized shared Server fleet and update status
     audience: product

@@ -156,13 +156,14 @@ const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS a
         <div><dt>Fingerprint</dt><dd><code class="workspace-wrap-code">{row.fingerprint}</code></dd></div>
       </WorkspaceFacts>
       {row.firstBlocker && <p class="workspace-notice" role="status">{row.firstBlocker.message}</p>}
-      {(row.state === 'checking' || row.state === 'ready') && <a href={base + '/rollouts/' + encodeURIComponent(row.id) + '/targets/' + encodeURIComponent(row.id)}>View TLS and readiness</a>}
+      {(row.state === 'checking' || row.state === 'ready') && <a class="button secondary" href={base + '/rollouts/' + encodeURIComponent(row.id) + '/targets/' + encodeURIComponent(row.id)}>Review readiness</a>}
       {(row.state === 'pending_approval' || row.state === 'blocked') && <form method="post" class="workspace-form">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <input type="hidden" name="runnerId" value={row.id} />
         <input type="hidden" name="reviewDigest" value={row.reviewDigest} />
         {row.state === 'pending_approval' && <>
-          <p><label>Fingerprint shown on the server <input name="fingerprint" autocomplete="off" spellcheck="false" /></label></p>
+          <input type="hidden" name="fingerprint" value={row.fingerprint} />
+          <p>Compare the fingerprint above with the server’s terminal before approving.</p>
           <button type="submit" name="action" value="approve" class="button primary">Approve runner</button>
         </>}
         <p><label>Rejection reason <input name="reason" maxlength="300" /></label></p>

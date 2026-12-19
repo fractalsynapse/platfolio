@@ -3,15 +3,60 @@
 ## Proposed shared Server fleet
 
 Use one Server fleet per fleet owner. In **Connections → Server runners**,
-show **Servers** and **Awaiting approval**, with an **Add server** download
-and inline health, capacity and update progress. Remove the fleet picker and
-the Default fleet section. One installer enrolls one runner per host. A hub
+show **Servers** and **Awaiting approval**, with a **Runner installer** card
+and inline health, capacity and update progress. Copy one private fleet installer
+to the servers that should join that fleet. A hub
 and its authorized spokes can use the same fleet through installation- and
 team-scoped grants. The fleet owner governs membership and the release pin.
 Each installation retains authority over its own workloads and DNS grants.
 The runner keeps a host identity and separate scoped bindings for each
 installation. The hub keeps its temporary bootstrap consent and each spoke
 keeps long-lived provider credentials in its own Vault.
+
+### Reuse a fleet installer across servers and installations
+
+Download one private zero-argument installer from the fleet owner’s Server
+runners page. Copy the same file to each host and run the displayed command
+from a local sudo session. The installer is valid for new registrations for
+seven days from issuance. Each host generates its own key and appears in
+**Awaiting approval** with its own fingerprint. Once registration is recorded,
+the owner can review it after the enrollment window closes.
+
+The fleet’s enrolled hosts can serve its hub and authorized spokes through
+their existing Fleet access grants. The installer enrolls each host with the
+fleet owner’s installation and team. It does not create a second identity or
+grant access to another team. Linked installations can use approved runners
+as deployment destinations and continue to review delegations independently.
+
+Preparing an installer requires an interactive fleet owner. A protected
+download link discloses its bytes once to that same session. The downloaded
+file carries the current fleet enrollment grant, which accepts one
+registration per distinct runner key. Downloading another copy during an
+active enrollment window retains the grant and its existing deadline. Show
+the exact filename, seven-day deadline and current registration count.
+**Replace installer** creates a new enrollment generation after owner
+confirmation and invalidates older files and unused challenges. A release
+activation change also fences old installer grants. Submitted registrations
+and approved hosts retain their original identities, TLS policy and work.
+
+Keep issued credentials out of logs, URLs, MCP and inventory projections.
+Retain a verifier and exact grant metadata, including the issuer, owner team,
+fleet, release and deadline. The server reserves a distinct runner target per
+public key and validates existing short-lived machine proofs against that
+target. A retried registration for the same key can recover its original
+receipt without making another registration. Require the normal owner
+fingerprint approval for deployment eligibility. Previously issued per-host
+installers and exact updater bootstraps keep their original behavior.
+
+Verify with at least three hosts using one file, including concurrent
+registration, a lost response, retry after restart, reuse the following day,
+and review after expiry. Verify a replaced or expired file refuses new
+registrations while staged approvals and running workloads remain usable.
+Check that an authorized spoke can place work on the shared fleet and another
+team or fleet cannot reuse its enrollment authority. Capture the first
+blocker and verified outcome on hub and spoke at 360 px and desktop, in both
+themes. Use an exact native pin and the existing staged hosts for live
+acceptance.
 
 ### Place workloads across the fleet
 
@@ -316,3 +361,130 @@ claims, concurrent reservations, failed and uncertain starts, and verified
 placement recovery. Verify desktop and compact review, blocker and success
 states after contract approval. The single-host mockups remain the visual
 reference for this draft.
+
+## Fleet certificates and the runner CLI proposal
+
+### Certificate inventory and renewal
+
+Open **Runner certificates** from **Connections → Server runners**. Show the
+DNS name, runner, exact expiration timestamp, last verified observation and
+renewal state for each binding. The default **Expiring in 30 days** view freezes
+its cutoff at the installation's current UTC time plus 30 days. Show expired
+certificates in a separate recovery group. **All certificates** includes
+operator-managed files and bindings without recent evidence. Show the date of
+the last observation on stale evidence. A recently renewed row remains visible
+in the batch results even if its new expiration puts it outside the window.
+
+A spoke attempts renewal before expiry for each Marketplace DNS-01 binding
+covered by its current Vault connection. Preserve the runner's existing window
+of the lesser of 30 days and one third of the leaf lifetime to avoid repeatedly
+renewing short-lived certificates. Hold the prior certificate until the
+separate ingress service loads and serves the replacement. Retry transient
+errors, show the first actionable blocker, and continue serving the prior
+certificate while it remains usable. Never involve the hub in access to the
+spoke's Vault or send provider secrets to the runner.
+
+On a spoke, **Renew due certificates** reviews the entire eligible snapshot
+across pages. The owner authorizes the batch once through the existing plan
+approval and apply flow. This uses the already approved DNS connection on
+each binding. Show all affected rows if a shared connection needs attention
+and surface one connection action for it. Keep expired, external certificate
+files, stale observations, foreign bindings and unsupported runner releases
+outside that batch. Give expired certificates an explicit recovery state.
+
+Persist one in-flight renewal per binding and prior leaf digest whether it
+originates from scheduled renewal or a bulk request. Dispatch exact assignments
+through the existing signed profile and heartbeat channel, which stays
+available when ingress is degraded. Fence the binding revision and DNS
+connection revision. Preserve successful results when another target fails.
+Recheck the snapshot and approvals when the scope edits, cancel stale work
+before provider writes, and deduplicate a concurrently renewed certificate.
+Verify the live proxy serves the expected DNS identity and later expiration
+before marking a result complete. On the hub, show the verified expirations and
+route action to temporary per-target DNS consent. Hub consent continues to
+expire and be consumed after issuance and DNS cleanup.
+
+### `platfolio` command gateway and local runner tools
+
+The existing root command is repository tooling for locked plugin profiles.
+Introduce `apps/cli` as the customer command gateway. Keep the repository
+`plugin` subcommands available. The gateway handles argument parsing, help,
+output, and Cordis-backed registration. The kernel keeps the only Cordis
+import and resolves framework-independent command declarations from the exact
+approved contribution. `@platfolio/server` owns the top-level `runner`
+namespace and implements its command handlers. Ship the full `platfolio`
+binary with the signed native Server package alongside the runner and its
+managed proxy assets. Routine runner commands require no Node.js, pnpm or
+source checkout. Compile and verify bundled command contributions during the
+signed build. A native update switches the CLI and runner to the same pin
+with rollback and keeps the proxy serving independently. Only a verified, bundled contribution can register a native command.
+Keep exact previously admitted Server releases usable with their original
+contribution IDs and immutable digest. New IDs and renewal fields require
+a compatible active release and native runner. Preserve old binding wire
+shapes until the runner updates, and leave the prior signed package available
+for rollback.
+
+| Command below `platfolio runner` | Behavior |
+| --- | --- |
+| `status` | Show local runner and proxy health, installed and desired signed releases, last heartbeat per installation, TLS dates and first blocker. |
+| `doctor` | Check services, local relay access, time, disk, capacity, proxy and current HTTPS evidence. Identify whether the failure is local, in outbound connectivity, in update or enrollment policy, or in DNS renewal. |
+| `logs` | Read redacted structured events by service, installation and time. Offer bounded `--since` and `--lines`, with an explicit `--follow`. Return JSON Lines when following in JSON mode. |
+| `jobs list`, `jobs show <job-id>` | Show local assignments, progress, approved scope, operation IDs and last observed result. |
+| `certificates list` | Show public leaf identities, expiration, observation time, HTTPS verification and renewal status as seen on this runner. |
+| `connections list`, `connections show <installation>` | Show the owning installation and separately verified delegated installations, endpoints, pending decisions and last accepted observation. |
+| `connections connect <origin>` | Verify the endpoint and show the local runner identity and the authenticated Fleet access review destination. Reuse the existing two-owner fleet access approval and verified endpoint flow. Keep the fleet owner and running work intact. |
+| `connections disconnect <installation>` | Show the existing revocation or detach review for the addressed linked installation. Show affected work and retain required audit evidence. No implicit owner transfer or running-work deletion. |
+| `updates status`, `updates check`, `updates retry` | Report the installed pin, approved target and drain or recovery state. Check the existing signed assignment. Retry only that assignment, with local admin authority and the existing drain, signature and readiness gates. |
+
+Use a restricted local read channel for diagnostics. Local mutation requires
+administrator authority and follows the corresponding installation approval.
+For commands that act on an installation, require explicit `--installation`
+when multiple could apply. Only machine channels verify locally held runner
+identity. Agent-facing results omit enrollment credentials, private keys,
+provider tokens, Vault contents, raw signed envelopes and other installations'
+work. Reuse opaque request, operation and job IDs when available.
+
+All commands support `--json` with a versioned response containing
+`schemaVersion`, `code`, `observedAt` and the scoped result. Include a structured
+first blocker and remediation with a review URL when applicable. Distinguish
+fresh evidence, cached evidence and unknown state without waiting for a remote
+sign-in. Use exit codes 0 for a successful result, 1 for an actionable blocker,
+2 for invalid arguments, 3 for missing authority and 4 when required evidence
+is stale or unreachable. JSON mode does not prompt. When a human decision is
+required, return its review details instead of requesting credentials.
+
+Start on the runner host with:
+
+```sh
+platfolio runner status --json
+platfolio runner doctor --json
+platfolio runner logs --service proxy --since 15m --lines 100 --json
+platfolio runner connections list --json
+platfolio runner updates status --json
+```
+
+A diagnostic can return `dns_connection_requires_reauthorization` with the
+affected certificate identity, the time it was last verified, and the
+installation's authenticated review URL. An offline installation returns
+its last contact time and marks any remote evidence as cached.
+
+### Acceptance
+
+Verify the due cutoff at entry and across pages, displayed expiry from the
+live leaf, automatic spoke renewal with a saved grant, one batch approval,
+expired and unverified groups, partial success and concurrent automatic and
+manual renewal. Verify offline recovery, stale revisions, revoked DNS scope
+and an older runner in the batch. Exercise two installations sharing a host and
+prove that the spoke's browser, HTTP and MCP cannot reach the hub's
+certificate, DNS grant or unrelated binding. Verify staged DNS records are
+removed and the old leaf remains usable if issuance or proxy verification
+fails.
+
+Install and update signed deb and rpm artifacts on clean supported Linux
+hosts. Exercise the full CLI through paths available to an ordinary operator
+and a local administrator. Prove that an agent can diagnose an offline
+installation, a proxy and leaf mismatch, a pending access approval, and a
+drained or rolled-back update from structured output. Exercise linked hub and
+spoke authority, expired enrollment, revoked access and secret redaction.
+Verify the proxy continues serving while the runner and CLI update. Use
+local acceptance before staged acceptance on the existing approved hosts.
