@@ -201,7 +201,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(teamNavigation.getByRole('link', { name: 'Connections' })).toBeHidden();
   await page.setViewportSize(teamViewport);
   await openSection(page, 'Team', 'Connections');
-  await expect(page.getByRole('heading', { name: 'Connected providers' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Providers', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Manage server runners' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Included services' })).toBeVisible();
   await captureLayout(page, info, 'connections');
   await page.getByRole('link', { name: /Railway access/ }).click();
