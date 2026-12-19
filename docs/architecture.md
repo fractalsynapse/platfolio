@@ -46,6 +46,7 @@ flowchart TD
 | --- | --- |
 | `apps/web` | Astro routes, request and session middleware, layouts, data loading, island mounting, and first-party authentication handoffs. Assemble shared components and call product operations through the generated SDK. |
 | `apps/api` | Hono routing and HTTP protocol handling. Assemble the backend Cordis process and mount `apps/mcp` at `/mcp` in the initial deployment. The transport adapter passes validated inputs to package operations. |
+| `apps/cli` (proposal) | Customer command gateway. Parse arguments, render human or machine output and register approved command contributions through the kernel. The Server integration owns and ships its `runner` commands. [Runner CLI contract proposal](design/31-server-runner-fabric.md#platfolio-command-gateway-and-local-runner-tools) |
 | `apps/mcp` | MCP discovery, tool registration, protocol and authorization handling, and typed bindings. Export a mountable handler so the backend can host both gateways without adding a provider service. |
 | `apps/identity`, `apps/managed-action` | Keycloak configuration and the managed GitHub Action. |
 | `apps/installation-worker` | Executes approved spoke hosting commands with the installation’s Vault, registry and provider adapters. |

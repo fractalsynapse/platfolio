@@ -242,6 +242,20 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 ### Hub Server runners (draft)
 
+### Runner certificates and CLI proposal
+
+The [fleet certificate and CLI design](design/31-server-runner-fabric.md#fleet-certificates-and-the-runner-cli-proposal) links the Server runners page to the scoped certificate inventory, spoke renewal review, and the signed runner CLI. These draft certificate states cover desktop and 360 px in both themes.
+
+| Runner certificates state | Light | Dark |
+| --- | --- | --- |
+| Expiring in 30 days | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-dark) |
+| All certificates | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-dark) |
+| DNS connection blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-dark) |
+| Bulk renewal review | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-dark) |
+| Renewal progress | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-dark) |
+| Verified HTTPS | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-dark) |
+| Hub certificate inventory | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-dark) |
+
 The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-shared-server-fleet) covers a single server inventory, app and spoke placement, separate ingress, and marketplace-driven runner updates. The screens below cover the current discovery flow.
 
 The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
