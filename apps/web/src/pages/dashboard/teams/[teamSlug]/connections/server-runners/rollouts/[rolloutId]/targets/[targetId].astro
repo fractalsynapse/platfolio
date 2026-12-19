@@ -33,6 +33,11 @@ const hubDns = target.target.tls.mode === 'dns_01' && target.target.tls.credenti
 const canAuthorize = hubDns && target.installProfileDigest && (['checking', 'ready'].includes(target.state) ||
   authorization?.state === 'cleanup_pending');
 const consentInProgress = authorization?.state === 'authorized' || authorization?.state === 'awaiting_consent';
+const certificateExpiry = target.tls?.validUntil;
+const expiryLabel = certificateExpiry && new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+}).format(new Date(certificateExpiry)) + ' UTC';
+const authorizingRenewal = target.state === 'ready' && authorization?.state !== 'cleanup_pending';
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -116,6 +121,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <WorkspaceFacts>
       <div><dt>Status</dt><dd>{target.state.replaceAll('_', ' ')}</dd></div>
       <div><dt>Certificate suffix</dt><dd>{target.target.workspaceDomain}</dd></div>
+      {certificateExpiry && <div><dt>Certificate expires</dt><dd><time datetime={certificateExpiry}>{expiryLabel}</time></dd></div>}
+      {target.tls?.firstBlocker && <div><dt>Certificate status</dt><dd>{target.tls.firstBlocker.message}</dd></div>}
       <div><dt>Platform</dt><dd>{target.target.package.platform}</dd></div>
       {target.fingerprint && <div><dt>Runner fingerprint</dt><dd><code class="workspace-wrap-code">{target.fingerprint}</code></dd></div>}
     </WorkspaceFacts>
@@ -143,7 +150,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         <input type="hidden" name="requestKey" value={randomUUID()} />
         {canAuthorize && !consentInProgress && (authorization.state === 'cleanup_pending' ?
           <button type="submit" class="button primary" name="action" value="clean-up-dns">Authorize DNS cleanup</button> :
-          <button type="submit" class="button primary" name="action" value="authorize-dns">Authorize DNS for this server</button>)}
+          <button type="submit" class:list={['button', authorizingRenewal ? 'secondary' : 'primary']} name="action" value="authorize-dns">
+            {authorizingRenewal ? 'Authorize certificate renewal' : 'Authorize DNS for this server'}
+          </button>)}
         {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
           <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}
       </form>}
