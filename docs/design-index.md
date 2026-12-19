@@ -242,6 +242,16 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 ### Hub Server runners (draft)
 
+### Reusable fleet installer proposal
+
+The [fleet enrollment design](design/31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers one installer for multiple servers, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
+
+| Runner installer state | Light | Dark |
+| --- | --- | --- |
+| Reusable installer | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
+| Enrollment expired | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-dark) |
+| Replace installer | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
+
 ### Runner certificates and CLI proposal
 
 The [fleet certificate and CLI design](design/31-server-runner-fabric.md#fleet-certificates-and-the-runner-cli-proposal) links the Server runners page to the scoped certificate inventory, spoke renewal review, and the signed runner CLI. These draft certificate states cover desktop and 360 px in both themes.

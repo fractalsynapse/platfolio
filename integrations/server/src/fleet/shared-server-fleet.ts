@@ -1,3 +1,4 @@
+import { currentFleetEnrollment, type FleetEnrollment } from './server-runner-discovery.ts';
 import { readFleetPeer, verifiedFleetPeer } from './fleet-peer-trust.ts';
 import { fleetAppHostname } from './app-recipe.ts';
 import type { SharedFleetDownload } from './shared-fleet-installer.ts';
@@ -39,6 +40,7 @@ export type SharedServerFleetJournal = {
   desiredRolloutId?: string;
   activationRevision?: number;
   downloads?: Record<string, SharedFleetDownload>;
+  enrollment?: FleetEnrollment;
 };
 
 const stamp = (now: number) => new Date(now).toISOString();
@@ -438,7 +440,10 @@ export function fleetInventory(fleet: SharedServerFleetJournal, managed: Managed
   });
   const awaitingApproval = owner ? Object.entries(managed.discovery.registrations).flatMap(([id, row]) =>
     row.receipt.state === 'pending_approval' && !managed.runners[id] ? [{ id, hostname: row.host.hostname }] : []) : [];
+  const enrollment = owner ? currentFleetEnrollment(managed, now) : undefined;
   return { id: fleet.id, revision: fleet.revision, mode: owner ? 'owner' : 'delegated', servers, awaitingApproval,
+    ...(enrollment ? { enrollment: { generation: enrollment.generation, expiresAt: enrollment.expiresAt,
+      registrationCount: enrollment.registrationCount } } : {}),
     ...(desired ? { desiredRelease: desired } : {}), ...(owner ? { delegations: Object.values(fleet.delegations).slice(0, 100) } : {}) };
 }
 

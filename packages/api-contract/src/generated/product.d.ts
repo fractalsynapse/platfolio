@@ -2794,7 +2794,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a private zero-argument fleet installer
-         * @description Require fresh interactive fleet owner authority. Resolve the admitted release and fleet revision. Enroll with one single-use credential or issue an upgrade-bootstrap download for an exact existing runner and installed pin. Disclose the protected download only to its interactive requester. Expiration leaves recorded pending consent intact.
+         * @description Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted native distribution for seven days from issuance. A deliberate replacement fences the expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity, and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
          */
         post: operations["prepareSharedServerFleetInstaller"];
         delete?: never;
@@ -2812,7 +2812,7 @@ export interface paths {
         };
         /**
          * Download the prepared private runner installer
-         * @description Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that prepared the download. Bind the ID to the current fleet and release revision. Browser retry follows the protected download policy and cannot redisclose an already redeemed enrollment credential.
+         * @description Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through a new interactive request. Use a distinct fleet installer filename for each generation.
          */
         get: operations["downloadSharedServerFleetInstaller"];
         put?: never;
@@ -3381,7 +3381,7 @@ export interface paths {
         put?: never;
         /**
          * Challenge a runner presenting an exact install profile
-         * @description Accept the per-target enrollment credential for the addressed issuer only. Recheck the signed profile digest, current rollout wave, expiry, permitted platform, reviewed private listener address and expected host or previously registered key before returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at enrollment. For discovery, use the team-scoped installer profile and bind the locally detected package and host facts to the key challenge.
+         * @description Accept the per-target enrollment credential for the addressed issuer only. Recheck the signed profile digest, current rollout wave, expiry, permitted platform, reviewed private listener address and expected host or previously registered key before returning a nonce. Use the runner’s own Ed25519 key proof. No certificate needs to be running at enrollment. A reusable fleet download binds the current grant and immutable release to a distinct locally generated public key, the detected host facts and a reserved runner target. Verify the current grant, issuer, team, fleet, release and signed profile on each challenge. Bound pending challenges per grant and key. Older per-host discovery issuances remain single-use.
          */
         post: operations["challengeServerRunnerProfileEnrollment"];
         delete?: never;
@@ -3401,7 +3401,7 @@ export interface paths {
         put?: never;
         /**
          * Register a runner for the reviewed profile and target
-         * @description Verify the enrollment credential, exact signed challenge bytes, wire audience and key proof. Consume the credential atomically with registration journal creation. While the original challenge is valid, an identical signed request with the same credential and request key returns the original receipt. Reject other attempts to reuse the credential. A registration outside its approved wave or pending owner approval cannot publish DNS or accept jobs.
+         * @description Verify the enrollment credential, exact signed challenge bytes, wire audience and key proof. For reusable fleet enrollment, atomically redeem the host's challenge into one pending registration for that verified key. Distinct keys receive distinct target IDs. Identical retry returns its original receipt during the original challenge window. One key cannot reserve or register another target. Reject expired or replaced grants before new writes. Consume single-use credentials for per-host profiles and earlier discovery downloads as before. Pending owner approval confers no authority to publish DNS or accept jobs.
          */
         post: operations["registerServerRunnerProfile"];
         delete?: never;
@@ -6083,6 +6083,8 @@ export interface components {
             revision: components["schemas"]["ServerRunnerRevision"];
             /** @enum {string} */
             mode: "owner" | "delegated";
+            /** @description Owner-only summary of the active enrollment grant. Never return its credential, proof, or download URL. Authorized linked installations use their delegation to place work on approved runners. */
+            enrollment?: components["schemas"]["SharedServerFleetEnrollment"];
             desiredRelease?: components["schemas"]["SharedServerFleetRelease"];
             ingress?: components["schemas"]["SharedServerFleetRoute"];
             servers: components["schemas"]["SharedServerFleetServer"][];
@@ -6162,6 +6164,11 @@ export interface components {
             https: "pending" | "verified" | "failed";
             firstBlocker?: components["schemas"]["Issue"];
         };
+        SharedServerFleetEnrollment: {
+            generation: components["schemas"]["ServerRunnerRevision"];
+            expiresAt: components["schemas"]["Timestamp"];
+            registrationCount: number;
+        };
         SharedServerFleetInstallerInput: {
             /** @constant */
             action: "enroll";
@@ -6173,8 +6180,13 @@ export interface components {
             runnerId: components["schemas"]["Id"];
             expectedBindingRevision: components["schemas"]["ServerRunnerRevision"];
             installedArtifactDigest: components["schemas"]["Digest"];
+        } | {
+            /** @constant */
+            action: "replace_enrollment";
+            expectedRevision: components["schemas"]["ServerRunnerRevision"];
+            expectedEnrollmentGeneration: components["schemas"]["ServerRunnerRevision"];
         };
-        /** @description Interactive same-session single-use private download, assembled from exact signed release bytes. Contains no consumer Vault data. An updater bootstrap preserves the registered key and consumes proof bound to the current host. */
+        /** @description Interactive same-session single-disclosure download assembled from exact signed release bytes. Enrollment expires at the grant deadline, while the downloaded file supports multiple distinct hosts in its fleet. An updater bootstrap preserves the registered key and consumes proof bound to the current host. Neither download contains consumer Vault data. */
         SharedServerFleetInstaller: {
             filename: string;
             digest: components["schemas"]["Digest"];

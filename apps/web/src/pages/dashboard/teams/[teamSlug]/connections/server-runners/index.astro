@@ -33,9 +33,14 @@ if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
   const action = form?.get('action');
   const key = String(form?.get('requestKey') ?? '');
   const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
-  if (action === 'download') {
+  if (action === 'download' || action === 'replace-installer') {
+    const enrollment = fleet.enrollment;
+    if (action === 'replace-installer' && !enrollment) return redirect(Astro.url.pathname);
     const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-      params: { ...params, header: { 'Idempotency-Key': key } }, body: { action: 'enroll', expectedRevision: fleet.revision },
+      params: { ...params, header: { 'Idempotency-Key': key } }, body: action === 'replace-installer' && enrollment
+        ? { action: 'replace_enrollment', expectedRevision: fleet.revision,
+          expectedEnrollmentGeneration: Number(form?.get('expectedEnrollmentGeneration')) }
+        : { action: 'enroll', expectedRevision: fleet.revision },
     }).catch(() => null);
     if (prepared?.error?.code === 'verification_required') return stepUp();
     const local = Astro.locals.identity;

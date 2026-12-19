@@ -298,7 +298,7 @@ test('fleet-specific proof binds the encoded request, issuer and scoped key', ()
   assert.equal(readFleetRunnerProof(token, target, 'fleet-one', runnerId, localhost, now + 60_000), undefined);
 });
 
-test('zero-argument downloads are single-use, bound to the requesting session and retain signed discovery', async () => {
+test('a seven-day fleet installer registers distinct keys and browser downloads stay session-bound and single-disclosure', async () => {
   const { loadSpec } = await import('@platfolio/api-contract');
   const { prepareFleetDownload, takeFleetDownload } = await import('../src/fleet/shared-fleet-installer.ts');
   const { challengeDiscoveredRunner, registerDiscoveredRunner, discoveredRunnerProposal, decideDiscoveredRunner } =
@@ -331,29 +331,78 @@ test('zero-argument downloads are single-use, bound to the requesting session an
   assert.equal(takeFleetDownload(state, id, actor, issuer.privateKey, distribution, spec, now).status, 412);
   const encoded = /^profile_envelope='([^']+)'/m.exec(delivered.body)?.[1];
   assert.ok(encoded);
-  const { profileDigest, credential } = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as { profileDigest: string; credential: string };
+  const { profileDigest, credential, profile } = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')) as {
+    profileDigest: string; credential: string; profile: Model['ServerRunnerDiscoveryInstallerProfile'];
+  };
+  const day = 86_400_000;
+  assert.equal(Date.parse(profile.expiresAt) - Date.parse(profile.issuedAt), 7 * day);
   assert.equal(JSON.stringify(state).includes(credential), false);
-  const host = { hostname: 'cp1.example', architecture: 'x86_64', distribution: 'debian', distributionVersion: '13',
-    runnerVersion: '1.0.0', addresses: ['10.0.0.10'], listenerAddress: '10.0.0.10', artifactDigest: packages[0]!.artifactDigest } as const;
-  const hostKey = generateKeyPairSync('ed25519');
-  const challenge = challengeDiscoveredRunner(state, credential, { protocol, installProfileDigest: profileDigest,
-    signingPublicKey: runnerRawKey(hostKey.publicKey), host: { ...host, addresses: [...host.addresses] } }, now);
-  assert.equal(challenge?.status, 201);
-  assert.ok(challenge && 'body' in challenge);
-  const registration = registerDiscoveredRunner(state, credential, {
-    challengeId: challenge.body.id,
-    signature: sign(null, Buffer.from(challenge.body.signingBytes, 'base64url'), hostKey.privateKey).toString('base64url'),
-  }, 'register-host', now);
+  assert.equal(prepared.body.filename, 'platfolio-fleet-1.sh');
+  const another = prepareFleetDownload(state, randomUUID(), fleet.revision, 'another-download', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day);
+  assert.ok('body' in another);
+  assert.equal(another.body.expiresAt, prepared.body.expiresAt);
+  assert.equal(another.body.digest, prepared.body.digest);
+  const unclaimed = another.body.download.href.split('/').at(-1)!;
+  assert.equal(fleetInventory(fleet, state, hub, now)?.enrollment?.registrationCount, 0);
+
+  const host = (index: number): Model['ServerRunnerDiscoveredHost'] => ({ hostname: 'cp' + index + '.example',
+    architecture: 'x86_64', distribution: 'debian', distributionVersion: '13', runnerVersion: '1.0.0',
+    addresses: ['10.0.0.' + index], listenerAddress: '10.0.0.' + index, artifactDigest: packages[0]!.artifactDigest });
+  const hostInput = (index: number, keys: { publicKey: ReturnType<typeof generateKeyPairSync>['publicKey'] }) => ({
+    protocol, installProfileDigest: profileDigest, signingPublicKey: runnerRawKey(keys.publicKey), host: host(index),
+  });
+  const makeHost = (index: number, clock: number) => {
+    const keys = generateKeyPairSync('ed25519');
+    const input = hostInput(index, keys);
+    const challenge = challengeDiscoveredRunner(state, credential, input, clock);
+    assert.equal(challenge.status, 201);
+    assert.ok('body' in challenge);
+    const proof = { challengeId: challenge.body.id,
+      signature: sign(null, Buffer.from(challenge.body.signingBytes, 'base64url'), keys.privateKey).toString('base64url') };
+    return { proof, input, challenge: challenge.body, requestKey: 'register-host-' + index };
+  };
+  const cp1 = makeHost(1, now);
+  const cp2 = makeHost(2, now);
+  assert.deepEqual(challengeDiscoveredRunner(state, credential, cp1.input, now), { status: 201, body: cp1.challenge });
+  assert.notEqual(cp1.challenge.targetId, cp2.challenge.targetId);
+  const registration = registerDiscoveredRunner(state, credential, cp1.proof, cp1.requestKey, now);
   assert.equal(registration?.status, 201);
   assert.ok(registration && 'body' in registration);
+  const recovered = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  assert.deepEqual(registerDiscoveredRunner(recovered, credential, cp1.proof, cp1.requestKey, now + 1000), registration);
+  assert.equal(registerDiscoveredRunner(recovered, credential, cp1.proof, 'different-request', now + 1000)?.status, 409);
+  assert.equal(challengeDiscoveredRunner(state, credential, cp1.input, now + 1000).status, 409);
+  assert.equal(challengeDiscoveredRunner(managedServerRunners(), credential, cp1.input, now + 1000).status, 401);
+  assert.equal(registerDiscoveredRunner(state, credential, cp2.proof, cp2.requestKey, now + 1000)?.status, 201);
+
+  const cp3 = makeHost(3, now + day);
+  assert.equal(registerDiscoveredRunner(state, credential, cp3.proof, cp3.requestKey, now + day)?.status, 201);
+  assert.equal(fleetInventory(fleet, state, hub, now + day)?.enrollment?.registrationCount, 3);
+  assert.equal(challengeDiscoveredRunner(state, credential, hostInput(5, generateKeyPairSync('ed25519')), now + 7 * day).status, 401);
+  const offer = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', expectedRevision: fleet.revision, consumer: spoke });
+  assert.ok('body' in offer);
+  assert.ok('body' in changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', delegationId: offer.body.id, expectedRevision: fleet.revision }));
+  assert.equal(fleetInventory(fleet, state, spoke, now + day)?.enrollment, undefined);
+
+  const unused = makeHost(4, now + day);
+  const replacement = prepareFleetDownload(state, randomUUID(), fleet.revision, 'replace-download', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1);
+  assert.ok('body' in replacement);
+  assert.equal(replacement.body.filename, 'platfolio-fleet-2.sh');
+  assert.equal(takeFleetDownload(state, unclaimed, actor, issuer.privateKey, distribution, spec, now + day).status, 412);
+  assert.equal(registerDiscoveredRunner(state, credential, unused.proof, unused.requestKey, now + day)?.status, 401);
+  assert.equal(prepareFleetDownload(state, randomUUID(), fleet.revision, 'stale-replacement', actor,
+    { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1).status, 412);
+
   const idToApprove = registration.body.runnerId;
-  assert.deepEqual(fleetInventory(fleet, state, hub, now)?.awaitingApproval, [{ id: idToApprove, hostname: host.hostname }]);
+  assert.equal(fleetInventory(fleet, state, hub, now + 8 * day)?.awaitingApproval.length, 3);
   const review = discoveredRunnerProposal(state, idToApprove)!.view;
   assert.equal(decideDiscoveredRunner(state, idToApprove, { action: 'approve', expectedDigest: review.reviewDigest,
-    keyFingerprint: review.fingerprint }, actor.id, issuer.privateKey, now).status, 200);
+    keyFingerprint: review.fingerprint }, actor.id, issuer.privateKey, now + 8 * day).status, 200);
   assert.equal(state.discovery.registrations[idToApprove]!.receipt.state, 'pending_approval');
-  const approved = fleetInventory(fleet, state, hub, now);
-  assert.deepEqual(approved?.awaitingApproval, []);
+  const approved = fleetInventory(fleet, state, hub, now + 8 * day);
+  assert.equal(approved?.awaitingApproval.length, 2);
   assert.equal(approved?.servers.find(row => row.id === idToApprove)?.state, 'checking');
 });
 

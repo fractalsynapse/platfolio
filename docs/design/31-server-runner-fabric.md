@@ -3,15 +3,60 @@
 ## Proposed shared Server fleet
 
 Use one Server fleet per fleet owner. In **Connections → Server runners**,
-show **Servers** and **Awaiting approval**, with an **Add server** download
-and inline health, capacity and update progress. Remove the fleet picker and
-the Default fleet section. One installer enrolls one runner per host. A hub
+show **Servers** and **Awaiting approval**, with a **Runner installer** card
+and inline health, capacity and update progress. Copy one private fleet installer
+to the servers that should join that fleet. A hub
 and its authorized spokes can use the same fleet through installation- and
 team-scoped grants. The fleet owner governs membership and the release pin.
 Each installation retains authority over its own workloads and DNS grants.
 The runner keeps a host identity and separate scoped bindings for each
 installation. The hub keeps its temporary bootstrap consent and each spoke
 keeps long-lived provider credentials in its own Vault.
+
+### Reuse a fleet installer across servers and installations
+
+Download one private zero-argument installer from the fleet owner’s Server
+runners page. Copy the same file to each host and run the displayed command
+from a local sudo session. The installer is valid for new registrations for
+seven days from issuance. Each host generates its own key and appears in
+**Awaiting approval** with its own fingerprint. Once registration is recorded,
+the owner can review it after the enrollment window closes.
+
+The fleet’s enrolled hosts can serve its hub and authorized spokes through
+their existing Fleet access grants. The installer enrolls each host with the
+fleet owner’s installation and team. It does not create a second identity or
+grant access to another team. Linked installations can use approved runners
+as deployment destinations and continue to review delegations independently.
+
+Preparing an installer requires an interactive fleet owner. A protected
+download link discloses its bytes once to that same session. The downloaded
+file carries the current fleet enrollment grant, which accepts one
+registration per distinct runner key. Downloading another copy during an
+active enrollment window retains the grant and its existing deadline. Show
+the exact filename, seven-day deadline and current registration count.
+**Replace installer** creates a new enrollment generation after owner
+confirmation and invalidates older files and unused challenges. A release
+activation change also fences old installer grants. Submitted registrations
+and approved hosts retain their original identities, TLS policy and work.
+
+Keep issued credentials out of logs, URLs, MCP and inventory projections.
+Retain a verifier and exact grant metadata, including the issuer, owner team,
+fleet, release and deadline. The server reserves a distinct runner target per
+public key and validates existing short-lived machine proofs against that
+target. A retried registration for the same key can recover its original
+receipt without making another registration. Require the normal owner
+fingerprint approval for deployment eligibility. Previously issued per-host
+installers and exact updater bootstraps keep their original behavior.
+
+Verify with at least three hosts using one file, including concurrent
+registration, a lost response, retry after restart, reuse the following day,
+and review after expiry. Verify a replaced or expired file refuses new
+registrations while staged approvals and running workloads remain usable.
+Check that an authorized spoke can place work on the shared fleet and another
+team or fleet cannot reuse its enrollment authority. Capture the first
+blocker and verified outcome on hub and spoke at 360 px and desktop, in both
+themes. Use an exact native pin and the existing staged hosts for live
+acceptance.
 
 ### Place workloads across the fleet
 

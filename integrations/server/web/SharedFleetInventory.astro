@@ -11,6 +11,10 @@ interface Props {
 }
 const { fleet, base, registrations } = Astro.props;
 const owner = fleet.mode === 'owner';
+const enrollment = fleet.enrollment;
+const deadline = enrollment && new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC',
+}).format(new Date(enrollment.expiresAt));
 const labels = { checking: 'Checking readiness', ready: 'Ready', queued: 'Update queued', draining: 'Draining deployments',
   upgrading: 'Updating runner', rolled_back: 'Previous runner restored', blocked: 'Needs attention', offline: 'Offline', revoked: 'Revoked' };
 const cpu = (millis: number) => new Intl.NumberFormat('en', { maximumFractionDigits: 1 }).format(millis / 1000);
@@ -20,15 +24,29 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
   <div class="panel panel-body runner-installer">
     <div>
       <h2>Runner installer</h2>
-      {fleet.desiredRelease
-        ? <p>Download one private installer per host. Run it on that host from a local sudo session.</p>
+      {enrollment ? <>
+        <p>Run this installer from a local sudo session on each server joining this fleet.</p>
+        <p>Enrollment is open until <time datetime={enrollment.expiresAt}>{deadline} UTC</time>. Registrations awaiting approval stay in the fleet inventory.</p>
+        <code class="runner-command">sudo sh ./platfolio-fleet-{enrollment.generation}.sh</code>
+      </> : fleet.desiredRelease
+        ? <p>Download a private installer and run it with sudo on a server joining this fleet.</p>
         : <p role="status">Enable a reviewed Server release with signed installer downloads.</p>}
-      {fleet.desiredRelease && <code class="runner-command">sudo sh ./platfolio-runner-1.sh</code>}
     </div>
-    {fleet.desiredRelease && <form method="post">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button type="submit" name="action" value="download" class="button primary">Download installer</button>
-    </form>}
+    {fleet.desiredRelease && <div class="runner-actions">
+      <form method="post" data-fleet-installer>
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button type="submit" name="action" value="download" class="button primary">Download installer</button>
+      </form>
+      {enrollment && <details>
+        <summary class="button secondary">Replace installer</summary>
+        <p>The previous installer will stop accepting new enrollments. Pending and approved servers keep their registration.</p>
+        <form method="post" data-fleet-installer>
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="expectedEnrollmentGeneration" value={enrollment.generation} />
+          <button type="submit" name="action" value="replace-installer" class="button primary">Replace and download</button>
+        </form>
+      </details>}
+    </div>}
   </div>
 </section>}
 <section class="workspace-block workspace-full">
@@ -143,3 +161,12 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
   summary { list-style: none; }
   summary::-webkit-details-marker { display: none; }
 </style>
+
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-fleet-installer]')) {
+    form.addEventListener('submit', () => {
+      const key = form.querySelector<HTMLInputElement>('input[name="requestKey"]');
+      if (key && typeof crypto.randomUUID === 'function') key.value = crypto.randomUUID();
+    });
+  }
+</script>
