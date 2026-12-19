@@ -52,7 +52,8 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     } catch { /* An expired certificate must not block recovery. */ }
   }
   const accountPath = join(directory, 'acme-account.pem');
-  let account = await optional(accountPath);
+  const retainedAccount = await optional(accountPath);
+  let account = retainedAccount;
   if (!account) {
     account = (await crypto.createPrivateEcdsaKey()).toString();
     await atomicFile(accountPath, account);
@@ -62,6 +63,16 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     backoffAttempts: 8, backoffMin: 1000, backoffMax: 10_000 });
   if (await client.getTermsOfServiceUrl() !== target.acmeAuthority.agreement) {
     throw new Error('Review the certificate authority agreement again');
+  }
+  if (retainedAccount) {
+    // Resolve the existing account by its retained key. Auto mode otherwise registers again,
+    // then sends an unnecessary account update that strict ACME authorities reject.
+    try {
+      await client.createAccount({ onlyReturnExisting: true });
+    } catch (error) {
+      if (current) throw error;
+      // A saved key can predate interrupted registration. Auto can complete the first order.
+    }
   }
   const proofs = new Map<string, string>();
   let certificate: string;
