@@ -679,7 +679,9 @@ the saved event ID and verify payment and fulfillment separately.
 On a hub or spoke, enable the signed, reviewed Server release at the installation’s
 team or workspace scope, then open **Connections → Server runners → Server fabrics**.
 Select an existing named fleet only when needed. Download one private file per
-server and run `sudo sh ./platfolio-runner-1.sh` from that server’s local session.
+server and run the command shown with the active fleet installer from that
+server’s local sudo session. Reuse the same file for each server joining the
+fleet during its seven-day enrollment window.
 The launcher installs curl and OpenSSL from the host’s configured package
 repositories if needed, then verifies the signed runner package before
 installing it. The launcher selects the host’s native DEB or RPM package

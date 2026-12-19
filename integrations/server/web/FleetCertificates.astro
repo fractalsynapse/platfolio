@@ -1,5 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
 
 type Certificate = components['schemas']['SharedServerFleetCertificate'];
 interface Props { title: string; rows: Certificate[]; base: string; installation: 'hub' | 'spoke'; }
@@ -24,7 +25,7 @@ const status: Record<Certificate['renewal'], string> = {
           <time datetime={row.validUntil}>{timestamp.format(new Date(row.validUntil))} UTC</time></> : <small>Expiration unavailable</small>}
       </div>
       <div>
-        <span class="status" data-tone={row.renewal === 'renewed' ? 'success' : row.renewal === 'blocked' ? 'attention' : 'info'}>{status[row.renewal]}</span>
+        <StatusChip tone={row.renewal === 'renewed' ? 'success' : row.renewal === 'blocked' ? 'attention' : 'info'}>{status[row.renewal]}</StatusChip>
         {installation === 'hub' && row.renewal === 'manual_hub' &&
           <a class="button secondary" href={base + '/rollouts/' + encodeURIComponent(row.runnerId) + '/targets/' + encodeURIComponent(row.bindingId)}>Open runner</a>}
       </div>

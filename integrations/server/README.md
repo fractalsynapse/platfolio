@@ -4,11 +4,13 @@ Server fleet hosting for private Platfolio workspaces and spoke app environments
 The release build uses the stable Platfolio repository tag as its npm version.
 
 Enable the reviewed Server release on the fleet owner’s installation. Open
-**Connections → Server runners**, select **Add server**, and download the
-configured installer. Run the zero-argument command from a local sudo session
-on the server. The installer selects the signed DEB or RPM for the host’s
-package manager and CPU. Compare the locally displayed fingerprint with the
-pending runner before approving it.
+**Connections → Server runners** and download the configured fleet installer.
+Run the same file from a local sudo session on each server joining the fleet
+during the seven-day enrollment window. The installer selects the signed DEB
+or RPM for the host’s package manager and CPU. Compare each locally displayed
+fingerprint with its pending runner before approving it. Pending approvals stay
+open after the installer expires. Replacing the installer stops old copies
+from registering new hosts.
 
 Use a systemd host on x86_64 or arm64 with Docker Engine and Docker Compose.
 The launcher installs its dependencies through the host’s package manager.
@@ -23,3 +25,12 @@ and review the deployment. The first eligible runner to claim the reviewed
 resources deploys the digest-pinned images. Updates and rollbacks keep the
 existing placement and named volumes. An app’s approved Vault inputs are
 sealed by its own spoke directly to the runner holding the current lease.
+
+On a spoke, open **Server runners → Certificates** to see verified expirations
+and authorize a batch of due renewals. Marketplace DNS can renew automatically
+using the spoke’s saved grant. The hub uses temporary DNS consent.
+
+The signed runner package also installs `platfolio`. Use
+`platfolio runner doctor --json` for host, proxy, and certificate diagnostics,
+`platfolio runner jobs list --json` for local workload records, and
+`platfolio runner updates status --json` for the signed release state.

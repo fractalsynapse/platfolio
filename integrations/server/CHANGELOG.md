@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Reuse one fleet installer for seven days, with a distinct key and owner approval for each host.
+- Replace an enrollment grant without affecting existing hosts or pending reviews.
+
 - Show verified runner certificate expirations, DNS blockers, and a spoke-wide renewal review backed by an installation-local grant.
 - Ship the version-matched `platfolio` CLI and a read-only runner diagnostics channel in the signed native package.
 

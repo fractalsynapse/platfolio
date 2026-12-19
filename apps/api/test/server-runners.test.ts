@@ -550,8 +550,50 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const delivered = await fetch(download, { headers: owner });
   assert.equal(delivered.status, 200);
   assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
-  assert.equal(runnerDigest(await delivered.text()), prepared.data!.digest);
+  const script = await delivered.text();
+  assert.equal(runnerDigest(script), prepared.data!.digest);
   assert.equal((await fetch(download, { headers: owner })).status, 412);
+  const protectedProfile = /^profile_envelope='([^']+)'/m.exec(script)?.[1];
+  assert.ok(protectedProfile);
+  const { credential, profileDigest } = JSON.parse(Buffer.from(protectedProfile, 'base64').toString('utf8')) as {
+    credential: string; profileDigest: string;
+  };
+  const installPath = origin + '/api/v2/bridge/server-runner-installations/';
+  const installerRequest = (operation: string, body: object) => fetch(installPath + operation, {
+    method: 'POST', headers: { authorization: 'Bearer ' + credential, 'content-type': 'application/json', ...header() },
+    body: JSON.stringify(body),
+  });
+  const nativeDigest = artifact.evidence.manifest.platfolioIntegration.nativeDistribution!.targets.find(row =>
+    row.platform === 'debian-x86_64')!.artifactDigest;
+  const receipts = await Promise.all([1, 2, 3].map(async index => {
+    const key = generateKeyPairSync('ed25519');
+    const address = '10.10.10.' + index;
+    const response = await installerRequest('enrollment-challenges', {
+      protocol: runnerDiscoveryProtocol, installProfileDigest: profileDigest, signingPublicKey: runnerRawKey(key.publicKey),
+      host: { hostname: 'runner-' + index, architecture: 'x86_64', distribution: 'debian', distributionVersion: '13',
+        runnerVersion: '1.0.0', addresses: [address], listenerAddress: address, artifactDigest: nativeDigest },
+    });
+    assert.equal(response.status, 201);
+    const challenge = await response.json() as Model['ServerRunnerProfileChallenge'];
+    const enrolled = await installerRequest('registrations', { challengeId: challenge.id,
+      signature: sign(null, Buffer.from(challenge.signingBytes, 'base64url'), key.privateKey).toString('base64url') });
+    assert.equal(enrolled.status, 201);
+    return enrolled.json() as Promise<Model['ServerRunnerProfileReceipt']>;
+  }));
+  assert.equal(new Set(receipts.map(receipt => receipt.runnerId)).size, 3);
+  assert.equal((await read()).data?.awaitingApproval.length, 3);
+  const enrollmentState = (await read()).data!.enrollment!;
+  assert.equal(enrollmentState.registrationCount, 3);
+  assert.equal(JSON.stringify(await read()).includes(credential), false);
+  const rotated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: owner, params: { path, header: header() }, body: { action: 'replace_enrollment',
+      expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
+  });
+  assert.equal(rotated.response.status, 201, JSON.stringify(rotated.error));
+  assert.notEqual(rotated.data!.filename, prepared.data!.filename);
+  const replacementState = (await read()).data!;
+  assert.equal(replacementState.enrollment?.registrationCount, 0);
+  assert.equal(replacementState.awaitingApproval.length, 3);
 
   const person = await gateway.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'owner' });
   assert.ok(person.ok);

@@ -13,7 +13,7 @@ import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
 import { runnerNativeTrust } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
-import { verifyRunnerPublishers } from './server-native-release.ts';
+import { runnerIntegrationScope, verifyRunnerPublishers } from './server-native-release.ts';
 import { bindManagedServerRunners } from './managed-server-runners.ts';
 import { bindServerRunners, configureServerRunnerKey } from './server-runners.ts';
 import { appBucketInputs, appIntegrationEvidence, appProviderProblem, isR2Input, type AppIntegrationEvidence } from '../../../packages/contracts/src/app-provider-integrations.ts';
@@ -531,6 +531,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           return bindManagedServerRunners(contract, context, { installationId: id, installationRole: installation.role },
             siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), {
               ...(serverRunners ? { workspacePlacement: serverRunners.adapter } : {}),
+              ...(integrationRuntime ? { useFleetEnrollment: (teamId, reviewed, action) =>
+                integrationRuntime.use(runnerIntegrationScope({ installationId: id, installationRole: installation.role, teamId }),
+                  '@platfolio/server', 'api', 'installation', async (_, pin) => {
+                    if (pin.releaseId === reviewed.releaseId && pin.revision === reviewed.activationRevision) return action();
+                  }) } : {}),
               ...(nativeRunnerTrust ? { nativePublishers: nativeRunnerTrust.publishers } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),

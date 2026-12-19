@@ -9,13 +9,24 @@ type Profile = Model['ServerRunnerDiscoveryInstallerProfile'];
 type Input = Model['ServerRunnerDiscoveryEnrollment'];
 type View = Model['ServerRunnerDiscoveryRegistration'];
 type Receipt = Model['ServerRunnerProfileReceipt'];
-type Challenge = { input: Input; nonce: string; expiresAt: number };
+type Challenge = { input: Input; nonce: string; expiresAt: number; targetId?: string };
+export type FleetEnrollment = {
+  id: string;
+  verifier: string;
+  generation: number;
+  expiresAt: string;
+  rolloutId: string;
+  activationRevision?: number;
+  registrationCount: number;
+};
+type HostRedemption = { digest: string; receipt: Receipt; expiresAt: number };
 type Issuance = {
   id: string;
   profile: Profile;
   profileDigest: string;
   challenges: Record<string, Challenge>;
   replay?: { digest: string; receipt: Receipt };
+  fleetEnrollment?: { releaseId: string; activationRevision?: number; redemptions: Record<string, HostRedemption> };
 };
 type Registration = {
   profile: Profile;
@@ -90,9 +101,47 @@ export function prepareRunnerDiscovery(state: ManagedServerRunners, input: Model
   return { status: 201, body: { id, installers } satisfies Model['ServerRunnerDiscoveryInstallerBatch'] } as const;
 }
 
+export function currentFleetEnrollment(state: ManagedServerRunners, now: number) {
+  const fleet = state.sharedFleet;
+  const grant = fleet?.enrollment;
+  if (!grant || grant.rolloutId !== fleet.desiredRolloutId || grant.activationRevision !== fleet.activationRevision ||
+      Date.parse(grant.expiresAt) <= now || !state.discovery.issuances[grant.verifier]?.fleetEnrollment) return;
+  return grant;
+}
+
+export function fleetEnrollmentPin(state: ManagedServerRunners, verifier: string) {
+  return state.discovery.issuances[verifier]?.fleetEnrollment;
+}
+
+export function openFleetEnrollment(state: ManagedServerRunners, id: string, verifier: string,
+  issuer: string, api: string, packages: Profile['packages'], key: KeyObject, now: number) {
+  const fleet = state.sharedFleet;
+  const rolloutId = fleet?.desiredRolloutId;
+  const releaseId = rolloutId && fleet?.rollouts[rolloutId]?.desired.release.integrationReleaseId;
+  if (!fleet || !rolloutId || !releaseId || !runnerDiscoveryMatrix(packages) ||
+      packages.some(pkg => pkg.integrationReleaseId !== releaseId)) return;
+  discoveryCredentialDigests(state.discovery, now);
+  if (Object.keys(state.discovery.issuances).length >= 500 || state.discovery.issuances[verifier]) return;
+  const signed = signRunnerDiscoveryProfile({ protocol: runnerDiscoveryProtocol, issuer, api, scope: fleet.owner,
+    fabricId: fleet.id, packages, issuedAt: stamp(now), expiresAt: stamp(now + 7 * day) }, key);
+  const activation = fleet.activationRevision === undefined ? {} : { activationRevision: fleet.activationRevision };
+  const grant: FleetEnrollment = { id, verifier, generation: (fleet.enrollment?.generation ?? 0) + 1,
+    expiresAt: signed.profile.expiresAt, rolloutId, registrationCount: 0, ...activation };
+  state.discovery.issuances[verifier] = { id, profile: signed.profile, profileDigest: signed.profileDigest,
+    challenges: {}, fleetEnrollment: { releaseId, redemptions: {}, ...activation } };
+  fleet.enrollment = grant;
+  return grant;
+}
+
+export function fleetEnrollmentProfile(state: ManagedServerRunners, grant: FleetEnrollment, key: KeyObject) {
+  const issuance = state.discovery.issuances[grant.verifier];
+  if (!issuance) return;
+  return signRunnerDiscoveryProfile(issuance.profile, key);
+}
+
 function discoveryTranscript(issuance: Issuance, id: string, challenge: Challenge) {
   const { api, scope, fabricId } = issuance.profile;
-  return Buffer.from(JSON.stringify([runnerDiscoveryProtocol, api, scope, fabricId, issuance.id, issuance.profileDigest,
+  return Buffer.from(JSON.stringify([runnerDiscoveryProtocol, api, scope, fabricId, challenge.targetId ?? issuance.id, issuance.profileDigest,
     id, stamp(challenge.expiresAt), challenge.nonce, runnerDocumentDigest(challenge.input)]));
 }
 
@@ -111,15 +160,28 @@ export function challengeDiscoveredRunner(state: ManagedServerRunners, credentia
   if (!issuance || issuance.replay || input.installProfileDigest !== issuance.profileDigest ||
       !discoveryPackage(issuance.profile, host) || !host.addresses.every(privateDiscoveryAddress) ||
       host.listenerAddress && !host.addresses.includes(host.listenerAddress)) return denied;
+  if (issuance.fleetEnrollment && currentFleetEnrollment(state, now)?.verifier !== runnerDigest(credential)) return denied;
   try { runnerPublicKey(input.signingPublicKey); } catch { return denied; }
   for (const [id, challenge] of Object.entries(issuance.challenges)) if (challenge.expiresAt <= now) delete issuance.challenges[id];
-  if (Object.keys(issuance.challenges).length >= 5) return { status: 429 } as const;
+  const response = (id: string, challenge: Challenge) => ({ status: 201, body: { id, targetId: challenge.targetId ?? issuance.id,
+    scope: issuance.profile.scope, expiresAt: stamp(challenge.expiresAt),
+    signingBytes: discoveryTranscript(issuance, id, challenge).toString('base64url') } } as const);
+  if (issuance.fleetEnrollment) {
+    if (registeredKey(state, input.signingPublicKey)) return conflict;
+    const resumed = Object.entries(issuance.challenges).find(([, value]) => value.input.signingPublicKey === input.signingPublicKey);
+    if (resumed) return runnerDocumentDigest(resumed[1].input) === runnerDocumentDigest(input) ? response(...resumed) : conflict;
+  }
+  if (Object.keys(issuance.challenges).length >= (issuance.fleetEnrollment ? 100 : 5)) return { status: 429 } as const;
   const id = randomUUID();
-  const challenge = { input, expiresAt: Math.min(Date.parse(issuance.profile.expiresAt), now + 120_000),
-    nonce: randomBytes(32).toString('base64url') };
+  const challenge: Challenge = { input, expiresAt: Math.min(Date.parse(issuance.profile.expiresAt), now + 120_000),
+    nonce: randomBytes(32).toString('base64url'), ...(issuance.fleetEnrollment ? { targetId: randomUUID() } : {}) };
   issuance.challenges[id] = challenge;
-  return { status: 201, body: { id, targetId: issuance.id, scope: issuance.profile.scope, expiresAt: stamp(challenge.expiresAt),
-    signingBytes: discoveryTranscript(issuance, id, challenge).toString('base64url') } } as const;
+  return response(id, challenge);
+}
+
+function registeredKey(state: ManagedServerRunners, key: string) {
+  return Object.values(state.discovery.registrations).some(row => row.key === key) ||
+    Object.values(state.runners).some(row => row.key === key);
 }
 
 export function registerDiscoveredRunner(state: ManagedServerRunners, credential: string,
@@ -128,20 +190,33 @@ export function registerDiscoveredRunner(state: ManagedServerRunners, credential
   if (!issuance) return;
   const digest = runnerDocumentDigest([proof, requestKey]);
   if (issuance.replay) return issuance.replay.digest === digest ? { status: 201, body: issuance.replay.receipt } as const : conflict;
+  const shared = issuance.fleetEnrollment;
+  const redemption = shared?.redemptions[proof.challengeId];
+  if (redemption && redemption.expiresAt > now) {
+    return redemption.digest === digest ? { status: 201, body: redemption.receipt } as const : conflict;
+  }
+  const grant = shared ? currentFleetEnrollment(state, now) : undefined;
+  if (shared && grant?.verifier !== runnerDigest(credential)) return denied;
   const challenge = issuance.challenges[proof.challengeId];
   if (!challenge || challenge.expiresAt <= now) return denied;
   const { signingPublicKey: key, host } = challenge.input;
   const signature = Buffer.from(proof.signature, 'base64url');
   if (signature.length !== 64 || signature.toString('base64url') !== proof.signature ||
       !verify(null, discoveryTranscript(issuance, proof.challengeId, challenge), runnerPublicKey(key), signature)) return denied;
-  if (Object.values(state.discovery.registrations).some(row => row.key === key) ||
-      Object.values(state.runners).some(row => row.key === key)) return conflict;
-  const runnerId = issuance.id;
-  const receipt: Receipt = { scope: issuance.profile.scope, runnerId, targetId: issuance.id, installProfileDigest: issuance.profileDigest,
+  if (registeredKey(state, key)) return conflict;
+  const runnerId = challenge.targetId ?? issuance.id;
+  const receipt: Receipt = { scope: issuance.profile.scope, runnerId, targetId: runnerId, installProfileDigest: issuance.profileDigest,
     fingerprint: runnerFingerprint(key), state: 'pending_approval' };
   state.discovery.registrations[runnerId] = { profile: issuance.profile, receipt, key, host };
-  issuance.replay = { digest, receipt };
-  issuance.challenges = {};
+  if (shared && grant) {
+    delete issuance.challenges[proof.challengeId];
+    for (const [id, entry] of Object.entries(shared.redemptions)) if (entry.expiresAt <= now) delete shared.redemptions[id];
+    shared.redemptions[proof.challengeId] = { digest, receipt, expiresAt: challenge.expiresAt };
+    grant.registrationCount++;
+  } else {
+    issuance.replay = { digest, receipt };
+    issuance.challenges = {};
+  }
   return { status: 201, body: receipt } as const;
 }
 
