@@ -21,6 +21,9 @@ const shared = await client.GET('/extensions/server/teams/{teamId}/fleet', { par
   ...params, query: cursor ? { cursor } : {},
 } }).catch(() => null);
 const fleet = shared?.data;
+const certificates = fleet?.mode === 'owner' ? await client.GET('/extensions/server/teams/{teamId}/fleet/certificates', {
+  params: { ...params, query: { limit: 1 } },
+}).catch(() => null) : null;
 const discovered = fleet?.mode === 'owner' && (fleet.awaitingApproval.length || fleet.servers.length)
   ? await client.GET('/teams/{teamId}/server-runner-discovery', { params: { ...params, query: { limit: 100 } } }).catch(() => null)
   : null;
@@ -83,6 +86,7 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
     {(fabrics?.data || fleet) && <div class="workspace-actions">
       {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
       {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+      {certificates?.data && <a class="button secondary" href={base + '/certificates'}>Certificates</a>}
       {fleet && <a class="button secondary" href={base + '/access'}>Fleet access</a>}
     </div>}
   </WorkspaceHeading>

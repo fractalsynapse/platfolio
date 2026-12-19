@@ -1,3 +1,4 @@
+import type { LocalJob } from './diagnostics.ts';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -188,4 +189,21 @@ export async function executeFleetApp(root: string, lease: Lease, recipe: Recipe
     }
     throw error;
   }
+}
+
+/** Project only safe identifiers from approved local placement records. */
+export async function listRetainedFleetJobs(root: string): Promise<LocalJob[]> {
+  const placements = await readdir(root).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return [];
+  });
+  const ids = placements.filter(id => placementPattern.test(id)).sort().slice(0, 500);
+  const jobs = [];
+  for (const id of ids) {
+    const record = await existing(join(root, id, 'active.json'));
+    if (!record) continue;
+    jobs.push({ id: record.operationId, installationId: record.recipe.scope.installationId, teamId: record.recipe.scope.teamId,
+      placementId: id, state: 'retained' } as const);
+  }
+  return jobs;
 }

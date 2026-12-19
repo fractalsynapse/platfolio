@@ -25,7 +25,7 @@ async function optional(file: string) {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
 
-export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now()) {
+export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now(), renewLeaf?: string) {
   if (target.tls.mode === 'existing_certificate') {
     const slot = /^[a-z][a-z0-9_-]{0,62}$/;
     if (!slot.test(target.tls.certificateSlot) || !slot.test(target.tls.keySlot)) throw new Error('Invalid certificate slot');
@@ -39,17 +39,21 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     throw new Error('The runner needs a reviewed ACME authority and challenge hostname');
   }
   const current = await optional(join(directory, 'active-certificate.json'));
+  let reviewedExpiration: number | undefined;
   if (current) {
     const existing = JSON.parse(current) as CertificateMaterial;
     try {
       const certificate = check(existing, target.workspaceDomain, now);
       const expires = Date.parse(certificate.validTo);
       const lifetime = expires - Date.parse(certificate.validFrom);
-      if (expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
+      const digest = 'sha256:' + certificate.fingerprint256.replaceAll(':', '').toLowerCase();
+      if (digest === renewLeaf) reviewedExpiration = expires;
+      else if (expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
     } catch { /* An expired certificate must not block recovery. */ }
   }
   const accountPath = join(directory, 'acme-account.pem');
-  let account = await optional(accountPath);
+  const retainedAccount = await optional(accountPath);
+  let account = retainedAccount;
   if (!account) {
     account = (await crypto.createPrivateEcdsaKey()).toString();
     await atomicFile(accountPath, account);
@@ -59,6 +63,16 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     backoffAttempts: 8, backoffMin: 1000, backoffMax: 10_000 });
   if (await client.getTermsOfServiceUrl() !== target.acmeAuthority.agreement) {
     throw new Error('Review the certificate authority agreement again');
+  }
+  if (retainedAccount) {
+    // Resolve the existing account by its retained key. Auto mode otherwise registers again,
+    // then sends an unnecessary account update that strict ACME authorities reject.
+    try {
+      await client.createAccount({ onlyReturnExisting: true });
+    } catch (error) {
+      if (current) throw error;
+      // A saved key can predate interrupted registration. Auto can complete the first order.
+    }
   }
   const proofs = new Map<string, string>();
   let certificate: string;
@@ -87,7 +101,10 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     await Promise.allSettled([...proofs.values()].map(proofId => dns({ action: 'remove', proofId })));
   }
   const candidate = { certificate, key: key.toString() };
-  check(candidate, target.workspaceDomain, Date.now());
+  const verified = check(candidate, target.workspaceDomain, Date.now());
+  if (reviewedExpiration !== undefined && Date.parse(verified.validTo) <= reviewedExpiration) {
+    throw new Error('The renewal candidate does not extend the reviewed certificate');
+  }
   return candidate;
 }
 

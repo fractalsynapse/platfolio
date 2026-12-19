@@ -223,6 +223,20 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ## Hub Server runners (draft)
 
+### Runner certificates and CLI proposal
+
+The [fleet certificate and CLI design](../31-server-runner-fabric.md#fleet-certificates-and-the-runner-cli-proposal) links the Server runners page to the scoped certificate inventory, spoke renewal review, and the signed runner CLI. These draft certificate states cover desktop and 360 px in both themes.
+
+| Runner certificates state | Light | Dark |
+| --- | --- | --- |
+| Expiring in 30 days | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#due-dark) |
+| All certificates | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#all-dark) |
+| DNS connection blocker | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#blocked-dark) |
+| Bulk renewal review | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#review-dark) |
+| Renewal progress | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#renewing-dark) |
+| Verified HTTPS | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#verified-dark) |
+| Hub certificate inventory | [Light](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html#hub-dark) |
+
 ### Shared Server fleet draft
 
 This proposal covers hub and spoke at desktop and 360 px. All states use the same responsive shell. Enrollment approvals, versions, hostnames and digests in the mockups are illustrative. The earlier discovery mockups below represent the baseline.

@@ -1,0 +1,121 @@
+---
+import { randomUUID } from 'node:crypto';
+import FleetCertificates from '../../../../../../../../../integrations/server/web/FleetCertificates.astro';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const installation = Astro.locals.gateway.role;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const href = base + '/certificates';
+const search = Astro.url.searchParams;
+const view = search.get('view') === 'all' ? 'all' : 'due';
+const cursor = search.get('cursor');
+const planId = search.get('plan');
+const operationId = search.get('operation');
+const path = { teamId: team.id };
+if (installation !== 'spoke' && (planId || operationId || Astro.request.method === 'POST')) return Astro.rewrite('/404');
+const [result, plan, operation] = await Promise.all([
+  client.GET('/extensions/server/teams/{teamId}/fleet/certificates', { params: { path, query: { view, ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+  planId ? client.GET('/plans/{planId}', { params: { path: { planId } } }).then(reply => reply.data).catch(() => undefined) : undefined,
+  operationId ? client.GET('/operations/{operationId}', { params: { path: { operationId } } }).then(reply => reply.data).catch(() => undefined) : undefined,
+]);
+if (result?.response.status === 404 || result?.response.status === 403 ||
+    planId && (plan?.action !== 'renew_server_certificates' || plan.scope.teamId !== team.id) ||
+    operationId && (operation?.action !== 'renew_server_certificates' || operation.scope.teamId !== team.id)) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const snapshot = result?.data;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('requestKey') ?? '');
+  if (form?.get('action') === 'preview' && !planId && !operationId) {
+    const reply = await client.POST('/extensions/server/teams/{teamId}/fleet/certificates/renewal-plans', {
+      params: { path, header: { 'Idempotency-Key': key } },
+      body: { asOf: String(form.get('asOf') ?? ''), snapshotDigest: String(form.get('digest') ?? '') },
+    }).catch(() => null);
+    if (reply?.data?.review) {
+      const review = new URL(reply.data.review.href);
+      if (review.pathname === href && review.searchParams.get('plan') === reply.data.id) return redirect(href + review.search);
+    }
+    error = reply?.error?.detail ?? 'Reload the certificate list before starting a renewal review.';
+  } else if (form?.get('action') === 'approve' && planId && plan && snapshot && form.get('digest') === plan.digest) {
+    const params = { path: { planId }, header: { 'Idempotency-Key': key } };
+    const approved = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
+    if (approved?.error?.code === 'verification_required') {
+      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname + Astro.url.search, true, { localOnly: true });
+    }
+    if (approved?.data) {
+      const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approved.data.id } }).catch(() => null);
+      if (applied?.data) return redirect(href + '?operation=' + encodeURIComponent(applied.data.id));
+      error = applied?.error?.detail ?? 'Check the current certificate and DNS policy before applying.';
+    } else error = approved?.error?.detail ?? 'Platfolio could not authorize this renewal.';
+  }
+}
+const date = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const rows = snapshot?.items ?? [];
+const due = rows.filter(row => row.status === 'expiring' || row.renewal === 'queued' || row.renewal === 'running');
+const expired = rows.filter(row => row.status === 'expired' && !due.includes(row));
+const unverified = rows.filter(row => row.status === 'unverified' && !due.includes(row));
+const remaining = rows.filter(row => !due.includes(row) && !expired.includes(row) && !unverified.includes(row));
+const dnsBlocked = installation === 'spoke' && rows.some(row => row.connectionId && row.firstBlocker?.code === 'provider_unavailable');
+const nextQuery = new URLSearchParams(search);
+if (snapshot?.nextCursor) nextQuery.set('cursor', snapshot.nextCursor);
+---
+<Workspace title="Runner certificates" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Certificates</span></nav>
+  <WorkspaceHeading title="Runner certificates" description={installation === 'spoke' ?
+    'Marketplace DNS renews certificates automatically while the scoped connection is active.' :
+    'Review certificate expiration. Renew a hub certificate from its runner using temporary DNS consent.'}>
+    <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>
+  </WorkspaceHeading>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!snapshot && <section class="workspace-block workspace-full">
+    <h2>Certificate list needs to be refreshed</h2>
+    <p>The snapshot changed or is no longer available.</p>
+    <a class="button secondary" href={href}>Reload certificate list</a>
+  </section>}
+  {operation && <section class="workspace-block workspace-full">
+    <h2>{operation.state === 'succeeded' ? 'Certificate renewal verified' : operation.state === 'failed' ? 'Certificate renewal needs attention' : 'Certificate renewal is in progress'}</h2>
+    <ul>{operation.evidence.map(row => <li>{row.reference && <a href={base + '/' + encodeURIComponent(row.reference)}>Open runner</a>} · {row.result === 'verified' ? 'HTTPS verified' : row.result === 'failed' ? 'Needs attention' : 'Waiting for verification'}</li>)}</ul>
+    {operation.blockers.length > 0 && <ul>{operation.blockers.map(blocker => <li>{blocker.message}</li>)}</ul>}
+    <div class="workspace-actions"><a class="button secondary" href={href + '?operation=' + encodeURIComponent(operation.id)}>Refresh renewal status</a>
+      <a class="button secondary" href={href}>Back to certificates</a></div>
+  </section>}
+  {plan && snapshot && <section class="workspace-block workspace-full">
+    <h2>Review certificate renewal</h2>
+    <p>Authorize the spoke to renew the reviewed certificates through their saved DNS connections.</p>
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    <form method="post" class="workspace-actions">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="digest" value={plan.digest} />
+      <a class="button secondary" href={href}>Cancel</a>
+      <button type="submit" class="button primary" name="action" value="approve">Authorize renewal</button>
+    </form>
+  </section>}
+  {snapshot && <section class="workspace-block workspace-full">
+    <h2>{view === 'due' ? 'Expiring in 30 days' : 'All certificates'}</h2>
+    {view === 'due' && <p>Through <time datetime={snapshot.expiresThrough}>{date.format(new Date(snapshot.expiresThrough))} UTC</time>.</p>}
+    {dnsBlocked && <p><a class="button secondary" href={base + '/tls-settings'}>Review DNS connections</a></p>}
+    {!rows.length && <p>{view === 'due' ? 'There are no certificates due for renewal.' : 'No runner certificate observations are available.'}</p>}
+    {!plan && !operation && <div class="workspace-actions">
+      <a class="button secondary" href={view === 'due' ? href + '?view=all' : href}>{view === 'due' ? 'All certificates' : 'Expiring in 30 days'}</a>
+      {installation === 'spoke' && snapshot.eligibleCount > 0 && <form method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="asOf" value={snapshot.asOf} />
+        <input type="hidden" name="digest" value={snapshot.snapshotDigest} />
+        <button type="submit" class="button primary" name="action" value="preview">Renew due certificates ({snapshot.eligibleCount})</button>
+      </form>}
+    </div>}
+  </section>}
+  <FleetCertificates title="Due for renewal" rows={due} {base} {installation} />
+  <FleetCertificates title="Expired certificates" rows={expired} {base} {installation} />
+  <FleetCertificates title="Awaiting verification" rows={unverified} {base} {installation} />
+  <FleetCertificates title="Other certificates" rows={remaining} {base} {installation} />
+  {snapshot?.nextCursor && <a class="button secondary" href={href + '?' + nextQuery}>Next certificates</a>}
+</Workspace>

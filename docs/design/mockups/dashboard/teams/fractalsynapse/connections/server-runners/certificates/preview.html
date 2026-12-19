@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Runner certificates · Platfolio mockup</title>
+  <link rel="stylesheet" href="../../../../../../../../../packages/ui/src/styles/palette.css">
+  <link rel="stylesheet" href="../../../../../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
+  <link rel="stylesheet" href="../../../../../../marketplace/integrations/preview.css">
+  <style>
+    [data-view][hidden] { display: none; }
+    .section { gap: 14px; max-inline-size: 58rem; }
+    .actions, .preview-states { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+    .preview-states { border-block-end: 1px solid var(--line); padding-block-end: 12px; }
+    .preview-states [aria-current="page"] { font-weight: 650; }
+    .certificate-list { padding: 0; margin: 0; list-style: none; }
+    .certificate-row { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: .75rem; padding: 1rem 0; }
+    .certificate-row + .certificate-row { border-top: 1px solid var(--line); }
+    .certificate-row strong, .certificate-row small, .certificate-row time { display: block; }
+    .certificate-row > * { min-width: 0; overflow-wrap: anywhere; }
+    .certificate-row small { margin-top: .25rem; }
+    .certificate-row .status { justify-self: start; align-self: start; }
+    @media (max-width: 600px) {
+      .certificate-row { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap"><span class="platfolio-wordmark">platfolio</span><span>Fractal Synapse</span></div></header>
+  <main id="main" class="workspace public">
+    <div class="wrap stack">
+      <nav aria-label="Breadcrumb" class="breadcrumbs"><a href="../shared-fleet/preview.html#inventory">Server runners</a> / <span aria-current="page">Certificates</span></nav>
+      <nav class="preview-states" aria-label="Mockup states">
+        <a href="#due" data-state="due">Due</a>
+        <a href="#all" data-state="all">All</a>
+        <a href="#blocked" data-state="blocked">DNS blocked</a>
+        <a href="#review" data-state="review">Review</a>
+        <a href="#renewing" data-state="renewing">Renewing</a>
+        <a href="#verified" data-state="verified">Verified</a>
+        <a href="#hub" data-state="hub">Hub</a>
+      </nav>
+      <div class="section-heading"><h1>Runner certificates</h1><a class="button" href="../shared-fleet/preview.html#readiness">TLS settings</a></div>
+      <section class="section" data-view="due">
+        <div class="section-heading">
+          <div><h2>Expiring in 30 days</h2><p>2 certificates expire by January 18, 2027 at 15:00 UTC.</p></div>
+          <div class="actions"><a class="button" href="#all">All certificates</a><a class="button primary" href="#review">Renew due certificates</a></div>
+        </div>
+        <article class="card">
+          <ul class="certificate-list" aria-label="Expiring runner certificates">
+            <li class="certificate-row"><div><strong>cp1.platfolio-test.example</strong><small>cp1 · Observed December 19 at 14:59 UTC</small></div><time datetime="2026-12-28T17:30:00Z">Dec 28, 2026<br>17:30 UTC</time><span class="status attention">Expires in 9 days</span></li>
+            <li class="certificate-row"><div><strong>cp2.platfolio-test.example</strong><small>cp2 · Observed December 19 at 14:58 UTC</small></div><time datetime="2027-01-07T09:00:00Z">Jan 7, 2027<br>09:00 UTC</time><span class="status attention">Expires in 18 days</span></li>
+          </ul>
+        </article>
+        <p>Automatic renewal is active for both certificates.</p>
+      </section>
+      <section class="section" data-view="all" hidden>
+        <div class="section-heading"><h2>All certificates</h2><a class="button" href="#due">Expiring in 30 days</a></div>
+        <article class="card">
+          <ul class="certificate-list" aria-label="All runner certificates">
+            <li class="certificate-row"><div><strong>cp1.platfolio-test.example</strong><small>cp1 · Marketplace DNS</small></div><time datetime="2026-12-28T17:30:00Z">Dec 28, 2026<br>17:30 UTC</time><span class="status attention">Expiring</span></li>
+            <li class="certificate-row"><div><strong>cp2.platfolio-test.example</strong><small>cp2 · Marketplace DNS</small></div><time datetime="2027-01-07T09:00:00Z">Jan 7, 2027<br>09:00 UTC</time><span class="status attention">Expiring</span></li>
+            <li class="certificate-row"><div><strong>cp3.platfolio-test.example</strong><small>cp3 · Existing certificate files</small></div><time datetime="2027-09-25T14:30:00Z">Sep 25, 2027<br>14:30 UTC</time><span class="status info">Operator managed</span></li>
+          </ul>
+        </article>
+      </section>
+      <section class="section" data-view="blocked" hidden>
+        <h2>Expiring in 30 days</h2>
+        <article class="card">
+          <div class="section-heading"><div><h3>Reconnect Marketplace DNS</h3><p>cp1 and cp2 share a DNS connection that needs authorization.</p></div>
+            <a class="button primary" href="../shared-fleet/preview.html#readiness">Open DNS connection</a>
+          </div>
+        </article>
+      </section>
+      <section class="section" data-view="review" hidden>
+        <h2>Review renewal for 2 certificates</h2>
+        <article class="card">
+          <p>Use the spoke’s saved DNS connection for the approved names on cp1 and cp2.</p>
+          <ul><li>cp1.platfolio-test.example · Expires Dec 28, 2026 at 17:30 UTC</li><li>cp2.platfolio-test.example · Expires Jan 7, 2027 at 09:00 UTC</li></ul>
+          <div class="actions"><a class="button" href="#due">Cancel</a><a class="button primary" href="#renewing">Authorize renewal</a></div>
+        </article>
+      </section>
+      <section class="section" data-view="renewing" hidden>
+        <h2>Renewing 2 certificates</h2>
+        <article class="card">
+          <ul class="certificate-list" aria-label="Renewal progress">
+            <li class="certificate-row"><strong>cp1</strong><span>Checking the HTTPS endpoint</span><span class="status info">Verifying</span></li>
+            <li class="certificate-row"><strong>cp2</strong><span>Waiting for the runner</span><span class="status info">Queued</span></li>
+          </ul>
+        </article>
+        <a class="button" href="#verified">Preview verified result</a>
+      </section>
+      <section class="section" data-view="verified" hidden>
+        <h2>2 certificates renewed</h2>
+        <article class="card">
+          <ul class="certificate-list" aria-label="Verified renewal results">
+            <li class="certificate-row"><div><strong>cp1.platfolio-test.example</strong><small>New expiration</small></div><time datetime="2027-03-19T15:09:00Z">Mar 19, 2027<br>15:09 UTC</time><span class="status success">HTTPS verified</span></li>
+            <li class="certificate-row"><div><strong>cp2.platfolio-test.example</strong><small>New expiration</small></div><time datetime="2027-03-19T15:11:00Z">Mar 19, 2027<br>15:11 UTC</time><span class="status success">HTTPS verified</span></li>
+          </ul>
+        </article>
+        <a class="button" href="#due">Back to expiring certificates</a>
+      </section>
+      <section class="section" data-view="hub" hidden>
+        <div class="section-heading"><div><h2>Expiring in 30 days</h2><p>The hub uses temporary DNS consent for each renewal.</p></div></div>
+        <article class="card">
+          <ul class="certificate-list" aria-label="Expiring hub runner certificate">
+            <li class="certificate-row"><div><strong>cp1.platfolio-test.example</strong><small>cp1 · Last observed at 14:59 UTC</small></div><time datetime="2026-12-28T17:30:00Z">Dec 28, 2026<br>17:30 UTC</time><a class="button" href="../shared-fleet/preview.html#readiness">Open runner</a></li>
+          </ul>
+        </article>
+      </section>
+    </div>
+  </main>
+  <script>
+    const states = new Set(Array.from(document.querySelectorAll('[data-view]'), view => view.dataset.view));
+    function render() {
+      const [name, explicitTheme] = location.hash.slice(1).split('-');
+      const state = states.has(name) ? name : 'due';
+      const theme = ['light', 'dark'].includes(explicitTheme) ? explicitTheme :
+        document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = theme;
+      document.querySelectorAll('[data-view]').forEach(view => { view.hidden = view.dataset.view !== state; });
+      document.querySelectorAll('[data-state]').forEach(link => {
+        link.href = '#' + link.dataset.state + '-' + theme;
+        if (link.dataset.state === state) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+    }
+    addEventListener('hashchange', render);
+    render();
+  </script>
+</body>
+</html>

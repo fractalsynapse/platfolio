@@ -1,3 +1,4 @@
+import { certificateSnapshot, queueCertificateRenewals, certificateOperation } from './fleet/certificate-renewals.ts';
 import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from './fleet/app-deployments.ts';
 import { queueFleetDecision } from './fleet/delegation.ts';
 import { applyFleetReview, reviewFleetChange, reviewInboundFleetOffer } from './fleet/review.ts';
@@ -17,6 +18,6 @@ function workspaceOrigins(name: string, suffix: string) {
 }
 
 export default defineRuntimeIntegration(() => ({
-  installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { delegatedFleetCapacity, canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp, admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload, fleetPeerConfiguration,
+  installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { certificateSnapshot, queueCertificateRenewals, certificateOperation, delegatedFleetCapacity, canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp, admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload, fleetPeerConfiguration,
     prepareFleetDownload, takeFleetDownload, verifyFleetLauncher, applyFleetReview, reviewFleetChange, queueFleetDecision, reviewInboundFleetOffer } },
 }));

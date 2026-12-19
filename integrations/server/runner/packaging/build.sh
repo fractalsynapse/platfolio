@@ -24,6 +24,12 @@ else
   "${BUN_BIN:-bun}" build integrations/server/src/runner/main.ts --compile --target="bun-linux-$bunarch" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio-server-runner"
 fi
+if [ -n "${CLI_BINARY:-}" ]; then
+  install -m 0755 "$CLI_BINARY" "$root/usr/bin/platfolio"
+else
+  "${BUN_BIN:-bun}" build integrations/server/src/runner/native-cli.ts --compile --target="bun-linux-$bunarch" \
+  --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio"
+fi
 install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
 install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
 printf '%s\n' "$format" > "$root/usr/share/platfolio-server-runner/package-format"
@@ -64,6 +70,7 @@ METADATA
       tail -n +2 integrations/server/runner/packaging/install-service-user.sh
       echo '%files'
       echo '/usr/bin/platfolio-server-runner'
+      echo '/usr/bin/platfolio'
       echo '/usr/lib/systemd/system/platfolio-server-runner.service'
       echo '/usr/lib/systemd/system/platfolio-server-runner-enrollment.service'
       echo '/usr/lib/systemd/system/platfolio-server-runner-discovery.service'

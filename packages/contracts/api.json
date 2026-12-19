@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "56.0.0",
-  "bump": "MAJOR 55.4.0 -> 56.0.0 (surface diff: 47 removed, 0 widened, 1 added, 2 reordered); acknowledged: Retire SSH app hosting worker commands and schemas in favor of authorized Server fleet leases",
-  "digest": "60a1dce604fa7705",
+  "version": "56.1.0",
+  "bump": "MINOR 56.0.0 -> 56.1.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "32c8f08aded9b8c2",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -22510,6 +22510,8 @@
     "runtime-integration.d.ts: bundleDigest: string;",
     "runtime-integration.d.ts: capabilities: z.ZodArray<z.ZodObject<{",
     "runtime-integration.d.ts: ci: \"ci\";",
+    "runtime-integration.d.ts: cliCommands: z.ZodOptional<z.ZodArray<z.ZodString>>;",
+    "runtime-integration.d.ts: cliCommands: z.ZodOptional<z.ZodArray<z.ZodString>>;",
     "runtime-integration.d.ts: credentialRef: \"credentialRef\";",
     "runtime-integration.d.ts: directory?: string | undefined;",
     "runtime-integration.d.ts: dns: \"dns\";",

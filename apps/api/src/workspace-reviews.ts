@@ -1,3 +1,4 @@
+import type { FleetCertificateReview, bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import type { SharedFleetReview, bindSharedFleetReviews } from './shared-fleet-reviews.ts';
 import type { ManagedRunnerReview, managedRunnerReviews } from './managed-runner-reviews.ts';
 import type { WorkspaceFabricReview } from './server-fabric-workspace-reviews.ts';
@@ -43,7 +44,7 @@ export type ManagedUpdateServices = {
   hub: ReturnType<typeof bindManagedWorkspaceUpdates> | undefined;
 };
 
-export type StoredReviewDocument = SharedFleetReview | ManagedRunnerReview | WorkspaceFabricReview | ServerSpokeReview | LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
+export type StoredReviewDocument = FleetCertificateReview | SharedFleetReview | ManagedRunnerReview | WorkspaceFabricReview | ServerSpokeReview | LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
   ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview;
 
@@ -53,7 +54,7 @@ type WorkspacePreview = { status: 201; body: components['schemas']['Plan']; loca
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>, sharedFleet?: ReturnType<typeof bindSharedFleetReviews>) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>, sharedFleet?: ReturnType<typeof bindSharedFleetReviews>, fleetCertificates?: ReturnType<typeof bindFleetCertificateReviews>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -144,6 +145,8 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       return { status: 200, body };
     }
     if ('kind' in review) {
+      if (review.kind === 'server-certificate-renewal') return await fleetCertificates?.readable(review, stored.teamId, personId)
+        ? { status: 200, body: review.plan } : { status: 404 };
       if (review.kind === 'shared-server-fleet') return await sharedFleet?.readable(review, stored.teamId, personId)
         ? { status: 200, body: review.plan } : { status: 404 };
       if (review.kind === 'server-spoke' || review.kind === 'managed-server-runner-rollout' || review.kind === 'server-fabric-workspace') {
@@ -202,6 +205,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if ('kind' in review && review.kind === 'managed-update-local') {
       if (!managedUpdates?.local) return { status: 404 };
       const blocker = await managedUpdates.local.canApprove(review, stored, operator);
+      if (blocker) return blocker;
+    }
+    if ('kind' in review && review.kind === 'server-certificate-renewal') {
+      if (!fleetCertificates) return { status: 404 };
+      const blocker = await fleetCertificates.approve(review, operator);
       if (blocker) return blocker;
     }
     if ('kind' in review && review.kind === 'shared-server-fleet') {

@@ -250,5 +250,5 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     ...(oauth ? { dns: managedRunnerDns(ledger, oauth.use), observedDns: oauth.observed } :
       issuer.installationRole === 'spoke' && dependencies.useDns ? { dns: managedRunnerDns(ledger, dependencies.useDns) } : {}),
     teamForCredential: verifier => store.teamForCode(issuer.installationId, verifier) }, clock);
-  return { reads, routes: [...routes, prepareDiscovery, decideDiscovery, preview, ...oauth?.routes ?? []], bridge, reviews, tool, oauth };
+  return { reads, routes: [...routes, prepareDiscovery, decideDiscovery, preview, ...oauth?.routes ?? []], bridge, reviews, tool, oauth, dnsChoices: dependencies.dnsChoices };
 }

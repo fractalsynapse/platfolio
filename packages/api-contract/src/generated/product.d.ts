@@ -2823,6 +2823,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/extensions/server/teams/{teamId}/fleet/certificates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List scoped runner certificates and 30-day renewal status
+         * @description Resolve the authorized team and its binding scope at first page access. Freeze the issuer's observation time and the 30-day selection through all cursors. Include the snapshot digest for the full matching renewal set, independent of page size. Show verified expiry separately from unknown or stale observations, and distinguish certificates that have expired, use existing files, or lack a usable binding or DNS grant. Never return provider credentials, challenge values, private keys or the ingress identities of unrelated installations.
+         */
+        get: operations["listSharedServerFleetCertificates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/extensions/server/teams/{teamId}/fleet/certificates/renewal-plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview an exact batch of spoke runner certificate renewals
+         * @description Preview the complete eligible set from the 30-day snapshot with the blockers and exclusions. This creates no assignment, provider write or credential. Apply through the shared interactive owner approval and operation. Bind the approved team, Server release, prior certificates, runner binding revisions and DNS connection capabilities into the plan. Recheck before dispatch. Reuse compatible in-flight renewal, record already completed targets, and expose per-target results only for the authorized scope. A spoke can renew only certificates covered by its own saved DNS authorization and issued through bindings it owns.
+         */
+        post: operations["planSharedServerFleetCertificateRenewal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/extensions/server/teams/{teamId}/fleet/plans": {
         parameters: {
             query?: never;
@@ -5964,6 +6004,52 @@ export interface components {
             utilizationPermille?: number;
             allocatable: boolean;
         };
+        SharedServerFleetCertificates: {
+            /** Format: date-time */
+            asOf: string;
+            /** Format: date-time */
+            expiresThrough: string;
+            snapshotDigest: components["schemas"]["Digest"];
+            eligibleCount: number;
+            nextCursor?: components["schemas"]["Cursor"];
+            items: components["schemas"]["SharedServerFleetCertificate"][];
+        };
+        SharedServerFleetCertificate: {
+            bindingId: components["schemas"]["Id"];
+            runnerId: components["schemas"]["Id"];
+            hostname: string;
+            /** Format: date-time */
+            validUntil?: string;
+            /** Format: date-time */
+            observedAt?: string;
+            /** @enum {string} */
+            status: "verified" | "expiring" | "expired" | "unverified";
+            /** @enum {string} */
+            renewal: "automatic" | "manual_hub" | "unmanaged" | "queued" | "running" | "renewed" | "blocked";
+            firstBlocker?: components["schemas"]["Issue"];
+            connectionId?: components["schemas"]["Id"];
+            operationId?: components["schemas"]["Id"];
+        };
+        SharedServerFleetCertificateRenewalInput: {
+            /** Format: date-time */
+            asOf: string;
+            snapshotDigest: components["schemas"]["Digest"];
+        };
+        /** @description Exact approved renewal of the existing binding. No DNS credentials or new provider authority are carried by the assignment. */
+        ServerRunnerCertificateRenewalAssignment: {
+            assignmentId: components["schemas"]["Id"];
+            bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            priorCertificateDigest: components["schemas"]["Digest"];
+            /** Format: date-time */
+            expiresAt: string;
+        };
+        /** @description Associate a signed heartbeat with its current renewal assignment. A renewed result requires fresh peer HTTPS evidence for the existing identity and a newer leaf certificate. */
+        ServerRunnerCertificateRenewalResult: {
+            assignmentId: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "renewing" | "renewed" | "blocked";
+            firstBlocker?: components["schemas"]["Issue"];
+        };
         /** @description Bind these contribution IDs and the approved schema and policy digest into the exact admitted package release. Resolve approved roles and permissions from the matched contracts. */
         RuntimeProductContribution: {
             namespace: components["schemas"]["Slug"];
@@ -5972,6 +6058,7 @@ export interface components {
             routeIds: components["schemas"]["ContributionNames"];
             operationIds: components["schemas"]["ContributionNames"];
             tools: components["schemas"]["ContributionNames"];
+            cliCommands?: string[];
         };
         ContributionNames: components["schemas"]["Id"][];
         /** @description Scope and authorize the link through the exact integration contribution. Keep the referenced human review and candidate digest in the durable reviewed plan. Persist the active integration revision for execution and reconciliation. */
@@ -6826,6 +6913,8 @@ export interface components {
             bindingRevision?: components["schemas"]["ServerRunnerRevision"];
             /** @description Approved staged change for this binding and currently open wave. Require a request signed by the existing registered runner key. The original placement remains authoritative while checking. */
             pendingChangeProfile?: components["schemas"]["ServerRunnerInstallProfile"];
+            /** @description Only sent to a compatible approved spoke binding over the existing signed channel, including while HTTPS is degraded. */
+            certificateRenewalAssignment?: components["schemas"]["ServerRunnerCertificateRenewalAssignment"];
         } & unknown;
         /** @description Report fresh evidence over registered key proof. Bind the capacity measurement and leaf certificate observation to the exact installed profile. Validate private ingress HTTPS and the expected certificate identity before reporting passed. Use the issuer clock for freshness and wave advancement. */
         ServerRunnerProfileHeartbeat: {
@@ -6836,6 +6925,7 @@ export interface components {
             preflight: components["schemas"]["ServerRunnerPreflight"];
             capacity: components["schemas"]["ServerRunnerObservedCapacity"];
             tls: components["schemas"]["ServerRunnerTlsEvidence"];
+            certificateRenewalResult?: components["schemas"]["ServerRunnerCertificateRenewalResult"];
         };
         ServerRunnerScope: {
             hubId: components["schemas"]["Id"];
@@ -15465,6 +15555,78 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             412: components["responses"]["Precondition"];
+        };
+    };
+    listSharedServerFleetCertificates: {
+        parameters: {
+            query?: {
+                view?: "all" | "due";
+                cursor?: components["schemas"]["Cursor"];
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped certificate inventory */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SharedServerFleetCertificates"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            412: components["responses"]["Precondition"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    planSharedServerFleetCertificateRenewal: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SharedServerFleetCertificateRenewalInput"];
+            };
+        };
+        responses: {
+            /** @description Authorized renewal plan */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
         };
     };
     planSharedServerFleetChange: {
