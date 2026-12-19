@@ -1,6 +1,18 @@
 import { approvedProductContribution, type ProductContract } from '@platfolio/api-contract/product';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 
+const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
+const serverBeforeCertificateRenewal = {
+  routeIds: ['server-fleet-access', 'server-fleet-review', 'server-fleet-update', 'server-runners'],
+  operationIds: ['claimSharedServerFleetWork', 'downloadSharedServerFleetInstaller', 'getDelegatedServerFleetCapacity',
+    'getSharedServerFleet', 'getSharedServerFleetExecutionPlan', 'getSharedServerFleetPlan', 'getSharedServerFleetRollout',
+    'getSharedServerFleetRunnerWork', 'getSharedServerFleetWorkload', 'listSharedServerFleetDelegationDecisions',
+    'listSharedServerFleetDelegationOffers', 'planSharedServerFleetChange', 'prepareSharedServerFleetInstaller',
+    'readSharedServerFleetRecipe', 'recordSharedServerFleetDelegationDecision', 'recordSharedServerFleetObservation',
+    'resolveSharedServerFleetInputs', 'submitSharedServerFleetOffer'],
+  tools: ['platfolio_get_shared_server_fleet', 'platfolio_get_shared_server_fleet_rollout', 'platfolio_plan_shared_server_fleet_change'],
+};
+
 export function productContributionPolicy(contract: ProductContract) {
   const expected = new Map<string, ReturnType<typeof approvedProductContribution>>();
   return (manifest: RuntimeIntegrationManifest) => {
@@ -10,8 +22,13 @@ export function productContributionPolicy(contract: ProductContract) {
     const approved = expected.get(manifest.name);
     const sameNames = (left: string[], right: string[]) =>
       left.length === right.length && [...left].sort().every((name, index) => name === right[index]);
+    if (manifest.name === '@platfolio/server' && manifest.version === '0.13.5' && candidate.namespace === 'server' &&
+        candidate.sdk === '1.0.0' && candidate.schemaDigest === previousServerDigest && !candidate.cliCommands?.length) {
+      return sameNames(candidate.operationIds, serverBeforeCertificateRenewal.operationIds) &&
+        sameNames(candidate.routeIds, serverBeforeCertificateRenewal.routeIds) && sameNames(candidate.tools, serverBeforeCertificateRenewal.tools);
+    }
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
       candidate.schemaDigest === approved.schemaDigest && sameNames(candidate.operationIds, approved.operationIds) &&
-      sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools));
+      sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools) && sameNames(candidate.cliCommands ?? [], approved.cliCommands ?? []));
   };
 }

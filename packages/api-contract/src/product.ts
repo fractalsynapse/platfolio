@@ -162,11 +162,18 @@ export function approvedProductContribution(contract: ProductContract, owner: st
       security: operation.security === 'undeclared' ? [] : operation.security.map(scheme => contract.api.components.securitySchemes[scheme]),
     }];
   });
-  const canonical = JSON.stringify({ base: contract.base, routes, schemas, tools }, (_key, value) =>
+  const cli = Object.values(contract.api['x-design']?.runtimeContributions?.cli ?? {}).find(value =>
+    typeof value === 'object' && value !== null && 'package' in value && value.package === owner) as
+    { namespace: string; package: string; commands: string[]; policy: string } | undefined;
+  if (cli && (cli.namespace !== 'runner' || !Array.isArray(cli.commands) ||
+      new Set(cli.commands).size !== cli.commands.length || cli.commands.some(name => !/^runner(?:\.[a-z][a-z0-9-]*)+$/.test(name)))) {
+    throw new Error(owner + ' declares invalid CLI command IDs');
+  }
+  const canonical = JSON.stringify({ base: contract.base, routes, schemas, tools, ...(cli ? { cli } : {}) }, (_key, value) =>
     value && typeof value === 'object' && !Array.isArray(value)
       ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
   return { namespace: owner.slice('@platfolio/'.length), sdk: '1.0.0',
     schemaDigest: 'sha256:' + createHash('sha256').update(canonical).digest('hex'),
     routeIds: routes.map(([name]) => name).sort(), operationIds: operations.map(([name]) => name).sort(),
-    tools: tools.map(([name]) => name).sort() };
+    tools: tools.map(([name]) => name).sort(), ...(cli ? { cliCommands: [...cli.commands].sort() } : {}) };
 }

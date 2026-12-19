@@ -1,3 +1,4 @@
+import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
 import { bindDelegatedFleetInputs } from './delegated-fleet-inputs.ts';
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
@@ -540,14 +541,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Managed Server runner signing configuration is invalid.');
         }
       })();
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews);
+      const fleetCertificates = runnerSigningKey && integrationRuntime ? bindFleetCertificateReviews(contract, context, integrationRuntime,
+        { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
@@ -581,7 +584,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
         deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations);
-      const records = { prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
+      const records = { planSharedServerFleetCertificateRenewal: installation.role === 'spoke' ? fleetCertificates?.tool : undefined, prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         setOpenAppDestination: appEnvironments?.openAppTool,
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
           requestBuild(personId, args, args.input as BuildDispatchInput, String(args.requestKey))) : undefined,
@@ -633,7 +636,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
-        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), ...(sharedServerFleet?.reads ?? []), ...(sharedFleetReviews ? [sharedFleetReviews.read, sharedFleetReviews.offers] : []), reviews.reader]
+        ...(appAccess?.readers ?? []), ...(integrations?.readers ?? []), ...(serverRunners?.reads ?? []), ...(managedServerRunners?.reads ?? []), ...(sharedServerFleet?.reads ?? []), ...(sharedFleetReviews ? [sharedFleetReviews.read, sharedFleetReviews.offers] : []), ...(fleetCertificates ? [fleetCertificates.read] : []), reviews.reader]
         .filter(({ operation }) => permits(operation.installation))
         .map((reader) => [reader.name, reader]));
       const readers = new Map(Object.entries(publicOperations)
@@ -661,6 +664,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mountRoutes = productRouteRegistry(app, contract, permits);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
+      if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);
       if (sharedFleetReviews) mountRoutes([sharedFleetReviews.route], 4096);
       mountRoutes([...(serverRunners?.bridge ?? []), ...(managedServerRunners?.bridge ?? [])], 16384);
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),

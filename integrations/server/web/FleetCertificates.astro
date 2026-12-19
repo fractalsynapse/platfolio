@@ -1,0 +1,41 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+type Certificate = components['schemas']['SharedServerFleetCertificate'];
+interface Props { title: string; rows: Certificate[]; base: string; installation: 'hub' | 'spoke'; }
+const { title, rows, base, installation } = Astro.props;
+const timestamp = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
+const status: Record<Certificate['renewal'], string> = {
+  automatic: 'Automatic renewal', manual_hub: 'Temporary DNS consent', unmanaged: 'Operator managed',
+  queued: 'Queued', running: 'Renewing', renewed: 'HTTPS verified', blocked: 'Needs attention',
+};
+---
+{rows.length > 0 && <section class="workspace-block workspace-full">
+  <h2>{title}</h2>
+  <ul class="certificate-rows">
+    {rows.map(row => <li>
+      <div>
+        <strong>{row.hostname}</strong>
+        {row.observedAt && <small>Observed <time datetime={row.observedAt}>{timestamp.format(new Date(row.observedAt))} UTC</time></small>}
+        {row.firstBlocker && <small>{row.firstBlocker.message}</small>}
+      </div>
+      <div>
+        {row.validUntil ? <><small>{row.status === 'expired' ? 'Expired' : row.status === 'unverified' ? 'Last reported expiration' : 'Expires'}</small>
+          <time datetime={row.validUntil}>{timestamp.format(new Date(row.validUntil))} UTC</time></> : <small>Expiration unavailable</small>}
+      </div>
+      <div>
+        <span class="status" data-tone={row.renewal === 'renewed' ? 'success' : row.renewal === 'blocked' ? 'attention' : 'info'}>{status[row.renewal]}</span>
+        {installation === 'hub' && row.renewal === 'manual_hub' &&
+          <a class="button secondary" href={base + '/rollouts/' + encodeURIComponent(row.runnerId) + '/targets/' + encodeURIComponent(row.bindingId)}>Open runner</a>}
+      </div>
+    </li>)}
+  </ul>
+</section>}
+<style>
+  .certificate-rows { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr); align-items: start; gap: .75rem; padding: .85rem 0; }
+  li + li { border-block-start: 1px solid var(--line); }
+  li div { display: grid; justify-items: start; gap: .2rem; overflow-wrap: anywhere; }
+  small { color: var(--muted); }
+  @media (max-width: 600px) { li { grid-template-columns: minmax(0, 1fr); gap: .45rem; } }
+</style>

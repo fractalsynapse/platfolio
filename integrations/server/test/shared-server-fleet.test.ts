@@ -1,3 +1,4 @@
+import { certificateSnapshot, certificateOperation, observeCertificateRenewal, queueCertificateRenewals, runnerCertificateAssignment } from '../src/fleet/certificate-renewals.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
@@ -73,6 +74,54 @@ function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   assert.equal(observeFleetRunner(fleet, state, runnerId, observation(), false, now).status, 200);
   return { fleet, state };
 }
+
+test('certificate batches coalesce across restart and require a verified replacement under the reviewed binding', () => {
+  const { state } = enrolled(spoke);
+  const runner = state.runners[runnerId]!;
+  const tls = { mode: 'dns_01', connectionId: 'dns', connectionRevision: 3, dnsReleaseId: 'dns-release',
+    bundleDigest: digest('5'), zoneId: 'zone', zoneName: 'example' } as const;
+  runner.target.tls = tls;
+  runner.target.tlsPolicyRevision = 0;
+  runner.certificateRenewalCapable = true;
+  const original = { state: 'verified', checkedAt: stamp(now), certificateFingerprint: digest('6'),
+    validUntil: stamp(now + 11 * 86_400_000) } as const;
+  runner.observed = { bindingRevision: 1, installProfileDigest: runner.receipt.installProfileDigest,
+    artifactDigest: runner.target.package.artifactDigest, privateAddress: runner.target.privateAddress,
+    preflight: { service: 'passed', compose: 'passed', storage: 'passed', registry: 'passed', ingress: 'passed' },
+    capacity: observation().capacity, tls: original };
+  const choice = { connectionId: tls.connectionId, connectionRevision: tls.connectionRevision, releaseId: tls.dnsReleaseId,
+    bundleDigest: tls.bundleDigest, packageName: '@platfolio/cloudflare', state: 'available',
+    zones: [{ id: tls.zoneId, name: tls.zoneName }] } as const satisfies Model['ServerRunnerDnsChoice'];
+  const choices = [choice];
+  const snapshot = certificateSnapshot(state, spoke, choices, now, now);
+  assert.equal(snapshot.items[0]?.status, 'expiring');
+  assert.equal(snapshot.items[0]?.renewal, 'automatic');
+  assert.equal(snapshot.targets.length, 1);
+  assert.equal(certificateSnapshot(state, outsider, choices, now, now).items.length, 0);
+  assert.equal(certificateSnapshot(state, spoke, [], now, now).targets.length, 0);
+  assert.equal(certificateSnapshot(state, spoke, choices, now, now + 100_000).items[0]?.status, 'unverified');
+  const downgraded = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  downgraded.runners[runnerId]!.certificateRenewalCapable = false;
+  assert.equal(certificateSnapshot(downgraded, spoke, choices, now, now).targets.length, 0);
+
+  queueCertificateRenewals(state, 'initial', snapshot.targets, choices, now);
+  const assignment = runnerCertificateAssignment(state, runnerId, now);
+  assert.ok(assignment);
+  const recovered = managedServerRunners(JSON.parse(JSON.stringify(state)));
+  queueCertificateRenewals(recovered, 'parallel', snapshot.targets, choices, now);
+  assert.equal(runnerCertificateAssignment(recovered, runnerId, now)?.assignmentId, assignment.assignmentId);
+  assert.equal(Object.keys(recovered.certificateRenewals!.assignments).length, 1);
+  observeCertificateRenewal(recovered, runnerId, { ...runner.observed,
+    certificateRenewalResult: { assignmentId: assignment.assignmentId, state: 'renewed' } }, true, now);
+  assert.equal(certificateOperation(recovered, 'initial', now)?.[0]?.state, 'running');
+  const laterLeaf = { ...original, certificateFingerprint: digest('7'), validUntil: stamp(now + 80 * 86_400_000) };
+  observeCertificateRenewal(recovered, runnerId, { ...runner.observed, tls: laterLeaf }, true, now);
+  assert.equal(certificateOperation(recovered, 'initial', now)?.[0]?.state, 'renewed');
+  assert.equal(certificateOperation(recovered, 'parallel', now)?.[0]?.state, 'renewed');
+  assert.equal(runnerCertificateAssignment(recovered, runnerId, now), undefined);
+  queueCertificateRenewals(recovered, 'revoked-grant', snapshot.targets, [], now);
+  assert.equal(certificateOperation(recovered, 'revoked-grant', now)?.[0]?.state, 'blocked');
+});
 
 test('hub and authorized spoke claims compete for the same reservation after reload', () => {
   const { fleet, state } = enrolled();
@@ -329,6 +378,9 @@ test('the browser and MCP capability declarations are locked to the approved ope
   });
   const check = verify(contract);
   assert.equal(check(manifest), true);
+  assert.ok(contribution.cliCommands?.includes('runner.doctor'));
+  assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
+    productContribution: { ...contribution, cliCommands: ['runner.shell'] } } }), false);
   assert.equal(check({ ...manifest, name: '@platfolio/another' }), false);
   assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
     productContribution: { ...contribution, operationIds: [...contribution.operationIds, 'approvePlan'] } } }), false);

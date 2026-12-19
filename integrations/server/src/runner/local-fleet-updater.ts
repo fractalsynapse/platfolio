@@ -6,7 +6,7 @@ import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { runnerDigest, runnerFingerprint, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
-import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
+import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
 import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, runnerVersion } from './preflight.ts';
@@ -105,6 +105,11 @@ export async function updateFleetRunner(spec: SpecDocument) {
     healthy: async installed => {
       const version = await execute('/usr/bin/platfolio-server-runner', ['--version'], { timeout: 10_000 });
       if (version.stdout.trim() !== 'platfolio-server-runner ' + installed.release.version) return false;
+      const nativeContract = await loadRunnerContract();
+      if (nativeContract['x-design']?.runtimeContributions?.cli?.server) {
+        const cli = await execute('/usr/bin/platfolio', ['--version'], { timeout: 10_000 });
+        if (cli.stdout.trim() !== 'platfolio ' + installed.release.version) return false;
+      }
       await execute(systemctl, ['is-active', ...services], { timeout: 10_000 });
       // systemd starts the socket before the engine has restored and validated the independent proxy.
       const deadline = Date.now() + 90_000;

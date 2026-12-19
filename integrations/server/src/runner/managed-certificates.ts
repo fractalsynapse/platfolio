@@ -25,7 +25,7 @@ async function optional(file: string) {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
 
-export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now()) {
+export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now(), renewLeaf?: string) {
   if (target.tls.mode === 'existing_certificate') {
     const slot = /^[a-z][a-z0-9_-]{0,62}$/;
     if (!slot.test(target.tls.certificateSlot) || !slot.test(target.tls.keySlot)) throw new Error('Invalid certificate slot');
@@ -45,7 +45,8 @@ export async function prepareRunnerCertificate(target: Target, directory: string
       const certificate = check(existing, target.workspaceDomain, now);
       const expires = Date.parse(certificate.validTo);
       const lifetime = expires - Date.parse(certificate.validFrom);
-      if (expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
+      const digest = 'sha256:' + certificate.fingerprint256.replaceAll(':', '').toLowerCase();
+      if (digest !== renewLeaf && expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
     } catch { /* An expired certificate must not block recovery. */ }
   }
   const accountPath = join(directory, 'acme-account.pem');

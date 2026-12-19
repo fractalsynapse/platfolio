@@ -715,7 +715,7 @@ entry to its versioned artifact base.
 Previously approved runners keep their bindings and local TLS configuration.
 Use the signed discovery download for new servers.
 
-- Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` can point to the previously compiled binary for the selected architecture. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
+- Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
   verifies detached signatures for those files against the configured native publisher.
@@ -727,6 +727,13 @@ the spoke’s signed receipt for the exact app plan. The runner retrieves the
 recipe from the fleet issuer. For an app with inputs, it presents the live lease
 to the spoke and receives values sealed by that spoke’s Vault worker. The
 spoke must have a verified API origin reachable from the runner.
+
+On a runner, use `platfolio runner doctor --json` for health and the first
+blocker, `platfolio runner certificates list --json` for leaf evidence, and
+`platfolio runner updates status --json` for the signed release state. Local
+administrators can grant read-only diagnostics to an operator account using
+the `platfolio-runner-observer` group. Fleet access changes continue through
+the owning and receiving installations’ approval pages.
 
 SSH app deployments are retired. Keep existing Compose projects and recovery
 records in place until the owner reviews their migration to the fleet.

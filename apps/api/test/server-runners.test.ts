@@ -528,6 +528,15 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const fleet = await read();
   assert.equal(fleet.response.status, 200, JSON.stringify(fleet.error));
   assert.equal(fleet.data?.desiredRelease?.version, '1.0.0');
+  const certificates = await client.GET('/extensions/server/teams/{teamId}/fleet/certificates', { headers: owner, params: { path } });
+  assert.equal(certificates.response.status, 200, JSON.stringify(certificates.error));
+  assert.equal(certificates.data?.eligibleCount, 0);
+  const hiddenCertificates = await client.GET('/extensions/server/teams/{teamId}/fleet/certificates',
+    { headers: auth('other-person', 'other-session'), params: { path } });
+  assert.equal(hiddenCertificates.response.status, 404);
+  const hubRenewal = await client.POST('/extensions/server/teams/{teamId}/fleet/certificates/renewal-plans',
+    { headers: owner, params: { path, header: header() }, body: { asOf: certificates.data!.asOf, snapshotDigest: certificates.data!.snapshotDigest } });
+  assert.equal(hubRenewal.response.status, 404);
   assert.deepEqual(fleet.data?.awaitingApproval, []);
   const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
   assert.equal(stranger.response.status, 404);
@@ -664,4 +673,154 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   assert.equal(result.placement.state, 'offering');
 
 
+});
+
+test('a spoke owner approves one exact batch and observes both signed certificate results', async t => {
+  const identity = createIdentityFixture();
+  const issuer = generateKeyPairSync('ed25519');
+  const publisher = runnerRawKey(issuer.publicKey);
+  const api = 'https://api.certificate-spoke.example.test';
+  const site = 'https://certificate-spoke.example.test';
+  const installationId = 'certificate-spoke';
+  const vault = 'https://vault.certificate-spoke.example.test';
+  const env = {
+    PLATFOLIO_API_ORIGIN: api, PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_INSTALLATION_ID: installationId,
+    PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', HOST: '127.0.0.1', PORT: '0',
+    PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: issuer.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_DNS_VAULT: JSON.stringify({ origin: vault, token: 'vault-read-fixture' }),
+  };
+  let connection: object | undefined;
+  const request: typeof fetch = async input => {
+    const url = String(input);
+    if (url === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    if (url.startsWith(vault + '/v1/customer-launch/data/server-runner-dns/spoke/')) {
+      return Response.json({ data: { metadata: { version: 1 }, data: { grants: connection ? [connection] : [] } } });
+    }
+    return new Response(null, { status: 404 });
+  };
+  const fixture = await mkdtemp(join(tmpdir(), 'platfolio-certificate-spoke-'));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const { packIntegration } = await import('../../../scripts/integration-release.ts');
+  const dnsPackage = await packIntegration('cloudflare', '1.0.0', 'a'.repeat(40), fixture);
+  const dnsBytes = await readFile(join(fixture, dnsPackage.file));
+  const dns = await inspectIntegrationTarball({ name: '@platfolio/cloudflare', version: '1.0.0' }, dnsBytes, dnsPackage.integrity);
+  const server = await serverAdapter(publisher, 'exit 0\n');
+  const config = configFromEnv(env);
+  let fixtureStore!: Pick<Store, 'serverRunners'>;
+  let native!: Model['ServerRunnerNativePackage'];
+  const gateway = await boot(config, request, [{
+    id: 'spoke-certificate-fixture', requires: ['store'],
+    async onBoot({ store }) {
+      fixtureStore = store;
+      for (const [name, artifact] of [['@platfolio/server', server], ['@platfolio/cloudflare', dns]] as const) {
+        const release = await store.runtimeIntegrations.retain(artifact);
+        await store.runtimeIntegrations.retainPublication({ ...release, placement: 'hub_and_spokes',
+          publisher: 'Platfolio', publishedAt: new Date().toISOString() });
+        assert.equal((await store.runtimeIntegrations.switch({ scope: { kind: 'workspace' }, package: name,
+          expectedRevision: 0, releaseId: release.id, action: 'enable', installationRole: 'spoke',
+          actorId: 'fixture-admin', changeId: randomUUID() })).kind, 'changed');
+        if (name === '@platfolio/cloudflare') connection = { id: 'marketplace-dns', releaseId: release.id,
+          packageName: name, bundleDigest: release.evidence.bundleDigest, zone: { id: 'zone', name: 'example.test' },
+          providerBase: 'https://dns.example.test', recordsPath: '/records', providerToken: 'provider-dns-fixture' };
+        else native = { ...release.evidence.manifest.platfolioIntegration.nativeDistribution!.targets[0]!,
+          integrationReleaseId: release.id, bundleDigest: release.evidence.bundleDigest,
+          publisherKeyId: 'test-publisher', descriptorDigest: runnerDigest('native-fixture') };
+      }
+    },
+  }, productGateway(config, env, request)]);
+  t.after(() => gateway.stop());
+  assert.ok(connection);
+  const http = 'http://127.0.0.1:' + gateway.address.port;
+  const client = createProductClient({ baseUrl: http + '/api/v2' });
+  const owner = { Authorization: 'Bearer ' + signToken(identity, { subject: 'local-owner', scope: 'platfolio.user',
+    extra: { azp: 'platfolio-web', sid: 'certificate-browser', auth_time: Math.floor(Date.now() / 1000) } }) };
+  const key = () => ({ 'Idempotency-Key': randomUUID() });
+  const team = await client.POST('/teams', { headers: owner, params: { header: key() }, body: { slug: 'certificate-team', displayName: 'Certificates' } });
+  assert.equal(team.response.status, 201, JSON.stringify(team.error));
+  const path = { teamId: team.data!.id };
+  const scope = { teamId: path.teamId, installationId, installationRole: 'spoke' } as const;
+  const ledger = serverRunnerState(fixtureStore.serverRunners, installationId, api);
+  const grant = connection as { releaseId: string; bundleDigest: string };
+  const bindings = [1, 2].map(index => {
+    const runnerId = randomUUID();
+    const host = { hostname: 'runner-' + index, workspaceDomain: 'runner-' + index + '.example.test',
+      distribution: 'debian', distributionVersion: '12', architecture: 'x86_64', runnerVersion: '1.0.0' } as const;
+    const keys = generateKeyPairSync('ed25519');
+    const receipt: Model['ServerRunnerProfileReceipt'] = { scope, targetId: runnerId, runnerId,
+      fingerprint: runnerFingerprint(runnerRawKey(keys.publicKey)), installProfileDigest: runnerDigest(runnerId), state: 'ready', bindingRevision: 1 };
+    const target: Model['ServerRunnerProfileTarget'] = { ...host, scope, api, issuer: site,
+      targetId: runnerId, label: host.hostname, fabricId: 'fleet-fixture', privateAddress: '10.10.10.' + index,
+      tls: { mode: 'dns_01', connectionId: 'marketplace-dns', connectionRevision: 1, dnsReleaseId: grant.releaseId,
+        bundleDigest: grant.bundleDigest, zoneId: 'zone', zoneName: 'example.test' }, tlsSource: 'team_default',
+      tlsPolicyRevision: 0, tlsOverrideRevision: 0, package: native };
+    const utc = new Date().toISOString();
+    const heartbeat: Model['ServerRunnerProfileHeartbeat'] = { bindingRevision: 1, installProfileDigest: receipt.installProfileDigest,
+      artifactDigest: native.artifactDigest, privateAddress: target.privateAddress,
+      preflight: { service: 'passed', compose: 'passed', storage: 'passed', registry: 'passed', ingress: 'passed' },
+      capacity: { observedAt: utc, sampleWindowSeconds: 2, cpuCores: 4, cpuUsedMillis: 35, memoryBytes: 8000, memoryUsedBytes: 2000,
+        storageBytes: 512000, storageUsedBytes: 2000, availableStorageBytes: 510000 },
+      tls: { state: 'verified', checkedAt: utc, certificateFingerprint: runnerDigest('old-' + index),
+        validUntil: new Date(Date.now() + 10 * 86_400_000).toISOString() } };
+    return { keys, host, receipt, target, heartbeat };
+  });
+  await ledger.change(path.teamId, undefined, ({ managed }, at) => {
+    for (const { keys, receipt, target, host, heartbeat } of bindings) {
+      managed.runners[receipt.runnerId] = { key: runnerRawKey(keys.publicKey), receipt, host, target, observed: heartbeat,
+        receiptEvidenceAt: at, certificateRenewalCapable: true };
+      managed.rollouts[receipt.runnerId] = { id: receipt.runnerId, planId: receipt.runnerId, scope, fabricId: target.fabricId,
+        revision: 1, state: 'succeeded', currentWave: 1, waves: [[target.label]], targets: [{ target, state: 'ready', tls: heartbeat.tls }] };
+    }
+  });
+  const read = (cursor?: string) => client.GET('/extensions/server/teams/{teamId}/fleet/certificates', {
+    headers: owner, params: { path, query: { limit: 1, ...(cursor ? { cursor } : {}) } } });
+  const page = await read();
+  assert.equal(page.response.status, 200, JSON.stringify(page.error));
+  assert.equal(page.data?.eligibleCount, 2);
+  const more = await read(page.data!.nextCursor!);
+  assert.equal(more.data?.asOf, page.data?.asOf);
+  assert.equal(more.data?.snapshotDigest, page.data?.snapshotDigest);
+  assert.notEqual(more.data?.items[0]?.bindingId, page.data?.items[0]?.bindingId);
+  const preview = await client.POST('/extensions/server/teams/{teamId}/fleet/certificates/renewal-plans', {
+    headers: owner, params: { path, header: key() }, body: { asOf: page.data!.asOf, snapshotDigest: page.data!.snapshotDigest },
+  });
+  assert.equal(preview.response.status, 201, JSON.stringify(preview.error));
+  const plan = preview.data!;
+  assert.equal(plan.changes.length, 2);
+  assert.equal((await ledger.read(path.teamId)).managed.certificateRenewals, undefined);
+  const params = { path: { planId: plan.id }, header: key() };
+  const approval = await client.POST('/plans/{planId}/approvals', { headers: owner, params, body: { digest: plan.digest } });
+  assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const started = await client.POST('/plans/{planId}/applications', { headers: owner, params, body: { digest: plan.digest, approvalId: approval.data!.id } });
+  assert.equal(started.response.status, 202, JSON.stringify(started.error));
+  assert.equal(started.data?.evidence.length, 2);
+  for (const { keys, receipt, heartbeat } of bindings) {
+    const root = '/api/v2/bridge/server-runner-installations/bindings/' + receipt.runnerId;
+    async function call(method: 'GET' | 'POST', suffix: string, userAgent?: string, body = '') {
+      const endpoint = root + suffix;
+      const requestKey = method === 'POST' ? randomUUID() : undefined;
+      const proof = writeInstallationRunnerProof({ method, path: endpoint, body, ...(requestKey ? { requestKey } : {}) }, receipt, api, keys.privateKey);
+      return fetch(http + endpoint, { method, headers: { Authorization: 'Bearer ' + proof,
+        ...(userAgent ? { 'User-Agent': userAgent } : {}),
+        ...(requestKey ? { 'Idempotency-Key': requestKey, 'Content-Type': 'application/json' } : {}) }, ...(body ? { body } : {}) });
+    }
+    const legacy = await call('GET', '');
+    assert.equal(legacy.status, 200);
+    assert.equal((await legacy.json() as Model['ServerRunnerProfileReceipt']).certificateRenewalAssignment, undefined);
+    const agent = 'Platfolio-Server-Runner/certificate-renewal-v1';
+    const compatible = await call('GET', '', agent);
+    assert.equal(compatible.status, 200);
+    const assignment = (await compatible.json() as Model['ServerRunnerProfileReceipt']).certificateRenewalAssignment;
+    assert.ok(assignment);
+    assert.equal(assignment.priorCertificateDigest, heartbeat.tls.certificateFingerprint);
+    const verified = { ...heartbeat, tls: { ...heartbeat.tls, checkedAt: new Date().toISOString(),
+      certificateFingerprint: runnerDigest('renewed-' + receipt.runnerId), validUntil: new Date(Date.now() + 80 * 86_400_000).toISOString() },
+      certificateRenewalResult: { assignmentId: assignment.assignmentId, state: 'renewed' } };
+    const reply = await call('POST', '/heartbeats', agent, JSON.stringify(verified));
+    assert.equal(reply.status, 200);
+  }
+  const result = await client.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: plan.id } } });
+  assert.equal(result.data?.state, 'succeeded');
+  assert.equal(result.data?.evidence.every(row => row.result === 'verified'), true);
 });

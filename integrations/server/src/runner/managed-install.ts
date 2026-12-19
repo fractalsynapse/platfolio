@@ -1,3 +1,5 @@
+import { recordLocalRunnerObservation } from './diagnostics.ts';
+import { certificateRenewalAgent } from '../fleet/certificate-renewals.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
@@ -172,7 +174,7 @@ export function managedHttp(target: Pick<Settings['target'], 'api'>, contract: S
     const token = identity ? writeInstallationRunnerProof({ method, path: url.pathname, body: raw,
       ...(request.key ? { requestKey: request.key } : {}) }, identity.receipt, target.api, identity.key) : request.credential;
     const response = await fetch(url, { method, redirect: 'error', signal: AbortSignal.timeout(15_000),
-      headers: { authorization: 'Bearer ' + token, ...(raw ? { 'content-type': 'application/json' } : {}),
+      headers: { authorization: 'Bearer ' + token, 'user-agent': certificateRenewalAgent, ...(raw ? { 'content-type': 'application/json' } : {}),
         ...(request.key ? { 'idempotency-key': request.key } : {}) }, ...(raw ? { body: raw } : {}) });
     if (!response.ok) throw new ServerRunnerHttpError(response.status);
     const value: unknown = await response.json();
@@ -280,6 +282,9 @@ export async function runManagedRunner(contract: SpecDocument) {
   let activeMaterial: CertificateMaterial | undefined;
   let nextRenewal = 0;
   let renewalBlocked = false;
+  let attemptedRenewal: string | undefined;
+  let lastHeartbeat: Model['ServerRunnerProfileHeartbeat'] | undefined;
+  let renewalResult: Model['ServerRunnerCertificateRenewalResult'] | undefined;
   const managedHub = target.scope.installationRole === 'hub';
   const shared = target.fabricId.startsWith('fleet-');
   let destinations: Record<string, number> = Object.create(null);
@@ -312,12 +317,23 @@ export async function runManagedRunner(contract: SpecDocument) {
       if (current.bindingRevision && ['ready', 'checking'].includes(current.state)) {
         const identity = { receipt: current, key };
         const bindingRevision = current.bindingRevision;
-        if (Date.now() >= nextRenewal) {
+        const assignment = target.scope.installationRole === 'spoke' && target.tls.mode === 'dns_01' &&
+          current.certificateRenewalAssignment?.bindingRevision === bindingRevision && Date.parse(current.certificateRenewalAssignment.expiresAt) > Date.now()
+          ? current.certificateRenewalAssignment : undefined;
+        const manual = assignment && assignment.assignmentId !== attemptedRenewal ? assignment : undefined;
+        if (manual || Date.now() >= nextRenewal) {
+          if (manual) {
+            attemptedRenewal = manual.assignmentId;
+            if (lastHeartbeat?.bindingRevision === bindingRevision && Date.now() - Date.parse(lastHeartbeat.tls.checkedAt) < 60_000) {
+              await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: { ...lastHeartbeat,
+                certificateRenewalResult: { assignmentId: manual.assignmentId, state: 'renewing' } } }, identity).catch(() => undefined);
+            }
+          }
           try {
             const candidate = await prepareRunnerCertificate(target, directory, command =>
-              http('applyServerRunnerDnsChallenge', { key: randomUUID(),
+              http('applyServerRunnerDnsChallenge', { key: manual ? 'certificate-renewal:' + manual.assignmentId + ':' + randomUUID() : randomUUID(),
                 body: { ...command, bindingRevision, installProfileDigest: current.installProfileDigest } }, identity) as
-                Promise<Model['ServerRunnerDnsChallengeReceipt']>);
+                Promise<Model['ServerRunnerDnsChallengeReceipt']>, Date.now(), manual?.priorCertificateDigest);
             const fingerprint = new X509Certificate(candidate.certificate).fingerprint256;
             if ((!shared && !listener) || active?.fingerprint256 !== fingerprint) {
               const changed = await activateRunnerCertificate(directory, candidate, async leaf => {
@@ -338,9 +354,11 @@ export async function runManagedRunner(contract: SpecDocument) {
               activeMaterial = candidate;
             }
             renewalBlocked = false;
+            if (manual) renewalResult = { assignmentId: manual.assignmentId, state: 'renewed' };
             nextRenewal = Date.now() + 3600_000;
           } catch {
             renewalBlocked = true;
+            if (manual) renewalResult = { assignmentId: manual.assignmentId, state: 'blocked' };
             nextRenewal = Date.now() + 300_000;
           }
         }
@@ -348,7 +366,7 @@ export async function runManagedRunner(contract: SpecDocument) {
         const preflight = await readOptional<{ compose: Model['ServerRunnerCheck']; checkedAt: string }>(managedPaths.preflight);
         if (observation) {
           const ingress = active && Date.parse(active.validTo) > Date.now() && await servesCertificate(target, active);
-          const heartbeat = await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: {
+          const evidence = {
             bindingRevision, installProfileDigest: current.installProfileDigest, artifactDigest: target.package.artifactDigest,
             privateAddress: target.privateAddress, capacity: observation, preflight: {
               service: !managedHub && !shared || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
@@ -361,7 +379,11 @@ export async function runManagedRunner(contract: SpecDocument) {
               ...(active ? { certificateFingerprint: runnerDigest(active.raw), validUntil: new Date(active.validTo).toISOString() } : {}),
               ...(renewalBlocked ? { firstBlocker: { code: 'provider_unavailable', message: 'Check the reviewed TLS authorization and provider availability.' } } : {}),
             },
-          } satisfies Model['ServerRunnerProfileHeartbeat'] }, identity) as Receipt;
+            ...(renewalResult && assignment?.assignmentId === renewalResult.assignmentId ? { certificateRenewalResult: renewalResult } : {}),
+          } satisfies Model['ServerRunnerProfileHeartbeat'];
+          const heartbeat = await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: evidence }, identity) as Receipt;
+          lastHeartbeat = evidence;
+          await recordLocalRunnerObservation(target.workspaceDomain, evidence, heartbeat.state).catch(() => undefined);
           ready = heartbeat.state === 'ready' ? heartbeat : undefined;
           if (shared && ingress && ready?.bindingRevision) {
             const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];

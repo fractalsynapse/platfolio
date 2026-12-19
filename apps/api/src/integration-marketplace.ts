@@ -95,12 +95,15 @@ function catalogEntry(release: PublishedIntegrationRelease): Schemas['Integratio
 function publicRelease(release: PublishedIntegrationRelease): Schemas['IntegrationPackageRelease'] {
   const { manifest, bundleDigest } = release.evidence;
   const nativeDistribution = publicNativeDistribution(manifest);
+  const product = manifest.platfolioIntegration.productContribution;
   return {
     id: release.id, package: manifest.name, version: manifest.version, bundleDigest,
     sdk: manifest.platfolioIntegration.sdk, capabilities: manifest.platfolioIntegration.capabilities.map(({ name }) => name),
     placement: release.placement, publisher: release.publisher, publishedAt: release.publishedAt,
     ...(nativeDistribution ? { nativeDistribution } : {}),
-    ...(manifest.platfolioIntegration.productContribution ? { productContribution: manifest.platfolioIntegration.productContribution } : {}),
+    ...(product ? { productContribution: { namespace: product.namespace, sdk: product.sdk,
+      schemaDigest: product.schemaDigest, routeIds: product.routeIds, operationIds: product.operationIds, tools: product.tools,
+      ...(product.cliCommands ? { cliCommands: product.cliCommands } : {}) } } : {}),
   };
 }
 
