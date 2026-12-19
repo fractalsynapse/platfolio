@@ -80,9 +80,11 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
 <Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
   <WorkspaceHeading title="Server runners" description={hub ? "Manage the private servers that host this team’s workspaces." : "Manage the private servers that host this workspace’s apps."}>
-    {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
-    {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
-    {fleet && <a class="button secondary" href={base + '/access'}>Fleet access</a>}
+    {(fabrics?.data || fleet) && <div class="workspace-actions">
+      {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
+      {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
+      {fleet && <a class="button secondary" href={base + '/access'}>Fleet access</a>}
+    </div>}
   </WorkspaceHeading>
   {actionError && <p class="workspace-error" role="alert">{actionError}</p>}
   {fleet && <SharedFleetInventory {fleet} {base} registrations={discovered?.data?.items ?? []} />}
