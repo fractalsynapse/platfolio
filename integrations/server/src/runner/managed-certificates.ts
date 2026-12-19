@@ -39,6 +39,7 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     throw new Error('The runner needs a reviewed ACME authority and challenge hostname');
   }
   const current = await optional(join(directory, 'active-certificate.json'));
+  let reviewedExpiration: number | undefined;
   if (current) {
     const existing = JSON.parse(current) as CertificateMaterial;
     try {
@@ -46,7 +47,8 @@ export async function prepareRunnerCertificate(target: Target, directory: string
       const expires = Date.parse(certificate.validTo);
       const lifetime = expires - Date.parse(certificate.validFrom);
       const digest = 'sha256:' + certificate.fingerprint256.replaceAll(':', '').toLowerCase();
-      if (digest !== renewLeaf && expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
+      if (digest === renewLeaf) reviewedExpiration = expires;
+      else if (expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
     } catch { /* An expired certificate must not block recovery. */ }
   }
   const accountPath = join(directory, 'acme-account.pem');
@@ -88,7 +90,10 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     await Promise.allSettled([...proofs.values()].map(proofId => dns({ action: 'remove', proofId })));
   }
   const candidate = { certificate, key: key.toString() };
-  check(candidate, target.workspaceDomain, Date.now());
+  const verified = check(candidate, target.workspaceDomain, Date.now());
+  if (reviewedExpiration !== undefined && Date.parse(verified.validTo) <= reviewedExpiration) {
+    throw new Error('The renewal candidate does not extend the reviewed certificate');
+  }
   return candidate;
 }
 
