@@ -16,6 +16,8 @@
     <nav class="preview-states" aria-label="Mockup states">
       <a href="#inventory" data-state="inventory">Inventory</a>
       <a href="#install" data-state="install">Installer</a>
+      <a href="#installerexpired" data-state="installerexpired">Enrollment expired</a>
+      <a href="#installerreplace" data-state="installerreplace">Replace installer</a>
       <a href="#registrationblocked" data-state="registrationblocked">Registration blocked</a>
       <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
@@ -28,9 +30,9 @@
         <div class="actions"><a class="button" href="#readiness">TLS settings</a><a class="button" href="#access">Fleet access</a></div>
       </div>
       <article class="card section-heading"><div><h2>Runner installer</h2>
-        <p>Download one private installer per host. Run it on that host from a local sudo session.</p>
-        <p><code>sudo sh ./platfolio-runner-1.sh</code></p>
-      </div><button class="button primary" type="button">Download installer</button></article>
+        <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
+        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+      </div><a class="button primary" href="#install">Download installer</a></article>
       <div class="section-heading"><div><h2>Servers</h2><p>Fleet release <strong>0.13.5</strong></p></div>
         <a class="button" href="#blocked">Update status</a>
       </div>
@@ -55,9 +57,25 @@
     <section class="section" data-view="install" hidden>
       <h1>Runner installer</h1>
       <article class="card">
-        <p>Download one private installer per host. Run it on that host from a local sudo session.</p>
-        <p><code>sudo sh ./platfolio-runner-1.sh</code></p>
-        <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#inventory">Back to runners</a></div>
+        <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
+        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+        <p>Accepts new registrations until December 26, 2026 at 16:00 UTC. Two hosts have registered.</p>
+        <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#installerreplace">Replace installer</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="installerexpired" hidden>
+      <h1>Runner installer</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Enrollment has expired</h2><span class="status attention">Expired</span></div>
+        <p>Download a current installer before registering another server. Submitted registrations can still be approved.</p>
+        <a class="button primary" href="#install">Prepare installer</a>
+      </article>
+    </section>
+    <section class="section" data-view="installerreplace" hidden>
+      <h1>Replace fleet installer</h1>
+      <article class="card">
+        <p>The current installer will stop registering new hosts. Servers already approved and registrations awaiting approval keep their place.</p>
+        <div class="actions"><a class="button" href="#install">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
       </article>
     </section>
     <section class="section" data-view="registrationblocked" hidden>
