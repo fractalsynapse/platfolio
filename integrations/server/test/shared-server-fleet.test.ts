@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomUUID, X509Certificate } from 'node:crypto';
+import { generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,7 @@ import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
 import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
-  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
@@ -252,9 +252,8 @@ test('fleet-specific proof binds the encoded request, issuer and scoped key', ()
 test('zero-argument downloads are single-use, bound to the requesting session and retain signed discovery', async () => {
   const { loadSpec } = await import('@platfolio/api-contract');
   const { prepareFleetDownload, takeFleetDownload } = await import('../src/fleet/shared-fleet-installer.ts');
-  const { discoverRunnerChallenge } = await import('../src/fleet/server-runner-discovery.ts').then(module => ({
-    discoverRunnerChallenge: module.challengeDiscoveredRunner,
-  }));
+  const { challengeDiscoveredRunner, registerDiscoveredRunner, discoveredRunnerProposal, decideDiscoveredRunner } =
+    await import('../src/fleet/server-runner-discovery.ts');
   const { runnerDigest, runnerFingerprint } = await import('../src/fleet/server-runner-wire.ts');
   const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
   const state = managedServerRunners();
@@ -287,9 +286,26 @@ test('zero-argument downloads are single-use, bound to the requesting session an
   assert.equal(JSON.stringify(state).includes(credential), false);
   const host = { hostname: 'cp1.example', architecture: 'x86_64', distribution: 'debian', distributionVersion: '13',
     runnerVersion: '1.0.0', addresses: ['10.0.0.10'], listenerAddress: '10.0.0.10', artifactDigest: packages[0]!.artifactDigest } as const;
-  const challenge = discoverRunnerChallenge(state, credential, { protocol, installProfileDigest: profileDigest,
-    signingPublicKey: runnerRawKey(generateKeyPairSync('ed25519').publicKey), host: { ...host, addresses: [...host.addresses] } }, now);
+  const hostKey = generateKeyPairSync('ed25519');
+  const challenge = challengeDiscoveredRunner(state, credential, { protocol, installProfileDigest: profileDigest,
+    signingPublicKey: runnerRawKey(hostKey.publicKey), host: { ...host, addresses: [...host.addresses] } }, now);
   assert.equal(challenge?.status, 201);
+  assert.ok(challenge && 'body' in challenge);
+  const registration = registerDiscoveredRunner(state, credential, {
+    challengeId: challenge.body.id,
+    signature: sign(null, Buffer.from(challenge.body.signingBytes, 'base64url'), hostKey.privateKey).toString('base64url'),
+  }, 'register-host', now);
+  assert.equal(registration?.status, 201);
+  assert.ok(registration && 'body' in registration);
+  const idToApprove = registration.body.runnerId;
+  assert.deepEqual(fleetInventory(fleet, state, hub, now)?.awaitingApproval, [{ id: idToApprove, hostname: host.hostname }]);
+  const review = discoveredRunnerProposal(state, idToApprove)!.view;
+  assert.equal(decideDiscoveredRunner(state, idToApprove, { action: 'approve', expectedDigest: review.reviewDigest,
+    keyFingerprint: review.fingerprint }, actor.id, issuer.privateKey, now).status, 200);
+  assert.equal(state.discovery.registrations[idToApprove]!.receipt.state, 'pending_approval');
+  const approved = fleetInventory(fleet, state, hub, now);
+  assert.deepEqual(approved?.awaitingApproval, []);
+  assert.equal(approved?.servers.find(row => row.id === idToApprove)?.state, 'checking');
 });
 
 test('the browser and MCP capability declarations are locked to the approved operation schemas', async () => {

@@ -49,7 +49,7 @@ if (Astro.request.method === 'POST' && runner.state === 'pending') {
       <form method="post" class="workspace-form">
         <input type="hidden" name="action" value="approve" /><input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="digest" value={runner.reviewDigest} />
-        <label>Fingerprint from server terminal <input name="fingerprint" required autocomplete="off" /></label>
+        <input type="hidden" name="fingerprint" value={runner.keyFingerprint} />
         <button type="submit" class="button primary">Approve runner</button>
       </form>
       <form method="post" class="workspace-form">

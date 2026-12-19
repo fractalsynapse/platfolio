@@ -246,6 +246,11 @@ The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-sh
 
 The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
 
+The updated Server runners preview covers the inline installer, a visual fingerprint check, and the move from awaiting approval to host readiness at desktop and 360 px in both themes.
+[Pending approval, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) · [Pending approval, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) ·
+[Registration blocker, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-light) · [Registration blocker, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-dark) ·
+[Approved and waiting for DNS, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-light) · [Approved and waiting for DNS, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-dark).
+
 The **Server fabrics** discovery mockup covers both hub and spoke at 1440 px and 360 px. The download state shows the verified operating systems, access to package repositories for automatic curl and OpenSSL setup, and the path to fingerprint approval and TLS readiness.
 [Download blocker, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-light) · [Download blocker, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#blocked-dark) ·
 [Download, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-light) · [Download, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html#download-dark) ·

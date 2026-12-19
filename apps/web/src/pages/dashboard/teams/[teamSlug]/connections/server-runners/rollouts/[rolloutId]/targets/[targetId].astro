@@ -94,10 +94,11 @@ if (Astro.request.method === 'POST') {
     }
   }
   if ((action === 'approve' || action === 'reject') && target.state === 'pending_approval' && target.reviewDigest) {
+    const expectedDigest = String(form?.get('reviewDigest') ?? '');
     const decision = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision', {
       params: { path: { ...path, targetId }, header }, body: action === 'approve'
-        ? { action, expectedDigest: target.reviewDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
-        : { action, expectedDigest: target.reviewDigest, reason: String(form?.get('reason') ?? '').trim() },
+        ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+        : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
     }).catch(() => null);
     if (decision?.data) return redirect(Astro.url.pathname);
     if (decision?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
@@ -108,7 +109,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 ---
 <Workspace title={target.target.label} {team} {teams} navigationPath={base}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Server rollout</a> / <span aria-current="page">{target.target.label}</span></nav>
-  <WorkspaceHeading title={target.target.label} description={target.target.hostname + ' · ' + target.target.privateAddress} />
+  <WorkspaceHeading title={target.target.label} description={target.target.hostname + ' · ' + target.target.privateAddress}>
+    <a class="button secondary" href={base}>Back to runners</a>
+  </WorkspaceHeading>
   <section class="workspace-block workspace-full">
     <WorkspaceFacts>
       <div><dt>Status</dt><dd>{target.state.replaceAll('_', ' ')}</dd></div>
@@ -125,7 +128,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       <pre><code>{'sudo sh ./platfolio-runner-' + target.target.label + '.sh'}</code></pre>
       <button type="submit" class="button primary" name="action" value="download">Download installer</button>
     </form>}
-    {hubDns && authorization && <>
+    {hubDns && authorization && <section class="panel panel-body workspace-block">
+      <h2>DNS authorization</h2>
       <WorkspaceFacts>
         {target.target.tls.mode === 'dns_01' && <>
           <div><dt>DNS zone</dt><dd>{target.target.tls.zoneName}</dd></div>
@@ -143,11 +147,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
           <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}
       </form>}
-    </>}
-    {target.state === 'pending_approval' && <form method="post">
+    </section>}
+    {target.state === 'pending_approval' && <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
-      <p><label>Fingerprint observed on this server <input name="fingerprint" /></label></p>
-      <button type="submit" class="button primary" name="action" value="approve">Approve registration</button>
+      <input type="hidden" name="reviewDigest" value={target.reviewDigest} />
+      {target.fingerprint && <>
+        <input type="hidden" name="fingerprint" value={target.fingerprint} />
+        <p>Compare the fingerprint above with the server’s terminal before approving.</p>
+        <button type="submit" class="button primary" name="action" value="approve">Approve registration</button>
+      </>}
       <p><label>Rejection reason <input name="reason" /></label></p>
       <button type="submit" class="button secondary" name="action" value="reject">Reject registration</button>
     </form>}
