@@ -229,7 +229,7 @@ This proposal covers hub and spoke at desktop and 360 px. All states use the sam
 
 | Route and state | Light | Dark |
 | --- | --- | --- |
-| Server runners · Servers and awaiting approval | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) |
+| Server runners · Offline runner and awaiting approval | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) | [Inventory](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) |
 | Server runners · Private installer download | [Installer](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Installer](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
 | Server runners · Registration blocked | [First blocker](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-light) | [First blocker](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-dark) |
 | Server runners · Approved and waiting for DNS | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-light) | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-dark) |
