@@ -1646,6 +1646,13 @@ export class PostgresStore implements Store {
     return existing.rowCount === 1 ? 'existing' : 'conflict';
   }
 
+  async readMarketplaceLinkRevision(teamId: string, installationId: string) {
+    const { rows } = await this.pool.query<{ registry_digest: string }>(
+      `SELECT registry_digest FROM ${this.q('marketplace_links')} WHERE team_id = $1 AND installation_id = $2 AND NOT disconnected`,
+      [teamId, installationId]);
+    return rows[0]?.registry_digest;
+  }
+
   async verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
     const result = await this.pool.query(
       `SELECT installation_id FROM ${this.q('marketplace_links')}

@@ -72,6 +72,8 @@ Open **Support → Project → Support agent** on a spoke. Enable Codex for the 
 
 ### Proposed hub launch with a Server runner
 
+The original setup-code proposal below is superseded by [discovery-first enrollment](31-server-runner-fabric.md#discovery-first-setup). Use the signed download from **Server fabrics** on both hub and spoke.
+
 The [draft fabric and DNS-01 revision](31-server-runner-fabric.md) proposes preconfigured host setup from the owning hub or spoke and rollout across a VPN or LAN. The approved single-host journey below still applies during review.
 
 Start in **Hub → Team → Connections → Server runners** or **Launch private workspace → Server**. From Launch, take the owner to the first blocker and preserve the draft on return. An approved `@platfolio/server` release needs a hub `installation` capability in addition to its existing spoke `hosting` capability. The hub team enables an exact reviewed release before using it to launch a workspace. Each initial runner is installed on the destination server and manages local installations through Compose. The service connects outbound over HTTPS. Neither the installer nor the hub needs an SSH key when the runner and workload share the host. The runner holds its own registration identity locally. [Draft runner mockups](mockups/README.md#hub-server-runners-draft) · [Current Server capability](../../integrations/server/package.json)

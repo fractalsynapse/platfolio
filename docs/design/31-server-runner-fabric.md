@@ -1,5 +1,111 @@
 # Server runner setup, certificates and fleet placement
 
+## Proposed shared Server fleet
+
+Use one Server fleet per fleet owner. In **Connections → Server runners**,
+show **Servers** and **Awaiting approval**, with an **Add server** download
+and inline health, capacity and update progress. Remove the fleet picker and
+the Default fleet section. One installer enrolls one runner per host. A hub
+and its authorized spokes can use the same fleet through installation- and
+team-scoped grants. The fleet owner governs membership and the release pin.
+Each installation retains authority over its own workloads and DNS grants.
+The runner keeps a host identity and separate scoped bindings for each
+installation. The hub keeps its temporary bootstrap consent and each spoke
+keeps long-lived provider credentials in its own Vault.
+
+### Place workloads across the fleet
+
+Select **Server fleet** for a workspace or app environment. The existing
+placement seam sends the reviewed services and resource requirements to the
+fleet. Eligible runners compare the request against fresh CPU, memory, disk
+and GPU observations and their reservations. The first eligible claim
+acquires a fenced lease and an atomic reservation. Use one capacity ledger
+across participating installations so a hub launch and a spoke app deploy
+cannot claim the same headroom. Keep existing workloads and volumes on
+their recorded placement until an approved migration. Retire SSH app
+hosting after the fleet path verifies deployment, ingress and rollback for
+existing workloads. Preserve their running Compose projects and recovery
+evidence through the transition.
+
+### Keep ingress running during runner updates
+
+The runner owns the lifecycle of a separate, digest-pinned proxy service
+running as its own Compose project on each server. It renders approved
+routes, mounts the required TLS material, checks HTTPS, and applies
+validated configuration. The proxy retains its last verified routes and
+certificates across runner upgrades. Keep its management endpoint private
+to the host and scoped to the runner. The runner obtains certificates
+through Marketplace DNS-01 and keeps private keys on the host.
+
+Give the fleet one ingress endpoint that private DNS resolves for hosted
+names. The fleet ingress receives the hostname and forwards it to the
+current placement over an authenticated private connection between hosts.
+Keep placement out of user-facing DNS and URLs. Publish routes after backend
+health checks and withdraw them when the placement is retired. A hostname can have several
+backends only when the workload and its data support replicas. A proxy
+configuration reload and a proxy image replacement have separate
+availability requirements. A redundant fleet entry point allows proxy
+replacements to proceed one instance at a time.
+
+### Converge on the approved Server release
+
+Marketplace approval authorizes a signed release. The fleet owner's
+activation selects the exact integration, native runner artifacts and proxy
+image digest from the same repository release tag. It immediately records
+durable update assignments for all enrolled servers. Each runner stops claiming new
+deployments, reports what is draining, verifies the assignment and native
+package under its local policy, and updates as soon as active writes finish
+or are reconciled. Host enrollment grants this narrowly scoped update authority.
+Report desired and observed versions separately. Require the expected
+artifact, binding and proxy health before admitting new work. A compatible
+previous revision can finish work already leased to it. Offline runners
+recover the assignment when they reconnect. On failure the local updater
+restores the verified previous package and reports the blocker. Preserve
+the proxy project, routes, certificates and workload state during that
+recovery, including when the local server hosts the issuing spoke.
+
+Each fleet has one desired release for the runner, even when several
+installations submit work. Joining a fleet and changing a consumer's
+Marketplace integration must check compatibility with that release. The
+fleet owner drives native upgrades, while each participating installation
+governs activation of its own adapter. Gate new work from mismatched
+versions unless the signed release declares the required compatibility.
+
+### Ship the feature in the integration
+
+`@platfolio/server` owns the page descriptions, HTTP and MCP contributions,
+fleet operations, telemetry, placement adapter, runner, installer, updater,
+proxy recipe and release artifacts. Core exposes generic Cordis lifecycle,
+contribution registration, scoped authorization, persistence, review,
+and operation status. Core renders approved page descriptions using shared
+components registered at build time. Package activation loads handlers and
+tool definitions only within the approved contract. A matched sitemap,
+OpenAPI and MCP revision must review these extension boundaries and the
+SSH workflow removal before implementation.
+
+This proposal replaces the separate per-installation runner processes and
+named fabrics described below once the matched revision is approved.
+
+### Matched contract review
+
+The maintainer approved [revision 1716ca50](https://github.com/fractalsynapse/platfolio/commit/1716ca50c04cb6545a492ae1498c181d54956a32) on December 18, 2026. It contains Sitemap 0.1.18, OpenAPI 0.1.41, and MCP 0.1.29. The
+Server-owned browser destinations are **Server runners**, **Fleet access**,
+**Review Server fleet change**, and **Fleet update**. The former discovery
+inventory URL redirects after checking the team. Recorded fabric and
+rollout links retain authorized historical readback. Transition metadata
+never grants deployment or credential authority.
+
+| Review location | Contract decision |
+| --- | --- |
+| Server package contributions | The immutable release declares approved route IDs, operation IDs and tool names plus the schema digest. Core rejects collisions and mismatches before activation. The gateway applies the reviewed policy, and in-flight work keeps the active integration revision recorded in its operation. |
+| Shared fleet and delegations | The fleet owner retains membership and the desired release. A consumer installation and team receive an independently revocable binding after owner review on both sides. Consumer views disclose only usable capacity, their own workloads, and scoped rollout status. Keep approval fingerprints in the interactive browser, and installer contents in the protected download. |
+| Placement and proxy | Consumers submit the exact reviewed plan through the scoped installation grant. A host claims one authoritative lease against shared resource reservations. Keep uncertain writes on the original reservation until verified. The runner reports route, TLS and proxy evidence, while the proxy runs in a separate Compose project. A deployment keeps its stable HTTPS name across reviewed moves. |
+| Updater | Owner activation pins the native and proxy artifacts in one durable generation. The runner fetches its signed assignment, drains writes, applies at idle, and reports the verified revision or local rollback. A consumer's integration update checks compatibility separately. Keep host bootstrap and per-installation DNS credentials in their agreed scopes. |
+| Migration and failure | Provision the shared binding alongside recorded fleet state. Preserve the existing lease and old route through adoption or migration review. After successful readback, retire the old SSH path for new work. Keep previous artifacts and state for recovery. Block release if migration requires losing data, widening a provider grant, or skipping unresolved deployment reconciliation. |
+| Agent boundary | MCP allows scoped fleet and rollout reads and an immutable change preview. Fleet apply, enrollment, consent, credential downloads, and machine calls keep their separate authorization. The browser uses the existing interactive approval and operation history. |
+
+[Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml)
+
 ## Bootstrap with temporary DNS authorization
 
 The hub persists no DNS provider credentials. A hub owner can authorize one
@@ -103,8 +209,8 @@ From **Server fabrics**, download one installer per server. Select a named fabri
 only when the team wants a group separate from its default fleet. The download
 contains the issuer, team, optional named group, one-use enrollment credential
 and signed package matrix. It has no input fields for server details or network
-topology. The launcher detects the locally installed OS, version and CPU
-architecture, selects the verified native package and takes zero arguments.
+topology. The launcher detects the native package manager and CPU architecture,
+selects the verified DEB or RPM package and takes zero arguments.
 
 Run the download from the server’s own sudo session. The runner discovers its
 hostname, usable private addresses and local listener. It generates a key
@@ -123,48 +229,11 @@ for the ensuing certificate step. Existing target-specific installers and
 approved runner bindings can finish under their signed profiles. Discovery
 requires a new signed Server native release that includes the launcher protocol.
 
-## Download and enroll a configured runner
-
-1. In the owning installation, choose a **Server fabric** and host. Save the
-   hostname, private listener address, certificate suffix and expected package
-   target. Review the resolved TLS policy, exact Server package, and rollout
-   waves. Show any missing grant before offering a download.
-2. On the open wave, choose **Download installer** for a host or the selected
-   hosts. Each download pairs the same verified Server launcher with a signed,
-   immutable per-host profile and that host's one-use enrollment credential.
-   The browser offers one generated command such as `sudo ./platfolio-runner-cp1.sh`
-   that runs the downloaded installer with **zero arguments**. Automation can distribute and invoke
-   the same files. Package, issuer, team, host, certificate settings and
-   enrollment are preconfigured. Trust the approved issuer and native
-   publisher, and verify the launcher, profile and package pins before any
-   privileged change. Treat the download as a secret until redemption. Deliver
-   it over an authenticated operator channel and consume the credential from
-   protected local storage. Keep the credential out of commands, URLs and logs.
-3. The bootstrap credential lets the named target submit one key-proved
-   registration. It binds the download to the issuer, team, rollout, target and
-   signed profile. An unused download can expire with its profile after at most
-   24 hours. A reset replaces only that host's unused download. A successful
-   redemption consumes the credential and creates a durable **Pending approval**
-   record. There is no approval countdown. Days later, an owner can still
-   approve or reject the same fingerprint while the saved reviewed state is
-   valid. A cancellation or change to reviewed authority requires reconciliation
-   or a new review. The runner polls with its locally generated key. Approval
-   confirms that fingerprint through an independent operator channel. A fleet
-   can supply an independently established public-key fingerprint in its
-   interactive rollout review and preapprove only that proven match.
-4. An approved runner configures the service, resolves the selected TLS policy,
-   and checks Compose, registry, storage and ingress. The UI shows pending,
-   checking, ready and blocked states. Healthy hosts enter the placement pool
-   only after the required checks pass. Existing trusted runners use their own
-   key for approved configuration and package changes.
-
-The legacy hub installer stays reachable during migration for existing callers.
-The managed download is the product setup entry. Its UI, launcher and runner
-assembly are provider-neutral and expose a zero-argument install on Debian and
-RHEL. Server owns the enrollment protocol and package. DNS adapters supply the
-separate capability and the owning installation invokes it. The earlier
-Cloudflare-specific switch belongs to the legacy path. [Existing runner setup
-and inventory mockups](../design-index.md#hub-server-runners-draft)
+Previously reviewed rollout records and approved runner bindings remain available
+for inventory, TLS, and workload management. The matched removal revision
+`95a179c35a93e6a9fa6cdd1a4da33ab61543cce9` retires the public installer and
+manual fabric creation and editing. Use the signed discovery download for new
+servers. See the [current discovery mockups](../design-index.md#hub-server-runners-draft).
 
 ## Package and trust boundaries
 

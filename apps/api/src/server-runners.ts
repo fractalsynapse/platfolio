@@ -5,9 +5,9 @@ import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
-import { runnerJobState, runnerWorkspace, revokeRunner, type RunnerWork } from '../../../packages/workspaces/src/server-runner-jobs.ts';
-import { missing, presentRunner, serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { runnerJobState, runnerWorkspace, revokeRunner, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
+import { missing, presentRunner, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
@@ -29,7 +29,7 @@ export function configureServerRunnerKey(encoded: string) {
 export function bindServerRunners(contract: ProductContract, context: KernelContext, config: BootConfig, hubId: string,
   site: string, api: string, key: KeyObject, runtime: ReturnType<typeof runtimeIntegrations>, inventory: string | undefined,
   clock = Date.now) {
-  const state = serverRunnerState(context.store.serverRunners, hubId, site, api, clock);
+  const state = serverRunnerState(context.store.serverRunners, hubId, api, clock);
   const adapter = activeServerAdapter(runtime);
   const installers = runnerInstallers(contract, inventory);
   const reviews = bindServerSpokeReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
@@ -56,7 +56,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       const items = Object.values(rows).flatMap(({ runner }) => runner ? [presentRunner(runner, clock())] : []);
       return { status: 200, body: page(items, query, ['server-runners', hubId, team, person]) };
     }));
-  const names = ['getServerRunnerSetup', 'issueServerRunnerSetupCode', 'listServerRunnerRegistrations', 'getServerRunnerRegistration',
+  const names = ['listServerRunnerRegistrations', 'getServerRunnerRegistration',
     'decideServerRunnerRegistration', 'revokeServerRunner'] as const;
   const routes = names.map(name => bindProtectedOperation(contract, context, name, async ({ path, query, body, headers, operator }) => {
     const team = String(path.teamId);
@@ -64,13 +64,6 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
     const status = await access(team, person);
     if (status !== 200) return { status };
     const runnerId = String(path.runnerId);
-    if (name === 'getServerRunnerSetup' || name === 'issueServerRunnerSetupCode') {
-      const display = await teamName(team);
-      if (!display) return missing;
-      if (name === 'getServerRunnerSetup') return { status: 200, body: await state.setup(team, display) };
-      if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in to issue a setup code.' };
-      return state.issue(team, display, person, (body as Model['ServerRunnerSetupWrite']).expectedRevision, headers.get('Idempotency-Key')!);
-    }
     if (name === 'listServerRunnerRegistrations' || name === 'getServerRunnerRegistration') {
       const rows = (await state.read(team)).runners;
       if (name === 'getServerRunnerRegistration') {

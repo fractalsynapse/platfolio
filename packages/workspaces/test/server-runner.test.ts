@@ -2,9 +2,9 @@ import assert from 'node:assert/strict';
 import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { serverConfig } from '../../../integrations/server/src/runner/config.ts';
-import { runnerLedger, runnerHeartbeat } from '../src/server-runner-state.ts';
-import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob, revokeRunner, runnerJobState } from '../src/server-runner-jobs.ts';
-import { readRunnerProof, runnerRawKey, verifyRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../src/server-runner-wire.ts';
+import { runnerLedger, runnerHeartbeat } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob, revokeRunner, runnerJobState } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
+import { readRunnerProof, runnerRawKey, verifyRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 const digest = 'sha256:' + 'a'.repeat(64);
 const scope = { hubId: 'hub-fixture', teamId: 'team-fixture' };

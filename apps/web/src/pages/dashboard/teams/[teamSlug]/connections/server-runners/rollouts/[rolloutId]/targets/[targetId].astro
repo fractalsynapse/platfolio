@@ -7,7 +7,7 @@ import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
-import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '@platfolio/workspaces/server-runner-wire';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '../../../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
 import runnerContract from '../../../../../../../../../../../../docs/openapi.yaml?raw';
 

@@ -1,11 +1,16 @@
+import { build } from 'esbuild';
+import { fileURLToPath } from 'node:url';
+import { approvedProductContribution, readProductContract } from '@platfolio/api-contract/product';
+import { serverProxyImage } from '../../../integrations/server/src/runner/compose-proxy.ts';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generateKeyPairSync, randomUUID, sign } from 'node:crypto';
+import { generateKeyPairSync, randomBytes, randomUUID, sign } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { createIdentityFixture, dropSchema, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, signToken, type Store } from '@platfolio/contracts';
+import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { loadSpec } from '@platfolio/api-contract';
@@ -13,31 +18,42 @@ import { managedWorkspaceJob } from '../../../integrations/server/src/runner/eng
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../packages/contracts/src/customer-installation-services.ts';
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
-import { runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerDiscoveryProfile,
-  verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { fleetAppWorkloadId } from '../../../integrations/server/src/fleet/app-deployments.ts';
+import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyRunnerDiscoveryProfile,
+  verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { productGateway } from '../src/product.ts';
 
-async function serverAdapter(publisher: string) {
+async function serverAdapter(publisher: string, launcher?: string) {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-server-adapter-'));
   try {
     const name = '@platfolio/server';
     const version = '1.0.0';
+    const productContribution = launcher ? approvedProductContribution(readProductContract({
+      sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
+      openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
+      mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+    }), name) : undefined;
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
-      format: 1, sdk: '1.0.0', entry: './index.mjs', nativeDistribution: {
+      format: 1, sdk: '1.0.0', entry: './index.mjs', ...(productContribution ? { productContribution } : {}), nativeDistribution: {
+        ...(launcher ? { proxyImage: serverProxyImage } : {}),
         publisherKeyId: 'ed25519-' + runnerFingerprint(publisher).slice('SHA256:'.length),
-        targets: runnerDiscoveryPlatforms.map(platform => ({ platform, launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: 'sha256:' + 'b'.repeat(64),
+        targets: runnerDiscoveryPlatforms.map(platform => ({ platform, launcher: 'https://fixtures.example.test/runner/launch.sh', launcherDigest: launcher ? runnerDigest(launcher) : 'sha256:' + 'b'.repeat(64),
           artifact: 'https://fixtures.example.test/runner/' + platform, artifactDigest: 'sha256:' + 'b'.repeat(64), protocol: runnerDiscoveryProtocol })),
       }, capabilities: [{ name: 'installation', targets: [{ role: 'hub', process: 'api' }, { role: 'spoke', process: 'api' }],
         permissions: [{ operation: 'manage-installation', resource: 'server-runner', access: 'write' }] }],
     } }));
-    await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
+    if (launcher) await build({ entryPoints: [fileURLToPath(new URL('../../../integrations/server/src/index.ts', import.meta.url))],
+      outfile: join(directory, 'index.mjs'), platform: 'node', format: 'esm', bundle: true,
+      banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" } });
+    else await writeFile(join(directory, 'index.mjs'), 'export default () => ({installation:{workspaceOrigins(name,scope){return Object.fromEntries(["site","api","identity","registry"].map(kind=>[kind,"https://"+name+"-"+kind+"."+scope]))}}});');
     const [{ filename }] = JSON.parse(execFileSync('npm', ['pack', '--ignore-scripts', '--json'], { cwd: directory, encoding: 'utf8' }));
     const tarball = await readFile(join(directory, filename));
     return inspectIntegrationTarball({ name, version }, tarball, integrationTarballIntegrity(tarball));
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
-test('assembled hub enrolls an owner-approved runner, fences its jobs, and verifies a Server spoke by readback', async t => {
+test('assembled hub enrolls by discovery, verifies fleet placement, and retains enrolled runner compatibility', async t => {
   const identity = createIdentityFixture();
   const signingKey = generateKeyPairSync('ed25519');
   const publisher = runnerRawKey(signingKey.publicKey);
@@ -78,6 +94,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
     process.env.PLATFOLIO_DB_MIGRATE = 'true';
   }
   let adapterId: string;
+  let runnerStore: Store['serverRunners'];
   const gateway = await boot(config, request, [{
     id: 'server-adapter-fixture', requires: ['store'],
     async onBoot({ store }) {
@@ -85,6 +102,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       await store.runtimeIntegrations.retainPublication({ ...release, placement: 'hub_and_spokes', publisher: 'Platfolio',
         publishedAt: new Date().toISOString() });
       adapterId = release.id;
+      runnerStore = store.serverRunners;
     },
   }, productGateway(config, env, request)]);
   t.after(async () => {
@@ -114,15 +132,34 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   };
   assert.equal((await approve(activation.data!.id, activation.data!.digest)).response.status, 202);
   const managedKey = generateKeyPairSync('ed25519').privateKey;
-  const fabric = await rest.POST('/teams/{teamId}/server-fabrics', { headers: owner, params: write(),
-    body: { name: 'Private test fabric', network: 'vpn', privateRanges: ['10.10.10.0/24'] } });
-  assert.equal(fabric.response.status, 201, JSON.stringify(fabric.error));
+  const fabric = { id: randomUUID(), scope: { installationId: env.PLATFOLIO_INSTALLATION_ID, installationRole: 'hub', teamId: path.teamId },
+    settings: { name: 'Retained test fabric', network: 'vpn', privateRanges: ['10.10.10.0/24'] },
+    revision: 1, runnerCount: 0 } satisfies Model['ServerFabric'];
+  const existingCode = randomBytes(32).toString('base64url');
+  const verifier = runnerDigest(existingCode);
+  await runnerStore!.change(env.PLATFOLIO_INSTALLATION_ID, path.teamId, undefined, document => {
+    const ledger = runnerLedger(document);
+    ledger.setup = { revision: 1, verifier, expiresAt: Date.now() + 900_000, challenges: {} };
+    ledger.managed.fabrics[fabric.id] = fabric;
+    return { document: ledger, codeDigests: [verifier], result: undefined };
+  });
+  const fabricsPath = local + '/api/v2/teams/' + path.teamId + '/server-fabrics';
+  const retired = (url: string, method: string) => fetch(url, { method, headers: { ...owner, ...header() } });
+  for (const method of ['GET', 'POST']) {
+    const result = await retired(local + '/api/v2/teams/' + path.teamId + '/server-runner-setup', method);
+    assert.equal(result.status, 404);
+  }
+  const removedWrite = await retired(fabricsPath, 'POST');
+  const removedUpdate = await retired(fabricsPath + '/' + fabric.id, 'PUT');
+  assert.equal(removedWrite.status, 404);
+  assert.equal(removedUpdate.status, 404);
   assert.equal((await rest.GET('/teams/{teamId}/server-fabrics', { headers: auth('outsider'), params: { path } })).response.status, 404);
+  assert.deepEqual((await rest.GET('/teams/{teamId}/server-fabrics', { headers: owner, params: { path } })).data?.items, [fabric]);
   const newHost = { label: 'managed-one', hostname: 'managed-one.example.test', privateAddress: '10.10.10.101',
     workspaceDomain: 'managed.example.test', platform: 'debian-x86_64' as const };
   const rollout = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/runner-rollout-plans', {
-    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() },
-    body: { action: 'enroll', expectedFabricRevision: fabric.data!.revision, expectedTlsPolicyRevision: 0,
+    headers: owner, params: { path: { ...path, fabricId: fabric.id }, header: header() },
+    body: { action: 'enroll', expectedFabricRevision: fabric.revision, expectedTlsPolicyRevision: 0,
       integrationReleaseId: adapterId!, targets: [newHost], waves: [[newHost.label]] },
   });
   assert.equal(rollout.response.status, 201, JSON.stringify(rollout.error));
@@ -180,7 +217,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const discoveryKey = generateKeyPairSync('ed25519').privateKey;
   const discovered = {
     protocol: runnerDiscoveryProtocol, installProfileDigest: discovery!.profileDigest, signingPublicKey: runnerRawKey(discoveryKey),
-    host: { hostname: 'discovered.example.test', distribution: 'debian', distributionVersion: '13', architecture: 'arm64',
+    host: { hostname: 'discovered.example.test', distribution: 'debian', distributionVersion: '26.04', architecture: 'arm64',
       runnerVersion: '1.0.0', addresses: ['10.50.60.70'], listenerAddress: '10.50.60.70', artifactDigest: digest },
   } satisfies Model['ServerRunnerDiscoveryEnrollment'];
   const challengeDiscovery = (body: object) => modern('enrollment-challenges', body, discovery!.enrollmentCredential);
@@ -228,14 +265,6 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(discoveryApplied.target.package.platform, 'debian-arm64');
   assert.equal(discoveryApplied.target.workspaceDomain, discovered.host.hostname);
 
-  assert.equal((await rest.POST('/teams/{teamId}/server-runner-setup', { headers: auth('owner', false), params: write(),
-    body: { expectedRevision: 0 } })).response.status, 403);
-  const issue = (expectedRevision: number) => rest.POST('/teams/{teamId}/server-runner-setup', { headers: owner, params: write(), body: { expectedRevision } });
-  const first = await issue(0);
-  assert.equal(first.response.status, 201);
-  const second = await issue(1);
-  assert.equal(second.response.status, 201);
-  const code = second.data!.code;
   const publicKey = runnerRawKey(runnerKey.publicKey);
   const host = { hostname: 'studio-node', distribution: 'debian', distributionVersion: '13', architecture: 'x86_64',
     runnerVersion: '0.1.0', workspaceDomain: 'lab.example.test' };
@@ -246,17 +275,17 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
       ...runnerHeaders, Authorization: 'Bearer ' + credential, ...(requestKey ? { 'Idempotency-Key': requestKey } : {}),
     }, ...(body ? { body } : {}) });
   const enrollment = JSON.stringify({ signingPublicKey: publicKey, host, preflight });
-  assert.equal((await call('enrollment-challenges', enrollment, first.data!.code)).status, 401);
-  const challenge = await call('enrollment-challenges', enrollment, code);
+  assert.equal((await call('enrollment-challenges', enrollment, randomBytes(32).toString('base64url'))).status, 401);
+  const challenge = await call('enrollment-challenges', enrollment, existingCode);
   assert.equal(challenge.status, 201);
   const seed = await challenge.json() as Model['ServerRunnerEnrollmentChallenge'];
   const proof = JSON.stringify({ challengeId: seed.id, signature: sign(null, Buffer.from(seed.signingBytes, 'base64url'), runnerKey.privateKey).toString('base64url') });
   const serial = randomUUID();
-  const registration = await call('registrations', proof, code, serial);
+  const registration = await call('registrations', proof, existingCode, serial);
   assert.equal(registration.status, 201);
   const pending = await registration.json() as Model['ServerRunnerRegistrationReceipt'];
-  assert.deepEqual(await (await call('registrations', proof, code, serial)).json(), pending);
-  assert.equal((await call('registrations', proof, code, randomUUID())).status, 409);
+  assert.deepEqual(await (await call('registrations', proof, existingCode, serial)).json(), pending);
+  assert.equal((await call('registrations', proof, existingCode, randomUUID())).status, 409);
   const send = (endpoint: string, input?: object, requestKey = randomUUID(), method: 'GET' | 'POST' = 'POST') => {
     const body = input ? JSON.stringify(input) : '';
     const key = method === 'GET' ? undefined : requestKey;
@@ -308,32 +337,38 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const installCall = (pathname: string, method: 'POST' | 'GET', input?: object,
     requestKey: string | undefined = method === 'POST' ? randomUUID() : undefined) => {
     const body = input ? JSON.stringify(input) : '';
-    const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, managedReceipt, apiOrigin, managedKey);
+    const proof = writeInstallationRunnerProof({ path: pathname, method, body, ...(requestKey ? { requestKey } : {}) }, binding, apiOrigin, discoveryKey);
     return fetch(local + pathname, { method, headers: { ...runnerHeaders, Authorization: 'Bearer ' + proof,
       ...(requestKey ? { 'Idempotency-Key': requestKey } : {}) }, ...(body ? { body } : {}) });
   };
   const capacity = { observedAt: new Date().toISOString(), sampleWindowSeconds: 30, cpuCores: 10, cpuUsedMillis: 1000,
     memoryBytes: 64 * 1024 ** 3, memoryUsedBytes: 6 * 1024 ** 3, storageBytes: 512 * 1024 ** 3,
     storageUsedBytes: 32 * 1024 ** 3, availableStorageBytes: 480 * 1024 ** 3 };
-  const managedHeartbeat = await installCall(statusPath + '/heartbeats', 'POST', { bindingRevision: 1,
-    installProfileDigest: configured.profile.installProfileDigest, artifactDigest: digest, privateAddress: newHost.privateAddress, preflight, capacity,
+  const discoveredStatusPath = managedPath + '/bindings/' + pendingDiscovery.runnerId;
+  const managedHeartbeat = await installCall(discoveredStatusPath + '/heartbeats', 'POST', { bindingRevision: 1,
+    installProfileDigest: binding.installProfileDigest, artifactDigest: digest, privateAddress: discovered.host.listenerAddress, preflight, capacity,
     tls: { state: 'verified', checkedAt: new Date().toISOString(), validUntil: new Date(Date.now() + 86400_000).toISOString(), certificateFingerprint: digest } });
   assert.equal(managedHeartbeat.status, 200, await managedHeartbeat.clone().text());
+  const ready = await rest.GET(discoveryPath, { headers: owner, params: { path } });
+  assert.equal(ready.data?.items.find(row => row.id === binding.runnerId)?.state, 'ready');
+  const fleet = await rest.GET('/teams/{teamId}/server-fabrics/{fabricId}', { headers: owner,
+    params: { path: { ...path, fabricId: discovery!.profile.fabricId } } });
+  assert.equal(fleet.data?.members[0]?.runnerId, binding.runnerId);
   const placement = await rest.POST('/teams/{teamId}/server-fabrics/{fabricId}/placement-plans', {
-    headers: owner, params: { path: { ...path, fabricId: fabric.data!.id }, header: header() }, body: { expectedFabricRevision: fabric.data!.revision,
+    headers: owner, params: { path: { ...path, fabricId: discovery!.profile.fabricId }, header: header() }, body: { expectedFabricRevision: fleet.data!.fabric.revision,
       subject: { kind: 'workspace', name: 'fleet-lab', packageReleaseId: releaseId },
       resources: { cpuMillis: 2000, memoryBytes: 4 * 1024 ** 3, storageBytes: 8 * 1024 ** 3 } },
   });
   assert.equal(placement.response.status, 201, JSON.stringify(placement.error));
-  const before = await installCall(statusPath + '/placement-offers', 'GET');
+  const before = await installCall(discoveredStatusPath + '/placement-offers', 'GET');
   assert.equal(before.status, 200);
   assert.deepEqual((await before.json() as Model['ServerFabricOfferPage']).items, []);
   assert.equal((await approve(placement.data!.id, placement.data!.digest)).data?.serverFabricPlacement?.state, 'offering');
-  const offers = await installCall(statusPath + '/placement-offers', 'GET');
+  const offers = await installCall(discoveredStatusPath + '/placement-offers', 'GET');
   assert.equal(offers.status, 200);
   const [offer] = (await offers.json() as Model['ServerFabricOfferPage']).items;
   assert.ok(offer);
-  const reserved = await installCall(statusPath + '/placement-claims', 'POST', { bindingRevision: 1,
+  const reserved = await installCall(discoveredStatusPath + '/placement-claims', 'POST', { bindingRevision: 1,
     offerId: offer.id, round: offer.round, planDigest: offer.planDigest, capacity });
   assert.equal(reserved.status, 201, await reserved.clone().text());
   const { signedAssignment } = await reserved.json() as Model['ServerFabricPlacementLease'];
@@ -348,11 +383,11 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   assert.equal(managedJob.id, assignment.placementId);
   assert.equal(managedJob.reviewed.installer.packageReleaseId, releaseId);
   const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
-  const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId,
-    installProfileDigest: configured.profile.installProfileDigest,
-    privateKey: managedKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+  const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId: binding.targetId,
+    installProfileDigest: binding.installProfileDigest,
+    privateKey: discoveryKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
     settings: { hub: env.PLATFOLIO_SITE_ORIGIN, api: apiOrigin, teamId: path.teamId, jobKey: publisher, releaseKey: publisher,
-      domain: newHost.workspaceDomain, listenAddress: newHost.privateAddress, ownerEmail: 'owner@example.test',
+      domain: discovered.host.hostname, listenAddress: discovered.host.listenerAddress, ownerEmail: 'owner@example.test',
       certificate: '/mock/certificate.pem', certificateKey: '/mock/certificate-key.pem' } };
   assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ job: signedJob })), undefined);
   assert.equal(managedWorkspaceJob(spec, localEngine, JSON.stringify({ assignment: signedAssignment, job: envelope })), undefined);
@@ -365,7 +400,7 @@ test('assembled hub enrolls an owner-approved runner, fences its jobs, and verif
   const result = await rest.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: placement.data!.id } } });
   assert.equal(result.response.status, 202, JSON.stringify(result.error));
   assert.equal(result.data?.serverFabricPlacement?.state, 'verified');
-  assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.managed.example.test');
+  assert.equal(result.data?.serverSpoke?.origins.site, 'https://fleet-lab-site.discovered.example.test');
 });
 
 test('a spoke signs its own authenticated discovery downloads and rejects out-of-scope fabric selection', async t => {
@@ -416,4 +451,217 @@ test('a spoke signs its own authenticated discovery downloads and rejects out-of
   assert.deepEqual(installer.profile.scope, { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: path.teamId });
   assert.equal(installer.profile.api, env.PLATFOLIO_API_ORIGIN);
   assert.ok(verifyRunnerDiscoveryProfile(installer, publisher));
+});
+
+test('assembled hub gates the shared fleet, protects the signed download and reuses interactive approval', async t => {
+  const identity = createIdentityFixture();
+  const issuer = generateKeyPairSync('ed25519');
+  const publisher = generateKeyPairSync('ed25519');
+  const consumerKey = generateKeyPairSync('ed25519');
+  const marketplaceKey = randomBytes(32).toString('base64url');
+  const consumer = { installationRole: 'spoke', installationId: randomUUID(), teamId: 'consumer-team' } as const;
+  const database = process.env.PLATFOLIO_DB_URL;
+  const schema = 'fleet_relay_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
+  const launcher = 'test "$#" -eq 0\n';
+  const artifact = await serverAdapter(runnerRawKey(publisher.publicKey), launcher);
+  const apiOrigin = 'https://shared-fleet-api.example.test';
+  const env = {
+    HOST: '127.0.0.1', PORT: '0', PLATFOLIO_API_ORIGIN: apiOrigin, PLATFOLIO_SITE_ORIGIN: 'https://shared-fleet.example.test',
+    PLATFOLIO_HUB_BOOTSTRAP_KEY: marketplaceKey,
+    PLATFOLIO_INSTALLATION_ID: 'shared-fleet-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
+    PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
+    PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs',
+    PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: issuer.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
+    PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner',
+      releaseKey: runnerRawKey(publisher.publicKey), jobKey: runnerRawKey(issuer.publicKey) }),
+  };
+  const config = configFromEnv(env);
+  const request: typeof fetch = async input => {
+    const url = String(input);
+    if (url === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
+    if (url === 'https://fixtures.example.test/runner/launch.sh') return new Response(launcher);
+    if (url === 'https://fixtures.example.test/runner/launch.sh.sig') return new Response(sign(null, Buffer.from(launcher), publisher.privateKey));
+    return new Response(null, { status: 404 });
+  };
+  let releaseId: string;
+  const gateway = await boot(config, request, [{
+    id: 'shared-fleet-fixture', requires: ['store'],
+    async onBoot({ store }) {
+      const release = await store.runtimeIntegrations.retain(artifact);
+      const published = { ...release, placement: 'hub_and_spokes' as const, publisher: 'Platfolio', publishedAt: new Date().toISOString() };
+      await store.runtimeIntegrations.retainPublication(published);
+      releaseId = release.id;
+    },
+  }, productGateway(config, env, request)]);
+  t.after(async () => { await gateway.stop(); if (database) await dropSchema(database, schema); });
+  const origin = 'http://127.0.0.1:' + gateway.address.port;
+  const client = createProductClient({ baseUrl: origin + '/api/v2' });
+  const auth = (subject: string, sid: string) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
+    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000), email: 'owner@example.test', email_verified: true,
+  } }) });
+  const owner = auth('owner', 'enrollment-browser');
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const team = await client.POST('/teams', { headers: owner, params: { header: header() },
+    body: { slug: 'fleet-fixture', displayName: 'Shared fleet test team' } });
+  assert.equal(team.response.status, 201);
+  const path = { teamId: team.data!.id };
+  const operation = '/extensions/server/teams/{teamId}/fleet';
+  const read = () => client.GET(operation, { headers: owner, params: { path } });
+  assert.equal((await read()).response.status, 404);
+
+  async function apply(plan: Model['Plan']) {
+    const params = { path: { planId: plan.id }, header: header() };
+    const approval = await client.POST('/plans/{planId}/approvals', { headers: owner, params, body: { digest: plan.digest } });
+    assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+    return client.POST('/plans/{planId}/applications', { headers: owner, params,
+      body: { digest: plan.digest, approvalId: approval.data!.id } });
+  }
+
+  const enable = await client.POST('/teams/{teamId}/integrations/plans', { headers: owner, params: { path, header: header() },
+    body: { package: '@platfolio/server', action: 'enable', releaseId: releaseId!, expectedRevision: 0 } });
+  assert.equal(enable.response.status, 201, JSON.stringify(enable.error));
+  assert.equal((await apply(enable.data!)).response.status, 202);
+  const fleet = await read();
+  assert.equal(fleet.response.status, 200, JSON.stringify(fleet.error));
+  assert.equal(fleet.data?.desiredRelease?.version, '1.0.0');
+  assert.deepEqual(fleet.data?.awaitingApproval, []);
+  const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
+  assert.equal(stranger.response.status, 404);
+
+  const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
+  const download = origin + new URL(prepared.data!.download.href).pathname;
+  assert.equal((await fetch(download, { headers: auth('owner', 'other-session') })).status, 404);
+  const delivered = await fetch(download, { headers: owner });
+  assert.equal(delivered.status, 200);
+  assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
+  assert.equal(runnerDigest(await delivered.text()), prepared.data!.digest);
+  assert.equal((await fetch(download, { headers: owner })).status, 412);
+
+  const person = await gateway.ctx.store.resolvePerson({ issuer: identity.issuer, subject: 'owner' });
+  assert.ok(person.ok);
+  const proof = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(marketplaceKey, {
+    spokeId: consumer.installationId, intentId: randomUUID(), hubTeamId: path.teamId, actorId: person.value.person.id, hub: apiOrigin,
+  }), apiOrigin);
+  const enrollment = randomUUID();
+  assert.ok(await gateway.ctx.store.issueMarketplaceEnrollment(path.teamId, consumer.installationId, enrollment,
+    new Date(Date.now() + 60_000).toISOString()));
+  assert.ok(await gateway.ctx.store.redeemMarketplaceEnrollment(consumer.installationId, enrollment,
+    marketplaceCredentialDigest(proof.credential), new Date().toISOString()));
+
+  const proposed = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
+    headers: owner, params: { path, header: header() }, body: { action: 'offer_delegation', expectedRevision: fleet.data!.revision,
+      consumer },
+  });
+  assert.equal(proposed.response.status, 201, JSON.stringify(proposed.error));
+  assert.equal((await read()).data?.delegations?.length, 0);
+  assert.equal((await apply(proposed.data!)).response.status, 202);
+  assert.equal((await read()).data?.delegations?.[0]?.state, 'awaiting_acceptance');
+  const relay = '/api/v2/bridge/extensions/server/delegation-decisions';
+  assert.equal((await fetch(origin + relay)).status, 401);
+  const sent = await fetch(origin + relay, { headers: { authorization: 'Bearer ' + proof.extensionProof({ path: relay, method: 'GET' }) } });
+  assert.equal(sent.status, 200);
+  const { items } = await sent.json() as { items: Model['SharedServerFleetDelegationDecision'][] };
+  assert.equal(items.length, 1);
+  const offer = verifyFleetDelegationDecision(items[0]!.signedDecision, runnerRawKey(issuer.publicKey)) as
+    Model['SharedServerFleetDelegationDecisionClaims'];
+  assert.equal(offer.action, 'offer');
+  assert.equal(offer.planDigest, proposed.data?.digest);
+  const submit = async (decision: Model['SharedServerFleetDelegationDecision'], envelope = JSON.stringify(decision)) => {
+    const requestKey = randomUUID();
+    return fetch(origin + relay, { method: 'POST',
+      headers: { authorization: 'Bearer ' + proof.extensionProof({ path: relay, method: 'POST', requestKey, body: JSON.stringify(decision) }),
+        'content-type': 'application/json', 'Idempotency-Key': requestKey }, body: envelope });
+  };
+  const acceptance = signFleetDelegationDecision({ ...offer, action: 'accept', delegationRevision: 2, planId: 'consumer-plan',
+    planDigest: runnerDigest('consumer-plan'), operationId: 'consumer-approval', offerDigest: runnerDigest(items[0]!.signedDecision) }, consumerKey.privateKey);
+  assert.equal((await submit(acceptance, JSON.stringify({ signedDecision: 'tampered' }))).status, 401);
+  assert.equal((await submit(acceptance)).status, 200);
+  assert.equal((await submit(acceptance)).status, 200);
+  assert.equal((await read()).data?.delegations?.[0]?.state, 'active');
+
+  const consumerApi = 'https://starter-web-spoke.example.test';
+  assert.ok(await gateway.ctx.store.saveInstallationJournal({ id: randomUUID(), name: 'starter-workspace', teamId: path.teamId,
+    personId: person.value.person.id, workspaceId: 'fixture-zone', provider: 'railway', revision: 'a'.repeat(40),
+    projectId: consumer.installationId, requested: ['production'], submitted: ['production'],
+    environments: [{ name: 'production', origin: 'https://starter-workspace.example.test', apiOrigin: consumerApi }],
+    events: [], state: 'ready', version: 0, leaseUntil: new Date().toISOString() }));
+  const operationId = randomUUID();
+  const state = serverRunnerState(gateway.ctx.store.serverRunners, env.PLATFOLIO_INSTALLATION_ID, apiOrigin);
+  const availableRunner = randomUUID();
+  await state.change(path.teamId, undefined, ({ managed }, now) => {
+    const fleet = managed.sharedFleet!;
+    const { release, native } = fleet.rollouts[fleet.desiredRolloutId!]!.desired;
+    const artifact = native['debian-x86_64']!;
+    const observedAt = new Date(now).toISOString();
+    const host = { hostname: 'local-runner', workspaceDomain: 'fleet.example.test', distribution: 'debian',
+      distributionVersion: '13', architecture: 'x86_64', runnerVersion: release.version } as const;
+    managed.runners[availableRunner] = { key: runnerRawKey(consumerKey.publicKey), host, receiptEvidenceAt: now,
+      receipt: { runnerId: availableRunner, scope: fleet.owner, targetId: availableRunner, state: 'ready', bindingRevision: 1,
+        fingerprint: runnerFingerprint(runnerRawKey(consumerKey.publicKey)), installProfileDigest: runnerDigest('profile') },
+      target: { targetId: availableRunner, scope: fleet.owner, fabricId: fleet.id, label: 'local-runner', hostname: host.hostname,
+        workspaceDomain: host.workspaceDomain, privateAddress: '10.10.0.10', package: artifact, issuer: apiOrigin, api: apiOrigin,
+        tls: { mode: 'existing_certificate', certificateSlot: 'cert', keySlot: 'key' }, tlsSource: 'team_default',
+        tlsPolicyRevision: 1, tlsOverrideRevision: 0 },
+    };
+    fleet.observations[availableRunner] = { observedAt, bindingRevision: 1, installedRelease: release,
+      artifactDigest: artifact.artifactDigest, capacity: { observedAt, cpuCores: 4, cpuUsedMillis: 0, sampleWindowSeconds: 2,
+        memoryBytes: 4 * 2 ** 30, memoryUsedBytes: 512 * 2 ** 20, storageBytes: 100 * 2 ** 30, storageUsedBytes: 10 * 2 ** 30,
+        availableStorageBytes: 90 * 2 ** 30 }, proxy: { state: 'verified', observedAt, imageDigest: release.proxyDigest,
+          configurationDigest: runnerDigest('proxy') } };
+  });
+  const capacityPath = '/api/v2/bridge/extensions/server/fleets/' + fleet.data!.id + '/delegations/' + offer.delegationId + '/capacity';
+  const capacityResult = await fetch(origin + capacityPath, { headers: { authorization: 'Bearer ' + proof.extensionProof({ path: capacityPath, method: 'GET' }) } });
+  assert.equal(capacityResult.status, 200);
+  const capacity = await capacityResult.json() as Model['DelegatedServerFleetCapacity'];
+  assert.equal(capacity.delegationRevision, 2);
+  assert.deepEqual(capacity.candidates.map(candidate => candidate.runnerId), [availableRunner]);
+
+  const recipe: Model['SharedServerFleetAppRecipe'] = { kind: 'app_environment', scope: consumer, appId: randomUUID(),
+    environment: 'staging', releaseId: 'starter-web-release', services: [{
+      name: 'web', image: 'ghcr.io/platfolio-fixtures/starter-web@' + runnerDigest('image'), cpuMillis: 1000,
+      memoryBytes: 2 ** 30, environment: {}, volumes: [],
+    }], inputs: [] };
+  const workloadId = fleetAppWorkloadId(recipe);
+  const servicePlanDigest = runnerDocumentDigest(recipe);
+  const requirements = { cpuMillis: 1000, memoryBytes: 2 ** 30, storageBytes: 2 ** 31 };
+  const offered: Model['SharedServerFleetOfferInput'] = { operationId, workloadId, delegationId: offer.delegationId,
+    planDigest: runnerDigest('starter-web-approved-review'), servicePlanDigest, requirements,
+    desiredPin: { kind: 'source', digest: runnerDigest('starter-web-pin'), sourceCommit: 'a'.repeat(40), composeDigest: servicePlanDigest } };
+  const placement: Model['ServerFabricPlacementPlan'] = { fabricId: capacity.fleetId, fabricRevision: capacity.fleetRevision, policy: 'first_eligible',
+    servicePlanDigest, resources: requirements, integrationDigest: capacity.desiredRelease.bundleDigest,
+    subject: { kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId },
+    serviceNames: ['web'], candidates: capacity.candidates };
+  const offersPath = '/api/v2/bridge/extensions/server/fleets/' + capacity.fleetId + '/offers';
+  async function submitWork(broker: string) {
+    const signedApproval = signFleetTransport('approval', { fleetId: capacity.fleetId, delegationId: offer.delegationId,
+      delegationRevision: 2, consumer, consumerApi: broker, operationId, approvalId: randomUUID(), offerDigest: runnerDocumentDigest(offered),
+      placementDigest: runnerDocumentDigest(placement), recipeDigest: servicePlanDigest, expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    }, consumerKey.privateKey);
+    const body = JSON.stringify({ offer: offered, placement, recipe, signedApproval });
+    return fetch(origin + offersPath, { method: 'POST', headers: { 'Idempotency-Key': operationId, 'Content-Type': 'application/json',
+      authorization: 'Bearer ' + proof.extensionProof({ path: offersPath, method: 'POST', requestKey: operationId, body }) }, body });
+  }
+  assert.equal((await submitWork('https://wrong-vault.example.test')).status, 412);
+  const accepted = await submitWork(consumerApi);
+  assert.equal(accepted.status, 201, await accepted.clone().text());
+  assert.equal((await submitWork(consumerApi)).status, 201);
+  assert.equal((await state.read(path.teamId)).managed.sharedFleet?.workloads[workloadId]?.execution?.consumerApi, consumerApi);
+  const workloadPath = '/api/v2/bridge/extensions/server/fleets/' + fleet.data!.id + '/workloads/' + workloadId;
+  assert.equal((await fetch(origin + workloadPath, { headers: owner })).status, 401);
+  const headers = { authorization: 'Bearer ' + proof.extensionProof({ path: workloadPath, method: 'GET' }) };
+  assert.equal((await fetch(origin + workloadPath + '-other', { headers })).status, 401);
+  const status = await fetch(origin + workloadPath, { headers });
+  assert.equal(status.status, 200, await status.clone().text());
+  const result = await status.json() as Model['SharedServerFleetWorkload'];
+  assert.equal(result.operationId, operationId);
+  assert.equal(result.placement.state, 'offering');
+
+
 });

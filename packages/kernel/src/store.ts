@@ -271,6 +271,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   setMarketplaceMaintenance(...args: Parameters<Store['setMarketplaceMaintenance']>) { return this.inner.setMarketplaceMaintenance(...args); }
   listMarketplaceReleases() { return this.inner.listMarketplaceReleases(); }
   publishMarketplaceRelease(...args: Parameters<Store['publishMarketplaceRelease']>) { return this.inner.publishMarketplaceRelease(...args); }
+  readMarketplaceLinkRevision(...args: Parameters<Store['readMarketplaceLinkRevision']>) { return this.inner.readMarketplaceLinkRevision(...args); }
   verifyMarketplaceCredential(...args: Parameters<Store['verifyMarketplaceCredential']>) { return this.inner.verifyMarketplaceCredential(...args); }
   createTeam(input: { name: string }) { return this.inner.createTeam(input); }
   seedInstallationTeam(...args: Parameters<Store['seedInstallationTeam']>) { return this.inner.seedInstallationTeam(...args); }

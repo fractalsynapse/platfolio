@@ -3,7 +3,7 @@ import type { DnsProofScope } from './runner-dns-broker.ts';
 import { effectiveIntegration, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
 import type { RunnerDnsBinding, RunnerDnsBroker, RunnerDnsChallengeRecord } from '../../../packages/contracts/src/runner-dns-challenge.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
-import type { RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import type { RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import type { OpenRunnerDns } from './managed-runner-dns.ts';
 
 type DnsPreference = Extract<Model['ServerRunnerTlsPreference'], { mode: 'dns_01' }>;

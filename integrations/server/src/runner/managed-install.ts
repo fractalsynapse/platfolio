@@ -1,3 +1,4 @@
+import type { FleetUpdaterState } from './fleet-update.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lchown, mkdir, open, readFile, stat } from 'node:fs/promises';
@@ -9,12 +10,14 @@ import { validateAgainst, validateResponse, type SpecDocument } from '@platfolio
 import {
   runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerInstallProfile, writeInstallationRunnerProof,
   type RunnerSchemas as Model,
-} from '@platfolio/workspaces/server-runner-wire';
+} from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, serverConfig, type ManagedEngineConfig } from './config.ts';
 import { docker, execute, hostSnapshot } from './preflight.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
+import { serverProxyImage } from './compose-proxy.ts';
+import { runnerVersion } from './preflight.ts';
 import { openIngress } from './ingress.ts';
-import { engineRequest, runnerHttp } from './http.ts';
+import { engineRequest, fleetRunnerHttp, runnerHttp } from './http.ts';
 import { activateRunnerCertificate, prepareRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
 
 const directory = '/var/lib/platfolio-server-runner';
@@ -90,7 +93,8 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
   await verifyHost(reviewed.target);
   const owner = await stat(directory);
   const { tls } = reviewed.target;
-  if (reviewed.target.scope.installationRole === 'hub') {
+  const shared = reviewed.target.fabricId.startsWith('fleet-');
+  if (reviewed.target.scope.installationRole === 'hub' || shared) {
     const config = await loadManagedEngineConfiguration().catch(error => {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
     });
@@ -104,7 +108,9 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
     }
     const privateKey = approved?.privateKey ?? config?.privateKey ?? generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }).toString('base64url');
     await jsonFile(paths.managedEngine, { settings, privateKey, installationId: reviewed.target.scope.installationId,
-      targetId: reviewed.target.targetId, installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
+      targetId: reviewed.target.targetId, ...(shared && approved?.receipt.bindingRevision ? { fleetId: reviewed.target.fabricId, scopeRole: reviewed.target.scope.installationRole,
+        native: reviewed.target.package, bindingRevision: approved.receipt.bindingRevision, runnerId: approved.receipt.runnerId } : {}),
+      installProfileDigest: envelope.profile.installProfileDigest } satisfies ManagedEngineConfig);
     if (!approved) {
       await jsonFile(managedPaths.intent, { privateKey });
       await lchown(managedPaths.intent, owner.uid, owner.gid);
@@ -141,7 +147,8 @@ export async function activateManagedRunner(envelope: Setup, reviewed: Settings,
   await atomicFile(managedPaths.setup, JSON.stringify(envelope));
   await lchown(managedPaths.setup, owner.uid, owner.gid);
   await execute('/usr/bin/systemctl', ['enable', '--now', 'platfolio-server-fabric-preflight.timer', 'platfolio-server-runner-enrollment.service',
-    ...(reviewed.target.scope.installationRole === 'hub' ? ['platfolio-server-engine.service'] : [])], { timeout: 30_000 });
+    ...(reviewed.target.scope.installationRole === 'hub' || shared ? ['platfolio-server-engine.service'] : []),
+    ...(shared ? ['platfolio-server-updater.timer'] : [])], { timeout: 30_000 });
 }
 
 export class ServerRunnerHttpError extends Error {
@@ -176,29 +183,45 @@ export function managedHttp(target: Pick<Settings['target'], 'api'>, contract: S
 
 function workspaceDispatch(contract: SpecDocument, target: Settings['target'], issuerKey: string, privateKey: string) {
   const http = managedHttp(target, contract);
-  let pending: { key: string; signed: string; expiresAt: number } | undefined;
-  return async (identity: { receipt: Receipt; key: ReturnType<typeof createPrivateKey> }, capacity: Model['ServerRunnerObservedCapacity']) => {
+  let pending: { key: string; signed: string; expiresAt: number; kind: Model['ServerFabricPlacementSubject']['kind'] } | undefined;
+  return async (identity: { receipt: Receipt; key: ReturnType<typeof createPrivateKey> }, capacity: Model['ServerRunnerObservedCapacity'],
+    observation?: Model['SharedServerFleetObservation']) => {
     if (!identity.receipt.bindingRevision) return;
     if (pending && pending.expiresAt <= Date.now()) pending = undefined;
     if (!pending) {
-      const offers = await http('listServerFabricPlacementOffers', {}, identity) as Model['ServerFabricOfferPage'];
-      const offer = offers.items.find(item => item.mode === 'reconcile') ?? offers.items.find(({ resources }) =>
+      const fleet = target.fabricId.startsWith('fleet-') ? fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId,
+        runnerId: identity.receipt.runnerId, bindingRevision: identity.receipt.bindingRevision }, identity.key) : undefined;
+      const offers = fleet ? (await fleet('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork']).offers :
+        (await http('listServerFabricPlacementOffers', {}, identity) as Model['ServerFabricOfferPage']).items;
+      const offer = offers.find(item => item.mode === 'reconcile') ?? offers.find(({ resources }) =>
         resources.cpuMillis <= capacity.cpuCores * 1000 - capacity.cpuUsedMillis &&
         resources.memoryBytes <= capacity.memoryBytes - capacity.memoryUsedBytes && resources.storageBytes <= capacity.availableStorageBytes);
       if (offer) {
-        const lease = await http('claimServerFabricPlacement', { key: randomUUID(), body: { offerId: offer.id, round: offer.round,
-          planDigest: offer.planDigest, bindingRevision: identity.receipt.bindingRevision, capacity } }, identity) as Model['ServerFabricPlacementLease'];
+        const claim = { offerId: offer.id, round: offer.round, planDigest: offer.planDigest,
+          bindingRevision: identity.receipt.bindingRevision, capacity };
+        const requestKey = randomUUID();
+        const lease = (fleet ? await fleet('claimSharedServerFleetWork', 'claims', claim, requestKey)
+          : await http('claimServerFabricPlacement', { key: requestKey, body: claim }, identity)) as Model['ServerFabricPlacementLease'];
         const value = verifyFabricAssignment(lease.signedAssignment, issuerKey);
         if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerFabricAssignment' }, value).ok) throw new Error('Invalid Server placement assignment');
         const assignment = value as Model['ServerFabricAssignment'];
         if (assignment.runnerId !== identity.receipt.runnerId || assignment.bindingRevision !== identity.receipt.bindingRevision ||
-            runnerDocumentDigest(assignment.scope) !== runnerDocumentDigest(identity.receipt.scope) || assignment.offerId !== offer.id ||
+            assignment.subject.kind === 'workspace' && runnerDocumentDigest(assignment.scope) !== runnerDocumentDigest(identity.receipt.scope) ||
+            assignment.subject.kind === 'app_environment' && !fleet || assignment.offerId !== offer.id ||
             assignment.round !== offer.round || assignment.planDigest !== offer.planDigest || Date.parse(assignment.expiresAt) <= Date.now()) {
           throw new Error('Server placement assignment does not match this runner');
         }
-        pending = { key: assignment.id, signed: lease.signedAssignment, expiresAt: Date.parse(assignment.expiresAt) };
+        pending = { key: assignment.id, signed: lease.signedAssignment, expiresAt: Date.parse(assignment.expiresAt), kind: assignment.subject.kind };
       }
     }
+    if (pending?.kind === 'app_environment') {
+      if (observation) {
+        await engineRequest('/fleet-app', JSON.stringify({ signedAssignment: pending.signed, observation }));
+        pending = undefined;
+      }
+      return;
+    }
+    if (target.scope.installationRole !== 'hub') return;
     const jobs = runnerHttp(target.api, contract, { privateKey, receipt: identity.receipt });
     const job = await jobs<Model['ServerRunnerClaim']>('claimServerRunnerJob', 'claims', 'POST', { requestKey: pending?.key ?? randomUUID() });
     if (job) {
@@ -258,20 +281,22 @@ export async function runManagedRunner(contract: SpecDocument) {
   let nextRenewal = 0;
   let renewalBlocked = false;
   const managedHub = target.scope.installationRole === 'hub';
+  const shared = target.fabricId.startsWith('fleet-');
   let destinations: Record<string, number> = Object.create(null);
   let ready: Receipt | undefined;
+  let fleetObservation: Model['SharedServerFleetObservation'] | undefined;
   let polling = false;
   let engineSeenAt = 0;
-  const workTimer = managedHub ? setInterval(async () => {
+  const workTimer = managedHub || shared ? setInterval(async () => {
     if (polling) return;
     polling = true;
     try {
       const ports = JSON.parse(await engineRequest('/destinations')) as Record<string, number>;
       engineSeenAt = Date.now();
       destinations = Object.assign(Object.create(null), ports);
-      if (ready) {
+      if (ready && (managedHub || fleetObservation) && (await engineRequest('/active').catch(() => '{"busy":false}')).trim() === '{"busy":false}') {
         const observed = await offerCapacity();
-        if (observed) await dispatch({ receipt: ready, key }, observed);
+        if (observed) await dispatch({ receipt: ready, key }, observed, fleetObservation);
       }
     } catch { /* The next poll retries discovery; the issuer owns each reservation and lease. */ }
     finally { polling = false; }
@@ -294,14 +319,18 @@ export async function runManagedRunner(contract: SpecDocument) {
                 body: { ...command, bindingRevision, installProfileDigest: current.installProfileDigest } }, identity) as
                 Promise<Model['ServerRunnerDnsChallengeReceipt']>);
             const fingerprint = new X509Certificate(candidate.certificate).fingerprint256;
-            if (!listener || active?.fingerprint256 !== fingerprint) {
+            if ((!shared && !listener) || active?.fingerprint256 !== fingerprint) {
               const changed = await activateRunnerCertificate(directory, candidate, async leaf => {
                 const staged = await stageCertificate(candidate, target);
-                if (listener) await listener.reload(staged);
+                if (shared) await engineRequest('/proxy', '{}');
+                else if (listener) await listener.reload(staged);
                 else listener = await openIngress(staged, () => destinations);
                 if (await servesCertificate(target, leaf)) return true;
-                if (activeMaterial) await listener.reload(await stageCertificate(activeMaterial, target));
-                else { listener.close(); listener = undefined; }
+                if (activeMaterial) {
+                  const previous = await stageCertificate(activeMaterial, target);
+                  if (shared) await engineRequest('/proxy', '{}');
+                  else await listener?.reload(previous);
+                } else if (listener) { listener.close(); listener = undefined; }
                 return false;
               });
               if (!changed) throw new Error('Managed certificate listener failed readback');
@@ -322,7 +351,7 @@ export async function runManagedRunner(contract: SpecDocument) {
           const heartbeat = await http('recordServerRunnerProfileHeartbeat', { key: randomUUID(), body: {
             bindingRevision, installProfileDigest: current.installProfileDigest, artifactDigest: target.package.artifactDigest,
             privateAddress: target.privateAddress, capacity: observation, preflight: {
-              service: !managedHub || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
+              service: !managedHub && !shared || Date.now() - engineSeenAt < 15_000 ? 'passed' : 'failed',
               compose: preflight && Date.now() - Date.parse(preflight.checkedAt) < 90_000 ? preflight.compose : 'failed',
               storage: observation.availableStorageBytes >= 2147483648 ? 'passed' : 'failed',
               registry: await registryReachable() ? 'passed' : 'failed',
@@ -334,6 +363,23 @@ export async function runManagedRunner(contract: SpecDocument) {
             },
           } satisfies Model['ServerRunnerProfileHeartbeat'] }, identity) as Receipt;
           ready = heartbeat.state === 'ready' ? heartbeat : undefined;
+          if (shared && ingress && ready?.bindingRevision) {
+            const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
+            const installed = await engineRequest('/installed-release').then(value => JSON.parse(value) as FleetUpdaterState['installed']).catch(() => undefined);
+            const installedRelease = installed?.release ?? { integrationReleaseId: target.package.integrationReleaseId, version: runnerVersion,
+              bundleDigest: target.package.bundleDigest, nativeDescriptorDigest: target.package.descriptorDigest,
+              proxyDigest: serverProxyImage.split('@')[1]!, protocol: target.package.protocol };
+            const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
+              bindingRevision: ready.bindingRevision }, key);
+            const peer = await engineRequest('/peer').then(value => JSON.parse(value) as Model['SharedServerFleetPeer'], () => undefined);
+            const currentObservation = { bindingRevision: ready.bindingRevision,
+              observedAt: new Date().toISOString(), capacity: observation, proxy, ...(peer ? { peer } : {}),
+              artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease };
+            await fleet('recordSharedServerFleetObservation', 'observations', currentObservation, randomUUID());
+            fleetObservation = currentObservation;
+            const work = await fleet('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
+            if (work.signedRouteConfiguration) await engineRequest('/routes', work.signedRouteConfiguration);
+          }
         }
       } else ready = undefined;
     } catch {

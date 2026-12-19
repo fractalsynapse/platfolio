@@ -9,8 +9,8 @@ import type { KernelContext } from '@platfolio/kernel';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { createProductClient } from '@platfolio/ui/sdk';
 import { inspectIntegrationTarball } from '../../../packages/integration-marketplace/src/index.ts';
-import { managedServerRunners } from '../../../packages/workspaces/src/managed-server-runners.ts';
-import { runnerFingerprint, runnerRawKey, writeInstallationRunnerProof, type RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import { managedServerRunners } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import { runnerFingerprint, runnerRawKey, writeInstallationRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { packIntegration } from '../../../scripts/integration-release.ts';
 import { productGateway } from '../src/product.ts';
 

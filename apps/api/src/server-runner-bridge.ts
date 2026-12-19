@@ -1,10 +1,10 @@
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
-import { claimFabricWorkspaceJob, liveFabricBinding, reportFabricWorkspaceJob, workspaceFabricRunner } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
-import { claimRunnerJob, reportRunnerJob } from '../../../packages/workspaces/src/server-runner-jobs.ts';
-import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { readInstallationRunnerProof, readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import { claimFabricWorkspaceJob, liveFabricBinding, reportFabricWorkspaceJob, workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
+import { claimRunnerJob, reportRunnerJob } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
+import { runnerHeartbeat, runnerReceipt, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { readInstallationRunnerProof, readRunnerProof, runnerDigest, signRunnerJob, verifyRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
 
@@ -80,7 +80,8 @@ export function serverRunnerBridge(contract: ProductContract, state: ReturnType<
                     original.intent.runnerId !== runner.id) return { status: 404 };
                 return reportRunnerJob(ledger, runner, jobId, report, active, requestKey!, now);
               }
-              const assigned = Object.values(ledger.managed.placements).some(row => row.attempt && row.attempt.assignment.id === requestKey &&
+              const assigned = [...Object.values(ledger.managed.placements), ...Object.values(ledger.managed.sharedFleet?.placements ?? {})]
+                .some(row => row.workspace && row.attempt && row.attempt.assignment.id === requestKey &&
                 row.attempt.assignment.runnerId === sub);
               const claim = assigned ? claimFabricWorkspaceJob(ledger, runner, active, requestKey!, now) :
                 claimRunnerJob(ledger, runner, active, requestKey!, now);

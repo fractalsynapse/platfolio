@@ -1,9 +1,11 @@
 ---
+import SharedFleetInventory from '../../../../../../../../../integrations/server/web/SharedFleetInventory.astro';
+import { productApiOrigin } from '../../../../../../server/product.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import ConnectionRows from '../../../../../../features/account/ConnectionRows.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { sessionUnavailable } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
 
 const hub = Astro.locals.gateway.role === 'hub';
 const scope = await readTeamPage(Astro);
@@ -14,11 +16,60 @@ const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/connections/server-runners';
 const params = { path: { teamId: team.id } };
 const runnerCursor = Astro.url.searchParams.get('servers');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const shared = await client.GET('/extensions/server/teams/{teamId}/fleet', { params: {
+  ...params, query: cursor ? { cursor } : {},
+} }).catch(() => null);
+const fleet = shared?.data;
+const discovered = fleet?.mode === 'owner' && fleet.awaitingApproval.length
+  ? await client.GET('/teams/{teamId}/server-runner-discovery', { params: { ...params, query: { limit: 100 } } }).catch(() => null)
+  : null;
+let actionError: string | undefined;
+if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get('action');
+  const key = String(form?.get('requestKey') ?? '');
+  const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+  if (action === 'download') {
+    const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+      params: { ...params, header: { 'Idempotency-Key': key } }, body: { action: 'enroll', expectedRevision: fleet.revision },
+    }).catch(() => null);
+    if (prepared?.error?.code === 'verification_required') return stepUp();
+    const local = Astro.locals.identity;
+    if (prepared?.data && local.state === 'authenticated') {
+      const url = new URL(prepared.data.download.href);
+      const expected = '/api/v2/extensions/server/teams/' + encodeURIComponent(team.id) + '/fleet/installer/';
+      if (url.pathname.startsWith(expected) && /^[a-f0-9-]{36}$/.test(url.pathname.slice(expected.length))) {
+        const file = await fetch(new URL(url.pathname, productApiOrigin()), { redirect: 'error',
+          headers: { Authorization: 'Bearer ' + local.access }, signal: AbortSignal.timeout(25000) }).catch(() => null);
+        if (file?.ok && file.headers.get('content-type') === 'application/x-sh') return new Response(file.body, {
+          headers: { 'Content-Type': 'application/x-sh', 'Cache-Control': 'no-store',
+            'Content-Disposition': 'attachment; filename="' + prepared.data.filename + '"', 'X-Content-Type-Options': 'nosniff' },
+        });
+      }
+    }
+    actionError = prepared?.error?.detail ?? 'Platfolio could not verify this server download. Prepare a fresh installer.';
+  } else if (action === 'approve' || action === 'reject') {
+    const runnerId = String(form?.get('runnerId') ?? '');
+    if (fleet.awaitingApproval.some(row => row.id === runnerId)) {
+      const expectedDigest = String(form?.get('reviewDigest') ?? '');
+      const decision = await client.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
+        params: { path: { teamId: team.id, runnerId }, header: { 'Idempotency-Key': key } },
+        body: action === 'approve' ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+          : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
+      }).catch(() => null);
+      if (decision?.error?.code === 'verification_required') return stepUp();
+      if (decision?.data) return redirect(Astro.url.pathname);
+      actionError = decision?.error?.detail ?? 'Check the current registration and terminal fingerprint.';
+    }
+  }
+}
+if (fleet) Astro.response.headers.set('Cache-Control', 'no-store');
 const requestCursor = Astro.url.searchParams.get('requests');
 const [inventory, registrations, fabrics] = await Promise.all([
-  hub ? client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null) : null,
-  hub ? client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
-  client.GET('/teams/{teamId}/server-fabrics', { params }).catch(() => null),
+  !fleet && hub ? client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null) : null,
+  !fleet && hub ? client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
+  !fleet ? client.GET('/teams/{teamId}/server-fabrics', { params }).catch(() => null) : null,
 ]);
 const status = { checking: 'Checking host', ready: 'Ready', offline: 'Offline', needs_attention: 'Needs attention', revoked: 'Revoked' } as const;
 const tone = { checking: 'info', ready: 'success', offline: 'attention', needs_attention: 'attention', revoked: 'neutral' } as const;
@@ -27,12 +78,14 @@ const registrationStatus = { pending: 'Pending approval', approved: 'Approved', 
 <Workspace title="Server runners" {team} {teams} navigationPath={teamPath + '/connections'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/connections'}>Connections</a> / <span aria-current="page">Server runners</span></nav>
   <WorkspaceHeading title="Server runners" description="Register and review the private Linux servers that can host this team’s workspaces.">
+    {fleet?.mode === 'owner' && <a class="button primary" href="#add-server">Add server</a>}
     {fabrics?.data && <a class="button primary" href={base + '/fabrics'}>Server fabrics</a>}
-    {fabrics?.data && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
-    {inventory?.data && <a class="button secondary" href={base + '/setup'}>Legacy installer</a>}
+    {(fabrics?.data || fleet?.mode === 'owner') && <a class="button secondary" href={base + '/tls-settings'}>TLS settings</a>}
   </WorkspaceHeading>
-  {!inventory?.data && !fabrics?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this installation.</p>}
-  {hub && <>
+  {actionError && <p class="workspace-error" role="alert">{actionError}</p>}
+  {fleet && <SharedFleetInventory {fleet} {base} registrations={discovered?.data?.items ?? []} />}
+  {!fleet && !inventory?.data && !fabrics?.data && <p class="workspace-notice" role="status">Server runner access is unavailable on this installation.</p>}
+  {!fleet && hub && <>
   <section class="workspace-block workspace-full">
     <h2>Server inventory</h2>
     {inventory?.data?.items.length ? <ConnectionRows items={inventory.data.items.map(runner => ({

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check the local Server runner for an approved fleet update
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+Unit=platfolio-server-updater.service
+
+[Install]
+WantedBy=timers.target

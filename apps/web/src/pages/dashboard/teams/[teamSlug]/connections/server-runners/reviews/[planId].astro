@@ -1,0 +1,58 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const planId = Astro.params.planId!;
+const [detailsResult, planResult] = await Promise.all([
+  client.GET('/extensions/server/teams/{teamId}/fleet/plans/{planId}', { params: { path: { teamId: team.id, planId } } }).catch(() => null),
+  client.GET('/plans/{planId}', { params: { path: { planId } } }).catch(() => null),
+]);
+const details = detailsResult?.data;
+const plan = planResult?.data;
+if (!details || !plan || plan.scope.teamId !== team.id || plan.integrationContribution?.detailsDigest !== details.detailsDigest) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'no-store');
+let error: string | undefined;
+if (Astro.request.method === 'POST' && !plan.blockers.length) {
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('digest') === plan.digest) {
+    const params = { path: { planId }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } };
+    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
+    if (approval?.error?.code === 'verification_required') {
+      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    }
+    if (approval?.data) {
+      const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approval.data.id } }).catch(() => null);
+      if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
+      error = applied?.error?.detail ?? 'Platfolio could not apply the reviewed change.';
+    } else error = approval?.error?.detail ?? 'Platfolio could not record the approval.';
+  }
+}
+---
+<Workspace title="Review Server fleet change" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Review change</span></nav>
+  <WorkspaceHeading title="Review Server fleet change" description={plan.changes[0] ?? 'Review the exact fleet revision and scope.'} />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Fleet revision</dt><dd>{details.revision}</dd></div>
+      {details.release && <div><dt>Server release</dt><dd>{details.release.version}</dd></div>}
+      {details.intent.consumer && <div><dt>Delegated installation</dt><dd>{details.intent.consumer.installationId} · {details.intent.consumer.teamId}</dd></div>}
+      {details.delegationOffer && <div><dt>Fleet owner</dt><dd>{details.delegationOffer.owner.installationId} · {details.delegationOffer.owner.teamId}</dd></div>}
+      <div><dt>Affected workloads</dt><dd>{details.affectedWorkloads.length}</dd></div>
+    </WorkspaceFacts>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {plan.blockers.length ? <ul>{plan.blockers.map(blocker => <li>{blocker.message}</li>)}</ul> : <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="digest" value={plan.digest} />
+      <button type="submit" class="button primary">Approve and apply</button>
+    </form>}
+  </section>
+</Workspace>

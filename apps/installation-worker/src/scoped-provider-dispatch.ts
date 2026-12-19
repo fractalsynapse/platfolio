@@ -1,7 +1,7 @@
 import type { ProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 import type { RuntimeIntegrationCapability } from '../../../packages/contracts/src/runtime-integration.ts';
 import { customerRegistryUpstream, type GithubRegistryPull } from '@platfolio/deployments/artifacts/customer-registry-upstream';
-import { checkedR2, serverAppOperation, serverConnectionStatus } from './app-integration-hosting.ts';
+import { checkedR2 } from './app-integration-hosting.ts';
 import { installationCommands, type Reply } from './commands.ts';
 import { registerHosting } from './commands/hosting.ts';
 import { registerIdentity } from './commands/identity.ts';
@@ -20,16 +20,7 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
       reply(503, { message: 'Enable a release that provides the required capability.' });
       return;
     }
-    if (command.action === 'hosting-server-connection') {
-      return serverConnectionStatus(worker, binding, reply).catch(() => reply(503, {
-        message: 'Verify the Server grant and pinned SSH host key.',
-      }));
-    }
     if (command.action === 'hosting-app-provider') {
-      if (command.body.adapter === 'server') {
-        return serverAppOperation(worker, binding, digest, command.body, reply, worker.attachedBucket()).catch(() =>
-          reply(503, { message: 'Check the pinned SSH host, installed Compose agent, and authorized Server project.' }));
-      }
       if (command.body.adapter === 'railway') return command.body.mode === 'preview' &&
         (binding as { reviewedAppBuckets?: unknown }).reviewedAppBuckets === 1 ? reply(204, null)
         : reply(422, { message: 'Enable a Railway release that supports reviewed R2 attachment.' });

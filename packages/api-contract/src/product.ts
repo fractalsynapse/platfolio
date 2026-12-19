@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { parse } from 'yaml';
 import { loadSpec, operationsOf, resolveNode, type SpecDocument, type SpecOperation } from './index.ts';
 
@@ -7,18 +8,21 @@ type Policy = Readonly<{ actor: string; scope: string; capability: string; effec
 interface ProductOperation extends SpecOperation {
   installation: Role;
   policy: Policy;
+  contributionOwner?: string;
 }
 
 interface BrowserRoute {
   path: string;
   role: Role;
   operations?: string[];
+  contributionOwner?: string;
 }
 interface ToolDefinition {
   operationId: string;
   installation: Role;
   policy: Policy;
   audience: 'product' | 'support_worker';
+  contributionOwner?: string;
   uiRoute?: string;
   description: string;
   annotations: Record<string, boolean>;
@@ -59,7 +63,12 @@ function httpOperations(api: SpecDocument): Map<string, ProductOperation> {
     if (security === 'undeclared' || security.some((scheme) => !Object.hasOwn(api.components.securitySchemes, scheme))) {
       throw new Error(`${operationId} has no valid security declaration`);
     }
-    operations.set(operationId, { ...operation, installation, policy });
+    const contributionOwner = definition['x-contribution-owner'];
+    if (contributionOwner !== undefined &&
+        (typeof contributionOwner !== 'string' || !contributionOwner.startsWith('@platfolio/'))) {
+      throw new Error(operationId + ' does not identify an official product contribution owner');
+    }
+    operations.set(operationId, { ...operation, installation, policy, ...(contributionOwner ? { contributionOwner } : {}) });
   }
   return operations;
 }
@@ -121,6 +130,7 @@ export function readProductContract(sources: ProductSources): ProductContract {
     if (!operation || (tool.uiRoute && !Object.hasOwn(sitemap.routes, tool.uiRoute)) || (tool.audience === 'product' && !tool.uiRoute)) {
       throw new Error(`${name} has a missing operation or route binding`);
     }
+    if (tool.contributionOwner !== operation.contributionOwner) throw new Error(name + ' product contribution owner differs from its operation');
     if (tool.installation !== operation.installation || policyKeys.some((key) => tool.policy[key] !== operation.policy[key])) {
       throw new Error(`${name} policy differs from ${operation.operationId}`);
     }
@@ -135,4 +145,28 @@ export function readProductContract(sources: ProductSources): ProductContract {
   }
 
   return { api, base, operations, routes: sitemap.routes, tools };
+}
+
+/** Derive the release lock from the approved declarations and the schemas they reference. */
+export function approvedProductContribution(contract: ProductContract, owner: string) {
+  const routes = Object.entries(contract.routes).filter(([, route]) => route.contributionOwner === owner);
+  const operations = [...contract.operations].filter(([, operation]) => operation.contributionOwner === owner);
+  const tools = Object.entries(contract.tools).filter(([, tool]) => tool.contributionOwner === owner);
+  if (!owner.startsWith('@platfolio/') || !operations.length) return;
+  const schemas = operations.map(([name, operation]) => {
+    const path = contract.api.paths[operation.path];
+    return [name, {
+      path: operation.path, method: operation.method,
+      parameters: resolveNode(path.parameters ?? [], contract.api),
+      definition: resolveNode(path[operation.method.toLowerCase()], contract.api),
+      security: operation.security === 'undeclared' ? [] : operation.security.map(scheme => contract.api.components.securitySchemes[scheme]),
+    }];
+  });
+  const canonical = JSON.stringify({ base: contract.base, routes, schemas, tools }, (_key, value) =>
+    value && typeof value === 'object' && !Array.isArray(value)
+      ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
+  return { namespace: owner.slice('@platfolio/'.length), sdk: '1.0.0',
+    schemaDigest: 'sha256:' + createHash('sha256').update(canonical).digest('hex'),
+    routeIds: routes.map(([name]) => name).sort(), operationIds: operations.map(([name]) => name).sort(),
+    tools: tools.map(([name]) => name).sort() };
 }

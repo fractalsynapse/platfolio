@@ -1,54 +1,25 @@
 # @platfolio/server
 
-Private workspace hosting on approved outbound runners and scoped Compose
-deployment for spoke app environments.
+Server fleet hosting for private Platfolio workspaces and spoke app environments.
+The release build uses the stable Platfolio repository tag as its npm version.
 
-The release build bundles this workspace and sets its npm version from the
-stable Platfolio repository tag.
+Enable the reviewed Server release on the fleet owner’s installation. Open
+**Connections → Server runners**, select **Add server**, and download the
+configured installer. Run the zero-argument command from a local sudo session
+on the server. The installer selects the signed DEB or RPM for the host’s
+package manager and CPU. Compare the locally displayed fingerprint with the
+pending runner before approving it.
 
-## Enroll a hub Server runner
+Use a systemd host on x86_64 or arm64 with Docker Engine and Docker Compose.
+The launcher installs its dependencies through the host’s package manager.
+The runner checks for work over outbound HTTPS and runs its ingress proxy as a
+separate Compose service. The fleet owner controls runner enrollment and the
+desired release.
 
-Enable the approved Server release for the team. Open **Connections → Server
-runners → Server fabrics** in the hub and review a rollout for the private
-host. Download its configured installer and run it as root on that host without
-arguments. The download pins a signed Debian or RHEL package, the exact host
-profile, and one-use enrollment for that target. Compare the fingerprint reported
-by the local runner before approving it on the hub. Once its TLS and health
-checks pass, the runner can pull private workspace jobs over outbound HTTPS.
-
-## Authorize an app environment
-
-Install the matching npm package on the approved Linux host to provide
-`platfolio-compose-agent`. Restrict the dedicated SSH identity to
-that command, with no forwarding or interactive session. The user needs access
-to Docker Compose and to its provisioned project directories. The spoke
-verifies the host key fingerprint against the operator's grant before use.
-Use a dedicated key when possible. Password authentication is available for a
-dedicated account whose SSH configuration forces the same agent command.
-
-In the spoke's OpenBao KV v2 mount, use these entries.
-
-| Path | Fields |
-| --- | --- |
-| `customer-launch/integrations/server/connection` | `teamId`, `label`, `targetId`, `connection` with `host`, `port`, `user`, `hostKeyFingerprint`, and `credentialRef`, and exactly one of `privateKey` or `password` |
-| `customer-launch/integrations/server/placements/<app-id>/<environment>` | `teamId`, `appId`, `environment`, `targetId`, `project`, and optional `ingress` with the public `service`, `hostname`, and host loopback `port` |
-
-The project is `pf-` plus the first 32 hex digits of the SHA-256 of
-`JSON.stringify([teamId, appId, environment])`. Provision this directory under
-`PLATFOLIO_SERVER_PROJECTS_DIRECTORY`, which defaults to
-`/var/lib/platfolio/compose`. Configure image pull access to the exact image
-registries used by the app. For a public app, provision TLS and a reverse proxy
-to the selected loopback port. The worker checks the reviewed URL on HTTPS.
-
-Enable Server in the workspace or for the app. Select the authorized Server
-connection in the environment's Hosting settings, save, and review deployment.
-The agent accepts digest-pinned images, customer-held inputs, one replica per
-service, and project-local named volumes. Managed databases, externally selected
-volumes, pre-deploy commands, and shared identity require other hosting
-capabilities. The agent serializes changes, records the active and previous
-pins, and reads the running containers back. The app can redeploy its full
-environment or review a rollback to its previous compatible image pin.
-
-The agent retains generated Compose files under
-`<project>/releases/<sha256-hex>/compose.yaml`. They contain input references.
-The spoke passes the authorized values over SSH at execution time.
+A hub can launch a private workspace on the fleet and share placement with a
+linked spoke through **Fleet access**. Both installations approve the delegation.
+On the spoke, select **Server fleet** in the app environment’s hosting settings
+and review the deployment. The first eligible runner to claim the reviewed
+resources deploys the digest-pinned images. Updates and rollbacks keep the
+existing placement and named volumes. An app’s approved Vault inputs are
+sealed by its own spoke directly to the runner holding the current lease.

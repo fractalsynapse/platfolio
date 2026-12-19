@@ -6,7 +6,7 @@ import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import {
   privateDiscoveryAddress, runnerDiscoveryMatrix, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint,
   runnerRawKey, verifyRunnerDiscoveryProfile, type RunnerSchemas as Model,
-} from '@platfolio/workspaces/server-runner-wire';
+} from '../fleet/server-runner-wire.ts';
 import { jsonFile, paths } from './config.ts';
 import { activateManagedRunner, configuredProfile, managedHttp, ServerRunnerHttpError } from './managed-install.ts';
 import { execute, hostSnapshot } from './preflight.ts';

@@ -53,12 +53,9 @@ test('enables worker adapters only once their exact approved bundles load on the
   let builtInCalls = 0;
   let githubReads = 0;
   let railwayReads = 0;
-  let serverReads = 0;
   let bucketReads = 0;
   const fixtureApp = randomUUID();
   const bao = {
-    async readServerGrant() { serverReads++; return undefined; },
-    async readServerPlacement() { return undefined; },
     async readR2Grant() { bucketReads++; return undefined; },
     async readGithubGrant() { githubReads++; return { version: 0 }; },
     async status() { railwayReads++; return 'sealed'; },
@@ -107,7 +104,6 @@ test('enables worker adapters only once their exact approved bundles load on the
   const packages = [
     ['railway', 'volume-backup'],
     ['github', 'workflow'],
-    ['server', 'hosting'],
     ['cloudflare', 'object-storage'],
   ] as const satisfies ReadonlyArray<readonly [string, RuntimeIntegrationCapability]>;
 
@@ -148,22 +144,61 @@ test('enables worker adapters only once their exact approved bundles load on the
       assert.equal(railwayReads, 1, 'the packaged adapter fails at the sealed Vault');
       const legacy = { id: 'railway', revision: 'fixture', authorize() { return assert.fail('the legacy installer was called'); } };
       const hub = { kind: 'team', teamId } as const;
+      const warnings: string[] = [];
+      const project = { id: 'fixture-project', name: 'starter-web' };
+      const targetProject = {
+        id: 'fixture-spoke', projectId: project.id, workspaceId: 'fixture-workspace', name: project.name, requested: ['production'] as const,
+      };
+      let grantedScope = 'openid email profile project:member offline_access workspace:admin';
+      let tokenRequests = 0;
+      let projectReads = 0;
       const authorize = bindScopedRailwayAuthorization(legacy, {
         clientId: 'fixture-client', callback: 'https://hub.example.test/integrations/railway/callback',
         templateCode: 'fixture', templateDigest: 'fixture', revision: 'fixture',
-      }, runtime, async () => assert.fail('the disabled connection contacted Railway'));
+      }, runtime, async (input, init) => {
+        if (input === 'https://backboard.railway.com/oauth/token') {
+          tokenRequests++;
+          return Response.json({ access_token: 'fixture-access', refresh_token: 'fixture-refresh', expires_in: 3600, scope: grantedScope });
+        }
+        assert.equal(input, 'https://backboard.railway.com/graphql/v2');
+        assert.equal(new Headers(init?.headers).get('Authorization'), 'Bearer fixture-access');
+        projectReads++;
+        const { query } = JSON.parse(String(init?.body)) as { query: string };
+        return Response.json({ data: query.includes('externalWorkspaces')
+          ? { externalWorkspaces: [{ id: targetProject.workspaceId, projects: [project] }] }
+          : { project: { ...project, workspaceId: targetProject.workspaceId, description: 'Platfolio installation ' + targetProject.id,
+            environments: { edges: [{ node: { id: 'fixture-environment', name: 'production' } }], pageInfo: { hasNextPage: false } } } } });
+      }, message => warnings.push(message));
       assert.equal(await authorizeInstallation(legacy, teamId), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub, changeId: randomUUID() })).kind, 'changed');
       const pending = await authorizeInstallation(legacy, teamId);
       assert.equal(new URL(pending!.url).searchParams.get('client_id'), 'fixture-client');
+      const projectConsent = await authorizeInstallation(legacy, teamId, targetProject);
+      assert.ok(projectConsent);
+      await assert.rejects(projectConsent.complete({ code: 'fixture-code', issuer: 'https://backboard.railway.com',
+        state: projectConsent.state, error: '' }), /Railway did not authorize deployment/);
+      assert.equal(projectReads, 0, 'a broader access scope is rejected before project lookup');
+      grantedScope = 'openid email profile project:member';
+      const exactConsent = await authorizeInstallation(legacy, teamId, targetProject);
+      assert.ok(exactConsent);
+      const grant = await exactConsent.complete({ code: 'fixture-code', issuer: 'https://backboard.railway.com', state: exactConsent.state, error: '' });
+      assert.deepEqual(grant.project, { ...project, workspaceId: targetProject.workspaceId, spokeId: targetProject.id });
+      assert.deepEqual(grant.workspaces, []);
+      assert.equal(projectReads, 2, 'the exact project grant and environment are read back');
       assert.equal(await authorizeInstallation(legacy, 'other-team'), undefined);
       assert.equal((await runtime.change({ ...change, installationRole: 'hub', scope: hub,
         changeId: randomUUID(), action: 'disable', expectedRevision: 1 })).kind, 'changed');
       await assert.rejects(pending!.complete({ code: '', issuer: '', state: pending!.state, error: '' }), /Enable this Railway release/);
+      await assert.rejects(projectConsent.complete({ code: 'private-fixture', issuer: '', state: projectConsent.state, error: '' }), /Enable this Railway release/);
+      assert.deepEqual(warnings, [
+        'Railway project reconnect failed: token evidence rejected',
+        'Railway project reconnect failed: integration activation changed',
+      ]);
+      assert.equal(tokenRequests, 2, 'disabled grants do not exchange another code');
       authorize();
     }
     const digest = 'sha256:' + 'a'.repeat(64);
-    const provider = name === 'server' ? 'server' : 'railway';
+    const provider = 'railway';
     const target = { id: fixtureApp, teamId, name: 'starter-web', provider, workspaceId: 'fixture-workspace' };
     const appPlan = { instanceId: fixtureApp, teamId, provider, contract: '1', planHash: 'a'.repeat(64),
       manifestRef: { template: 'starter-web', version: '1' },
@@ -173,7 +208,7 @@ test('enables worker adapters only once their exact approved bundles load on the
           ? Object.keys(r2Input).map(name => ({ name, source: 'customer-held' })) : [],
       }] }] };
     const preview = { adapter: name, mode: 'preview', target, plan: appPlan };
-    if (name === 'server' || name === 'cloudflare') {
+    if (name === 'cloudflare') {
       const direct = await fetch(workerUrl + '/launch', { method: 'POST',
         headers: { Authorization: 'Bearer ' + workerKey }, body: JSON.stringify({ action: 'hosting-app-provider', body: preview }) });
       assert.equal(direct.status, 503);
@@ -181,7 +216,7 @@ test('enables worker adapters only once their exact approved bundles load on the
     }
     assert.equal((await runtime.change({ ...change, action: 'disable', expectedRevision: 1, changeId: randomUUID() })).kind, 'changed');
     assert.equal(await runtime.use(scope, change.package, 'installation-worker', capability, async () => true), undefined);
-    if (name === 'server' || name === 'cloudflare') {
+    if (name === 'cloudflare') {
       assert.equal((await client.call('hosting-app-provider', preview)).status, 503);
     }
     if (name === 'github') {
@@ -212,7 +247,6 @@ test('enables worker adapters only once their exact approved bundles load on the
   } finally {
     if (typeof legacyTransport === 'function') await legacyTransport();
   }
-  assert.equal(serverReads, 1);
   assert.equal(bucketReads, 1);
   assert.equal(builtInCalls, 0);
 });

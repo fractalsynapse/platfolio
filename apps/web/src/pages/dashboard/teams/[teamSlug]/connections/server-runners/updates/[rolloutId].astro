@@ -1,0 +1,36 @@
+---
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../../../server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const result = await client.GET('/extensions/server/teams/{teamId}/fleet/rollouts/{rolloutId}', {
+  params: { path: { teamId: team.id, rolloutId: Astro.params.rolloutId! } },
+}).catch(() => null);
+const rollout = result?.data;
+if (!rollout) return Astro.rewrite('/404');
+const statuses = { checking: 'Checking', ready: 'Verified', queued: 'Waiting to update', draining: 'Draining deployments',
+  upgrading: 'Updating', rolled_back: 'Previous version restored', blocked: 'Needs attention', offline: 'Offline', revoked: 'Revoked' };
+---
+<Workspace title="Fleet update" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet update</span></nav>
+  <WorkspaceHeading title="Fleet update" description={'Desired Server release ' + rollout.desiredRelease.version} />
+  <section class="workspace-block workspace-full">
+    {rollout.firstBlocker && <p class="workspace-notice" role="status">{rollout.firstBlocker.message}</p>}
+    {rollout.servers.length ? <ul class="panel workspace-list">{rollout.servers.map(server => <li>
+      <h2>{server.hostname}</h2>
+      <WorkspaceFacts>
+        <div><dt>Update status</dt><dd>{statuses[server.state]}</dd></div>
+        <div><dt>Installed version</dt><dd>{server.observedRelease?.version ?? 'Waiting for readback'}</dd></div>
+        <div><dt>Proxy</dt><dd>{server.proxy?.state === 'verified' ? 'Verified' : 'Waiting for readback'}</dd></div>
+      </WorkspaceFacts>
+      {server.firstBlocker && <p>{server.firstBlocker.message}</p>}
+    </li>)}</ul> : <p>Enroll a server to follow its update status.</p>}
+  </section>
+</Workspace>

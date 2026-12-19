@@ -26,6 +26,7 @@ else
 fi
 install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
 install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
+printf '%s\n' "$format" > "$root/usr/share/platfolio-server-runner/package-format"
 
 case "$format" in
   deb)
@@ -51,7 +52,7 @@ METADATA
       echo 'Release: 1'
       echo 'Summary: Platfolio private Server runner and local execution broker'
       echo 'License: Apache-2.0'
-      echo 'Requires: systemd, ca-certificates, shadow-utils'
+      echo 'Requires: systemd, ca-certificates, /usr/sbin/useradd'
       echo 'AutoReqProv: no'
       echo
       echo '%description'
@@ -70,7 +71,10 @@ METADATA
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.service'
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.timer'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
+      echo '/usr/lib/systemd/system/platfolio-server-updater.service'
+      echo '/usr/lib/systemd/system/platfolio-server-updater.timer'
       echo '/usr/share/platfolio-server-runner/openapi.yaml'
+      echo '/usr/share/platfolio-server-runner/package-format'
     ) > "$work/rpm/SPECS/runner.spec"
     rpmbuild --define "_topdir $work/rpm" --define '__os_install_post %{nil}' --target "$rpmarch" -bb "$work/rpm/SPECS/runner.spec"
     install -m 0644 "$work"/rpm/RPMS/"$rpmarch"/*.rpm "$output/platfolio-server-runner-$architecture.rpm"

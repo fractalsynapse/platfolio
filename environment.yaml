@@ -1374,13 +1374,6 @@ variables:
     deployedTo: host:shell
     default: "9060"
     note: "Runner host loopback port behind its operator-managed TLS gateway."
-  - name: PLATFOLIO_SERVER_PROJECTS_DIRECTORY
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: host:shell
-    default: "/var/lib/platfolio/compose"
-    note: "Directory on the authorized SSH host containing operator-provisioned Compose projects and exact release definitions."
   - name: PLATFOLIO_NPM_INTEGRATION_PUBLISH
     kind: value
     secret: false

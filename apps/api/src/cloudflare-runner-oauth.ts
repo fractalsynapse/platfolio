@@ -1,7 +1,7 @@
 import { Resolver } from 'node:dns/promises';
 import { cloudflareOAuthAccess, cloudflareOAuthTxtRecords, cloudflareOAuthZone, cloudflareRunnerOAuthConnections } from '../../../packages/contracts/src/cloudflare-runner-oauth.ts';
 import { runnerDnsOwner } from '../../../packages/contracts/src/runner-dns-challenge.ts';
-import type { RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+import type { RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { exactTxtQuery, scopedRunnerDns, type DnsProofScope } from './runner-dns-broker.ts';
 
 type Policy = Extract<Model['ServerRunnerTlsPreference'], { mode: 'dns_01' }>;

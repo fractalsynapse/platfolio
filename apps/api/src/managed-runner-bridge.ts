@@ -1,18 +1,18 @@
-import { challengeDiscoveredRunner, discoveryBinding, registerDiscoveredRunner, runnerFabric } from '../../../packages/workspaces/src/server-runner-discovery.ts';
+import { challengeDiscoveredRunner, discoveryBinding, registerDiscoveredRunner, runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import type { KeyObject } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import {
   challengeManagedRunner, heartbeatManagedRunner, registerManagedRunner,
-} from '../../../packages/workspaces/src/managed-server-runners.ts';
+} from '../../../integrations/server/src/fleet/managed-server-runners.ts';
 import {
   claimFabricPlacement, listFabricPlacementOffers, recordFabricPlacement,
-} from '../../../packages/workspaces/src/server-fabric-placement.ts';
-import { liveFabricBinding } from '../../../packages/workspaces/src/server-fabric-workspace.ts';
-import type { serverRunnerState } from '../../../packages/workspaces/src/server-runner-state.ts';
+} from '../../../integrations/server/src/fleet/server-fabric-placement.ts';
+import { liveFabricBinding } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
+import type { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
   readInstallationRunnerProof, runnerDigest, runnerDiscoveryProtocol, signFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
-} from '../../../packages/workspaces/src/server-runner-wire.ts';
+} from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { operationPath, type Groups } from './public-operations.ts';
 import { productProblem } from './product-problem.ts';
 import type { managedRunnerDns } from './managed-runner-dns.ts';

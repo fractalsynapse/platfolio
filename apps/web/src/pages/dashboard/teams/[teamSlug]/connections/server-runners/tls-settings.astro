@@ -47,7 +47,7 @@ if (Astro.request.method === 'POST') {
   <WorkspaceHeading title="Runner TLS settings" description="Choose the default certificate policy for new rollout reviews." />
   <section class="workspace-block workspace-full">
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    <form method="post" class="workspace-form">
+    <form method="post" class="workspace-form runner-tls-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <p><label>Certificate policy <select name="mode">
         <option value="existing" selected={selected === 'existing'}>Existing certificate files</option>
@@ -63,3 +63,8 @@ if (Astro.request.method === 'POST') {
     </form>
   </section>
 </Workspace>
+
+<style>
+  .runner-tls-form { grid-template-columns: minmax(0, 1fr); }
+  .runner-tls-form select { inline-size: 100%; min-inline-size: 0; text-overflow: ellipsis; }
+</style>

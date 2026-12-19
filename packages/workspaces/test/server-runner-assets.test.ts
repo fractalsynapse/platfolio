@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fetchNativeRunnerAsset } from '../src/server-runner-wire.ts';
+import { fetchNativeRunnerAsset } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 const base = new URL('https://github.com/fractalsynapse/platfolio/releases/download/0.13.2');
 const asset = new URL(base.href + '/configured-installer.sh');

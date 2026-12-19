@@ -72,7 +72,7 @@ A hub team owner chooses **Launch private workspace** from the team’s **Overvi
 
 The [shared installation provisioning draft](architecture.md#shared-installation-provisioning-draft) keeps this launch and resume workflow as one wrapper around the provisioning capability that CI also uses for the hub. The selected release, role, target, and authority travel together through provisioning and verification.
 
-A hub team with the approved Server integration can launch a private workspace on its own Linux host. In **Connections → Server runners**, the team owner issues a one-time setup code. The operator installs from the destination server, then the team owner confirms the fingerprint and approves the registration. A fresh verified heartbeat makes the server selectable in **Launch private workspace**. After launch, the operator retrieves the first-sign-in credential from a private terminal on the server. [Server runner setup and requirements](MAINTAINING.md#private-server-runner) · [Runner mockups](design/mockups/README.md#hub-server-runners-draft)
+A hub team with the approved Server integration can launch a private workspace on its own Linux host. From **Connections → Server runners → Server fabrics**, the team owner downloads one signed installer per host. The operator runs it from the host’s local sudo session. In Server fabrics, the owner compares the terminal fingerprint and approves the registration. TLS and health readback make the runner eligible for fleet placement. After launch, the operator retrieves the first-sign-in credential from a private terminal on the server. [Server runner setup and requirements](MAINTAINING.md#private-server-runner) · [Runner mockups](design/mockups/README.md#hub-server-runners-draft)
 
 The [discovery-first workflow](design/31-server-runner-fabric.md#discovery-first-setup)
 starts at **Connections → Manage server runners → Server fabrics** on either
@@ -80,7 +80,7 @@ installation. **Add a server** provides a private installer per host and the com
 run it locally. The owner uses the terminal fingerprint to approve the exact reported
 facts and verifies TLS and readiness before the host can take work.
 
-The [draft Server fabric workflow](design/31-server-runner-fabric.md) adds a DNS connection choice, a configured zero-argument installer and ordered rollout waves. Each host has a one-use enrollment credential inside its protected download and a durable pending approval record. Automatic placement for a new workload uses reviewed capacity requirements and grants one eligible runner a fenced lease.
+The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-shared-server-fleet) gives one inventory to a fleet owner and lets authorized hubs and spokes place workloads in it. Owners review one-use enrollment and fleet access in the browser. Workload placement uses fresh capacity and one fenced reservation across participating installations. A Marketplace activation assigns a native update to each server, and the separate proxy keeps its last verified configuration during runner recovery.
 
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 

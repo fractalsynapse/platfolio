@@ -65,7 +65,8 @@ type Mounted = {
   idle?: ReturnType<typeof setTimeout>;
 };
 
-export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeIntegrationDrivers, onDisposalFailure: () => void) {
+export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeIntegrationDrivers, onDisposalFailure: () => void,
+  acceptsProductContribution?: (artifact: IntegrationPackageArtifact) => boolean) {
   const mounted = new Map<string, Mounted>();
   const targetKey = (revision: RevisionRef, process: PluginProcess) =>
     JSON.stringify([integrationScopeKey(revision.scope), revision.changeId, process]);
@@ -105,6 +106,10 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
     if (!artifact || digest(artifact.bundle) !== artifact.evidence.bundleDigest) throw new Error('The retained integration bundle failed verification');
     return artifact;
   }
+  function grantsProductAuthority(artifact: IntegrationPackageArtifact, trusted: boolean) {
+    return !artifact.evidence.manifest.platfolioIntegration.productContribution ||
+      trusted && (acceptsProductContribution?.(artifact) ?? true);
+  }
   async function trustedRelease(releaseId: string) {
     return (await state.publication(releaseId))?.placement === 'hub_and_spokes';
   }
@@ -119,6 +124,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
   return {
     async available(role: 'hub' | 'spoke', releaseId: string) {
       const [artifact, trusted] = await Promise.all([readArtifact(releaseId), trustedRelease(releaseId)]);
+      if (!grantsProductAuthority(artifact, trusted)) return false;
       const targets = mountsFor(artifact, role);
       const selected = trusted ? drivers.trusted : drivers.sandbox;
       return targets.size > 0 && (await Promise.all([...targets.keys()].map(async process => {
@@ -140,6 +146,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
             return { kind: 'inadmissible' };
           }
           const trusted = publication?.placement === 'hub_and_spokes';
+          if (!grantsProductAuthority(artifact, trusted)) return { kind: 'inadmissible' };
           const revision: RevisionRef = { ...change, revision: change.expectedRevision + 1 };
           try {
             for (const [process, capabilities] of mountsFor(artifact, change.installationRole)) {
@@ -170,6 +177,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
         const pin = recorded ? await state.recorded(recorded.scope, name, recorded.revision) : await effectiveIntegration(state, scope, name);
         if (!pin || pin.state !== 'enabled') return;
         const [artifact, trusted] = await Promise.all([readArtifact(pin.releaseId), trustedRelease(pin.releaseId)]);
+        if (!recorded && !grantsProductAuthority(artifact, trusted)) return;
         if (!recorded && pin.installationRole === 'hub' && !trusted ||
             recorded && recorded.bundleDigest !== artifact.evidence.bundleDigest) return;
         const capabilities = mountsFor(artifact, pin.installationRole, true).get(process);

@@ -1,20 +1,19 @@
-import { decideDiscoveredRunner, discoveredRunnerProposal, prepareRunnerDiscovery, providedRunnerCertificate } from '../../../packages/workspaces/src/server-runner-discovery.ts';
+import { decideDiscoveredRunner, discoveredRunnerProposal, prepareRunnerDiscovery, providedRunnerCertificate } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
 import { managedRunnerDnsOAuth } from './managed-runner-dns-oauth.ts';
 import type { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { managedRunnerDns } from './managed-runner-dns.ts';
 import type { runnerDnsRuntime } from './runner-dns-runtime.ts';
-import { randomUUID, type KeyObject } from 'node:crypto';
-import { BlockList, isIP } from 'node:net';
+import type { KeyObject } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import {
   decideManagedRunner, prepareManagedInstallers, type ManagedServerRunners,
-} from '../../../packages/workspaces/src/managed-server-runners.ts';
-import { missing, serverRunnerState, stamp } from '../../../packages/workspaces/src/server-runner-state.ts';
-import { defaultRunnerFleet, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerDocumentDigest, type RunnerSchemas as Model } from '../../../packages/workspaces/src/server-runner-wire.ts';
+} from '../../../integrations/server/src/fleet/managed-server-runners.ts';
+import { missing, serverRunnerState, stamp } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { defaultRunnerFleet, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindRecordTool } from './record-tool.ts';
 import { managedRunnerReviews } from './managed-runner-reviews.ts';
 import { serverNativeRelease } from './server-native-release.ts';
@@ -29,25 +28,6 @@ type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCred
     useDns?: ReturnType<typeof runnerDnsRuntime>;
     oauth?: ReturnType<typeof cloudflareRunnerOAuth>;
   };
-const privateRanges = new BlockList();
-privateRanges.addSubnet('10.0.0.0', 8, 'ipv4');
-privateRanges.addSubnet('172.16.0.0', 12, 'ipv4');
-privateRanges.addSubnet('192.168.0.0', 16, 'ipv4');
-privateRanges.addSubnet('fc00::', 7, 'ipv6');
-
-function validRanges(ranges: string[]) {
-  return ranges.every(range => {
-    const [address, bits] = range.split('/') as [string, string];
-    const family = isIP(address);
-    const prefix = Number(bits);
-    if (family === 6) return prefix >= 7 && prefix <= 128 && privateRanges.check(address, 'ipv6');
-    if (family !== 4 || prefix > 32 || !privateRanges.check(address, 'ipv4')) return false;
-    const floor = address.startsWith('10.') ? 8 : address.startsWith('172.') ? 12 : 16;
-    const value = address.split('.').reduce((sum, part) => sum * 256 + Number(part), 0);
-    return prefix >= floor && value % 2 ** (32 - prefix) === 0;
-  });
-}
-
 function projectPolicy(managed: ManagedServerRunners, scope: Model['ServerRunnerIssuerScope']): Model['ServerRunnerTlsPolicy'] {
   return managed.tls ?? { scope, revision: 0, defaultPreference: providedRunnerCertificate, dnsChoices: [] };
 }
@@ -77,7 +57,7 @@ const member = (managed: ManagedServerRunners, runner: ManagedServerRunners['run
 export function bindManagedServerRunners(contract: ProductContract, context: KernelContext, issuer: Issuer,
   site: string, api: string, key: KeyObject, dependencies: Dependencies, clock = Date.now) {
   const store = context.store.serverRunners;
-  const ledger = serverRunnerState(store, issuer.installationId, site, api, clock);
+  const ledger = serverRunnerState(store, issuer.installationId, api, clock);
   const oauth = dependencies.oauth && dependencies.dnsChoices && dependencies.useDns ?
     managedRunnerDnsOAuth(contract, context, ledger, site, dependencies.oauth, dependencies.useDns, dependencies.dnsChoices, clock) : undefined;
   const scope = (teamId: string) => ({ ...issuer, teamId });
@@ -125,7 +105,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
       return { status: 200, body: { fabric, members: items.map(({ id: _id, ...row }) => row), ...(nextCursor ? { nextCursor } : {}) } };
     }));
 
-  const names = ['createServerFabric', 'updateServerFabric', 'setServerRunnerTlsPolicy', 'setServerRunnerTlsOverride',
+  const names = ['setServerRunnerTlsPolicy', 'setServerRunnerTlsOverride',
     'prepareServerRunnerInstallers', 'decideServerRunnerRolloutTarget', 'revokeServerRunnerProfileBinding'] as const;
   const routes = names.map(name => bindProtectedOperation(contract, context, name, async ({ operator, path, body, headers }) => {
     const team = String(path.teamId);
@@ -149,21 +129,6 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
         requests[idempotency] = { digest, reply, expiresAt: now + 15 * 60_000 };
         return reply;
       };
-      if (name === 'createServerFabric' || name === 'updateServerFabric') {
-        const input = body as Model['ServerFabricUpdate'];
-        const settings = name === 'createServerFabric' ? body as Model['ServerFabricSettings'] : input.settings;
-        if (!validRanges(settings.privateRanges)) return { status: 422 } as const;
-        const id = name === 'createServerFabric' ? randomUUID() : String(path.fabricId);
-        const prev = managed.fabrics[id];
-        if (name === 'updateServerFabric' && !prev) return missing;
-        if (prev && prev.revision !== input.expectedRevision) return { status: 412 } as const;
-        if (Object.values(managed.fabrics).some(row => row.id !== id && row.settings.name.toLowerCase() === settings.name.toLowerCase())) return { status: 409 } as const;
-        const count = Object.values(managed.runners).filter(runner => runner.target.fabricId === id && runner.receipt.bindingRevision).length;
-        if (prev && count && runnerDocumentDigest(settings.privateRanges) !== runnerDocumentDigest(prev.settings.privateRanges)) return { status: 409 } as const;
-        const updated = { id, scope: scope(team), settings, revision: (prev?.revision ?? 0) + 1, runnerCount: count };
-        managed.fabrics[id] = updated;
-        return save(updated, prev ? 200 : 201);
-      }
       const policy = { ...projectPolicy(managed, scope(team)), dnsChoices: choices ?? [] };
       if (name === 'setServerRunnerTlsPolicy') {
         const write = body as Model['ServerRunnerTlsPolicyWrite'];

@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, crypto } from 'acme-client';
-import type { RunnerSchemas as Model } from '@platfolio/workspaces/server-runner-wire';
+import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { atomicFile } from './config.ts';
 
 export type CertificateMaterial = { certificate: string; key: string };
-type Target = Model['ServerRunnerProfileTarget'];
+type Target = Pick<Model['ServerRunnerProfileTarget'], 'workspaceDomain' | 'tls' | 'acmeAuthority' | 'challengeOwner'>;
 type DnsCommand = { action: 'present'; challengeValue: string } | { action: 'read' | 'remove'; proofId: string };
 export type ManagedCertificateDns = (command: DnsCommand) => Promise<Model['ServerRunnerDnsChallengeReceipt']>;
 const renewBefore = 30 * 86400_000;
@@ -43,7 +43,9 @@ export async function prepareRunnerCertificate(target: Target, directory: string
     const existing = JSON.parse(current) as CertificateMaterial;
     try {
       const certificate = check(existing, target.workspaceDomain, now);
-      if (Date.parse(certificate.validTo) - now > renewBefore) return existing;
+      const expires = Date.parse(certificate.validTo);
+      const lifetime = expires - Date.parse(certificate.validFrom);
+      if (expires - now > Math.min(renewBefore, lifetime / 3)) return existing;
     } catch { /* An expired certificate must not block recovery. */ }
   }
   const accountPath = join(directory, 'acme-account.pem');

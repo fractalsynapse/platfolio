@@ -5,12 +5,12 @@ import type { components } from '@platfolio/api-contract/product-types';
 
 export type RunnerSchemas = components['schemas'];
 export const runnerDigest = (data: Uint8Array | string) => 'sha256:' + createHash('sha256').update(data).digest('hex');
-function canonicalJson(value: unknown) {
+export function runnerCanonicalJson(value: unknown) {
   return JSON.stringify(value, (_key, current) =>
     current && typeof current === 'object' && !Array.isArray(current) ? Object.fromEntries(
       Object.keys(current).sort().map(key => [key, current[key]])) : current);
 }
-export const runnerDocumentDigest = (value: unknown) => runnerDigest(canonicalJson(value));
+export const runnerDocumentDigest = (value: unknown) => runnerDigest(runnerCanonicalJson(value));
 export const runnerFingerprint = (key: string) => 'SHA256:' + createHash('sha256').update(Buffer.from(key, 'base64url')).digest('base64url');
 
 type RunnerNativePublisher = { id: string; origin: string; key: string };
@@ -89,7 +89,9 @@ function readToken(token: string, type: string, size: number) {
   const [header, body, signature, extra] = token.split('.');
   if (!header || !body || !signature || extra !== undefined || ![header, body, signature].every(value => /^[\w-]+$/.test(value))) return;
   try {
-    const protectedHeader = z.strictObject({ alg: z.literal('Ed25519'), typ: z.literal(type), kid: z.string().max(120).optional() })
+    const protectedHeader = z.strictObject({ alg: z.literal('Ed25519'), typ: z.literal(type), kid: z.string().max(120).optional(),
+      ...(type === fleetDelegationType ? { publicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/) } : {}),
+    })
       .parse(JSON.parse(Buffer.from(header, 'base64url').toString('utf8')));
     const bytes = Buffer.from(signature, 'base64url');
     if (bytes.length !== 64 || bytes.toString('base64url') !== signature) return;
@@ -98,9 +100,9 @@ function readToken(token: string, type: string, size: number) {
   } catch { return; }
 }
 
-function writeToken(type: string, payload: object, key: KeyObject, kid?: string) {
-  const header = Buffer.from(JSON.stringify({ alg: 'Ed25519', typ: type, ...(kid ? { kid } : {}) })).toString('base64url');
-  const body = header + '.' + Buffer.from(canonicalJson(payload)).toString('base64url');
+function writeToken(type: string, payload: object, key: KeyObject, kid?: string, publicKey?: string) {
+  const header = Buffer.from(JSON.stringify({ alg: 'Ed25519', typ: type, ...(kid ? { kid } : {}), ...(publicKey ? { publicKey } : {}) })).toString('base64url');
+  const body = header + '.' + Buffer.from(runnerCanonicalJson(payload)).toString('base64url');
   return body + '.' + sign(null, Buffer.from(body), key).toString('base64url');
 }
 
@@ -200,7 +202,7 @@ export function runnerDiscoveryMatrix(packages: DiscoveryProfile['packages']) {
 }
 
 export function runnerDiscoveryProfileBytes(profile: DiscoveryProfile) {
-  return Buffer.from(runnerDiscoveryProtocol + '\0' + canonicalJson(profile));
+  return Buffer.from(runnerDiscoveryProtocol + '\0' + runnerCanonicalJson(profile));
 }
 
 export function signRunnerDiscoveryProfile(profile: DiscoveryProfile, key: KeyObject) {
@@ -218,7 +220,7 @@ export function verifyRunnerDiscoveryProfile(installer: Pick<RunnerSchemas['Serv
 
 export function signRunnerInstallProfile(payload: RunnerSchemas['ServerRunnerInstallProfilePayload'],
   key: KeyObject): RunnerSchemas['ServerRunnerInstallProfile'] {
-  const bytes = Buffer.from(canonicalJson(payload));
+  const bytes = Buffer.from(runnerCanonicalJson(payload));
   return { format: installFormat, signerId: 'ed25519-' + runnerFingerprint(runnerRawKey(key)).slice('SHA256:'.length),
     payload: bytes.toString('base64url'), installProfileDigest: runnerDigest(bytes),
     signature: sign(null, profileTranscript(bytes), key).toString('base64url') };
@@ -244,4 +246,89 @@ export function verifyFabricAssignment(envelope: string, key: string) {
   if (assignment && assignment.header.kid === runnerFingerprint(key) && verify(null, assignment.signed, runnerPublicKey(key), assignment.signature)) {
     return assignment.payload;
   }
+}
+
+const fleetProofType = 'platfolio-server-fleet-runner-proof+jwt';
+const fleetUpdateType = 'platfolio-server-fleet-update+jwt';
+const fleetProofClaims = proofClaims.omit({ hubId: true, teamId: true, iss: true, sub: true }).extend({
+  fleetId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/),
+  runnerId: z.uuid(),
+  bindingRevision: z.number().int().positive(),
+});
+
+type FleetProofBinding = Pick<z.infer<typeof fleetProofClaims>, 'fleetId' | 'runnerId' | 'bindingRevision'>;
+
+export function writeFleetRunnerProof(target: ProofTarget, binding: FleetProofBinding, audience: string, key: KeyObject, now: number) {
+  const iat = Math.floor(now / 1000);
+  return writeToken(fleetProofType, { ...binding, aud: audience, iat, exp: iat + 60, jti: randomUUID(),
+    method: target.method, path: target.path, bodyDigest: runnerDigest(target.body),
+    ...(target.requestKey ? { requestKey: target.requestKey } : {}) }, key);
+}
+
+export function readFleetRunnerProof(token: string, target: ProofTarget, fleetId: string, runnerId: string, audience: string, now: number) {
+  const envelope = readToken(token, fleetProofType, 4096);
+  const proof = fleetProofClaims.safeParse(envelope?.payload);
+  if (!envelope || !proof.success || envelope.header.kid) return;
+  const { data: claims } = proof;
+  const timestamp = Math.floor(now / 1000);
+  if (claims.fleetId !== fleetId || claims.runnerId !== runnerId || claims.aud !== audience ||
+      claims.iat > timestamp || claims.exp <= timestamp || claims.exp - claims.iat > 60 ||
+      claims.method !== target.method || claims.path !== target.path || claims.requestKey !== target.requestKey ||
+      claims.bodyDigest !== runnerDigest(target.body)) return;
+  return { ...envelope, claims };
+}
+
+export function signFleetUpdate(assignment: RunnerSchemas['SharedServerFleetUpdateAssignment'], key: KeyObject) {
+  return writeToken(fleetUpdateType, assignment, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyFleetUpdate(envelope: string, issuerKey: string) {
+  const update = readToken(envelope, fleetUpdateType, 65536);
+  return update && update.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(update, issuerKey)
+    ? update.payload : undefined;
+}
+
+const fleetRouteType = 'platfolio-server-fleet-routes+jwt';
+
+export function signFleetRoutes(configuration: RunnerSchemas['SharedServerFleetRouteConfiguration'], key: KeyObject) {
+  return writeToken(fleetRouteType, configuration, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyFleetRoutes(envelope: string, issuerKey: string) {
+  const routes = readToken(envelope, fleetRouteType, 262144);
+  return routes && routes.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(routes, issuerKey)
+    ? routes.payload : undefined;
+}
+
+const fleetDelegationType = 'platfolio-server-fleet-delegation+jwt';
+
+export function signFleetDelegationDecision(claims: RunnerSchemas['SharedServerFleetDelegationDecisionClaims'], key: KeyObject) {
+  const publicKey = runnerRawKey(key);
+  return { signedDecision: writeToken(fleetDelegationType, claims, key, runnerFingerprint(publicKey), publicKey) };
+}
+
+export function verifyFleetDelegationDecision(envelope: string, issuerKey: string) {
+  const decision = readToken(envelope, fleetDelegationType, 16384);
+  return decision && decision.header.kid === runnerFingerprint(issuerKey) && decision.header.publicKey === issuerKey && verifyRunnerProof(decision, issuerKey)
+    ? decision.payload : undefined;
+}
+
+export function fleetDelegationSigner(envelope: string) {
+  const publicKey = readToken(envelope, fleetDelegationType, 16384)?.header.publicKey;
+  return typeof publicKey === 'string' ? publicKey : undefined;
+}
+
+type FleetTransportClaims = RunnerSchemas['DelegatedServerFleetApprovalClaims'] | RunnerSchemas['DelegatedServerFleetInputAuthorityClaims'];
+const fleetTransportTypes = {
+  approval: 'platfolio-server-fleet-apply+jwt',
+  inputs: 'platfolio-server-fleet-inputs+jwt',
+} as const;
+
+export function signFleetTransport(purpose: keyof typeof fleetTransportTypes, claims: FleetTransportClaims, key: KeyObject) {
+  return writeToken(fleetTransportTypes[purpose], claims, key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function readFleetTransport(purpose: keyof typeof fleetTransportTypes, token: string, issuerKey: string) {
+  const envelope = readToken(token, fleetTransportTypes[purpose], 16384);
+  if (envelope?.header.kid === runnerFingerprint(issuerKey) && verifyRunnerProof(envelope, issuerKey)) return envelope.payload;
 }

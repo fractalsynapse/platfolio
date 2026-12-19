@@ -1,9 +1,9 @@
-import { createHash, pbkdf2Sync, randomBytes, randomUUID, verify } from 'node:crypto';
+import { createHash, generateKeyPairSync, pbkdf2Sync, randomBytes, randomUUID, verify } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { installationOwnerHash } from '../../../../apps/identity/src/installation-owner-policy.ts';
-import { runnerDocumentDigest, runnerPublicKey } from '@platfolio/workspaces/server-runner-wire';
+import { runnerDocumentDigest, runnerPublicKey } from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';
@@ -14,7 +14,7 @@ type Job = Model['ServerRunnerJob'];
 type Installer = Model['ServerSpokeInstaller'];
 export type Bundle = { format: 1; release: string; profileDigest: string; pin: Model['Pin'];
   images: Record<'api' | 'site' | 'identity' | 'database' | 'openbao' | 'registry', string> };
-type Secrets = { owner: string; database: string; worker: string; vault: string; session: string; setup: string; verifier: string; salt: string };
+type Secrets = { owner: string; database: string; worker: string; vault: string; session: string; setup: string; verifier: string; salt: string; fleetSigningKey: string };
 
 const imagePattern = /^(?:[a-z0-9.-]+(?::[0-9]+)?\/)?[a-z0-9_.\/-]+@sha256:[0-9a-f]{64}$/;
 const imageKeys = ['api', 'site', 'identity', 'database', 'openbao', 'registry'] as const;
@@ -62,14 +62,22 @@ export async function fetchSpokeBundle(installer: Installer, config: ServerConfi
 
 export async function localSpokeSecrets(directory: string, allowCreate: boolean): Promise<Secrets> {
   const path = join(directory, 'secrets.json');
-  try { return JSON.parse(await readFile(path, 'utf8')) as Secrets; } catch (error) {
+  const newFleetKey = () => generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url');
+  try {
+    const saved = JSON.parse(await readFile(path, 'utf8')) as Secrets;
+    if (!saved.fleetSigningKey) {
+      saved.fleetSigningKey = newFleetKey();
+      await jsonFile(path, saved);
+    }
+    return saved;
+  } catch (error) {
     if (!allowCreate || (error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
   }
   const ownerPassword = password();
   const salt = randomBytes(installationOwnerHash.saltBytes);
   const record = { owner: randomUUID(), database: password(), worker: password(), vault: password(), session: randomBytes(32).toString('hex'),
     setup: password(), verifier: pbkdf2Sync(ownerPassword, salt, installationOwnerHash.iterations, installationOwnerHash.bits / 8, 'sha256').toString('base64'),
-    salt: salt.toString('base64') };
+    salt: salt.toString('base64'), fleetSigningKey: newFleetKey() };
   await atomicFile(join(directory, 'first-login'), ownerPassword + '\n');
   await jsonFile(path, record);
   return record;
@@ -122,6 +130,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
         environment: { ...selection, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
           PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_DB_URL: db, PLATFOLIO_DB_SCHEMA: 'platfolio', PLATFOLIO_DB_MIGRATE: 'true',
           PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: 'http://identity:8080/realms/platfolio/protocol/openid-connect/certs',
+          PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: secrets.fleetSigningKey,
           PLATFOLIO_IDENTITY_AUDIENCE: 'platfolio-api', PLATFOLIO_INSTALL_OWNER_SUBJECT: secrets.owner,
           PLATFOLIO_LAUNCH_TEAM: 'team-' + secrets.owner, PLATFOLIO_LAUNCH_WORKER_KEY: secrets.worker,
           PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateWorker + ':8080', PLATFOLIO_PRIVATE_SETUP_KEY: secrets.setup,

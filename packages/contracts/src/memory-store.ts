@@ -1697,6 +1697,11 @@ export class MemoryStore implements Store {
     return 'created';
   }
 
+  async readMarketplaceLinkRevision(teamId: string, installationId: string) {
+    const found = this.marketplaceLinks.get(installationId);
+    return !this.closed && found?.teamId === teamId && !found.disconnected ? found.registryDigest : undefined;
+  }
+
   async verifyMarketplaceCredential(installationId: string, registryDigest: string): Promise<boolean> {
     const found = this.marketplaceLinks.get(installationId);
     return !this.closed && !!found && !found.disconnected && found.registryDigest === registryDigest;

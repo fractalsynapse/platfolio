@@ -17,6 +17,7 @@ export type WorkspaceFabricExecution = {
   adapterRevision: string;
   installer: Model['ServerSpokeInstaller'];
   origins: Record<string, Model['ServerSpokeOrigins']>;
+  change?: { action: 'update' | 'rollback'; expected: Model['Pin']; recoveryPoint?: Model['ServerRunnerRecoveryPoint'] };
 };
 
 const leaseLifetime = 120_000;
@@ -31,6 +32,8 @@ type OfferRecord = {
   pin: Pin;
   review: PlacementReview;
   workspace?: WorkspaceFabricExecution;
+  predecessor?: { operationId: string; placementId: string; runnerId: string; bindingRevision: number };
+  released?: boolean;
   expiresAt: number;
   round: number;
   excluded: string[];
@@ -62,6 +65,7 @@ type Review = {
   pin: Pin;
   review: PlacementReview;
   workspace?: WorkspaceFabricExecution;
+  predecessor?: NonNullable<OfferRecord['predecessor']>;
 };
 
 export function placementCapacityIsCurrent(capacity: Capacity, now: number) {
@@ -104,7 +108,8 @@ function refresh(record: OfferRecord, now: number) {
 
 function eligible(record: OfferRecord, binding: LiveBinding, now: number) {
   return !record.excluded.includes(binding.id) && binding.fabricId === record.review.fabricId &&
-    binding.ready && placementCapacityIsCurrent(binding.capacity, now) &&
+    binding.ready && (!record.predecessor || record.predecessor.runnerId === binding.id && record.predecessor.bindingRevision === binding.revision) &&
+    placementCapacityIsCurrent(binding.capacity, now) &&
     record.review.candidates.some(row => row.runnerId === binding.id && row.state === 'eligible' && row.bindingRevision === binding.revision);
 }
 
@@ -136,15 +141,18 @@ export function listFabricPlacementOffers(placements: ServerFabricPlacements, bi
   }).slice(0, 100);
 }
 
-function fits(placements: ServerFabricPlacements, id: string, capacity: Capacity, wanted: Resources) {
+function fits(placements: ServerFabricPlacements, id: string, capacity: Capacity, wanted: Resources,
+  predecessor: OfferRecord['predecessor']) {
+  const incumbent = predecessor && placements[predecessor.operationId]?.attempt;
   const allocations = Object.values(placements).flatMap(row => {
-    if (row.attempt?.assignment.runnerId !== id) return [];
+    if (row.released || row.attempt?.assignment.runnerId !== id) return [];
     return [row.attempt];
   });
   const totals = { cpu: 0, memory: 0, storage: 0 };
   const pending = { ...totals };
   const takenGpus = new Set<string>();
-  for (const { assignment: { resources }, placement, started } of allocations) {
+  for (const allocation of allocations) {
+    const { assignment: { resources }, placement, started } = allocation;
     totals.cpu += resources.cpuMillis;
     totals.memory += resources.memoryBytes;
     totals.storage += resources.storageBytes;
@@ -153,12 +161,14 @@ function fits(placements: ServerFabricPlacements, id: string, capacity: Capacity
       pending.memory += resources.memoryBytes;
       pending.storage += resources.storageBytes;
     }
-    for (const gpu of placement.gpuIds) takenGpus.add(gpu);
+    if (allocation !== incumbent) for (const gpu of placement.gpuIds) takenGpus.add(gpu);
   }
-  if (wanted.cpuMillis + Math.max(totals.cpu, capacity.cpuUsedMillis + pending.cpu) > capacity.cpuCores * 1000 ||
-      wanted.memoryBytes + Math.max(totals.memory, capacity.memoryUsedBytes + pending.memory) > capacity.memoryBytes ||
-      wanted.storageBytes + totals.storage > capacity.storageBytes ||
-      wanted.storageBytes + pending.storage > capacity.availableStorageBytes) return;
+  const cpu = Math.max(0, wanted.cpuMillis - (incumbent?.assignment.resources.cpuMillis ?? 0));
+  const memory = Math.max(0, wanted.memoryBytes - (incumbent?.assignment.resources.memoryBytes ?? 0));
+  const storage = Math.max(0, wanted.storageBytes - (incumbent?.assignment.resources.storageBytes ?? 0));
+  if (cpu + Math.max(totals.cpu, capacity.cpuUsedMillis + pending.cpu) > capacity.cpuCores * 1000 ||
+      memory + Math.max(totals.memory, capacity.memoryUsedBytes + pending.memory) > capacity.memoryBytes ||
+      storage + totals.storage > capacity.storageBytes || storage + pending.storage > capacity.availableStorageBytes) return;
 
   const gpu = wanted.gpu;
   if (!gpu) return { gpuIds: [] };
@@ -187,11 +197,11 @@ export function claimFabricPlacement(placements: ServerFabricPlacements, binding
       !other.cancelled && !other.verified && other.attempt?.assignment.runnerId === binding.id)) return { status: 409 };
   if (current.mode === 'execute' && (!placementCapacityIsCurrent(claim.capacity, now) ||
       Date.parse(claim.capacity.observedAt) < Date.parse(binding.capacity.observedAt))) return { status: 412 };
-  const placement = previous?.placement ?? fits(placements, binding.id, claim.capacity, current.resources);
+  const placement = previous?.placement ?? fits(placements, binding.id, claim.capacity, current.resources, record.predecessor);
   if (!placement) return { status: 422 };
   const assignment: Assignment = {
     id: randomUUID(), scope: record.scope, operationId: record.operationId, offerId: record.offerId, round: record.round,
-    placementId: previous?.assignment.placementId ?? randomUUID(), runnerId: binding.id, bindingRevision: binding.revision,
+    placementId: previous?.assignment.placementId ?? record.predecessor?.placementId ?? randomUUID(), runnerId: binding.id, bindingRevision: binding.revision,
     planDigest: record.planDigest, servicePlanDigest: current.servicePlanDigest, pin: record.pin, subject: record.review.subject,
     resources: current.resources, mode: current.mode, expiresAt: stamp(now + leaseLifetime),
   };
@@ -231,8 +241,11 @@ export function recordFabricPlacement(placements: ServerFabricPlacements, bindin
   attempt.lastEventDigest = digest;
   if (event.state === 'no_writes' || event.state === 'cleaned_up') advance(record, now);
   else if (event.state === 'uncertain') lease.expiresAt = stamp(now);
-  else if (event.state === 'verified') record.verified = true;
-  else {
+  else if (event.state === 'verified') {
+    record.verified = true;
+    const predecessor = record.predecessor && placements[record.predecessor.operationId];
+    if (predecessor?.verified) predecessor.released = true;
+  } else {
     if (event.state === 'started') attempt.started = true;
     lease.expiresAt = stamp(now + leaseLifetime);
     return { status: 200, body: { progress: projectFabricPlacement(record, now), assignment: lease } };

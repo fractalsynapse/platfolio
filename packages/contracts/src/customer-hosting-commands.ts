@@ -210,6 +210,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     query: z.partialRecord(z.enum(['q', 'kind', 'publisher', 'topic', 'technology', 'price', 'sort', 'cursor', 'limit', 'category']),
       z.union([z.string().max(2048), z.number().int()])),
   })),
+  command('marketplace-extension-bridge', z.strictObject({
+    path: z.string().max(512), method: z.enum(['GET', 'POST']), cursor: z.string().max(2048).optional(),
+    requestKey: z.string().min(16).max(160).optional(), body: z.string().max(65536).optional(),
+  })),
   command('marketplace-shared-services', z.strictObject({
     serviceId: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional(),
     capability: z.string().min(1).max(120).optional(), contractVersion: z.string().min(1).max(64).optional(),
@@ -320,11 +324,17 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     environment: z.enum(['production', 'staging']),
     mounts: volumeMount.array().min(1).max(100),
   })),
-  command('hosting-server-connection', empty),
-  command('server-connection-info', empty),
+  command('hosting-fleet-sealed-inputs', z.strictObject({
+    teamId: z.string().max(160), appId: z.string().max(160), environment: z.enum(['staging', 'production']),
+    assignmentId: z.uuid(), operationId: z.uuid(), placementId: z.uuid(), servicePlanDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    expiresAt: z.iso.datetime({ offset: true }), ephemeralPublicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+    r2: appIntegrationEvidence.shape.r2,
+    inputs: z.array(z.strictObject({ ref: z.string().regex(/^input-[a-f0-9]{64}$/), service: z.string().regex(/^[a-z0-9-]{1,160}$/),
+      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(100),
+  })),
   command('hosting-app-provider', z.strictObject({
-    adapter: z.enum(['server', 'cloudflare', 'railway']),
-    mode: z.enum(['preview', 'apply', 'observe', 'redeploy', 'rollback-check', 'rollback']),
+    adapter: z.enum(['cloudflare', 'railway']),
+    mode: z.literal('preview'),
     target: HostingTargetSchema, plan: InfraPlanSchema,
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),

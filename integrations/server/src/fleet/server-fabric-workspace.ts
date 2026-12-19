@@ -3,7 +3,8 @@ import { expireFabricPlacements, recordFabricPlacement, type LiveFabricBinding }
 import type { ManagedServerRunners } from './managed-server-runners.ts';
 import { cancelRunnerJob, claimRunnerJob, queueRunnerJob, reportRunnerJob } from './server-runner-jobs.ts';
 import { missing, stale, stamp, type RunnerLedger } from './server-runner-state.ts';
-import type { RunnerSchemas as Model } from './server-runner-wire.ts';
+import { projectFleetServer, submitFleetOffer } from './shared-server-fleet.ts';
+import { runnerDocumentDigest, type RunnerSchemas as Model } from './server-runner-wire.ts';
 
 type ManagedRunner = ManagedServerRunners['runners'][string];
 type Adapter = { digest: string; revision: string } | undefined;
@@ -32,10 +33,12 @@ function assignmentCurrent(assignment: Model['ServerFabricAssignment'], runner: 
 
 /** A workspace job borrows the winning reservation. It never creates a second placement. */
 export function claimFabricWorkspaceJob(ledger: RunnerLedger, runner: Model['ServerRunner'], adapter: Adapter, requestKey: string, now: number) {
-  expireFabricPlacements(ledger.managed.placements, now);
-  const placements = Object.values(ledger.managed.placements);
+  const all = { ...ledger.managed.placements, ...ledger.managed.sharedFleet?.placements };
+  expireFabricPlacements(all, now);
+  const placements = Object.values(all);
   for (const job of Object.values(ledger.jobs)) {
-    if (job.fabricPlacement && !job.everStarted && placements.every(row => row.attempt?.assignment.placementId !== job.intent.id)) {
+    if (job.fabricPlacement && !job.everStarted && placements.every(row => row.operationId !== job.intent.operationId ||
+      row.attempt?.assignment.placementId !== job.intent.reviewed.placement.placementId)) {
       cancelRunnerJob(job, now);
     }
   }
@@ -48,12 +51,15 @@ export function claimFabricWorkspaceJob(ledger: RunnerLedger, runner: Model['Ser
   if (!origins) return stale;
   if (assignment.mode === 'execute' && (runnerFabric(ledger.managed, placement.review.fabricId)?.revision !== placement.review.fabricRevision ||
       adapter?.digest !== placement.review.integrationDigest || adapter.revision !== workspace.adapterRevision)) return stale;
-  const work = ledger.jobs[assignment.placementId] ?? queueRunnerJob(ledger, {
-    id: assignment.placementId, operationId: assignment.operationId, scope: runner.scope, spokeId: workspace.spokeId,
+  const jobId = workspace.change ? assignment.operationId : assignment.placementId;
+  const work = ledger.jobs[jobId] ?? queueRunnerJob(ledger, {
+    id: jobId, operationId: assignment.operationId, scope: runner.scope, spokeId: workspace.spokeId,
     runnerId: runner.id, planDigest: assignment.planDigest, approvalId: workspace.approvalId,
-    reviewed: { action: 'launch', bindingRevision: assignment.bindingRevision, integrationDigest: placement.review.integrationDigest,
+    ...(workspace.change ? { expected: workspace.change.expected } : {}),
+    reviewed: { action: workspace.change?.action ?? 'launch', bindingRevision: assignment.bindingRevision, integrationDigest: placement.review.integrationDigest,
       placement: { provider: 'server', runnerId: runner.id, placementId: assignment.placementId, firstSignIn: 'local_owner_setup' },
-      origins, installer: workspace.installer },
+      origins, installer: workspace.installer,
+      ...(workspace.change?.recoveryPoint ? { recoveryPoint: workspace.change.recoveryPoint } : {}) },
   }, workspace.adapterRevision, now, runner);
   if (!work) return { status: 409 } as const;
   work.fabricPlacement = true;
@@ -66,11 +72,13 @@ export function claimFabricWorkspaceJob(ledger: RunnerLedger, runner: Model['Ser
 export function reportFabricWorkspaceJob(ledger: RunnerLedger, binding: LiveFabricBinding, runner: Model['ServerRunner'], id: string,
   report: Model['ServerRunnerJobReport'], adapter: Adapter, requestKey: string, now: number) {
   const previous = ledger.jobs[id];
-  const record = previous && ledger.managed.placements[previous.intent.operationId];
+  const placements = previous && ledger.managed.sharedFleet?.placements[previous.intent.operationId]
+    ? ledger.managed.sharedFleet!.placements : ledger.managed.placements;
+  const record = previous && placements[previous.intent.operationId];
   if (!previous?.fabricPlacement || !record?.workspace || previous.intent.runnerId !== runner.id) return missing;
   // The placement and executor can expire independently. Keep the job revision as an additional fence.
   const attempt = record.attempt;
-  if (!attempt || attempt.assignment.placementId !== id || attempt.assignment.bindingRevision !== binding.revision) return stale;
+  if (!attempt || attempt.assignment.placementId !== previous.intent.reviewed.placement.placementId || attempt.assignment.bindingRevision !== binding.revision) return stale;
   const job = structuredClone(previous);
   const result = reportRunnerJob({ ...ledger, jobs: { ...ledger.jobs, [id]: job } }, runner, id, report, adapter, requestKey, now);
   if (!('body' in result) || job.sequence === previous.sequence) return result;
@@ -80,10 +88,46 @@ export function reportFabricWorkspaceJob(ledger: RunnerLedger, binding: LiveFabr
     state: job.state === 'succeeded' ? 'verified' : job.state === 'uncertain' ? 'uncertain' :
       report.phase === 'reconciled' ? 'cleaned_up' : report.phase === 'started' ? 'started' : 'running',
     ...(job.state === 'succeeded' ? { observedDigest: attempt.assignment.servicePlanDigest } : {}) };
-  const accepted = recordFabricPlacement(ledger.managed.placements, binding, event,
+  const accepted = recordFabricPlacement(placements, binding, event,
     event.state === 'verified' || event.state === 'cleaned_up', now);
   if (!('body' in accepted)) return accepted;
   if (event.state === 'cleaned_up') job.state = 'cancelled';
   ledger.jobs[id] = job;
   return result;
+}
+
+/** Keep retained workspace operations on their verified fleet reservation, including rollback. */
+export function queueFleetWorkspaceSuccessor(ledger: RunnerLedger, job: Parameters<typeof queueRunnerJob>[1], adapterRevision: string,
+  now: number, runner: Model['ServerRunner'] | undefined) {
+  const { managed } = ledger;
+  const fleet = managed.sharedFleet;
+  if (!fleet) return;
+  const workload = fleet.workloads[job.spokeId];
+  const current = workload && fleet.placements[workload.operationId];
+  const { action, installer, placement, integrationDigest, origins, recoveryPoint } = job.reviewed;
+  if (!current?.verified || current.review.subject.kind !== 'workspace' || !job.expected || !runner || action === 'launch' ||
+      current.attempt?.assignment.placementId !== placement.placementId) return;
+  const host = projectFleetServer(fleet, managed, runner.id, now);
+  if (host?.state !== 'ready' || host.bindingRevision !== runner.bindingRevision) return;
+  const subject = { ...current.review.subject, packageReleaseId: installer.packageReleaseId };
+  const historical = action === 'rollback' && Object.values(fleet.placements).find(row => row.verified &&
+    row.attempt?.assignment.placementId === placement.placementId && runnerDocumentDigest(row.pin) === runnerDocumentDigest(installer.pin));
+  if (action === 'rollback' && !historical) return;
+  const servicePlanDigest = historical ? historical.review.servicePlanDigest :
+    runnerDocumentDigest([installer, subject, current.review.serviceNames, origins, current.review.resources]);
+  const review = { ...current.review, fabricRevision: fleet.revision, subject, integrationDigest, servicePlanDigest,
+    candidates: [{ runnerId: runner.id, bindingRevision: runner.bindingRevision, state: 'eligible' as const }] };
+  // Prepare on a copy so a failed reservation never leaves an executable unfenced job.
+  const prepared = { ...ledger, jobs: { ...ledger.jobs } };
+  const work = queueRunnerJob(prepared, job, adapterRevision, now, runner);
+  if (!work) return;
+  const queued = submitFleetOffer(fleet, fleet.owner, { delegationId: fleet.id, operationId: job.operationId, workloadId: job.spokeId,
+    planDigest: job.planDigest, servicePlanDigest, requirements: review.resources, desiredPin: installer.pin,
+    successor: { action, placementId: placement.placementId, predecessorPlanDigest: current.planDigest } }, review, now, undefined,
+  { spokeId: job.spokeId, approvalId: job.approvalId, adapterRevision, installer, origins: { [runner.id]: origins },
+    change: { action, expected: job.expected, ...(recoveryPoint ? { recoveryPoint } : {}) } });
+  if (!('body' in queued)) return;
+  work.fabricPlacement = true;
+  ledger.jobs[job.id] = work;
+  return work;
 }
