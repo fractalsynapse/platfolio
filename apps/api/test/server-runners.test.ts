@@ -707,6 +707,14 @@ test('a spoke owner approves one exact batch and observes both signed certificat
   const dnsBytes = await readFile(join(fixture, dnsPackage.file));
   const dns = await inspectIntegrationTarball({ name: '@platfolio/cloudflare', version: '1.0.0' }, dnsBytes, dnsPackage.integrity);
   const server = await serverAdapter(publisher, 'exit 0\n');
+  const database = process.env.PLATFOLIO_DB_URL;
+  const previousSchema = process.env.PLATFOLIO_DB_SCHEMA;
+  const previousMigrate = process.env.PLATFOLIO_DB_MIGRATE;
+  const schema = 'certificate_spoke_' + randomUUID().replaceAll('-', '');
+  if (database) {
+    process.env.PLATFOLIO_DB_SCHEMA = schema;
+    process.env.PLATFOLIO_DB_MIGRATE = 'true';
+  }
   const config = configFromEnv(env);
   let fixtureStore!: Pick<Store, 'serverRunners'>;
   let native!: Model['ServerRunnerNativePackage'];
@@ -730,7 +738,14 @@ test('a spoke owner approves one exact batch and observes both signed certificat
       }
     },
   }, productGateway(config, env, request)]);
-  t.after(() => gateway.stop());
+  t.after(async () => {
+    await gateway.stop();
+    if (database) await dropSchema(database, schema);
+    if (previousSchema === undefined) delete process.env.PLATFOLIO_DB_SCHEMA;
+    else process.env.PLATFOLIO_DB_SCHEMA = previousSchema;
+    if (previousMigrate === undefined) delete process.env.PLATFOLIO_DB_MIGRATE;
+    else process.env.PLATFOLIO_DB_MIGRATE = previousMigrate;
+  });
   assert.ok(connection);
   const http = 'http://127.0.0.1:' + gateway.address.port;
   const client = createProductClient({ baseUrl: http + '/api/v2' });

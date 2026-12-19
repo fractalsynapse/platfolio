@@ -165,8 +165,9 @@ export function approvedProductContribution(contract: ProductContract, owner: st
   const cli = Object.values(contract.api['x-design']?.runtimeContributions?.cli ?? {}).find(value =>
     typeof value === 'object' && value !== null && 'package' in value && value.package === owner) as
     { namespace: string; package: string; commands: string[]; policy: string } | undefined;
-  if (cli && (cli.namespace !== 'runner' || !Array.isArray(cli.commands) ||
-      new Set(cli.commands).size !== cli.commands.length || cli.commands.some(name => !/^runner(?:\.[a-z][a-z0-9-]*)+$/.test(name)))) {
+  if (cli && (!/^[a-z][a-z0-9-]*$/.test(cli.namespace) || !Array.isArray(cli.commands) ||
+      new Set(cli.commands).size !== cli.commands.length || cli.commands.some(name => typeof name !== 'string' ||
+        !name.startsWith(cli.namespace + '.') || !/^[a-z][a-z0-9-]*(?:\.[a-z][a-z0-9-]*)+$/.test(name)))) {
     throw new Error(owner + ' declares invalid CLI command IDs');
   }
   const canonical = JSON.stringify({ base: contract.base, routes, schemas, tools, ...(cli ? { cli } : {}) }, (_key, value) =>
