@@ -8,7 +8,7 @@ import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '../fleet/
 import { ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startManagedServerEngine, startServerEngine } from './engine.ts';
-import { engineRequest, enrollmentPath, runnerHttp, type Model } from './http.ts';
+import { engineRequest, enrollmentPath, FleetHttpError, runnerHttp, type Model } from './http.ts';
 import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { installDiscoveredRunner, pollDiscoveredRunner, RunnerDiscoveryError } from './discovery.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
@@ -185,7 +185,8 @@ async function main([command, ...args]: string[]) {
 void main(process.argv.slice(2)).catch(error => {
   // Expose curated CLI errors only. Parser, HTTP and Docker errors can include privileged values.
   const message = error instanceof Error ? error.message : '';
-  console.error(error instanceof ServerCertificateError || error instanceof RunnerDiscoveryError || /^(Use |Run |Configure |Complete |Enter |The setup code|Runner registration|Local runner|Register )[^\r\n]{0,200}$/.test(message)
+  console.error(error instanceof ServerCertificateError || error instanceof RunnerDiscoveryError || error instanceof FleetHttpError ||
+    /^(Use |Run |Configure |Complete |Enter |The setup code|Runner registration|Local runner|Register )[^\r\n]{0,200}$/.test(message)
     ? message : 'Server runner setup failed. Check the host configuration and service status.');
   process.exitCode = 1;
 });

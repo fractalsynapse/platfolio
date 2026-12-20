@@ -26,8 +26,11 @@ export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope,
     .filter(row => row.delegationId === intent.delegationId).map(({ id }) => id).slice(0, 100) : [];
   let ingress: ReturnType<typeof ingressCandidate>;
   if (intent.action === 'configure_ingress') {
-    ingress = managed && intent.workspaceIngress && ingressCandidate(fleet, managed, intent.workspaceIngress.workspaceDomain, now);
-    if (!ingress) blockers.push({ code: 'verification_required', message: 'Update an approved runner and select a private suffix within the reviewed TLS zone.' });
+    ingress = managed && intent.workspaceIngress && ingressCandidate(fleet, managed, intent.workspaceIngress.workspaceDomain, now,
+      intent.workspaceIngress.floatingAddress);
+    if (!ingress) blockers.push({ code: 'verification_required', message: intent.workspaceIngress?.floatingAddress ?
+      'Verify three approved runners on the same private subnet and enter a reserved address in that subnet and a suffix within the reviewed TLS zone.' :
+      'Update an approved runner and select a private suffix within the reviewed TLS zone.' });
   } else if (intent.action === 'offer_delegation') {
     if (!intent.consumer || same(intent.consumer, actor) || Object.values(fleet.delegations).some(row =>
       row.state !== 'revoked' && same(row.consumer, intent.consumer))) return;
@@ -44,7 +47,7 @@ export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope,
   const result = { planId, fleetId: fleet.id, revision: fleet.revision, intent, affectedWorkloads, blockers,
     ...(release ? { release } : {}), ...(ingress ? { workspaceIngress: ingress.view } : {}) };
   return { ...result, detailsDigest: runnerDocumentDigest(ingress ? [result, ingress.gatewayId,
-    ingress.runner.receipt.bindingRevision, ingress.policy, managed?.tls?.revision] : result) };
+    ingress.runner.receipt.bindingRevision, ingress.policy, managed?.tls?.revision, ...(ingress.floating ? [ingress.floating] : [])] : result) };
 }
 
 export function applyFleetReview(managed: ManagedServerRunners, actor: Scope, review: Review, issuerKey?: KeyObject, now = Date.now()) {

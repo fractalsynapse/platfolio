@@ -15,9 +15,13 @@ export async function readIngressCertificate(settings: Pick<ServerConfig, 'domai
     } finally { await descriptor.close(); }
   }
   const [cert, key] = await Promise.all([material(settings.certificate), material(settings.certificateKey, true)]);
+  return checkIngressCertificate(settings.domain, cert, key);
+}
+
+export function checkIngressCertificate(domain: string, cert: Buffer, key: Buffer) {
   const leaf = new X509Certificate(cert);
   const now = Date.now();
-  if (!leaf.checkHost('platfolio-check.' + settings.domain, { subject: 'never' }) ||
+  if (!leaf.checkHost('platfolio-check.' + domain, { subject: 'never' }) ||
       Date.parse(leaf.validFrom) > now || Date.parse(leaf.validTo) <= now || !leaf.checkPrivateKey(createPrivateKey(key))) {
     throw new ServerCertificateError('Check that the wildcard TLS certificate is current and matches the private key.');
   }

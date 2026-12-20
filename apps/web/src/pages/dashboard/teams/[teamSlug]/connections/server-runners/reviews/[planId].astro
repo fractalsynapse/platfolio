@@ -27,6 +27,10 @@ const gateway = details.intent.action === 'configure_ingress' && !plan.blockers.
     .catch(() => undefined)
   : undefined;
 const record = details.workspaceIngress?.dnsRecord;
+const members = details.workspaceIngress?.failover?.members;
+const inventory = members ? await client.GET('/extensions/server/teams/{teamId}/fleet', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).then(result => result.data?.servers).catch(() => undefined) : undefined;
 const gatewayLink = base + '/rollouts/' + encodeURIComponent(planId) + '/targets/' + encodeURIComponent(planId);
 let error: string | undefined;
 if (Astro.request.method === 'POST' && !plan.blockers.length) {
@@ -59,6 +63,8 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
       {record && <div><dt>Private DNS record</dt><dd><code class="workspace-wrap-code">
         {[record.name, record.type, record.value].join(' ')}
       </code></dd></div>}
+      {members && <div><dt>Discovered gateway members</dt>
+        <dd>{members.map(member => inventory?.find(server => server.id === member.runnerId)?.hostname ?? member.runnerId).join(', ')}</dd></div>}
       <div><dt>Affected workloads</dt><dd>{details.affectedWorkloads.length}</dd></div>
     </WorkspaceFacts>
     {error && <p class="workspace-error" role="alert">{error}</p>}

@@ -10,15 +10,17 @@ interface Props {
   revision?: number | undefined;
   enrollment?: Model['SharedServerFleet']['enrollment'];
   ingress?: Model['SharedServerFleet']['workspaceIngress'];
+  servers: Model['SharedServerFleetServer'][];
   configureIngress: boolean;
   base: string;
 }
-const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base } = Astro.props;
+const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base, servers } = Astro.props;
 const dnsRecord = ingress?.dnsRecord && [ingress.dnsRecord.name, ingress.dnsRecord.type, ingress.dnsRecord.value].join(' ');
 const rolloutId = ingress?.firstBlocker?.resource && encodeURIComponent(ingress.firstBlocker.resource);
 const ingressStatus = { pending_dns: 'Waiting for private DNS', pending_tls: 'Waiting for gateway TLS',
   verifying: 'Verifying', ready: 'Ready', degraded: 'Needs attention' };
 const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
+const failoverStatuses = { preparing: 'Preparing gateways', protected: 'Failover ready', degraded: 'Redundancy degraded' };
 ---
 {configureIngress && <section class="workspace-block workspace-full">
   <h2>Private ingress</h2>
@@ -26,6 +28,19 @@ const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active',
     {ingress ? <>
       <p><strong>{ingress.workspaceDomain}</strong> <StatusChip tone={ingress.state === 'ready' ? 'success' : 'info'}>{ingressStatus[ingress.state]}</StatusChip></p>
       {ingress.firstBlocker && <p role="status">{ingress.firstBlocker.message}</p>}
+      {ingress.failover && <section aria-label="Gateway failover">
+        <h3>Gateway failover <StatusChip tone={ingress.failover.state === 'protected' ? 'success' : 'info'}>
+          {failoverStatuses[ingress.failover.state]}</StatusChip></h3>
+        {ingress.failover.firstBlocker && ingress.failover.firstBlocker.message !== ingress.firstBlocker?.message &&
+          <p role="status">{ingress.failover.firstBlocker.message}</p>}
+        <ul>{ingress.failover.members.map(({ runnerId }) => {
+          const runner = servers.find(server => server.id === runnerId);
+          const evidence = runner?.proxy?.workspaceIngress;
+          return <li>{runner?.hostname ?? runnerId} · {ingress.failover!.activeRunnerId === runnerId ? 'Active' :
+            runner?.state === 'offline' ? 'Offline' : evidence?.revision === ingress.revision &&
+            evidence?.floating?.state === 'standby_ready' ? 'Standby ready' : 'Checking readiness'}</li>;
+        })}</ul>
+      </section>}
       {dnsRecord && <>
         <p>Add this one wildcard record to your private DNS resolver.</p>
         <p><code class="workspace-wrap-code">{dnsRecord}</code></p>
@@ -38,12 +53,17 @@ const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active',
       </>}
     </> : <p>Use one private address suffix for workspaces deployed anywhere on the fleet.</p>}
     {ingress?.state === 'ready' && <p>Private DNS and HTTPS verified.</p>}
-    {(!ingress || ingress.state === 'degraded') && <form method="post" class="workspace-form">
+    {(!ingress || !ingress.failover || ingress.state === 'degraded') && <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Workspace DNS suffix
         <input name="workspaceDomain" type="text" required maxlength="190" value={ingress?.workspaceDomain}
           spellcheck="false" autocapitalize="none" placeholder="fleet.example.com" />
       </label>
+      <label>Reserved floating IP
+        <input name="floatingAddress" type="text" maxlength="45" value={ingress?.failover ? ingress.dnsRecord?.value : undefined}
+          required={Boolean(ingress?.failover)} spellcheck="false" autocapitalize="none" />
+      </label>
+      <p>Enter a reserved address on the shared runner LAN to enable automatic gateway failover.</p>
       <button type="submit" name="action" value="configure-ingress" class="button primary">Review private address</button>
     </form>}
   </div>

@@ -25,6 +25,9 @@
       <a href="#review" data-state="review">Placement review</a>
       <a href="#access" data-state="access">Fleet access</a>
       <a href="#ingress" data-state="ingress">Private ingress</a>
+      <a href="#failoverreview" data-state="failoverreview">Failover review</a>
+      <a href="#failoverblocked" data-state="failoverblocked">Standby blocked</a>
+      <a href="#failoveractive" data-state="failoveractive">Gateway takeover</a>
       <a href="#blocked" data-state="blocked">Update blocked</a>
       <a href="#verified" data-state="verified">Update verified</a>
     </nav>
@@ -151,6 +154,8 @@
       <article class="card">
         <h2>Workspace address</h2>
         <label class="field">Private DNS suffix <input type="text" value="fleet.treeseed.dev"></label>
+        <label class="field">Reserved floating IP <input type="text" placeholder="10.10.10.110"></label>
+        <p>Use an available private address on the shared runner LAN.</p>
         <div class="actions"><button class="button primary" type="button">Review ingress</button></div>
       </article>
       <article class="card">
@@ -159,6 +164,38 @@
         <dl><dt>Name</dt><dd><code>*.fleet.treeseed.dev</code></dd><dt>Type</dt><dd>A</dd><dt>Address</dt><dd><code>10.10.10.101</code></dd></dl>
         <div class="actions"><button class="button" type="button" data-copy-record>Copy record</button>
           <a class="button" href="#ingressready">Check private ingress</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="failoverreview" hidden>
+      <h1>Review private ingress</h1>
+      <article class="card">
+        <h2>Gateway failover</h2>
+        <dl><dt>Workspace suffix</dt><dd><code>fleet.treeseed.dev</code></dd>
+          <dt>Private DNS record</dt><dd><code>*.fleet.treeseed.dev A 10.10.10.110</code></dd>
+          <dt>Discovered gateway members</dt><dd>cp1, cp2 and cp3</dd></dl>
+        <p>Add the wildcard record to your private resolver, then verify the shared wildcard certificate.</p>
+        <div class="actions"><button type="button" class="button primary">Approve and apply</button>
+          <a class="button" href="#ingress">Back to private ingress</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="failoverblocked" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private ingress</h2><span class="status attention">Redundancy degraded</span></div>
+        <p class="notice attention">cp3 has not verified the fleet wildcard certificate.</p>
+        <dl><dt>Endpoint</dt><dd><code>fleet.treeseed.dev</code> · <code>10.10.10.110</code></dd>
+          <dt>cp1</dt><dd>Active · HTTPS verified</dd><dt>cp2</dt><dd>Standby ready</dd><dt>cp3</dt><dd>Waiting for certificate</dd></dl>
+        <a class="button" href="#readiness">Review certificate setup</a>
+      </article>
+    </section>
+    <section class="section" data-view="failoveractive" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private ingress</h2><span class="status success">HTTPS verified</span></div>
+        <p>cp2 took over the fleet address after cp1 became unavailable.</p>
+        <dl><dt>Endpoint</dt><dd><code>fleet.treeseed.dev</code> · <code>10.10.10.110</code></dd>
+          <dt>cp2</dt><dd>Active</dd><dt>cp3</dt><dd>Standby ready</dd><dt>cp1</dt><dd>Offline</dd></dl>
+        <a class="button" href="#inventory">View servers</a>
       </article>
     </section>
     <section class="section" data-view="ingressready" hidden>

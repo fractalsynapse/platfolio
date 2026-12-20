@@ -16,8 +16,26 @@ type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Update = NonNullable<Model['SharedServerFleetObservation']['update']>;
 type Native = Model['ServerRunnerNativePackage'];
 const systemctl = '/usr/bin/systemctl';
+const installedRunner = '/usr/bin/platfolio-server-runner';
 const services = ['platfolio-server-engine.service', 'platfolio-server-runner-enrollment.service'];
 const data = paths.updater;
+
+async function initialInstalledRelease(spec: SpecDocument, native: Native): Promise<FleetUpdaterState['installed']> {
+  // Publisher migration runs the candidate as the updater before installing its package.
+  const installed = await execute(installedRunner, ['--version'], { timeout: 10_000 });
+  const version = /^platfolio-server-runner (\d+\.\d+\.\d+)$/.exec(installed.stdout.trim())?.[1];
+  if (!version) throw new Error('The installed Server runner version could not be read');
+  let proxyDigest = serverProxyImage.split('@')[1]!;
+  if (version !== runnerVersion) {
+    const proxy: unknown = JSON.parse(await engineRequest('/proxy'));
+    if (!validateAgainst(spec, { $ref: '#/components/schemas/SharedServerFleetProxyObservation' }, proxy).ok) {
+      throw new Error('The installed Server proxy could not be read');
+    }
+    proxyDigest = (proxy as Model['SharedServerFleetProxyObservation']).imageDigest;
+  }
+  return { native, release: { version, proxyDigest, integrationReleaseId: native.integrationReleaseId,
+    bundleDigest: native.bundleDigest, nativeDescriptorDigest: native.descriptorDigest, protocol: native.protocol } };
+}
 
 /** Local root service. The issuer can assign verified packages but has no package-manager or shell endpoint. */
 export async function updateFleetRunner(spec: SpecDocument) {
@@ -33,13 +51,10 @@ export async function updateFleetRunner(spec: SpecDocument) {
 
   await secureDirectory(data);
   const journal = join(data, 'state.json');
-  let state: FleetUpdaterState = await readFile(journal, 'utf8').then(value => JSON.parse(value) as FleetUpdaterState, (error: NodeJS.ErrnoException) => {
+  const savedState = await readFile(journal, 'utf8').then(value => JSON.parse(value) as FleetUpdaterState, (error: NodeJS.ErrnoException) => {
     if (error.code !== 'ENOENT') throw error;
-    return { generation: 0, installed: { native: initial, release: {
-      integrationReleaseId: initial.integrationReleaseId, version: runnerVersion, bundleDigest: initial.bundleDigest,
-      nativeDescriptorDigest: initial.descriptorDigest, proxyDigest: serverProxyImage.split('@')[1]!, protocol: initial.protocol,
-    } } } satisfies FleetUpdaterState;
   });
+  let state: FleetUpdaterState = savedState ?? { generation: 0, installed: await initialInstalledRelease(spec, initial) };
 
   const origin = new URL(initial.artifact);
   origin.pathname = origin.pathname.split('/').slice(0, -2).join('/') + '/';
@@ -62,6 +77,13 @@ export async function updateFleetRunner(spec: SpecDocument) {
       return undefined;
     });
   let current = saved?.assignmentId === assignment.id ? saved : undefined;
+  // The old bootstrap persisted its rejected first report before the issuer saw draining.
+  if (!savedState && current?.phase.state === 'draining' && current.phase.sequence === 1 &&
+      current.observation.artifactDigest === state.installed.native.artifactDigest &&
+      current.observation.installedRelease.integrationReleaseId === state.installed.release.integrationReleaseId &&
+      current.observation.installedRelease.version !== state.installed.release.version) {
+    current = undefined;
+  }
 
   const artifactPath = (pkg: Native) => join(data, pkg.artifactDigest.slice(7) + (pkg.platform.startsWith('debian-') ? '.deb' : '.rpm'));
   const sample = runnerCapacity('/var/lib', nvidiaRunnerGpus);
@@ -107,7 +129,7 @@ export async function updateFleetRunner(spec: SpecDocument) {
     retain: async pkg => { await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers)); },
     install,
     healthy: async installed => {
-      const version = await execute('/usr/bin/platfolio-server-runner', ['--version'], { timeout: 10_000 });
+      const version = await execute(installedRunner, ['--version'], { timeout: 10_000 });
       if (version.stdout.trim() !== 'platfolio-server-runner ' + installed.release.version) return false;
       const nativeContract = await loadRunnerContract();
       if (nativeContract['x-design']?.runtimeContributions?.cli?.server) {

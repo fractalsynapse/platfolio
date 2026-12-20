@@ -74,4 +74,6 @@ case "$(systemctl show --property=ActiveState --value platfolio-server-updater.s
   *) fail 'The current updater is busy. Wait for it to finish, then run this migration again.' ;;
 esac
 "$runner" prepare-native-publisher-migration "$issuer_api" "$previous_key" "$replacement_key"
+systemctl start "$timer" || fail 'The publisher was verified, but the fleet updater timer could not start.'
+resume_timer=no
 printf '%s\n' 'Publisher verified. The runner will use its existing fleet approval to apply the assigned release.'

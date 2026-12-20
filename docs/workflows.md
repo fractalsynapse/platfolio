@@ -86,6 +86,12 @@ the private resolver and verify ingress TLS. Launch private Platfolio shows the
 verified release and stable workspace addresses. When the gateway or manifest is
 waiting on evidence, the launch review identifies the first blocker.
 
+To add [automatic gateway failover](design/31-server-runner-fabric.md#proposed-automatic-private-ingress-failover),
+review a reserved floating IP and the discovered gateway members in **Fleet access**.
+Point the fleet wildcard at that IP, then verify gateway TLS and standby readiness.
+An eligible standby takes over the same endpoint automatically. Check the active
+gateway and any degraded redundancy from the same page.
+
 The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-shared-server-fleet) gives one inventory to a fleet owner and lets authorized hubs and spokes place workloads in it. Owners review one-use enrollment and fleet access in the browser. Workload placement uses fresh capacity and one fenced reservation across participating installations. A Marketplace activation assigns a native update to each server, and the separate proxy keeps its last verified configuration during runner recovery.
 
 The [runner sign-in proposal](design/31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal)

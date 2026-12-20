@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { gatewayLease } from '../src/runner/gateway-lease.ts';
+import { renderGatewayVrrp } from '../src/runner/gateway-vrrp.ts';
+import { ingressInterface } from '../src/runner/ingress-network.ts';
+import { sameIngressSubnet } from '../src/fleet/workspace-ingress.ts';
+import { renderProxyConfiguration, type WorkspaceProxy } from '../src/runner/compose-proxy.ts';
+
+test('three gateway candidates use only the verified shared LAN for VRRP', () => {
+  const lan = { name: 'lan0', address: '10.21.0.5', prefixLength: 24 };
+  const observation = { address: lan.address, family: 'IPv4' as const, internal: false,
+    cidr: '10.21.0.5/24', mac: '02:00:00:00:00:01', netmask: '255.255.255.0' };
+  assert.deepEqual(ingressInterface(lan.address, { lan0: [observation] }), lan);
+  assert.equal(ingressInterface(lan.address, { lan0: [observation], alias: [observation] }), undefined);
+  assert.equal(sameIngressSubnet(lan.address, '10.21.0.99', 24), true);
+  assert.equal(sameIngressSubnet(lan.address, '10.22.0.99', 24), false);
+  assert.equal(sameIngressSubnet(lan.address, '10.21.0.255', 24), false);
+
+  const plan = { directory: '/var/lib/platfolio-server-engine/vrrp', network: lan, address: '10.21.0.99',
+    peers: ['10.21.0.6', '10.21.0.7'], router: 62, priority: 150 };
+  const rendered = renderGatewayVrrp(plan);
+  assert.match(rendered, /check_unicast_src/);
+  assert.match(rendered, /nopreempt/);
+  assert.match(rendered, /no_virtual_ipaddress/);
+  assert.doesNotMatch(rendered, /10\.21\.0\.99/);
+  assert.throws(() => renderGatewayVrrp({ ...plan, peers: ['10.21.0.6', '10.22.0.7'] }));
+  assert.throws(() => renderGatewayVrrp({ ...plan, network: { ...lan, name: 'lan0\nnotify' } }));
+});
+
+test('a rival cannot enter the gateway epoch before the preceding lease expires', async () => {
+  let clock = 0, sequence = 0, revision = 0, reachable = true;
+  const grants = new Map<string, number>();
+  let active: { value: string; expires: number } | undefined;
+  function rpc(path: string, body: object) {
+    if (!reachable) return Promise.reject(new Error('quorum unavailable'));
+    if (path === '/v3/lease/grant') {
+      const ID = String(++sequence);
+      grants.set(ID, clock + 15_000);
+      return Promise.resolve({ ID, TTL: '15' });
+    }
+    if (active && active.expires <= clock) active = undefined;
+    const { compare: [predicate], success: [{ request_put: put }] } = body as {
+      compare: [{ target: 'VALUE' | 'VERSION'; value?: string }];
+      success: [{ request_put: { value: string; lease: string } }];
+    };
+    const succeeds = predicate.target === 'VALUE' ? active?.value === predicate.value : !active;
+    if (succeeds) active = { value: put.value, expires: grants.get(put.lease)! };
+    return Promise.resolve({ succeeded: succeeds, header: { revision: String(++revision) } });
+  }
+  const first = gatewayLease(rpc, () => clock);
+  const second = gatewayLease(rpc, () => clock);
+  const firstGrant = await first();
+  assert.deepEqual(firstGrant, { deadline: 9000, epoch: 1 });
+  assert.equal(await second(), undefined);
+  clock = 1000;
+  assert.equal((await first())?.epoch, firstGrant.epoch);
+  reachable = false;
+  await assert.rejects(first(), /quorum unavailable/);
+  reachable = true;
+  clock = 15_999;
+  assert.equal(await second(), undefined);
+  clock = 16_000;
+  const moved = await second();
+  assert.ok(moved && moved.epoch > firstGrant.epoch);
+  assert.equal(await first(), undefined);
+});
+
+test('Caddy binds the VIP only when a reviewed gateway has a verified wildcard', () => {
+  const render = (workspace: WorkspaceProxy) => renderProxyConfiguration('10.21.0.5', 443, 'cp1.example.test', [], '1'.repeat(64), undefined, workspace);
+  const workspace = { domain: 'fleet.example.test', role: 'gateway' as const, certificateId: '2'.repeat(64) };
+  assert.deepEqual(render(workspace).apps.http.servers.fleet.listen, ['10.21.0.5:443']);
+  const candidate = render({ ...workspace, virtualAddress: '10.21.0.99' });
+  assert.deepEqual(candidate.apps.http.servers.fleet.listen, ['10.21.0.5:443', '10.21.0.99:443']);
+  assert.throws(() => render({ ...workspace, role: 'backend', virtualAddress: '10.21.0.99' }));
+  assert.throws(() => render({ ...workspace, virtualAddress: '8.8.8.8' }));
+});

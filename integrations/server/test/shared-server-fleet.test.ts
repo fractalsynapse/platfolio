@@ -77,6 +77,80 @@ function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   return { fleet, state };
 }
 
+test('floating ingress preserves one DNS target across ownership epochs and protects gateway updates', async t => {
+  const { fleetPeerName, fleetPeerPort } = await import('../src/fleet/fleet-peer-trust.ts');
+  const { fleet, state } = enrolled();
+  state.sharedFleet = fleet;
+  state.tls = { scope: hub, revision: 1, dnsChoices: [], defaultPreference: {
+    mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key',
+  } };
+  const rollout = fleet.rollouts[fleet.desiredRolloutId!]!;
+  rollout.desired = { ...rollout.desired, workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'] };
+  const members = [runnerId, randomUUID(), randomUUID()];
+  const instant = Date.now();
+  const runner = state.runners[runnerId]!;
+  const fixture = await mkdtemp(join(tmpdir(), 'platfolio-floating-ingress-'));
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  for (const [index, id] of members.entries()) {
+    const privateAddress = '10.0.0.' + (10 + index);
+    const hostname = 'cp' + (1 + index) + '.example';
+    const row = structuredClone(runner);
+    row.host = { ...row.host, hostname };
+    row.receipt.runnerId = id;
+    row.target.privateAddress = privateAddress;
+    state.runners[id] = row;
+    const certificateFile = join(fixture, id + '.pem');
+    const serverName = fleetPeerName(id);
+    execFileSync('/usr/bin/openssl', ['req', '-new', '-newkey', 'ed25519', '-nodes', '-x509', '-days', '1',
+      '-subj', '/CN=' + serverName, '-addext', 'subjectAltName=DNS:' + serverName + ',IP:' + privateAddress,
+      '-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=serverAuth,clientAuth',
+      '-keyout', join(fixture, id + '.key'), '-out', certificateFile], { stdio: 'ignore' });
+    const leaf = new X509Certificate(await readFile(certificateFile));
+    const peer = { runnerId: id, bindingRevision: 1, endpoint: 'https://' + privateAddress + ':' + fleetPeerPort,
+      serverName, certificate: leaf.raw.toString('base64') };
+    assert.equal(observeFleetRunner(fleet, state, id, { ...observation(previous, instant), peer,
+      ingressNetwork: { address: privateAddress, prefixLength: 24 } }, false, instant).status, 200);
+  }
+  const intent = { action: 'configure_ingress', expectedRevision: fleet.revision,
+    workspaceIngress: { workspaceDomain: 'fleet.example.test', floatingAddress: '10.0.0.50' } } as const;
+  const id = randomUUID();
+  assert.ok(reviewFleetChange(fleet, hub, id, { ...intent, workspaceIngress: { ...intent.workspaceIngress,
+    floatingAddress: '10.1.0.50' } }, state, instant)?.blockers.length);
+  const plan = reviewFleetChange(fleet, hub, id, intent, state, instant)!;
+  assert.deepEqual(plan.workspaceIngress?.failover?.members.map(member => member.runnerId), members);
+  const { privateKey } = generateKeyPairSync('ed25519');
+  assert.equal(applyFleetReview(state, hub, plan, privateKey, instant).status, 200);
+  const revision = fleet.workspaceIngress!.revision;
+  for (const member of members) {
+    assert.equal(fleetPeerConfiguration(fleet, state, member, instant)?.workspaceIngress?.floating?.address, '10.0.0.50');
+  }
+  function report(runner: string, stateName: 'active' | 'standby_ready', epoch?: number) {
+    const prior = fleet.observations[runner]!;
+    const ingress = { revision, dns: stateName === 'active' ? 'verified' : 'pending', https: 'verified',
+      floating: { state: stateName, routesRevision: revision, leafDigest: digest('a'),
+        ...(epoch === undefined ? {} : { ownershipEpoch: epoch }) } } as const;
+    assert.equal(observeFleetRunner(fleet, state, runner, { ...prior, proxy: { ...prior.proxy, workspaceIngress: ingress } },
+      false, instant).status, 200);
+  }
+  report(members[0]!, 'active', 5);
+  report(members[1]!, 'standby_ready');
+  report(members[2]!, 'standby_ready');
+  const before = projectWorkspaceIngress(fleet, state, instant, true)!;
+  assert.equal(before.failover?.state, 'protected');
+  assert.equal(before.failover?.activeRunnerId, members[0]);
+  report(members[1]!, 'active', 6);
+  const after = projectWorkspaceIngress(fleet, state, instant, true)!;
+  assert.deepEqual(after.dnsRecord, before.dnsRecord);
+  assert.equal(after.state, 'ready');
+  assert.equal(after.failover?.activeRunnerId, members[1]);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.failover, undefined);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.dnsRecord, undefined);
+  report(members[0]!, 'standby_ready');
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  assert.ok(issueFleetUpdate(fleet, state, members[2]!, instant));
+  assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
+});
+
 test('certificate batches coalesce across restart and require a verified replacement under the reviewed binding', () => {
   const { state } = enrolled(spoke);
   const runner = state.runners[runnerId]!;

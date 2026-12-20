@@ -1,0 +1,13 @@
+[Unit]
+Description=Install the native Platfolio fleet gateway tools
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/libexec/platfolio-server-runner/install-vrrp-tools
+TimeoutStartSec=4min
+NoNewPrivileges=true
+ProtectHome=true
+PrivateTmp=true
