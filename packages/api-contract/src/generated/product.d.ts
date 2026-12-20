@@ -2794,7 +2794,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a private zero-argument fleet installer
-         * @description Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted native distribution for seven days from issuance. A deliberate replacement fences the expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity, and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
+         * @description Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted native distribution for seven days from issuance. A deliberate replacement from Fleet access fences the expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity, and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
          */
         post: operations["prepareSharedServerFleetInstaller"];
         delete?: never;

@@ -114,7 +114,8 @@ bindings:
       installers retain their one-use credential. Registered key proof is required for readiness, DNS challenges, placement
       offers, claims and progress. Installer preparation, replacement, download and enrollment have no MCP tool.
       The owner-scoped inventory may return the current enrollment deadline and generation without access material.
-      The fixed browser download filename carries no generation information and adds no MCP tool.
+      The fixed installer filename on Server runners and enrollment grant replacement on Fleet access are browser
+      controls and add no MCP tool.
   browserOnly:
     - listSharedServerFleetDelegationOffers
     - prepareSharedServerFleetInstaller

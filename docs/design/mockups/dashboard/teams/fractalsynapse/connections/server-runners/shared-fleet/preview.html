@@ -17,7 +17,7 @@
       <a href="#inventory" data-state="inventory">Inventory</a>
       <a href="#install" data-state="install">Installer</a>
       <a href="#installerexpired" data-state="installerexpired">Enrollment expired</a>
-      <a href="#installerreplace" data-state="installerreplace">Replace installer</a>
+      <a href="#installerreplace" data-state="installerreplace">Replace enrollment grant</a>
       <a href="#registrationblocked" data-state="registrationblocked">Registration blocked</a>
       <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
@@ -60,7 +60,7 @@
         <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
         <p><code>sudo sh ./platfolio-runner-installer.sh</code></p>
         <p>Accepts new registrations until December 26, 2026 at 16:00 UTC. Two hosts have registered.</p>
-        <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#installerreplace">Replace installer</a></div>
+        <div class="actions"><button class="button primary" type="button">Download installer</button></div>
       </article>
     </section>
     <section class="section" data-view="installerexpired" hidden>
@@ -72,10 +72,10 @@
       </article>
     </section>
     <section class="section" data-view="installerreplace" hidden>
-      <h1>Replace fleet installer</h1>
+      <h1>Replace enrollment grant</h1>
       <article class="card">
-        <p>The current installer will stop registering new hosts. Servers already approved and registrations awaiting approval keep their place.</p>
-        <div class="actions"><a class="button" href="#install">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
+        <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
+        <div class="actions"><a class="button" href="#access">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
       </article>
     </section>
     <section class="section" data-view="registrationblocked" hidden>
@@ -110,6 +110,10 @@
     </section>
     <section class="section" data-view="access" hidden>
       <h1>Fleet access</h1>
+      <article class="card"><h2>Runner enrollment</h2>
+        <p>Replace the grant if a copy of the installer was shared accidentally.</p>
+        <a class="button" href="#installerreplace">Replace enrollment grant</a>
+      </article>
       <article class="card"><div class="section-heading"><h2>Rehearsal spoke</h2><span class="status success">Active</span></div>
         <p>Workspace team · May place app environments</p>
         <div class="actions"><button class="button" type="button">Review revocation</button></div>

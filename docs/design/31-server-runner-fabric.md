@@ -35,11 +35,13 @@ registration per distinct runner key. Downloading another copy during an
 active enrollment window retains the grant and its existing deadline. Show
 the filename `platfolio-runner-installer.sh`, the seven-day deadline and the
 current registration count. The download and installation command use the
-same filename for every generation.
-**Replace installer** creates a new enrollment generation after owner
-confirmation and invalidates older files and unused challenges. A release
-activation change also fences old installer grants. Submitted registrations
-and approved hosts retain their original identities, TLS policy and work.
+same filename for every generation. Server runners has one **Download
+installer** action. Under **Fleet access**, the owner can **Replace
+enrollment grant** if a copy was shared accidentally. Confirmation
+invalidates older files and unused challenges and makes a current copy
+available. A release activation change also fences old installer grants.
+Submitted registrations and approved hosts retain their original identities,
+TLS policy and work.
 
 Keep issued credentials out of logs, URLs, MCP and inventory projections.
 Retain a verifier and exact grant metadata, including the issuer, owner team,
