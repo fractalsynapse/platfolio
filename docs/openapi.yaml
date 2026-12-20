@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.49
+  version: 0.1.50
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -13096,7 +13096,7 @@ components:
           type: array
           maxItems: 2
           uniqueItems: true
-          items: { type: string, enum: [ attested_workspace_manifest, shared_workspace_ingress ] }
+          items: { type: string, enum: [ attested_workspace_manifest, shared_workspace_ingress, floating_workspace_ingress ] }
           description: Capabilities advertised in the verified native distribution descriptor for this exact package.
         proxy:
           type: object
@@ -14058,21 +14058,55 @@ components:
             name: { type: string, maxLength: 253, pattern: '^\*\.[a-z0-9.-]+$' }
             type: { type: string, enum: [ A, AAAA ] }
             value: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
-          description: Owner-only. Copy one private wildcard record for the reviewed ingress gateway address.
+          description: Owner-only. Copy one private wildcard record for the reviewed endpoint. In floating mode its value remains constant across gateway transitions.
+        failover:
+          $ref: "#/components/schemas/SharedServerWorkspaceFailover"
+          description: Owner-only review and observed redundancy. Omit from delegated inventory and MCP results outside the fleet owner scope.
         observedAt: { $ref: "#/components/schemas/Timestamp" }
         firstBlocker: { $ref: "#/components/schemas/Issue" }
       description: Stable address for new placements. Resolve the DNS target from an already enrolled
-        gateway. Keep the applied binding through restart and workload relocation. Report observed DNS,
-        TLS, and private proxy readiness before offering new work. Retain earlier routes for existing placements.
+        gateway or the reviewed floating IP. Keep the shared suffix through restart and workload relocation.
+        In floating mode verify DNS, TLS and the active proxy against the exact reviewed VIP and member binding.
+        An unavailable standby alone does not make a verified active endpoint unavailable.
     SharedServerWorkspaceIngressIntent:
       type: object
       additionalProperties: false
       required: [ workspaceDomain ]
       properties:
         workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        floatingAddress:
+          $ref: "#/components/schemas/ServerRunnerPrivateAddress"
+          description: Reserved private VIP on the eligible runners' shared LAN. Use a different address from every discovered host address.
       description: A dedicated private workspace suffix within the approved DNS or certificate scope.
-        The owner supplies the suffix. Derive the gateway candidate from verified runner inventory and include
-        its exact binding and DNS record in the review digest. Changing the active binding requires a new review.
+        The owner supplies the suffix and the reserved address for automatic failover. Derive the three gateway
+        members from current approved discovery and include the exact bindings, VIP and DNS record in the review digest.
+        When floating ingress is applied, require an explicit floating address in future ingress reviews. Changing
+        the VIP, suffix or member set requires a new human approval. An active member transition within the reviewed
+        set is automatic. Requests without a floating address retain the existing single-gateway contract.
+    SharedServerWorkspaceFailover:
+      type: object
+      additionalProperties: false
+      required: [ state, members ]
+      properties:
+        state: { type: string, enum: [ preparing, protected, degraded ] }
+        members:
+          type: array
+          minItems: 3
+          maxItems: 3
+          uniqueItems: true
+          items:
+            type: object
+            additionalProperties: false
+            required: [ runnerId, bindingRevision ]
+            properties:
+              runnerId: { $ref: "#/components/schemas/Id" }
+              bindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        activeRunnerId: { $ref: "#/components/schemas/Id" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: Owner-scoped readiness of the three reviewed gateway members. Present the active runner only
+        with fresh local ownership and HTTPS evidence from the reviewed VIP. Redundancy is protected when the active
+        node and both standbys have verified Caddy, valid fleet TLS, matching routes and healthy local membership.
     SharedServerFleetDelegation:
       type: object
       additionalProperties: false
@@ -14160,6 +14194,18 @@ components:
             revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
             dns: { type: string, enum: [ pending, verified, failed ] }
             https: { type: string, enum: [ pending, verified, failed ] }
+            floating:
+              type: object
+              additionalProperties: false
+              required: [ state, routesRevision ]
+              properties:
+                state: { type: string, enum: [ active, standby_ready, blocked ] }
+                routesRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+                leafDigest: { $ref: "#/components/schemas/Digest" }
+                ownershipEpoch: { $ref: "#/components/schemas/ServerRunnerRevision" }
+              description: Public local readback. Active requires an unexpired exclusive ownership lease, observed
+                VIP on the reviewed interface and working HTTPS. Standby readiness requires the current routes,
+                matching TLS material and local quorum availability. Reject conflicting or stale evidence.
           description: Observed through the reviewed private resolver and proxy route. Fence by the exact
             ingress revision and runner binding. Report this evidence only after negotiating ingress support.
         firstBlocker: { $ref: "#/components/schemas/Issue" }
@@ -14547,8 +14593,20 @@ components:
             revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
             workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
             role: { type: string, enum: [ gateway, backend ] }
+            floating:
+              type: object
+              additionalProperties: false
+              required: [ address, prefixLength, members ]
+              properties:
+                address: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+                prefixLength: { type: integer, minimum: 1, maximum: 128 }
+                members: { $ref: "#/components/schemas/SharedServerWorkspaceFailover/properties/members" }
+              description: Exact reviewed LAN VIP and approved bindings for a gateway member. The signature binds
+                this revision to the recipient. Lease ownership and TLS material are exchanged on the private
+                peer network. This profile conveys no certificate key, DNS credential or lease.
           description: Applied private suffix and per-recipient ingress role. Send only to a compatible runner.
-            Gate the gateway public-facing listener on its local wildcard certificate. Backends accept the
+            All reviewed floating-IP members receive the gateway role and shared route table. Gate the gateway
+            listener on its local wildcard certificate and advertise the VIP only with exclusive ownership. Backends accept the
             scoped workspace hostname only over the authenticated peer listener on the assigned host.
         entries:
           type: array
@@ -14618,6 +14676,15 @@ components:
         peer:
           $ref: "#/components/schemas/SharedServerFleetPeer"
           description: Publish or rotate the local public peer identity. Verify the reported listener against approved discovery and the request signer.
+        ingressNetwork:
+          type: object
+          additionalProperties: false
+          required: [ address, prefixLength ]
+          properties:
+            address: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+            prefixLength: { type: integer, minimum: 1, maximum: 128 }
+          description: Machine-only LAN observation for the approved private listener. Resolve the interface
+            locally. Validate the prefix by family, match the approved address and reject ambiguous interfaces.
         capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
         proxy: { $ref: "#/components/schemas/SharedServerFleetProxyObservation" }
         artifactDigest: { $ref: "#/components/schemas/Digest" }

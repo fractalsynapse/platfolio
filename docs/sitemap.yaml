@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.26
+version: 0.1.27
 governance:
   state: locked
   approval:
@@ -486,7 +486,8 @@ routes:
       runner through its own exact download.
       Discovered, approved runners establish their private peer identity automatically.
       Show the single fleet ingress domain, readiness and first blocker. Owners can copy one private wildcard DNS record
-      and review changes under Fleet access. Delegated installations read the active domain and their allowed scope.
+      and review changes under Fleet access. When a floating IP is configured, show the active gateway and standby
+      readiness. Delegated installations read the active domain and their allowed scope.
       Link to Runner certificates.
   server-fleet-certificates:
     label: Runner certificates
@@ -543,9 +544,11 @@ routes:
       Revoke future use while preserving authorized placement and recovery evidence. The owning team can replace
       its active enrollment grant here after reviewing that older installer copies will stop enrolling new hosts.
       When the confirmed replacement requires fresh sign-in, return to Fleet access with the result and start the download.
-      The fleet owner reviews its shared workspace suffix and the discovered gateway. Show one private wildcard
-      record, DNS and TLS results, and the exact applied endpoint. Approval can continue through the existing
-      interactive plan and certificate consent pages. Existing placements retain the addresses they were reviewed with.
+      The fleet owner can review a reserved floating IP for its shared workspace suffix. Discover the eligible
+      gateway members and show the first blocker before approval. The review shows one private wildcard record,
+      the candidate bindings, and the TLS requirements. Reuse the interactive plan and certificate consent pages.
+      Keep the wildcard target and workspace URLs constant during automatic takeover. Show active gateway, protected
+      or degraded redundancy, and the next action for a failed DNS, certificate, network or membership check.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings

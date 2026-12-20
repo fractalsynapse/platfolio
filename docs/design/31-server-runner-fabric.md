@@ -224,6 +224,68 @@ native upgrade and both prerequisites before trying the first private workspace.
 
 [GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations) · [Verifier policy options](https://cli.github.com/manual/gh_attestation_verify)
 
+## Proposed automatic private ingress failover
+
+The Server integration keeps one workspace suffix and one reserved private
+virtual IP (VIP). In **Fleet access**, the owner enters the reserved IP.
+Select three compatible, approved runners on the shared LAN from current
+discovery. Bind the exact member and enrollment revisions, suffix, TLS policy,
+address and wildcard record to the existing interactive fleet review. Report
+an incompatible release, ambiguous interface, conflicting address, or
+unverified LAN reachability before enabling the VIP. VPN clients reach this
+LAN through their normal routing. Operator networks reserve and route the
+VIP and add the one wildcard record during setup.
+
+Each of the reviewed runners stages the same signed workspace routes and
+keeps its Caddy Compose service ready. The Server package installs and
+manages Keepalived locally. Use VRRP to move the address and announce the
+new link-layer destination. Gate advertisement on exclusive ownership
+from a local three-member quorum and verified Caddy, certificate and
+interface checks. Use a bounded lease and local fencing so a paused,
+partitioned or stale owner loses VIP service before a replacement claims
+it. Rendezvous, ownership and HTTPS forwarding stay on the private fleet.
+The owning Platfolio installation can be hosted on the same fleet.
+The recovered node rejoins as a standby after validating its local state.
+[VRRP specification](https://www.rfc-editor.org/rfc/rfc9568.html) · [Keepalived health tracking](https://keepalived.org/documentation/user-guide/configuration-synopsis/)
+
+Keep a single wildcard certificate for the ingress. The authorized issuance
+runner renews it through the configured certificate policy. Stage the exact
+leaf and key using authenticated, encrypted peer transfer restricted to the
+current approved gateway bindings. Keep private keys on those runners and
+keep provider grants in their existing installation-specific custody.
+Reload each proxy and verify the certificate identity before marking it
+eligible. Fence key delivery and address ownership when a member is
+revoked. The browser, API and MCP expose status and public evidence.
+
+An active gateway forwards over the existing authenticated proxy path to
+the workload's placement. Gateway takeover retains the stable URL and
+certificate. New requests reach healthy workloads after address
+convergence. Existing connections may reconnect, and recovering services
+or data from a failed workload host remains a separate operation.
+Retain single-gateway ingress through upgrade until a reviewed floating IP
+passes DNS, TLS and gateway checks. Preserve the existing URLs, placements,
+provider grants and enrollment. Subsequent automatic elections inside the
+reviewed member set require no browser approval. Review a changed VIP,
+suffix or member binding. Delegated owners retain domain and readiness reads.
+
+The [Fleet access mockups](mockups/README.md#shared-server-fleet-draft)
+show the VIP review, the first unavailable standby, and a verified takeover.
+The matched sitemap exposes these states under the existing Fleet access
+and Server runners routes. OpenAPI adds the reviewed VIP, member evidence
+and the versioned runner observation and route fields. MCP uses the existing
+read and preview tools. The runner package keeps the privileged local
+service, proxy and host checks behind the Server integration boundary.
+
+Test a three-host shared LAN locally before staging. Exercise Caddy
+failure, power loss, loss of quorum, owner pause and recovery, a revoked
+or replaced member, address conflict, stale routes and certificate changes.
+Verify that the live VIP has only one owner through each transition and
+that a healthy backend on another host serves the same hostname and
+certificate while the hub is unreachable. Measure interruption from a
+routed VPN client and confirm that permitted runner upgrades preserve
+ownership and quorum. Test retained single-gateway deployments and mixed
+versions before introducing the signed failover-capable release.
+
 ### Converge on the approved Server release
 
 Marketplace approval authorizes a signed release. The fleet owner's
