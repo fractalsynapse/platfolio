@@ -11,7 +11,7 @@ fail() {
 [ "$(id -u)" = 0 ] || fail 'Run the migration with sudo on the enrolled runner.'
 [ "$(uname -m)" = x86_64 ] && command -v dpkg-deb >/dev/null ||
   fail 'Use this migration download on an enrolled x86-64 DEB runner.'
-for tool in curl openssl flock; do
+for tool in openssl flock; do
   command -v "$tool" >/dev/null || fail "Install $tool before running the migration."
 done
 
@@ -37,12 +37,23 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-  --max-time 120 --max-filesize 134217728 --output "$work/runner.deb" "$package_url"
+bundle=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+package="$bundle/${package_url##*/}"
+if [ -e "$package" ] || [ -e "$package.sig" ]; then
+  [ -f "$package" ] && [ ! -L "$package" ] && [ -f "$package.sig" ] && [ ! -L "$package.sig" ] ||
+    fail 'Copy both the reviewed package and its detached signature alongside the migration script.'
+  head -c 134217729 -- "$package" > "$work/runner.deb"
+  head -c 65 -- "$package.sig" > "$work/runner.sig"
+else
+  command -v curl >/dev/null || fail 'Install curl or copy the signed migration bundle to this runner.'
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --max-time 120 --max-filesize 134217728 --output "$work/runner.deb" "$package_url"
+  curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+    --max-time 30 --max-filesize 64 --output "$work/runner.sig" "$package_url.sig"
+fi
 printf '%s  %s\n' "$package_sha" "$work/runner.deb" | sha256sum --check --status ||
   fail 'The native package digest differs from the reviewed release.'
-curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-  --max-time 30 --max-filesize 64 --output "$work/runner.sig" "$package_url.sig"
+[ "$(wc -c < "$work/runner.sig")" -eq 64 ] || fail 'The detached native signature has an unexpected size.'
 printf '\060\052\060\005\006\003\053\145\160\003\041\000' > "$work/publisher.der"
 printf '%s=' "$replacement_key" | tr '_-' '/+' | base64 --decode >> "$work/publisher.der"
 openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/publisher.der" \

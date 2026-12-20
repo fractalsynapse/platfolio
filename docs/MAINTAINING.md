@@ -721,9 +721,9 @@ If the previous native publisher is unavailable, prepare the exact signed
 replacement release and retain the old public publisher in hub admission.
 For an enrolled x86-64 DEB runner, prepare a local migration download with
 `pnpm exec tsx scripts/prepare-server-publisher-migration.ts SIGNED_ASSETS VERSION ISSUER_API OLD_PUBLIC_KEY_FILE OUTPUT`.
-Supply the script and its verified SHA-256 to the host owner. Run it locally
-with sudo after the artifacts are available and before the fleet assigns the
-new release. It checks the package signature and exact digest, adds the new
+Supply the script and its verified SHA-256 to the host owner. Bundle the
+reviewed DEB and detached signature alongside the script for offline
+preparation. Run it locally with sudo before the fleet assigns the new release. It checks the package signature and exact digest, adds the new
 public key beside the existing trust, and prepares the updater to verify both
 the candidate and the retained rollback package. The signed fleet assignment
 still gates installation. The regular updater resumes after verified success.
