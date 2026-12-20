@@ -50,39 +50,43 @@
       }
     ],
     "nativeDistribution": {
-      "publisherKeyId": "ed25519-SIJUG2lQrNDhdV-fSJ7aU-slR8EUEe2N-Up58Y-PKqM",
+      "publisherKeyId": "ed25519-CKfSZE8iXPYbCSf0NQ5s5thcaiNGLnQVZCvUstgWBW0",
+      "workspaceFeatures": [
+        "attested_workspace_manifest",
+        "shared_workspace_ingress"
+      ],
       "proxyImage": "docker.io/library/caddy@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0",
       "targets": [
         {
           "platform": "debian-x86_64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/platfolio-server-runner-x86_64.deb",
-          "artifactDigest": "sha256:1b5a3ce64bd71c1d98a2688a7d0baf796b103d8bcaa79ef36306141b92f7ebf2",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/platfolio-server-runner-x86_64.deb",
+          "artifactDigest": "sha256:2efb6f74b6df482375bd0bd424d42b9c744249e13608ade4caf0ab618466ccb3",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "debian-arm64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/platfolio-server-runner-arm64.deb",
-          "artifactDigest": "sha256:4690782d15b2f0d1dad57a260d2ed6592b50df21fbe2b8967b6106399d7ba5fc",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/platfolio-server-runner-arm64.deb",
+          "artifactDigest": "sha256:9c5ae0d34b47e9a4b5e25f14520afeca9bfb7545591253f1ad55f1e9efebf78c",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "rhel-x86_64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/platfolio-server-runner-x86_64.rpm",
-          "artifactDigest": "sha256:2c5cdaff21703439a65717a8367ebb431e1854e6010ca8653db1610436418f61",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/platfolio-server-runner-x86_64.rpm",
+          "artifactDigest": "sha256:77e0140d518683ad43e73fc5333e0efbc51a86a4010fee4b532f6ca545462a34",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "rhel-arm64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.7/platfolio-server-runner-arm64.rpm",
-          "artifactDigest": "sha256:93ac7efe5262c9574206133007f1d3ff69591f8d38b3cbb77e9f7cfdf2d79c4d",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.8/platfolio-server-runner-arm64.rpm",
+          "artifactDigest": "sha256:90f2cbd58c9b9eca0746860f3d7b688703da2e1f6bdfed300b6654dd3d871cdb",
           "protocol": "server-runner-discovery-v1"
         }
       ]

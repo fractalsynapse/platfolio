@@ -1,0 +1,72 @@
+import { constants } from 'node:fs';
+import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { join } from 'node:path';
+import { runnerFingerprint, runnerPublicKey } from '../fleet/server-runner-wire.ts';
+import { atomicFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
+import { execute, runnerVersion } from './preflight.ts';
+
+const trustFile = '/etc/platfolio-server-runner/native-publisher.pub';
+const overrideDirectory = '/etc/systemd/system/platfolio-server-updater.service.d';
+const overrideFile = join(overrideDirectory, '90-platfolio-publisher-migration.conf');
+const bootstrap = join(paths.updater, 'publisher-bootstrap');
+const override = '[Service]\nExecStart=\nExecStart=' + bootstrap + ' fleet-update\n';
+const installed = '/usr/bin/platfolio-server-runner';
+const systemctl = '/usr/bin/systemctl';
+
+async function readOwnerFile(path: string, limit: number, ownerOnly = true) {
+  const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK).catch(error => {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  });
+  if (!file) return;
+  try {
+    const info = await file.stat();
+    if (!info.isFile() || info.uid !== 0 || (info.mode & (ownerOnly ? 0o077 : 0o022)) || info.size > limit) {
+      throw new Error('Use a root-owned Server publisher migration file with restricted permissions');
+    }
+    return await file.readFile('utf8');
+  } finally { await file.close(); }
+}
+
+export async function localNativePublishers(releaseKey: string, origin: string) {
+  const local = await readOwnerFile(trustFile, 64);
+  return [...new Set([releaseKey, ...(local === undefined ? [] : [local.trim()])])].map(key => {
+    runnerPublicKey(key);
+    return { id: 'ed25519-' + runnerFingerprint(key).slice(7), origin, key };
+  });
+}
+
+/** Invoke from the owner-verified native package before the fleet assigns its first update with the new key. */
+export async function prepareNativePublisherMigration(api: string, previousKey: string, replacementKey: string) {
+  if (process.getuid?.() !== 0) throw new Error('Run the native publisher migration as root');
+  const config = await loadManagedEngineConfiguration();
+  if (!config.fleetId || !config.runnerId || !config.bindingRevision ||
+      config.settings.api !== api || config.settings.releaseKey !== previousKey) {
+    throw new Error('This migration is for a different enrolled fleet or native publisher');
+  }
+  runnerPublicKey(replacementKey);
+  if (replacementKey === previousKey) throw new Error('A replacement publisher must have a different public key');
+  const current = (await readOwnerFile(trustFile, 64))?.trim();
+  if (current && current !== replacementKey) throw new Error('A different replacement publisher is already configured');
+  const previous = await readOwnerFile(overrideFile, 1024, false);
+  if (previous && previous !== override) throw new Error('A different native migration has reserved the update service');
+  if ((await execute(installed, ['--version'], { timeout: 5000 })).stdout.trim() === 'platfolio-server-runner ' + runnerVersion) {
+    if (current === replacementKey) return;
+    throw new Error('Use the migration with the previous enrolled runner version');
+  }
+
+  await secureDirectory(paths.updater);
+  await mkdir(overrideDirectory, { mode: 0o755, recursive: true });
+  await atomicFile(bootstrap, await readFile(process.execPath), 0o700);
+  await atomicFile(trustFile, replacementKey + '\n');
+  await atomicFile(overrideFile, override, 0o644);
+  await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
+}
+
+/** Restore the normal unit after the authenticated update has completed and committed its journal. */
+export async function finishNativePublisherMigration(installedVersion: string) {
+  if (installedVersion !== runnerVersion || await readOwnerFile(overrideFile, 1024, false) !== override) return;
+  await execute('/usr/bin/cmp', ['-s', installed, bootstrap], { timeout: 10_000 });
+  await unlink(overrideFile);
+  await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
+  await unlink(bootstrap);
+}
