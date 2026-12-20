@@ -1,10 +1,11 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import FleetCertificates from '../../../../../../../../../integrations/server/web/FleetCertificates.astro';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
@@ -48,7 +49,7 @@ if (Astro.request.method === 'POST') {
     const params = { path: { planId }, header: { 'Idempotency-Key': key } };
     const approved = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
     if (approved?.error?.code === 'verification_required') {
-      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname + Astro.url.search, true, { localOnly: true });
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, key, { digest: plan.digest }, 'certificate');
     }
     if (approved?.data) {
       const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approved.data.id } }).catch(() => null);

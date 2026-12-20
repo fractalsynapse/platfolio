@@ -500,10 +500,11 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   t.after(async () => { await gateway.stop(); if (database) await dropSchema(database, schema); });
   const origin = 'http://127.0.0.1:' + gateway.address.port;
   const client = createProductClient({ baseUrl: origin + '/api/v2' });
-  const auth = (subject: string, sid: string) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
-    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000), email: 'owner@example.test', email_verified: true,
+  const auth = (subject: string, sid: string, ageSeconds = 0) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
+    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000) - ageSeconds, email: 'owner@example.test', email_verified: true,
   } }) });
   const owner = auth('owner', 'enrollment-browser');
+  const earlierSignIn = auth('owner', 'still-signed-in', 20 * 60);
   const header = () => ({ 'Idempotency-Key': randomUUID() });
   const team = await client.POST('/teams', { headers: owner, params: { header: header() },
     body: { slug: 'fleet-fixture', displayName: 'Shared fleet test team' } });
@@ -541,6 +542,12 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
   assert.equal(stranger.response.status, 404);
 
+  const deniedCreation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(deniedCreation.response.status, 403);
+  assert.equal(deniedCreation.error?.code, 'verification_required');
+  assert.equal((await read()).data?.enrollment, undefined);
   const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
     headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
   });
@@ -555,6 +562,18 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const script = await delivered.text();
   assert.equal(runnerDigest(script), prepared.data!.digest);
   assert.equal((await fetch(download, { headers: owner })).status, 412);
+  const repeated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(repeated.response.status, 201, JSON.stringify(repeated.error));
+  assert.equal(repeated.data?.digest, prepared.data?.digest);
+  assert.equal(repeated.data?.expiresAt, prepared.data?.expiresAt);
+  const repeatUrl = origin + new URL(repeated.data!.download.href).pathname;
+  assert.equal((await fetch(repeatUrl, { headers: owner })).status, 404);
+  const repeatedScript = await fetch(repeatUrl, { headers: earlierSignIn });
+  assert.equal(repeatedScript.status, 200);
+  assert.equal(await repeatedScript.text(), script);
+  assert.equal((await fetch(repeatUrl, { headers: earlierSignIn })).status, 412);
   const protectedProfile = /^profile_envelope='([^']+)'/m.exec(script)?.[1];
   assert.ok(protectedProfile);
   const { credential, profileDigest } = JSON.parse(Buffer.from(protectedProfile, 'base64').toString('utf8')) as {
@@ -587,6 +606,13 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const enrollmentState = (await read()).data!.enrollment!;
   assert.equal(enrollmentState.registrationCount, 3);
   assert.equal(JSON.stringify(await read()).includes(credential), false);
+  const deniedRotation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'replace_enrollment',
+      expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
+  });
+  assert.equal(deniedRotation.response.status, 403);
+  assert.equal(deniedRotation.error?.code, 'verification_required');
+  assert.equal((await read()).data?.enrollment?.generation, enrollmentState.generation);
   const rotated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
     headers: owner, params: { path, header: header() }, body: { action: 'replace_enrollment',
       expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },

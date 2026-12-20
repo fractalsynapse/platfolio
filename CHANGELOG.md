@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Server runner sign-in
+
+Fleet owners can download the current installer with their existing session.
+When a protected runner action needs fresh sign-in, it resumes after confirmation.
+
 ### Changed — Fleet installer downloads
 
 Server runners offers one download named `platfolio-runner-installer.sh`.

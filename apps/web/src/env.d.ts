@@ -7,3 +7,8 @@ declare namespace App {
     privateSetup?: import('@platfolio/api-contract/product-types').components['schemas']['Setup'];
   }
 }
+
+declare module '*.yaml?raw' {
+  const content: string;
+  export default content;
+}

@@ -1,11 +1,12 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID, verify } from 'node:crypto';
 import Workspace from '../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
 import { productClient } from '../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerNativeTrust, runnerPublicKey } from '../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { renderDiscoveryRunnerInstaller } from '../../../../../../../../../../integrations/server/src/runner/installer.ts';
@@ -42,7 +43,6 @@ const defaultFleetId = registrations?.data?.defaultFabricId;
 const namedFabrics = fabrics?.data?.items.filter(fabric => fabric.id !== defaultFleetId) ?? [];
 const ownerEmail = local.state === 'authenticated' ? local.session.verifiedPrimaryEmail : undefined;
 const needsEmail = Astro.locals.gateway.role === 'hub' && !ownerEmail;
-const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -52,10 +52,10 @@ if (Astro.request.method === 'POST') {
   if (action === 'download' && discoveryRelease && trust?.jobKey && local.state === 'authenticated') {
     const releaseClient = productClient(Astro.request, local.access, 45_000);
     const fabricId = String(form?.get('fabricId') ?? '');
-    const result = await releaseClient.POST('/teams/{teamId}/server-runner-discovery/installers', {
-      params, body: { integrationReleaseId: discoveryRelease.id, count: 1, ...(fabricId ? { fabricId } : {}) },
-    }).catch(() => null);
-    if (result?.error?.code === 'verification_required') return stepUp();
+    const body = { integrationReleaseId: discoveryRelease.id, count: 1, ...(fabricId ? { fabricId } : {}) };
+    const result = await releaseClient.POST('/teams/{teamId}/server-runner-discovery/installers', { params, body }).catch(() => null);
+    if (result?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      'prepareServerRunnerDiscoveryInstallers', path, params.header['Idempotency-Key'], body);
     const installer = result?.data?.installers[0];
     if (installer) {
       try {
@@ -96,14 +96,15 @@ if (Astro.request.method === 'POST') {
     const expectedDigest = String(form?.get('reviewDigest') ?? '');
     const runnerId = String(form?.get('runnerId') ?? '');
     const row = registrations?.data?.items.find(item => item.id === runnerId);
+    const body = action === 'approve' ? { action: 'approve' as const, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+      : { action: 'reject' as const, expectedDigest, reason: String(form?.get('reason') ?? '').trim() };
+    const runnerPath = { ...path, runnerId };
     const result = row && (row.state === 'pending_approval' || row.state === 'blocked') ?
       await client.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
-        params: { ...params, path: { ...path, runnerId } },
-        body: action === 'approve'
-          ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
-          : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
+        params: { ...params, path: runnerPath }, body,
       }).catch(() => null) : null;
-    if (result?.error?.code === 'verification_required') return stepUp();
+    if (result?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      'decideDiscoveredServerRunner', runnerPath, params.header['Idempotency-Key'], body);
     if (result?.data) return redirect(Astro.url.pathname);
     error = result?.error?.detail ?? 'Platfolio couldn’t record the decision. Refresh the reported facts and confirm the terminal fingerprint.';
   }

@@ -1,12 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { AstroCookies } from 'astro';
-import { isOpaqueCredential, opaqueCredential, webHandoffSeconds as handoffSeconds, type RecentEnvironment } from '@platfolio/web-session/protocol';
+import { isOpaqueCredential, opaqueCredential, webHandoffSeconds as handoffSeconds, type RecentEnvironment, type Authorization } from '@platfolio/web-session/protocol';
 import { webSession } from './session-service.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
 import { hubSignInOption, operatorIdentity } from './oidc.ts';
 import { domainSignInBinding } from './domain-sign-in.ts';
 import { productClient } from './product.ts';
+import { consumeFleetInstaller } from '../../../../integrations/server/web/download-fleet-installer.ts';
 
 const browserCookie = 'platfolio-authorization';
 const sessionCookie = 'platfolio-session';
@@ -105,7 +106,7 @@ export function resumeFirstSignIn(cookies: AstroCookies, origin: string, url: UR
 }
 
 export async function startSignIn(cookies: AstroCookies, origin: string, destination: string, confirm = false,
-  options: { hub?: boolean; hubUnlinked?: boolean; localOnly?: boolean } = {}): Promise<Response> {
+  options: { hub?: boolean; hubUnlinked?: boolean; localOnly?: boolean; runnerContinuation?: Authorization['runnerContinuation'] } = {}): Promise<Response> {
   try {
     const previous = cookies.get(browserCookie)?.value;
     const browser = isOpaqueCredential(previous) ? previous : opaqueCredential();
@@ -116,7 +117,8 @@ export async function startSignIn(cookies: AstroCookies, origin: string, destina
     if (options.hub && !option) return redirect('/sign-in?next=' + encodeURIComponent(destination));
     const hub = options.hub ? option : undefined;
     await webSession({ action: 'begin', state, browser: browserBinding(browser, origin),
-      handoff: { verifier, destination, ...(hub ? { hub } : {}) } });
+      handoff: { verifier, destination, ...(hub ? { hub } : {}),
+        ...(options.runnerContinuation ? { runnerContinuation: options.runnerContinuation } : {}) } });
     cookies.set(browserCookie, browser, { ...cookieOptions(origin), maxAge: handoffSeconds });
     const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
     const selectedTheme = cookies.get('platfolio.theme')?.value;
@@ -133,7 +135,7 @@ export async function switchSignInToHub(cookies: AstroCookies, origin: string, s
   const browser = cookies.get(browserCookie)?.value;
   if (!isOpaqueCredential(browser) || !isOpaqueCredential(state)) return redirect('/sign-in');
   const flow = await webSession({ action: 'take', state, browser: browserBinding(browser, origin) }).catch(() => undefined);
-  return flow && !flow.hub ? startSignIn(cookies, origin, flow.destination, false, { hub: true }) : redirect('/sign-in');
+  return flow && !flow.hub && !flow.runnerContinuation && !flow.runnerAttachment ? startSignIn(cookies, origin, flow.destination, false, { hub: true }) : redirect('/sign-in');
 }
 
 export async function finishSignIn(request: Request, cookies: AstroCookies, origin: string): Promise<Response> {
@@ -144,15 +146,19 @@ export async function finishSignIn(request: Request, cookies: AstroCookies, orig
   if (!isOpaqueCredential(state) || !isOpaqueCredential(browser)) return redirect('/sign-in');
   try {
     const flow = await webSession({ action: 'take', state, browser: browserBinding(browser, origin) });
-    if (!flow) return redirect('/sign-in');
+    if (!flow || flow.runnerAttachment) return redirect('/sign-in');
     const provider = operatorIdentity(origin, flow.hub);
     if (['state', 'iss', 'code', 'error'].some((key) => params.getAll(key).length > 1) || !provider.acceptsIssuer(params.get('iss'))) {
       return new Response('The identity provider could not be verified.', { status: 400, headers: noStore });
     }
     const code = params.get('code');
-    if (!code || code.length > 2048) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
+    if (!code || code.length > 2048) return flow.runnerContinuation
+      ? returnToRunner(cookies, origin, flow.destination, 'cancelled')
+      : redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
     const credentials = await provider.exchange(code, flow.verifier);
-    if (!credentials) return redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
+    if (!credentials) return flow.runnerContinuation
+      ? returnToRunner(cookies, origin, flow.destination, 'cancelled')
+      : redirect('/sign-in?next=' + encodeURIComponent(flow.destination));
     const verified = await productClient(request, credentials.access).GET('/account/session');
     if (!verified.data) {
       if (flow.hub && [401, 403].includes(verified.response.status)) {
@@ -162,12 +168,22 @@ export async function finishSignIn(request: Request, cookies: AstroCookies, orig
       console.warn('Unable to verify the new operator session', { status: verified.response.status });
       return sessionUnavailable();
     }
+    const pending = flow.runnerContinuation;
+    if (pending && (pending.session.issuer !== verified.data.issuer ||
+        pending.session.installationId !== verified.data.installationId || pending.session.subjectId !== verified.data.subjectId)) {
+      return returnToRunner(cookies, origin, flow.destination, 'account');
+    }
     const previous = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(previous)) await webSession({ action: 'revoke', handle: previous, endIdentity: false });
     const binding = flow.hub ? undefined : domainSignInBinding(origin);
     const handle = await webSession({ action: 'create', credentials, ...(binding ? { domainBinding: binding } : {}) });
     cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     cookies.delete('platfolio-confirm-sign-in', cookieOptions(origin));
+    if (pending) {
+      const { resumeRunnerAction } = await import('../../../../integrations/server/web/runner-action-resume.ts');
+      return resumeRunnerAction(request, cookies, origin, flow.destination, browserBinding(handle + ':' + browser, origin),
+        pending.intent, credentials.access, verified.data);
+    }
     return redirect(flow.destination);
   } catch (error) {
     console.warn('Unable to complete the operator sign-in handoff', { reason: error instanceof Error ? error.name : 'unknown' });
@@ -187,4 +203,38 @@ export async function endSignIn(cookies: AstroCookies, origin: string): Promise<
   } catch {
     return sessionUnavailable();
   }
+}
+
+const runnerOutcomeCookie = 'platfolio-runner-outcome';
+export function returnToRunner(cookies: AstroCookies, origin: string, destination: string, outcome: string): Response {
+  const safe = safeDestination(destination);
+  cookies.set(runnerOutcomeCookie, outcome, { ...cookieOptions(origin), path: new URL(safe, origin).pathname, maxAge: handoffSeconds });
+  return redirect(safe);
+}
+
+export function readRunnerOutcome(cookies: AstroCookies, origin: string, path: string) {
+  const outcome = cookies.get(runnerOutcomeCookie)?.value;
+  if (outcome) cookies.delete(runnerOutcomeCookie, { ...cookieOptions(origin), path });
+  return outcome;
+}
+
+export async function takeRunnerAttachment(request: Request, cookies: AstroCookies, origin: string, state: string) {
+  const browser = cookies.get(browserCookie)?.value;
+  const handle = cookies.get(sessionCookie)?.value;
+  if (!isOpaqueCredential(state) || !isOpaqueCredential(browser) || !isOpaqueCredential(handle)) return new Response(null, { status: 404, headers: noStore });
+  const identity = await resolveRequestIdentity(request, cookies, origin);
+  if (identity.state !== 'authenticated') return new Response(null, { status: 404, headers: noStore });
+  const flow = await webSession({ action: 'take', state, browser: browserBinding(handle + ':' + browser, origin) }).catch(() => undefined);
+  const attachment = flow?.runnerAttachment;
+  if (!attachment) return new Response(null, { status: 404, headers: noStore });
+  const owner = await productClient(request, identity.access).GET('/teams/{teamId}', {
+    params: { path: { teamId: attachment.teamId } },
+  }).catch(() => undefined);
+  if (owner?.data?.role !== 'owner') return new Response(null, { status: 404, headers: noStore });
+  if (attachment.download) {
+    const file = await consumeFleetInstaller(identity.access, attachment.teamId, { download: { rel: 'installer', href: attachment.download } });
+    return file ?? new Response(null, { status: 404, headers: noStore });
+  }
+  return new Response(attachment.content, { headers: { ...noStore, 'Content-Type': 'application/x-sh',
+    'Content-Disposition': 'attachment; filename="' + attachment.filename + '"', 'X-Content-Type-Options': 'nosniff' } });
 }

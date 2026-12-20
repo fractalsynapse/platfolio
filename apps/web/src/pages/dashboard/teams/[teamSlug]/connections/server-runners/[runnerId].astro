@@ -1,10 +1,11 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../features/account/WorkspaceFacts.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
 import type { components } from '@platfolio/api-contract/product-types';
 
@@ -33,11 +34,12 @@ if (Astro.request.method === 'POST' && policy) {
   const action = form?.get('action');
   const header = { 'Idempotency-Key': String(form?.get('key') ?? '') };
   if (action === 'revoke') {
+    const body = { expectedBindingRevision: policy.bindingRevision, reason: String(form?.get('reason') ?? '').trim() };
     const response = await client.POST('/teams/{teamId}/server-runners/{runnerId}/binding-revocation', {
-      params: { path, header }, body: { expectedBindingRevision: policy.bindingRevision, reason: String(form?.get('reason') ?? '').trim() },
+      params: { path, header }, body,
     }).catch(() => null);
     if (response?.data) return redirect(base + '/fabrics');
-    if (response?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    if (response?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'revokeServerRunnerProfileBinding', path, header['Idempotency-Key'], body);
     error = response?.error?.detail ?? 'Platfolio couldn’t revoke the runner.';
   } else {
     const selected = form?.get('mode');
@@ -50,24 +52,26 @@ if (Astro.request.method === 'POST' && policy) {
           ...(target.choice.providerAccountId ? { providerAccountId: target.choice.providerAccountId } : {}) } : undefined;
     if (override === undefined) error = 'Choose a supported certificate policy.';
     else {
+      const body = { expectedRevision: policy.revision, expectedBindingRevision: policy.bindingRevision, override };
       const response = await client.PUT('/teams/{teamId}/server-runners/{runnerId}/tls-policy', {
-        params: { path, header }, body: { expectedRevision: policy.revision, expectedBindingRevision: policy.bindingRevision, override },
+        params: { path, header }, body,
       }).catch(() => null);
       if (response?.data) return redirect(Astro.url.pathname);
-      if (response?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      if (response?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'setServerRunnerTlsOverride', path, header['Idempotency-Key'], body);
       error = response?.error?.detail ?? 'Platfolio couldn’t save the certificate policy.';
     }
   }
 }
 if (Astro.request.method === 'POST' && runner && runner.state !== 'revoked') {
   const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('key') ?? '');
+  const body = { expectedBindingRevision: Number(form?.get('revision')), reason: String(form?.get('reason') ?? '') };
   const revoked = await client.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', {
-    params: { path, header: { 'Idempotency-Key': String(form?.get('key') ?? '') } },
-    body: { expectedBindingRevision: Number(form?.get('revision')), reason: String(form?.get('reason') ?? '') },
+    params: { path, header: { 'Idempotency-Key': key } }, body,
   }).catch(() => null);
   if (revoked?.data) return redirect(Astro.url.pathname);
   if (revoked?.response.status === 403 && revoked.error?.code === 'verification_required') {
-    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    return confirmRunnerAction(Astro, team.id, 'revokeServerRunner', path, key, body);
   }
   error = revoked?.error?.title ?? 'Platfolio couldn’t revoke this runner.';
 }

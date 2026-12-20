@@ -1,9 +1,11 @@
 import type { APIRoute } from 'astro';
-import { finishSignIn, resolveRequestIdentity, redirect, safeDestination, sessionUnavailable } from '../server/session.ts';
+import { finishSignIn, resolveRequestIdentity, redirect, safeDestination, sessionUnavailable, takeRunnerAttachment } from '../server/session.ts';
 import { finishHubLink } from '../server/hub-sign-in.ts';
 import { productApiOrigin } from '../server/product.ts';
 
 export const GET: APIRoute = async ({ request, cookies, locals, url }) => {
+  const runnerDownload = url.searchParams.get('runnerDownload');
+  if (runnerDownload && url.searchParams.size === 1) return takeRunnerAttachment(request, cookies, locals.browserOrigin, runnerDownload);
   if (!url.searchParams.get('state')?.startsWith('runner-dns.')) {
     return await finishHubLink(request, cookies, locals.browserOrigin) ?? finishSignIn(request, cookies, locals.browserOrigin);
   }

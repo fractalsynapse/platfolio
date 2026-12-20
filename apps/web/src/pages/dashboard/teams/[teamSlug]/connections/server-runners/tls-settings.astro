@@ -1,9 +1,10 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 
 const scope = await readTeamPage(Astro);
@@ -32,12 +33,13 @@ if (Astro.request.method === 'POST') {
           ...(target.choice.providerAccountId ? { providerAccountId: target.choice.providerAccountId } : {}) } : undefined;
   if (!preference) error = 'Choose a certificate policy and an authorized DNS zone if required.';
   if (preference) {
+    const key = String(form?.get('requestKey') ?? '');
+    const body = { preference, expectedRevision: policy.revision };
     const saved = await client.PUT('/teams/{teamId}/server-runner-tls-policy', {
-      params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-      body: { preference, expectedRevision: policy.revision },
+      params: { path, header: { 'Idempotency-Key': key } }, body,
     }).catch(() => null);
     if (saved?.data) return redirect(Astro.url.pathname);
-    if (saved?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    if (saved?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'setServerRunnerTlsPolicy', path, key, body);
     error = saved?.error?.detail ?? 'Platfolio couldn’t save the certificate policy.';
   }
 }

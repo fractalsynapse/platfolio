@@ -67,6 +67,8 @@ acceptance.
 
 #### Runner sign-in and continuation proposal
 
+The maintainer approved revision `018b89fc364802b1d18ddec2b0c3e56cbca2dfa3` on December 19, 2026.
+
 **Download installer** serves the current private installer using the owner's
 existing interactive session. Each request issues a separate browser
 download for the same grant and deadline. If there is no usable grant for the

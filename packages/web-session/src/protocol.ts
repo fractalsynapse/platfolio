@@ -1,14 +1,25 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { z } from 'zod';
+import { runnerContinuation } from './runner-continuation.ts';
+export { runnerAction, runnerOperations, type RunnerAction } from './runner-continuation.ts';
 
 export const webSessionPath = '/internal/web-session';
-export const webSessionRequestLimit = 48 * 1024;
+// Includes one bounded, private runner attachment held for the authenticated browser.
+export const webSessionRequestLimit = 256 * 1024;
 export const webHandoffSeconds = 15 * 60;
 const opaquePattern = /^[a-zA-Z0-9_-]{43}$/;
 const opaque = z.string().regex(opaquePattern);
 const domainBinding = z.string().regex(/^[a-f0-9]{64}$/);
 const hub = z.object({ issuer: z.url().max(512), clientId: z.string().regex(/^[\w.-]{1,128}$/) });
-const handoff = z.object({ verifier: opaque, destination: z.string().min(1).max(4096), hub: hub.optional() });
+const runnerAttachment = z.strictObject({
+  teamId: z.string().min(1).max(256),
+  filename: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}\.sh$/),
+  content: z.string().min(1).max(160_000).optional(),
+  download: z.url().max(2048).optional(),
+}).refine(value => Boolean(value.content) !== Boolean(value.download));
+const handoff = z.strictObject({ verifier: opaque, destination: z.string().min(1).max(4096),
+  hub: hub.optional(), runnerContinuation: runnerContinuation.optional(), runnerAttachment: runnerAttachment.optional(),
+}).refine(value => !value.runnerAttachment || !value.runnerContinuation && !value.hub);
 const credentials = z.object({
   access: z.string().min(1).max(16_384), refresh: z.string().min(1).max(16_384),
   refreshAt: z.number().int().positive(), hub: hub.optional(),
