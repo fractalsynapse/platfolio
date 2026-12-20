@@ -1,5 +1,11 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Move one private floating IP between three reviewed gateways with Keepalived and a local quorum.
+- Stage the fleet wildcard certificate on standby gateways through authenticated private peer links.
+- Start the local updater timer after verified native publisher migration.
+
 ## 0.13.8
 
 - Recover a lost native publisher through a one-time local migration that retains enrollment, TLS, and verified rollback.

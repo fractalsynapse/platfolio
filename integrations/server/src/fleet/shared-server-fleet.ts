@@ -1,6 +1,6 @@
 import { currentFleetEnrollment, type FleetEnrollment } from './server-runner-discovery.ts';
 import { readFleetPeer, verifiedFleetPeer } from './fleet-peer-trust.ts';
-import { currentIngressBinding, fleetSupportsWorkspace, projectWorkspaceIngress, type FleetWorkspaceIngress } from './workspace-ingress.ts';
+import { currentIngressBinding, fleetSupportsWorkspace, floatingGatewayMember, projectWorkspaceIngress, type FleetWorkspaceIngress } from './workspace-ingress.ts';
 import { fleetAppHostname } from './app-recipe.ts';
 import type { SharedFleetDownload } from './shared-fleet-installer.ts';
 import { randomUUID } from 'node:crypto';
@@ -297,6 +297,21 @@ export function activateFleetRelease(fleet: SharedServerFleetJournal, desired: R
   return rollout;
 }
 
+function gatewayCanUpdate(fleet: SharedServerFleetJournal, rollout: NonNullable<ReturnType<typeof activeRollout>>, runnerId: string, now: number) {
+  const gateways = fleet.workspaceIngress?.floating?.members;
+  if (!gateways?.some(member => member.runnerId === runnerId)) return true;
+  return gateways.filter(member => member.runnerId !== runnerId).every(member => {
+    const other = fleet.observations[member.runnerId];
+    const progress = rollout.results[member.runnerId]?.state;
+    const assignment = rollout.assignments[member.runnerId];
+    return other && other.bindingRevision === member.bindingRevision && currentObservation(other, now) &&
+      other.proxy.workspaceIngress?.revision === fleet.workspaceIngress?.revision &&
+      other.proxy.workspaceIngress?.https === 'verified' && progress !== 'applying' &&
+      (!assignment || Date.parse(assignment.expiresAt) <= now ||
+        progress === 'verified' || progress === 'rolled_back' || progress === 'blocked');
+  });
+}
+
 export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
   const rollout = activeRollout(fleet);
   const row = managed.runners[runnerId];
@@ -305,6 +320,7 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
       !observed || observed.bindingRevision !== row.receipt.bindingRevision || releaseMatches(rollout.desired, observed)) return;
   const result = rollout.results[runnerId];
   if (result?.state === 'blocked' || result?.state === 'rolled_back') return;
+  if (result?.state !== 'applying' && !gatewayCanUpdate(fleet, rollout, runnerId, now)) return;
   const generation = rollout.retryGeneration?.[runnerId] ?? rollout.generation;
   const previous = rollout.assignments[runnerId];
   if (previous?.generation === generation && previous.bindingRevision === row.receipt.bindingRevision && Date.parse(previous.expiresAt) > now) return previous;
@@ -339,6 +355,9 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
 
   if (input.peer && !verifiedFleetPeer(input.peer, { runnerId, bindingRevision: input.bindingRevision,
     privateAddress: row.target.privateAddress }, now)) return failure.invalid;
+  if (input.ingressNetwork && input.ingressNetwork.address !== row.target.privateAddress) return failure.invalid;
+  if (input.proxy.workspaceIngress?.floating?.state === 'active' &&
+      (!input.proxy.workspaceIngress.floating.ownershipEpoch || !input.proxy.workspaceIngress.floating.leafDigest)) return failure.invalid;
 
   const rollout = activeRollout(fleet);
   const desired = rollout?.desired;
@@ -363,6 +382,7 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
       result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
         result ? [] : ['draining', 'blocked'];
     if (!replay && !permitted.includes(update.state)) return failure.conflict;
+    if (!replay && update.state === 'applying' && !gatewayCanUpdate(fleet, rollout!, runnerId, now)) return failure.conflict;
     if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
       !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
       return failure.conflict;
@@ -383,11 +403,16 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
   }
 
   const peer = input.peer ?? previous?.peer;
-  fleet.observations[runnerId] = { ...input, ...(peer?.bindingRevision === input.bindingRevision ? { peer } : {}) };
+  const ingressNetwork = input.ingressNetwork ?? (previous?.bindingRevision === input.bindingRevision ? previous.ingressNetwork : undefined);
+  fleet.observations[runnerId] = { ...input, ...(ingressNetwork ? { ingressNetwork } : {}),
+    ...(peer?.bindingRevision === input.bindingRevision ? { peer } : {}) };
   if (rollout && update) rollout.results[runnerId] = update;
-  const ingress = currentIngressBinding(managed, runnerId);
-  if (ingress && ingress.revision === input.proxy.workspaceIngress?.revision && input.proxy.state === 'verified' &&
-      input.proxy.workspaceIngress?.dns === 'verified' && input.proxy.workspaceIngress.https === 'verified') {
+  const ingress = fleet.workspaceIngress?.floating ? fleet.workspaceIngress : currentIngressBinding(managed, runnerId);
+  const verifiedIngress = ingress?.floating ? projectWorkspaceIngress(fleet, managed, now, true) : undefined;
+  if (ingress && (verifiedIngress?.state === 'ready' && verifiedIngress.failover?.activeRunnerId === runnerId ||
+      !ingress.floating && ingress.revision === input.proxy.workspaceIngress?.revision && input.proxy.state === 'verified' &&
+      input.proxy.workspaceIngress?.dns === 'verified' && input.proxy.workspaceIngress.https === 'verified')) {
+    if (ingress.floating) ingress.lastVerifiedAt = now;
     const tlsRollout = managed.rollouts[ingress.rolloutId];
     const target = tlsRollout?.targets.find(row => row.target.targetId === ingress.target.targetId);
     if (tlsRollout && target?.state === 'checking') {
@@ -413,8 +438,10 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
   });
   const endpoints = new Map(approvedPeers.map(peer => [peer.runnerId, peer]));
   const ingress = fleetSupportsWorkspace(fleet, runnerId) ? fleet.workspaceIngress : undefined;
+  const floating = ingress?.floating;
+  const gateway = floating ? Boolean(floatingGatewayMember(fleet, managed, runnerId)) : ingress?.gatewayId === runnerId;
   const routeIngress = ingress && { revision: ingress.revision, workspaceDomain: ingress.workspaceDomain,
-    role: ingress.gatewayId === runnerId ? 'gateway' as const : 'backend' as const };
+    role: gateway ? 'gateway' as const : 'backend' as const, ...(gateway && floating ? { floating } : {}) };
   const routes = Object.values(fleet.placements).flatMap(placement => {
     const lease = placement.attempt?.assignment;
     const provisional = placement.attempt?.backendReady && lease && Date.parse(lease.expiresAt) > now;

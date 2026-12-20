@@ -755,6 +755,22 @@ the single wildcard A or AAAA record shown on the review to your private resolve
 Complete gateway TLS authorization from the review. Launch a workspace once the
 fleet reports the address as ready.
 
+For automatic gateway failover, review one reserved floating IP on the LAN
+shared by three approved runners and use that IP as the wildcard record's
+value. The runners manage Keepalived and a three-member etcd quorum locally.
+Allow VRRP IP protocol 112 and TCP ports 9444 and 42380 between the gateway
+peers. The authenticated quorum client on port 42379 serves its own host.
+The runner stages the host tools through the native
+package manager. Check **Fleet access** for the active gateway, standby
+readiness, and the first ingress blocker. A temporary hub DNS authorization
+still applies to wildcard issuance and renewal. The standby gateway receives
+the certificate through the approved runner link.
+
+For a runner that reported publisher migration success and still has an
+inactive updater timer, run `sudo systemctl start platfolio-server-updater.timer`
+from its local sudo session. Read `platfolio-server-updater.service` in the local
+journal and verify the enrolled runner returns to Ready on the approved version.
+
 Reviewed Server fleet app deployments use the existing environment review and
 approval flow. A linked spoke reads the fleet’s eligible capacity through its
 Marketplace connection. The fleet owner validates both delegation approvals and

@@ -39,10 +39,12 @@ export async function localFleetPeer(spec: SpecDocument, config: LocalBinding) {
   async function peer() {
     const identities = await localIdentities();
     const recent = identities[0];
-    if (recent && recent.validTo - Date.now() > 7 * 24 * 3600_000) return recent.claims;
+    if (recent && recent.validTo - Date.now() > 7 * 24 * 3600_000 &&
+        new X509Certificate(recent.certificate).checkIP(config.settings.listenAddress)) return recent.claims;
     const material = await mkdtemp(join(directory, 'key-'));
     await execute('/usr/bin/openssl', ['req', '-new', '-newkey', 'ed25519', '-nodes', '-x509', '-days', '90',
-      '-subj', '/CN=' + fleetPeerName(config.runnerId), '-addext', 'subjectAltName=DNS:' + fleetPeerName(config.runnerId),
+      '-subj', '/CN=' + fleetPeerName(config.runnerId), '-addext',
+      'subjectAltName=DNS:' + fleetPeerName(config.runnerId) + ',IP:' + config.settings.listenAddress,
       '-addext', 'basicConstraints=critical,CA:FALSE', '-addext', 'extendedKeyUsage=serverAuth,clientAuth',
       '-keyout', join(material, 'private.pem'), '-out', join(material, 'certificate.pem')], { timeout: 10_000 });
     const identity = await readIdentity(material, config);

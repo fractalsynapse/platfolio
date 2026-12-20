@@ -19,6 +19,7 @@ import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { runnerVersion } from './preflight.ts';
 import { openIngress } from './ingress.ts';
+import { ingressInterface } from './ingress-network.ts';
 import { engineRequest, fleetRunnerHttp, runnerHttp } from './http.ts';
 import { activateRunnerCertificate, prepareRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
 
@@ -400,8 +401,10 @@ export async function runManagedRunner(contract: SpecDocument) {
             const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
               bindingRevision: ready.bindingRevision }, key);
             const peer = await engineRequest('/peer').then(value => JSON.parse(value) as Model['SharedServerFleetPeer'], () => undefined);
+            const network = ingressInterface(target.privateAddress);
             const currentObservation = { bindingRevision: ready.bindingRevision,
               observedAt: new Date().toISOString(), capacity: observation, proxy, ...(peer ? { peer } : {}),
+              ...(network ? { ingressNetwork: { address: network.address, prefixLength: network.prefixLength } } : {}),
               artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease };
             await fleet('recordSharedServerFleetObservation', 'observations', currentObservation, randomUUID());
             fleetObservation = currentObservation;

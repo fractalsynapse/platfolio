@@ -45,6 +45,11 @@ if [ -z "${WORKSPACE_VERIFIER_ARCHIVE:-}" ]; then
 fi
 printf '%s  %s\n' "$gh_checksum" "$gh_archive" | sha256sum -c --status
 install -d "$root/usr/libexec/platfolio-server-runner"
+{
+  printf '%s\n' '#!/bin/sh'
+  cat integrations/server/runner/packaging/package-family.sh integrations/server/runner/packaging/install-vrrp-tools.sh
+} > "$root/usr/libexec/platfolio-server-runner/install-vrrp-tools"
+chmod 0755 "$root/usr/libexec/platfolio-server-runner/install-vrrp-tools"
 tar -xOzf "$gh_archive" "$gh_asset/bin/gh" > "$root/usr/libexec/platfolio-server-runner/gh"
 chmod 0755 "$root/usr/libexec/platfolio-server-runner/gh"
 tar -xOzf "$gh_archive" "$gh_asset/LICENSE" > "$root/usr/share/platfolio-server-runner/github-cli-LICENSE"
@@ -98,11 +103,13 @@ METADATA
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
       echo '/usr/lib/systemd/system/platfolio-server-updater.service'
       echo '/usr/lib/systemd/system/platfolio-server-updater.timer'
+      echo '/usr/lib/systemd/system/platfolio-server-vrrp-dependencies.service'
       echo '/usr/share/platfolio-server-runner/openapi.yaml'
       echo '/usr/share/platfolio-server-runner/package-format'
       echo '/usr/share/platfolio-server-runner/workspace-trusted-root.jsonl'
       echo '/usr/share/platfolio-server-runner/github-cli-LICENSE'
       echo '/usr/libexec/platfolio-server-runner/gh'
+      echo '/usr/libexec/platfolio-server-runner/install-vrrp-tools'
     ) > "$work/rpm/SPECS/runner.spec"
     rpmbuild --define "_topdir $work/rpm" --define '__os_install_post %{nil}' --target "$rpmarch" -bb "$work/rpm/SPECS/runner.spec"
     install -m 0644 "$work"/rpm/RPMS/"$rpmarch"/*.rpm "$output/platfolio-server-runner-$architecture.rpm"

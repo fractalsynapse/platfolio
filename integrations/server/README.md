@@ -26,6 +26,12 @@ resources deploys the digest-pinned images. Updates and rollbacks keep the
 existing placement and named volumes. An app’s approved Vault inputs are
 sealed by its own spoke directly to the runner holding the current lease.
 
+In **Fleet access**, review an unused private floating IP for three approved
+runners on the same LAN. Point the workspace wildcard at that IP and authorize
+the gateway certificate. Once the standbys are ready, Keepalived and the local
+fleet quorum move the address after a gateway failure. Existing workspace
+names keep resolving to the same address.
+
 On a spoke, open **Server runners → Certificates** to see verified expirations
 and authorize a batch of due renewals. Marketplace DNS can renew automatically
 using the spoke’s saved grant. The hub uses temporary DNS consent.
