@@ -17,7 +17,7 @@ type RunnerNativePublisher = { id: string; origin: string; key: string };
 const configuredNativePublisher = z.object({ releaseOrigin: z.string(), releaseKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 const configuredRunnerTrust = configuredNativePublisher.extend({
   jobKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
-  additionalPublishers: z.array(configuredNativePublisher).max(4).optional(),
+  additionalPublishers: z.array(configuredNativePublisher).max(8).optional(),
 });
 
 export function runnerNativeTrust(config: string | undefined) {

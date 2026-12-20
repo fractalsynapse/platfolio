@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
+import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
-import { fetchNativeRunnerAsset } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust, runnerRawKey } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 const base = new URL('https://github.com/fractalsynapse/platfolio/releases/download/0.13.2');
 const asset = new URL(base.href + '/configured-installer.sh');
@@ -31,4 +32,22 @@ test('native asset trust rejects other release prefixes and redirect destination
   assert.equal(calls, 0);
   await assert.rejects(fetchNativeRunnerAsset(base, asset, AbortSignal.timeout(1000), request), /redirect/);
   assert.equal(calls, 1);
+});
+
+
+test('adding a replacement publisher preserves all retained version scopes', () => {
+  const versions = ['0.13.2', '0.13.3', '0.13.5', '0.13.6', '0.13.7', '0.13.8'];
+  const [initial, ...additionalPublishers] = versions.map(version => ({
+    releaseOrigin: new URL(version, base.href.replace('0.13.2', '')).href,
+    releaseKey: runnerRawKey(generateKeyPairSync('ed25519').publicKey),
+  }));
+  const trust = runnerNativeTrust(JSON.stringify({ ...initial, additionalPublishers }));
+  assert.ok(trust);
+  assert.equal(trust.publishers.length, versions.length);
+  for (const publisher of trust.publishers) {
+    const asset = publisher.origin + '/configured-installer.sh';
+    assert.equal(nativePublisherForAsset(trust.publishers, publisher.id, asset), publisher);
+  }
+  const replacement = trust.publishers.at(-1)!;
+  assert.equal(nativePublisherForAsset(trust.publishers, replacement.id, asset.href), undefined);
 });
