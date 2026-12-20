@@ -730,6 +730,10 @@ the candidate and the retained rollback package. The signed fleet assignment
 still gates installation. The regular updater resumes after verified success.
 If an old runner already reported an update blocked, retry that server's
 rollout after local preparation.
+Rehearse the migration on a freshly installed runner with no updater journal
+as well as a runner that has previously applied a fleet update. Verify that the
+first report identifies the installed package and the final report identifies
+the new release.
 
 
 - Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
