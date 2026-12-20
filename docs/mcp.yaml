@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.37
+version: 0.1.38
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -105,6 +105,7 @@ bindings:
     contributions: Only tools in the approved product manifest can be advertised. Resolve the active package and scoped role for each tool invocation. Bootstrap installers, runner state changes, consent, update assignments and fleet apply use their own interactive or machine bindings.
     execution: Recipe bytes and sealed application inputs require the exact runner placement lease and stay off MCP. The existing deployment preview and approval workflows keep their existing operator boundaries.
     peerTrust: Runner observations carry public peer identity and signed per-runner route revisions carry approved peer trust. Neither transport is an MCP tool.
+    ingressFailover: An owner can preview the reserved VIP and review the resulting gateway member bindings in the browser. An authorized owner read can see active gateway and protection status. Local lease ownership, VRRP, peer TLS transfer and DNS credentials stay off this surface.
     delegation: Fleet access lists inbound offers in the owner browser. Offer delivery, countersigned acceptance and revocation use verified installation bindings. MCP can preview changes and returns the existing interactive review continuation. It exposes neither the installation inbox nor signed approval proofs.
   serverRunnerInstallProtocol:
     audience: Linux Server runner installing a reviewed target on its owning hub or spoke
@@ -2359,7 +2360,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-fleet-certificates
   platfolio_get_shared_server_fleet:
-    description: Read the authorized Server fleet, private ingress readiness and update status
+    description: Read the authorized Server fleet, private ingress and failover readiness, and update status
     audience: product
     operationId: getSharedServerFleet
     installation: both
@@ -2391,7 +2392,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runners
   platfolio_plan_shared_server_fleet_change:
-    description: Preview fleet ingress, access, placement, adoption or recovery for human review
+    description: Preview fleet ingress including a reserved floating IP, access, placement, adoption or recovery for human review
     audience: product
     operationId: planSharedServerFleetChange
     installation: both

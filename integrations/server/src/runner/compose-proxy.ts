@@ -14,7 +14,7 @@ const project = 'platfolio-server-ingress';
 const admin = 'unix//run/caddy/admin.sock';
 export const proxyHostPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
-export type WorkspaceProxy = { domain: string; role: 'gateway' | 'backend'; certificateId?: string };
+export type WorkspaceProxy = { domain: string; role: 'gateway' | 'backend'; certificateId?: string; virtualAddress?: string };
 export type ProxyDestination = { host: string; port: number };
 type RemoteDestination = { host: string; address: string; port: number; serverName: string; certificate: string };
 export type PeerProxyConfiguration = {
@@ -33,7 +33,9 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
     throw new Error('Invalid proxy listener or certificate identity');
   }
   if (workspace && (!proxyHostPattern.test(workspace.domain) || workspace.domain === domain ||
-      workspace.certificateId && (!/^[0-9a-f]{64}$/.test(workspace.certificateId) || workspace.role !== 'gateway'))) {
+      workspace.certificateId && (!/^[0-9a-f]{64}$/.test(workspace.certificateId) || workspace.role !== 'gateway') ||
+      workspace.virtualAddress && (!workspace.certificateId || workspace.virtualAddress === address ||
+        !privateDiscoveryAddress(workspace.virtualAddress)))) {
     throw new Error('Invalid shared workspace listener');
   }
   const shared = (host: string) => Boolean(workspace && host.endsWith('.' + workspace.domain));
@@ -79,7 +81,8 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
         ...(peer ? [{ ...tlsFiles(peer.certificateId), tags: ['peer'] }] : []),
         ...(workspace?.certificateId ? [{ ...tlsFiles(workspace.certificateId), tags: ['workspace'] }] : [])] } },
       http: { servers: { fleet: {
-        ...listener, listen: [localAddress(address, port)], tls_connection_policies: [
+        ...listener, listen: [localAddress(address, port), ...(workspace?.virtualAddress ? [localAddress(workspace.virtualAddress, port)] : [])],
+        tls_connection_policies: [
           ...(workspace?.certificateId ? [{ match: { sni: ['*.' + workspace.domain] }, ...certificatePolicy('workspace') }] : []),
           certificatePolicy('public'),
         ],
@@ -107,23 +110,26 @@ function proxyCompose(image: string, directory: string, owner: { uid: number; gi
 /** Manage a local-only proxy project without transferring Docker authority to the enrollment process. */
 export async function composeServerProxy(directory: string, settings: ProxySettings, destinations: ProxyDestination[],
   port = 443, image = serverProxyImage, peer?: PeerProxyConfiguration & { certificate: Buffer; key: Buffer },
-  workspace?: Omit<WorkspaceProxy, 'certificateId'> & { tls?: Pick<ProxySettings, 'domain' | 'certificate' | 'certificateKey'> }) {
+  workspace?: Omit<WorkspaceProxy, 'certificateId'> & { tls?: Pick<ProxySettings, 'domain' | 'certificate' | 'certificateKey'>;
+    material?: Awaited<ReturnType<typeof readIngressCertificate>> }) {
   if (!/^docker\.io\/library\/caddy@sha256:[0-9a-f]{64}$/.test(image)) throw new Error('Use an admitted digest-pinned Caddy image');
   const projectDirectory = join(directory, 'ingress');
   await secureDirectory(projectDirectory);
   const { cert, key } = await readIngressCertificate(settings);
   const certificateId = runnerDocumentDigest([cert.toString('base64'), key.toString('base64')]).slice(7);
-  const additional = workspace?.tls ? await readIngressCertificate(workspace.tls).catch(() => undefined) : undefined;
+  const additional = workspace?.material ?? (workspace?.tls ? await readIngressCertificate(workspace.tls).catch(() => undefined) : undefined);
   const workspaceId = additional && runnerDocumentDigest([additional.cert.toString('base64'), additional.key.toString('base64')]).slice(7);
   if (additional && workspaceId) {
     await atomicFile(join(projectDirectory, workspaceId + '.pem'), additional.cert);
     await atomicFile(join(projectDirectory, workspaceId + '.key'), additional.key);
   }
   const configuration = renderProxyConfiguration(settings.listenAddress, port, settings.domain, destinations, certificateId, peer,
-    workspace ? { domain: workspace.domain, role: workspace.role, ...(workspaceId ? { certificateId: workspaceId } : {}) } : undefined);
+    workspace ? { domain: workspace.domain, role: workspace.role, ...(workspaceId ? { certificateId: workspaceId,
+      ...(workspace.virtualAddress ? { virtualAddress: workspace.virtualAddress } : {}) } : {}) } : undefined);
   const verify = async () => {
     await verifyProxyListener(settings, port, cert);
     if (workspace && additional) await verifyProxyListener({ ...settings, domain: workspace.domain }, port, additional.cert);
+    if (workspace?.virtualAddress && additional) await verifyWorkspaceGateway(workspace.virtualAddress, workspace.domain, additional.cert);
   };
   await atomicFile(join(projectDirectory, certificateId + '.pem'), cert);
   await atomicFile(join(projectDirectory, certificateId + '.key'), key);
@@ -166,12 +172,16 @@ async function verifyProxyListener(settings: ProxySettings, port: number, certif
   await verifyProxyResponse(settings, port, certificate, 'platfolio-check.' + settings.domain, '/', code => code === 404);
 }
 
+export function verifyWorkspaceGateway(address: string, domain: string, certificate: Buffer) {
+  return verifyProxyResponse({ listenAddress: address }, 443, certificate, 'platfolio-check.' + domain, '/', code => code === 404);
+}
+
 export async function verifyFleetAppIngress(settings: ProxySettings, host: string, healthPath: string) {
   const { cert } = await readIngressCertificate(settings);
   await verifyProxyResponse(settings, 443, cert, host, healthPath, code => code >= 200 && code < 300);
 }
 
-async function verifyProxyResponse(settings: ProxySettings, port: number, certificate: Buffer, host: string, path: string,
+async function verifyProxyResponse(settings: Pick<ProxySettings, 'listenAddress'>, port: number, certificate: Buffer, host: string, path: string,
   expectedStatus: (code: number) => boolean) {
   const presented = new X509Certificate(certificate);
   if (!presented.checkHost(host, { subject: 'never' })) throw new Error('The Server certificate does not cover the approved hostname');

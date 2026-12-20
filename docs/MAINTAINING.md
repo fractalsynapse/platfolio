@@ -712,7 +712,8 @@ and web process need the matching public job key and native publisher configurat
 in `PLATFOLIO_SERVER_RUNNER_BOOTSTRAP`. Spokes provision their own issuer key.
 To keep prior installers verifiable during publisher rotation, add public
 `{ releaseOrigin, releaseKey }` entries to `additionalPublishers`. Scope each
-entry to its versioned artifact base.
+entry to its versioned artifact base. The hub can keep up to eight additional
+version-scoped publishers alongside its primary publisher.
 
 Previously approved runners keep their bindings and local TLS configuration.
 Use the signed discovery download for new servers.
@@ -729,6 +730,10 @@ the candidate and the retained rollback package. The signed fleet assignment
 still gates installation. The regular updater resumes after verified success.
 If an old runner already reported an update blocked, retry that server's
 rollout after local preparation.
+Rehearse the migration on a freshly installed runner with no updater journal
+as well as a runner that has previously applied a fleet update. Verify that the
+first report identifies the installed package and the final report identifies
+the new release.
 
 
 - Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
@@ -753,6 +758,22 @@ In Server runners → Fleet access, review the private workspace DNS suffix. Add
 the single wildcard A or AAAA record shown on the review to your private resolver.
 Complete gateway TLS authorization from the review. Launch a workspace once the
 fleet reports the address as ready.
+
+For automatic gateway failover, review one reserved floating IP on the LAN
+shared by three approved runners and use that IP as the wildcard record's
+value. The runners manage Keepalived and a three-member etcd quorum locally.
+Allow VRRP IP protocol 112 and TCP ports 9444 and 42380 between the gateway
+peers. The authenticated quorum client on port 42379 serves its own host.
+The runner stages the host tools through the native
+package manager. Check **Fleet access** for the active gateway, standby
+readiness, and the first ingress blocker. A temporary hub DNS authorization
+still applies to wildcard issuance and renewal. The standby gateway receives
+the certificate through the approved runner link.
+
+For a runner that reported publisher migration success and still has an
+inactive updater timer, run `sudo systemctl start platfolio-server-updater.timer`
+from its local sudo session. Read `platfolio-server-updater.service` in the local
+journal and verify the enrolled runner returns to Ready on the approved version.
 
 Reviewed Server fleet app deployments use the existing environment review and
 approval flow. A linked spoke reads the fleet’s eligible capacity through its

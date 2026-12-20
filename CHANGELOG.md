@@ -5,6 +5,16 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Private fleet gateway failover
+
+Fleet owners can review one private floating IP for three Server runners. A
+verified standby takes over the same address after the active gateway fails.
+
+### Fixed — Server native publisher migration
+
+A successful migration starts the updater timer so the host can take its
+assigned release even when the timer was previously inactive.
+
 ### Added — Server workspace manifests
 
 Staging hub deployments can publish and register a signed Server workspace

@@ -5,6 +5,7 @@ import { listRetainedFleetJobs, readActiveFleetApps } from './app-execution.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { runFleetAppWork, selectFleetAppWork } from './fleet-app-work.ts';
 import { localFleetPeer } from './local-fleet-peer.ts';
+import { localGatewayFailover } from './local-gateway-failover.ts';
 import { composeServerProxy, verifyFleetAppIngress } from './compose-proxy.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
@@ -384,6 +385,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
   let current = await peer?.current();
   let applying: Promise<unknown> = Promise.resolve();
   let observation: Model['SharedServerFleetProxyObservation'] | undefined;
+  const failover = localGatewayFailover(() => { void queue(() => refresh()).catch(() => undefined); });
   function queue(action: () => Promise<unknown>) {
     const running = applying.then(action);
     applying = running.catch(() => undefined);
@@ -394,16 +396,23 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     const directory = workspace && join('/var/lib/platfolio-server-runner', 'fleet-ingress-' + workspace.revision);
     const tls = workspace?.role === 'gateway' && directory ? { domain: workspace.workspaceDomain,
       certificate: join(directory, 'listener-certificate.pem'), certificateKey: join(directory, 'listener-key.pem') } : undefined;
+    const floating = workspace?.floating && next && workspace.role === 'gateway' ? { workspace, next } : undefined;
+    if (!floating) await failover.withdraw();
+    const material = floating && await failover.configure(floating.next.configuration, floating.workspace, floating.next.material);
+    const virtualAddress = floating && material && failover.address();
     const { workspaceHttps, ...healthy } = await composeServerProxy(paths.engine, config.settings,
       Object.entries(destinations).map(([host, port]) => ({ host, port })), undefined, undefined, next?.material,
-      workspace ? { domain: workspace.workspaceDomain, role: workspace.role, ...(tls ? { tls } : {}) } : undefined).catch(error => {
+      workspace ? { domain: workspace.workspaceDomain, role: workspace.role, ...(tls ? { tls } : {}),
+        ...(material ? { material } : {}), ...(virtualAddress ? { virtualAddress } : {}) } : undefined).catch(error => {
         if (observation) observation = { ...observation, state: 'retained_previous',
           firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
         throw error;
       });
     const gateway = workspace?.role === 'gateway' ? workspace : undefined;
     let dns = false;
-    if (gateway) {
+    if (floating) {
+      failover.verified(floating.next.configuration.revision, workspaceHttps ? material || undefined : undefined, virtualAddress || undefined);
+    } else if (gateway) {
       dns = await Promise.race([
         lookup('platfolio-check.' + gateway.workspaceDomain, { all: true }).then(records =>
           records.length > 0 && records.every(record => record.address === config.settings.listenAddress), () => false),
@@ -413,8 +422,13 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     observation = { ...healthy, ...(gateway ? { workspaceIngress: { revision: gateway.revision,
       dns: dns ? 'verified' : 'pending', https: workspaceHttps ? 'verified' : 'pending' } } : {}) };
   }
+  function readProxy() {
+    const verified = failover.observation();
+    return observation && verified && observation.workspaceIngress?.revision === verified.revision ?
+      { ...observation, workspaceIngress: verified } : observation;
+  }
   const proxy = fleetId ? {
-    read: () => observation,
+    read: readProxy,
     refresh: () => queue(() => refresh()),
     ...(runnerId && bindingRevision ? { app: (input: string) => {
       const parsed = JSON.parse(input) as { signedAssignment?: string; observation?: unknown };
@@ -427,7 +441,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
       const job: LocalJob = { id: lease.operationId, installationId: lease.scope.installationId, teamId: lease.scope.teamId,
         placementId: lease.placementId, state: 'applying' };
       return { job, run: () => runFleetAppWork(contract, binding, { lease, initial, api: config.settings.api, issuerKey: config.settings.jobKey,
-        privateKey: config.privateKey, proxy: () => observation, root: apps,
+        privateKey: config.privateKey, proxy: readProxy, root: apps,
         async applyIngress(recipe, ports) {
           const target = appDestination(recipe, ports);
           if (!target) return;
@@ -457,7 +471,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
   const activeJob = await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input, current?.configuration.workspaceIngress?.workspaceDomain), false, proxy);
   await listenRunnerDiagnostics({ installationId: config.installationId, role: config.scopeRole ?? 'hub', teamId: config.settings.teamId,
     api: config.settings.api, site: config.settings.hub, ...(runnerId ? { runnerId } : {}), ...(fleetId ? { fleetId } : {}) },
-  () => observation, async () => {
+  readProxy, async () => {
     const active = activeJob();
     const jobs = await listRetainedFleetJobs(apps);
     return active ? [active, ...jobs.filter(job => job.id !== active.id)] : jobs;

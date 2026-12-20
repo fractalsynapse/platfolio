@@ -46,8 +46,10 @@ if (Astro.request.method === 'POST') {
     const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
       : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
     const workspaceDomain = String(form?.get('workspaceDomain') ?? '').trim().toLowerCase();
+    const floatingAddress = String(form?.get('floatingAddress') ?? '').trim().toLowerCase();
     const change = action === 'configure-ingress' && owned && workspaceDomain
-      ? { action: 'configure_ingress' as const, expectedRevision: owned.revision, workspaceIngress: { workspaceDomain } } : body;
+      ? { action: 'configure_ingress' as const, expectedRevision: owned.revision,
+        workspaceIngress: { workspaceDomain, ...(floatingAddress ? { floatingAddress } : {}) } } : body;
     if (change) {
       const plan = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
         params: { path, header: { 'Idempotency-Key': requestKey } }, body: change,
@@ -64,6 +66,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
-    configureIngress={Boolean(owned?.desiredRelease)} />
+    configureIngress={Boolean(owned?.desiredRelease)} servers={owned?.servers ?? []} />
   {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
 </Workspace>

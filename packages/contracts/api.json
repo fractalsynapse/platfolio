@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "56.2.0",
-  "bump": "MINOR 56.1.0 -> 56.2.0 (surface diff: 0 removed, 0 widened, 3 added, 0 reordered)",
-  "digest": "e6a5b64bfe1948a2",
+  "version": "56.3.0",
+  "bump": "MINOR 56.2.0 -> 56.3.0 (surface diff: 0 removed, 0 widened, 1 added, 0 reordered)",
+  "digest": "c9541fc211043ee1",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -22532,6 +22532,8 @@
     "runtime-integration.d.ts: export type RuntimeIntegrationCapability = z.infer<typeof integrationCapability>;",
     "runtime-integration.d.ts: export type RuntimeIntegrationManifest = z.infer<typeof runtimeIntegrationManifest>;",
     "runtime-integration.d.ts: export type RuntimeProductContribution = z.infer<typeof runtimeProductContribution>;",
+    "runtime-integration.d.ts: floating_workspace_ingress: \"floating_workspace_ingress\";",
+    "runtime-integration.d.ts: floating_workspace_ingress: \"floating_workspace_ingress\";",
     "runtime-integration.d.ts: format: z.ZodLiteral<1>;",
     "runtime-integration.d.ts: hosting: \"hosting\";",
     "runtime-integration.d.ts: hosting: \"hosting\";",

@@ -5583,7 +5583,7 @@ export interface components {
             descriptorDigest: components["schemas"]["Digest"];
             publisherKeyId: components["schemas"]["Id"];
             /** @description Capabilities advertised in the verified native distribution descriptor for this exact package. */
-            workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress")[];
+            workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress" | "floating_workspace_ingress")[];
             /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
             proxy?: {
                 image: string;
@@ -6101,25 +6101,41 @@ export interface components {
             delegations?: components["schemas"]["SharedServerFleetDelegation"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
-        /** @description Stable address for new placements. Resolve the DNS target from an already enrolled gateway. Keep the applied binding through restart and workload relocation. Report observed DNS, TLS, and private proxy readiness before offering new work. Retain earlier routes for existing placements. */
+        /** @description Stable address for new placements. Resolve the DNS target from an already enrolled gateway or the reviewed floating IP. Keep the shared suffix through restart and workload relocation. In floating mode verify DNS, TLS and the active proxy against the exact reviewed VIP and member binding. An unavailable standby alone does not make a verified active endpoint unavailable. */
         SharedServerWorkspaceIngress: {
             revision: components["schemas"]["ServerRunnerRevision"];
             workspaceDomain: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             /** @enum {string} */
             state: "pending_dns" | "pending_tls" | "verifying" | "ready" | "degraded";
-            /** @description Owner-only. Copy one private wildcard record for the reviewed ingress gateway address. */
+            /** @description Owner-only. Copy one private wildcard record for the reviewed endpoint. In floating mode its value remains constant across gateway transitions. */
             dnsRecord?: {
                 name: string;
                 /** @enum {string} */
                 type: "A" | "AAAA";
                 value: components["schemas"]["ServerRunnerPrivateAddress"];
             };
+            /** @description Owner-only review and observed redundancy. Omit from delegated inventory and MCP results outside the fleet owner scope. */
+            failover?: components["schemas"]["SharedServerWorkspaceFailover"];
             observedAt?: components["schemas"]["Timestamp"];
             firstBlocker?: components["schemas"]["Issue"];
         };
-        /** @description A dedicated private workspace suffix within the approved DNS or certificate scope. The owner supplies the suffix. Derive the gateway candidate from verified runner inventory and include its exact binding and DNS record in the review digest. Changing the active binding requires a new review. */
+        /** @description A dedicated private workspace suffix within the approved DNS or certificate scope. The owner supplies the suffix and the reserved address for automatic failover. Derive the three gateway members from current approved discovery and include the exact bindings, VIP and DNS record in the review digest. When floating ingress is applied, require an explicit floating address in future ingress reviews. Changing the VIP, suffix or member set requires a new human approval. An active member transition within the reviewed set is automatic. Requests without a floating address retain the existing single-gateway contract. */
         SharedServerWorkspaceIngressIntent: {
             workspaceDomain: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
+            /** @description Reserved private VIP on the eligible runners' shared LAN. Use a different address from every discovered host address. */
+            floatingAddress?: components["schemas"]["ServerRunnerPrivateAddress"];
+        };
+        /** @description Owner-scoped readiness of the three reviewed gateway members. Present the active runner only with fresh local ownership and HTTPS evidence from the reviewed VIP. Redundancy is protected when the active node and both standbys have verified Caddy, valid fleet TLS, matching routes and healthy local membership. */
+        SharedServerWorkspaceFailover: {
+            /** @enum {string} */
+            state: "preparing" | "protected" | "degraded";
+            members: {
+                runnerId: components["schemas"]["Id"];
+                bindingRevision: components["schemas"]["ServerRunnerRevision"];
+            }[];
+            activeRunnerId?: components["schemas"]["Id"];
+            observedAt?: components["schemas"]["Timestamp"];
+            firstBlocker?: components["schemas"]["Issue"];
         };
         /** @description Bind each delegation to the fleet and an authenticated installation and team. Require both owners' exact approval before exchanging a fleet-specific grant. Revocation fences new work and leaves the old serving routes and workload records available during reconciliation. */
         SharedServerFleetDelegation: {
@@ -6183,6 +6199,14 @@ export interface components {
                 dns: "pending" | "verified" | "failed";
                 /** @enum {string} */
                 https: "pending" | "verified" | "failed";
+                /** @description Public local readback. Active requires an unexpired exclusive ownership lease, observed VIP on the reviewed interface and working HTTPS. Standby readiness requires the current routes, matching TLS material and local quorum availability. Reject conflicting or stale evidence. */
+                floating?: {
+                    /** @enum {string} */
+                    state: "active" | "standby_ready" | "blocked";
+                    routesRevision: components["schemas"]["ServerRunnerRevision"];
+                    leafDigest?: components["schemas"]["Digest"];
+                    ownershipEpoch?: components["schemas"]["ServerRunnerRevision"];
+                };
             };
             firstBlocker?: components["schemas"]["Issue"];
         };
@@ -6422,12 +6446,18 @@ export interface components {
             revision: components["schemas"]["ServerRunnerRevision"];
             /** @description Exact current public peer identities. Apply this trust set together with the matching route revision. Drop revoked or replaced bindings. */
             approvedPeers?: components["schemas"]["SharedServerFleetPeer"][];
-            /** @description Applied private suffix and per-recipient ingress role. Send only to a compatible runner. Gate the gateway public-facing listener on its local wildcard certificate. Backends accept the scoped workspace hostname only over the authenticated peer listener on the assigned host. */
+            /** @description Applied private suffix and per-recipient ingress role. Send only to a compatible runner. All reviewed floating-IP members receive the gateway role and shared route table. Gate the gateway listener on its local wildcard certificate and advertise the VIP only with exclusive ownership. Backends accept the scoped workspace hostname only over the authenticated peer listener on the assigned host. */
             workspaceIngress?: {
                 revision: components["schemas"]["ServerRunnerRevision"];
                 workspaceDomain: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
                 /** @enum {string} */
                 role: "gateway" | "backend";
+                /** @description Exact reviewed LAN VIP and approved bindings for a gateway member. The signature binds this revision to the recipient. Lease ownership and TLS material are exchanged on the private peer network. This profile conveys no certificate key, DNS credential or lease. */
+                floating?: {
+                    address: components["schemas"]["ServerRunnerPrivateAddress"];
+                    prefixLength: number;
+                    members: components["schemas"]["SharedServerWorkspaceFailover"]["members"];
+                };
             };
             entries: {
                 host: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
@@ -6470,6 +6500,11 @@ export interface components {
             observedAt: components["schemas"]["Timestamp"];
             /** @description Publish or rotate the local public peer identity. Verify the reported listener against approved discovery and the request signer. */
             peer?: components["schemas"]["SharedServerFleetPeer"];
+            /** @description Machine-only LAN observation for the approved private listener. Resolve the interface locally. Validate the prefix by family, match the approved address and reject ambiguous interfaces. */
+            ingressNetwork?: {
+                address: components["schemas"]["ServerRunnerPrivateAddress"];
+                prefixLength: number;
+            };
             capacity: components["schemas"]["ServerRunnerObservedCapacity"];
             proxy: components["schemas"]["SharedServerFleetProxyObservation"];
             artifactDigest: components["schemas"]["Digest"];
