@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Allow the enrollment service to read the private LAN prefix used to review floating gateway addresses.
+
 ## 0.13.9
 
 - Move one private floating IP between three reviewed gateways with Keepalived and a local quorum.
