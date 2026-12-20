@@ -1424,6 +1424,18 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Installation-local base64url Ed25519 PKCS8 key for Server runner profiles. Hub issuers also sign placement jobs. Keep the key on the issuing API service."
+  - name: PLATFOLIO_SERVER_WORKSPACE_PUBLISHER_KEY
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: ci:env
+    note: "Public Ed25519 publisher key pinned by the staging fleet's active Server release."
+  - name: PLATFOLIO_SERVER_WORKSPACE_SIGNING_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Ed25519 PEM for the protected staging deploy job. Its public key must already be trusted by the active native runners."
   - name: PLATFOLIO_SERVER_RUNNER_INSTALLERS
     kind: value
     secret: false

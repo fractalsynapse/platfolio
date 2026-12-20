@@ -1,3 +1,4 @@
+import { digestOnlySpokePin } from '@platfolio/workspaces/spoke-pin';
 import { runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -45,7 +46,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     const selected = await packages.get({ teamId, personId }, subject.packageReleaseId);
     if (!admitted || !selected || selected.release.buildEvidence?.digest !== subject.packageEvidenceDigest ||
         selected.release.buildEvidence && selected.release.buildEvidence.profileDigest !== admitted.profileDigest) return;
-    return { ...admitted, pin: selected.release.pin };
+    return { ...admitted, pin: digestOnlySpokePin(selected.release.pin) };
   }
 
   async function preview(teamId: string, personId: string, fabricId: string, input: Model['ServerFabricPlacementInput'], key: string) {

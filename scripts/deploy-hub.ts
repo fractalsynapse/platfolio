@@ -17,6 +17,7 @@ import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../a
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { checkR2Registry } from './check-r2-registry.ts';
+import { publishStagingServerWorkspace } from './server-workspace-release.ts';
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);
@@ -134,10 +135,7 @@ async function main() {
   if (target === 'production' && !oauth) throw new Error('Configure the production Railway OAuth client and spoke installer template.');
   const runtimeIntegrations = target === 'staging' ? (process.env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on' ? 'on' : 'off') : undefined;
   const runnerBootstrap = process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP;
-  const runnerInstallers = process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
   const dnsOAuth = process.env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH;
-  const serverRunner = runtimeIntegrations === 'on' && runnerBootstrap
-    ? { bootstrap: runnerBootstrap, ...(runnerInstallers ? { installers: runnerInstallers } : {}), ...(dnsOAuth ? { dnsOAuth } : {}) } : undefined;
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
@@ -153,6 +151,20 @@ async function main() {
       await databaseTemplate(),
       'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined)
     : undefined;
+  let runnerInstallers = process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
+  if (target === 'staging' && values.apply && runtimeIntegrations === 'on' && runnerBootstrap) {
+    if (process.env.PLATFOLIO_SERVER_WORKSPACE_SIGNING_KEY) {
+      if (!installer || !candidate.pluginProfileDigest) throw new Error('Prepare the reviewed Railway installer and plugin profile before Server publication.');
+      const { published, inventory } = await publishStagingServerWorkspace(installer, candidate.pluginProfileDigest,
+        candidate.sourceCommit, process.env);
+      runnerInstallers = JSON.stringify(inventory);
+      console.log('Verified the signed Server workspace manifest ' + published.packageReleaseId + ' (' + published.installerDigest + ').');
+    } else if (!runnerInstallers) {
+      console.warn('Server workspace publication is pending the staging publisher signing key.');
+    }
+  }
+  const serverRunner = runtimeIntegrations === 'on' && runnerBootstrap
+    ? { bootstrap: runnerBootstrap, ...(runnerInstallers ? { installers: runnerInstallers } : {}), ...(dnsOAuth ? { dnsOAuth } : {}) } : undefined;
   const r2 = registry?.r2 ?? artifactR2Config(process.env);
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
   const mail = target === 'preview' ? undefined : hubMail(process.env);
@@ -262,7 +274,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     let detail = error instanceof Error ? error.message : 'Unexpected failure while applying the hub plan.';
     for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD,
       process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD,
-      process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY]) {
+      process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY,
+      process.env.PLATFOLIO_SERVER_WORKSPACE_SIGNING_KEY, process.env.GH_TOKEN]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }
     detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);

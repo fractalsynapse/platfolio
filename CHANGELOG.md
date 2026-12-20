@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Server workspace manifests
+
+Staging hub deployments can publish and register a signed Server workspace
+manifest from the same tested build used for Railway.
+
 ### Changed — Server runner sign-in
 
 Fleet owners can download the current installer with their existing session.
