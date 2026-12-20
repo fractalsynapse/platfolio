@@ -32,12 +32,12 @@ export function runnerInstallers(contract: ProductContract, text: string | undef
   const entries: unknown = JSON.parse(text);
   if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
   for (const entry of entries) {
-    const { packageReleaseId, artifact, installerDigest, profileDigest } = entry as Installer;
+    const { packageReleaseId, artifact, installerDigest, profileDigest, provenance } = entry as Installer;
     const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
     if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
       throw new Error('Server installer inventory contains an invalid or duplicate release');
     }
-    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest });
+    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest, ...(provenance ? { provenance } : {}) });
   }
   return result;
 }

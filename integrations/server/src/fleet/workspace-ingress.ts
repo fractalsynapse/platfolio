@@ -127,5 +127,6 @@ export function projectWorkspaceIngress(fleet: SharedServerFleetJournal, managed
     verifying: 'Waiting for a fresh gateway heartbeat.', ready: '' }[state];
   return { revision, workspaceDomain, state, ...(owner ? { dnsRecord: wildcardRecord(workspaceDomain, ingress.target.privateAddress) } : {}),
     ...(runner?.proxy?.observedAt ? { observedAt: runner.proxy.observedAt } : {}),
-    ...(message ? { firstBlocker: { code: 'verification_required', message } } : {}) };
+    ...(message ? { firstBlocker: { code: 'verification_required', message,
+      ...(owner ? { resource: ingress.rolloutId } : {}) } } : {}) };
 }

@@ -35,7 +35,8 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
     const params = { path: { planId }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } };
     const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
     if (approval?.error?.code === 'verification_required') {
-      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, params.header['Idempotency-Key'], { digest: plan.digest }, 'operation');
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, params.header['Idempotency-Key'], { digest: plan.digest },
+        details.workspaceIngress ? 'rollout' : 'operation');
     }
     if (approval?.data) {
       const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approval.data.id } }).catch(() => null);

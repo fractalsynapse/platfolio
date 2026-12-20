@@ -115,7 +115,12 @@ export async function resumeRunnerAction(request: Request, cookies: Cookies, ori
       if (intent.combinedPlan === 'certificate') return redirect(target.split('?')[0] + '?operation=' + id);
       if (intent.combinedPlan === 'rollout') {
         const team = owner.data;
-        return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners/rollouts/' + id);
+        const rollout = await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', {
+          params: { path: { teamId: intent.teamId, rolloutId: operation.id } },
+        }).catch(() => undefined);
+        const gateway = rollout?.data?.targets.find(row => row.target.targetId === operation.id && row.target.workspaceIngressRevision);
+        const path = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners/rollouts/' + id;
+        return redirect(gateway ? path + '/targets/' + id : path);
       }
       return redirect('/dashboard/operations/' + id);
     }

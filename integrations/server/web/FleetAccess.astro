@@ -15,6 +15,7 @@ interface Props {
 }
 const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base } = Astro.props;
 const dnsRecord = ingress?.dnsRecord && [ingress.dnsRecord.name, ingress.dnsRecord.type, ingress.dnsRecord.value].join(' ');
+const rolloutId = ingress?.firstBlocker?.resource && encodeURIComponent(ingress.firstBlocker.resource);
 const ingressStatus = { pending_dns: 'Waiting for private DNS', pending_tls: 'Waiting for gateway TLS',
   verifying: 'Verifying', ready: 'Ready', degraded: 'Needs attention' };
 const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
@@ -31,6 +32,8 @@ const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active',
         <div class="workspace-actions">
           <button class="button secondary" type="button" data-fleet-dns-record={dnsRecord}>Copy record</button>
           {ingress.state !== 'ready' && <a class="button secondary" href={base + '/access'}>Check private ingress</a>}
+          {rolloutId && ingress.state !== 'degraded' && <a class="button primary"
+            href={base + '/rollouts/' + rolloutId + '/targets/' + rolloutId}>Review gateway TLS</a>}
         </div>
       </>}
     </> : <p>Use one private address suffix for workspaces deployed anywhere on the fleet.</p>}

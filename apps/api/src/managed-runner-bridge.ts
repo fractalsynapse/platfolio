@@ -88,6 +88,8 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
         const key = name === 'getServerRunnerProfileBinding' ? row?.key ?? emerging?.key : row?.key;
         if (!key || !verifyRunnerProof(proof, key)) return productProblem(401);
         if (name === 'applyServerRunnerDnsChallenge') {
+          const input = body as Model['ServerRunnerDnsChallengeWrite'];
+          if (input.installProfileDigest !== installProfileDigest) return productProblem(401);
           const allowed = await ledger.change(teamId, undefined, ({ managed, nonces }, at) => {
             const current = managed.runners[runnerId];
             const ingress = currentIngressBinding(managed, runnerId, installProfileDigest);
@@ -98,7 +100,7 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
             return true;
           });
           if (!allowed) return productProblem(401);
-          return respond(await dependencies.dns!(teamId, runnerId, body as Model['ServerRunnerDnsChallengeWrite'], requestKey!, now));
+          return respond(await dependencies.dns!(teamId, runnerId, input, requestKey!, now));
         }
         const event = name === 'recordServerFabricPlacementProgress' ? body as Model['ServerFabricPlacementEvent'] : undefined;
         const selectedAdapter = name === 'listServerFabricPlacementOffers' || name === 'claimServerFabricPlacement'
