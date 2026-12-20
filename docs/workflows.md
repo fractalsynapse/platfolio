@@ -80,6 +80,12 @@ installation. **Add a server** provides a private installer per host and the com
 run it locally. The owner uses the terminal fingerprint to approve the exact reported
 facts and verifies TLS and readiness before the host can take work.
 
+For the [private fleet ingress proposal](design/31-server-runner-fabric.md#proposed-private-fleet-ingress-and-attested-workspace-releases),
+review the shared suffix in **Fleet access**, add the displayed wildcard record to
+the private resolver and verify ingress TLS. Launch private Platfolio shows the
+verified release and stable workspace addresses. When the gateway or manifest is
+waiting on evidence, the launch review identifies the first blocker.
+
 The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-shared-server-fleet) gives one inventory to a fleet owner and lets authorized hubs and spokes place workloads in it. Owners review one-use enrollment and fleet access in the browser. Workload placement uses fresh capacity and one fenced reservation across participating installations. A Marketplace activation assigns a native update to each server, and the separate proxy keeps its last verified configuration during runner recovery.
 
 The [runner sign-in proposal](design/31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal)

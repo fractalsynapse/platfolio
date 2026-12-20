@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.48
+  version: 0.1.49
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -7674,7 +7674,7 @@ paths:
   /teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization:
     post:
       operationId: beginServerRunnerDnsAuthorization
-      summary: Authorize temporary DNS-01 access for the reviewed runner target
+      summary: Authorize temporary DNS-01 access for the reviewed runner target or fleet gateway
       description: >-
         Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted
         Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding
@@ -7683,7 +7683,9 @@ paths:
         recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value.
         Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the
         verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target
-        on return. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or
+        on return. For fleet ingress, bind the attempt to the current ingress revision, the reviewed gateway
+        binding and the single wildcard challenge owner. Saving the private DNS record carries no provider grant.
+        Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or
         expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was
         retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves
         registration and existing TLS evidence intact.
@@ -13090,6 +13092,12 @@ components:
       properties:
         descriptorDigest: { $ref: "#/components/schemas/Digest" }
         publisherKeyId: { $ref: "#/components/schemas/Id" }
+        workspaceFeatures:
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [ attested_workspace_manifest, shared_workspace_ingress ] }
+          description: Capabilities advertised in the verified native distribution descriptor for this exact package.
         proxy:
           type: object
           additionalProperties: false
@@ -14015,6 +14023,9 @@ components:
           description: Owner-only summary of the active enrollment grant. Never return its credential, proof, or download URL. Authorized linked installations use their delegation to place work on approved runners.
         desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         ingress: { $ref: "#/components/schemas/SharedServerFleetRoute" }
+        workspaceIngress:
+          $ref: "#/components/schemas/SharedServerWorkspaceIngress"
+          description: Fleet-wide address and readiness. Delegates may read the active domain and its readiness only.
         servers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetServer" } }
         awaitingApproval:
           type: array
@@ -14031,6 +14042,37 @@ components:
         delegations: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/SharedServerFleetDelegation" } }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
       description: Resolve the one fleet by the authorized team binding. Omit delegations and return an empty approval queue to delegates. Page at the authorized scope before collecting evidence.
+    SharedServerWorkspaceIngress:
+      type: object
+      additionalProperties: false
+      required: [ revision, workspaceDomain, state ]
+      properties:
+        revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+        workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+        state: { type: string, enum: [ pending_dns, pending_tls, verifying, ready, degraded ] }
+        dnsRecord:
+          type: object
+          additionalProperties: false
+          required: [ name, type, value ]
+          properties:
+            name: { type: string, maxLength: 253, pattern: '^\*\.[a-z0-9.-]+$' }
+            type: { type: string, enum: [ A, AAAA ] }
+            value: { $ref: "#/components/schemas/ServerRunnerPrivateAddress" }
+          description: Owner-only. Copy one private wildcard record for the reviewed ingress gateway address.
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
+      description: Stable address for new placements. Resolve the DNS target from an already enrolled
+        gateway. Keep the applied binding through restart and workload relocation. Report observed DNS,
+        TLS, and private proxy readiness before offering new work. Retain earlier routes for existing placements.
+    SharedServerWorkspaceIngressIntent:
+      type: object
+      additionalProperties: false
+      required: [ workspaceDomain ]
+      properties:
+        workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+      description: A dedicated private workspace suffix within the approved DNS or certificate scope.
+        The owner supplies the suffix. Derive the gateway candidate from verified runner inventory and include
+        its exact binding and DNS record in the review digest. Changing the active binding requires a new review.
     SharedServerFleetDelegation:
       type: object
       additionalProperties: false
@@ -14110,6 +14152,16 @@ components:
         configurationDigest: { $ref: "#/components/schemas/Digest" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
         state: { type: string, enum: [ verified, checking, failed, retained_previous ] }
+        workspaceIngress:
+          type: object
+          additionalProperties: false
+          required: [ revision, dns, https ]
+          properties:
+            revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            dns: { type: string, enum: [ pending, verified, failed ] }
+            https: { type: string, enum: [ pending, verified, failed ] }
+          description: Observed through the reviewed private resolver and proxy route. Fence by the exact
+            ingress revision and runner binding. Report this evidence only after negotiating ingress support.
         firstBlocker: { $ref: "#/components/schemas/Issue" }
     SharedServerFleetRoute:
       type: object
@@ -14173,7 +14225,7 @@ components:
       additionalProperties: false
       required: [ action, expectedRevision ]
       properties:
-        action: { type: string, enum: [ offer_delegation, accept_delegation, revoke_delegation, adopt_ssh_placement, place, retry_rollout, recover_runner ] }
+        action: { type: string, enum: [ offer_delegation, accept_delegation, revoke_delegation, adopt_ssh_placement, place, retry_rollout, recover_runner, configure_ingress ] }
         expectedRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         consumer: { $ref: "#/components/schemas/ServerRunnerIssuerScope" }
         delegationId: { $ref: "#/components/schemas/Id" }
@@ -14182,6 +14234,7 @@ components:
         predecessorDigest: { $ref: "#/components/schemas/Digest" }
         resources: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
         rolloutId: { $ref: "#/components/schemas/Id" }
+        workspaceIngress: { $ref: "#/components/schemas/SharedServerWorkspaceIngressIntent" }
         runnerId: { $ref: "#/components/schemas/Id" }
       allOf:
         - if: { properties: { action: { const: offer_delegation } } }
@@ -14196,7 +14249,11 @@ components:
           then: { required: [ rolloutId ] }
         - if: { properties: { action: { const: recover_runner } } }
           then: { required: [ rolloutId, runnerId ] }
-      description: Reject fields outside the chosen action. Placement takes reviewed workload inputs and uses only current eligible claims. Scope migration to an already authorized app and preserve its exact image and retained volumes. Recovery pins the known compatible revision and creates no new enrollment.
+        - if: { properties: { action: { const: configure_ingress } } }
+          then: { required: [ workspaceIngress ] }
+          else: { not: { required: [ workspaceIngress ] } }
+      description: Only the fleet owner can configure its shared ingress. A preview saves reviewed evidence and
+        does not change a resolver or issue a certificate. Reject fields outside the chosen action. Placement takes reviewed workload inputs and uses only current eligible claims. Scope migration to an already authorized app and preserve its exact image and retained volumes. Recovery pins the known compatible revision and creates no new enrollment.
     SharedServerFleetPlan:
       type: object
       additionalProperties: false
@@ -14212,6 +14269,9 @@ components:
         delegationOffer:
           $ref: "#/components/schemas/SharedServerFleetDelegationOffer"
           description: Exact verified inbound offer included in the consumer’s interactive approval digest.
+        workspaceIngress:
+          $ref: "#/components/schemas/SharedServerWorkspaceIngress"
+          description: Exact proposed ingress domain, private DNS target and revision bound to this review.
         affectedWorkloads: { $ref: "#/components/schemas/ContributionNames" }
         blockers: { type: array, maxItems: 100, items: { $ref: "#/components/schemas/Issue" } }
       description: Immutable review details covered by the shared Plan digest. Resolve owner and delegation revisions and versioned workload predecessor evidence when preparing or applying the plan.
@@ -14479,6 +14539,17 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/SharedServerFleetPeer" }
           description: Exact current public peer identities. Apply this trust set together with the matching route revision. Drop revoked or replaced bindings.
+        workspaceIngress:
+          type: object
+          additionalProperties: false
+          required: [ revision, workspaceDomain, role ]
+          properties:
+            revision: { $ref: "#/components/schemas/ServerRunnerRevision" }
+            workspaceDomain: { $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain" }
+            role: { type: string, enum: [ gateway, backend ] }
+          description: Applied private suffix and per-recipient ingress role. Send only to a compatible runner.
+            Gate the gateway public-facing listener on its local wildcard certificate. Backends accept the
+            scoped workspace hostname only over the authenticated peer listener on the assigned host.
         entries:
           type: array
           maxItems: 1000
@@ -14707,13 +14778,15 @@ components:
       properties:
         assignmentId: { $ref: "#/components/schemas/Id" }
         sequence: { $ref: "#/components/schemas/ServerRunnerRevision" }
-        state: { type: string, enum: [ started, running, no_writes, cleaned_up, uncertain, verified ] }
+        state: { type: string, enum: [ started, running, no_writes, cleaned_up, uncertain, backend_ready, verified ] }
         observedDigest: { $ref: "#/components/schemas/Digest" }
         blocker: { $ref: "#/components/schemas/Issue" }
       allOf:
-        - if: { properties: { state: { const: verified } } }
+        - if: { properties: { state: { enum: [ backend_ready, verified ] } } }
           then: { required: [ observedDigest ] }
-      description: Each report is fenced by assignment, revision and sequence. Verify completion through independent typed readback. DNS, infrastructure resources and volumes are part of reconciliation before reassignment when touched.
+      description: Backend readiness permits publication of the exact fenced route before final private HTTPS
+        readback. A placement remains in progress until the gateway route verifies for the same assignment.
+        Withdraw an unverified route on expiry or revocation. Each report is fenced by assignment, revision and sequence. Verify completion through independent typed readback. DNS, infrastructure resources and volumes are part of reconciliation before reassignment when touched.
     ServerFabricPlacementProgress:
       type: object
       additionalProperties: false
@@ -14845,6 +14918,9 @@ components:
       additionalProperties: false
       required: [ state, checkedAt ]
       properties:
+        workspaceIngressRevision:
+          $ref: "#/components/schemas/ServerRunnerRevision"
+          description: Match the gateway's exact approved ingress certificate binding when observed.
         state: { type: string, enum: [ pending, verified, expiring, renewal_blocked, invalid ] }
         checkedAt: { $ref: "#/components/schemas/Timestamp" }
         certificateFingerprint: { $ref: "#/components/schemas/Digest" }
@@ -15135,10 +15211,17 @@ components:
         expectedBindingRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         expectedHostKey: { $ref: "#/components/schemas/ServerRunnerFingerprint" }
         runnerId: { $ref: "#/components/schemas/Id" }
+        workspaceIngressRevision:
+          $ref: "#/components/schemas/ServerRunnerRevision"
+          description: This reviewed TLS target provisions the shared wildcard into a separate ingress slot
+            on the existing gateway binding. The target workspaceDomain is the approved fleet suffix.
+            Host identity, host certificate slots and existing deployment origins retain their prior binding.
       allOf:
         - if: { properties: { tls: { properties: { mode: { const: dns_01 } } } } }
           then: { required: [ acmeAuthority, challengeOwner ] }
           else: { not: { required: [ challengeOwner ] } }
+        - if: { required: [ workspaceIngressRevision ] }
+          then: { required: [ expectedBindingRevision, runnerId ] }
       description: Review target and preconfigured install settings. Pin the issuer-side DNS connection and exact challenge owner or the host-local certificate slots. The override revision is zero for a target without a saved override. Preserve the separate owner binding on each workspace launch. Do not place enrollment or DNS credential values or private keys in the signed target or plan.
     ServerRunnerRolloutPlanDetails:
       type: object
@@ -15615,6 +15698,18 @@ components:
           $ref: "#/components/schemas/ServerRunnerHttpsUrl"
           description: Approved immutable installer artifact address. The runner validates its configured publisher
             trust, signature and exact digest. Any registry access credentials come from the installation operator.
+        provenance:
+          type: object
+          additionalProperties: false
+          required: [ kind, sourceRef ]
+          properties:
+            kind: { const: github_actions_attestation }
+            sourceRef: { type: string, minLength: 1, maxLength: 255 }
+          description: The immutable artifact includes the exact workspace payload and its Sigstore attestation.
+            The runner verifies its locally approved trust roots, immutable repository identity, hosted
+            workflow, source ref and the source commit in the approved pin. This field cannot set the
+            trust policy. Reject absent or invalid attestation for this format. A missing field is the retained
+            Ed25519 envelope format and is accepted only by the locally approved policy for that release.
         installerDigest: { $ref: "#/components/schemas/Digest" }
         profileDigest: { $ref: "#/components/schemas/Digest" }
         pin: { $ref: "#/components/schemas/Pin" }
