@@ -1,3 +1,4 @@
+import { currentIngressBinding } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
@@ -24,6 +25,7 @@ type Attempt = {
   id: string; address: Address; intent: Start['intent']; session: string; actor: string; destination: string;
   stamp: string; runnerId: string; installProfileDigest: string; bindingRevision: number; certificateUntil?: string;
   expires: number; revision: number; connection: Connection; target: Target; request: string;
+  presentedProof?: string;
   pending?: { verifier: string; state: string; href: string };
   token?: string;
   closing?: boolean;
@@ -43,16 +45,19 @@ function lookup(state: ManagedServerRunners, address: Address) {
   const rollout = state.rollouts[address.rolloutId];
   const row = rollout?.targets.find(entry => entry.target.targetId === address.targetId);
   const runner = row?.runnerId && state.runners[row.runnerId];
+  const ingress = row?.target.workspaceIngressRevision && row.runnerId && currentIngressBinding(state, row.runnerId, row.installProfileDigest);
   if (!rollout || !row || !runner || row.target.scope.teamId !== address.teamId ||
       row.target.tls.mode !== 'dns_01' || row.target.tls.credentialMode !== 'hub_oauth_bootstrap' || !row.target.challengeOwner ||
-      runner.receipt.targetId !== address.targetId || runnerDocumentDigest(row.target) !== runnerDocumentDigest(runner.target)) return;
-  return { rollout, row, runner, policy: row.target.tls, owner: row.target.challengeOwner };
+      (row.target.workspaceIngressRevision ? !ingress || ingress.rolloutId !== rollout.id :
+        runner.receipt.targetId !== address.targetId || runnerDocumentDigest(row.target) !== runnerDocumentDigest(runner.target))) return;
+  return { rollout, row, runner, policy: row.target.tls, owner: row.target.challengeOwner,
+    profileDigest: ingress ? ingress.profile.installProfileDigest : runner.receipt.installProfileDigest };
 }
 
 type Binding = NonNullable<ReturnType<typeof lookup>>;
 function bindingStamp(binding: Binding) {
   const { runner, row } = binding;
-  return runnerDocumentDigest([row.target, runner.key, runner.receipt.bindingRevision, runner.receipt.installProfileDigest]);
+  return runnerDocumentDigest([row.target, runner.key, runner.receipt.bindingRevision, binding.profileDigest]);
 }
 
 function admissible(binding: Binding, intent: Start['intent']) {
@@ -145,7 +150,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
     const checked = lookup(snapshot, address);
     if (!checked) return missing;
     if (!admissible(checked, input.intent) || checked.rollout.revision !== input.expectedRolloutRevision ||
-        checked.runner.receipt.installProfileDigest !== input.expectedInstallProfileDigest) return stale;
+        checked.profileDigest !== input.expectedInstallProfileDigest) return stale;
     const team = await context.store.getTeam(address.teamId);
     const connection = await provider.resolve(address.teamId, checked.policy, checked.owner);
     if (!team.ok || !connection || !await available(checked.row.target)) return { status: 422, reason: 'Choose an active Marketplace DNS connection.' };
@@ -260,7 +265,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
       const binding = lookup(managed, address);
       if (!binding || binding.row.dnsAuthorization?.attemptId !== expected) return;
       const pending = Object.values(managed.dnsProofs).some(proof => proof.runnerId === binding.runner.receipt.runnerId &&
-          proof.installProfileDigest === binding.runner.receipt.installProfileDigest && proof.state !== 'removed');
+          proof.installProfileDigest === binding.profileDigest && proof.state !== 'removed');
       binding.row.dnsAuthorization = { state: pending ? 'cleanup_pending' : 'cancelled', attemptId: expected };
       return binding.row.dnsAuthorization;
     });
@@ -279,7 +284,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
           ? 'Authorize DNS for this server to start the certificate check.'
           : 'Approve the runner fingerprint before authorizing DNS.') };
         if (['authorized', 'awaiting_consent'].includes(status.state) && (!attempt || attempt.expires <= clock())) {
-          const pending = row.runnerId && Object.values(state.dnsProofs).some(proof => proof.runnerId === row.runnerId && proof.state !== 'removed');
+          const pending = row.runnerId && Object.values(state.dnsProofs).some(proof => proof.runnerId === row.runnerId && proof.installProfileDigest === row.installProfileDigest && proof.state !== 'removed');
           return { ...row, dnsAuthorization: { state: pending ? 'cleanup_pending' as const : 'expired' as const,
             ...(status.attemptId ? { attemptId: status.attemptId } : {}) } };
         }
@@ -302,16 +307,33 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
       const work = runtime(target, proof, action, async () =>
         attempt.connection.broker(proof, () => !attempt.closing && attempt.expires > clock() ? attempt.token : undefined));
       attempt.work = work;
-      try { return await work; }
-      finally { delete attempt.work; }
+      try {
+        const result = await work;
+        if (!proof.record && result && typeof result === 'object' && 'body' in result && result.body &&
+            typeof result.body === 'object' && 'proofId' in result.body && typeof result.body.proofId === 'string') {
+          attempt.presentedProof = result.body.proofId;
+        }
+        return result;
+      } finally { delete attempt.work; }
     },
     async observed(team: string, runnerId: string) {
-      const attempt = [...active.values()].find(entry => entry.address.teamId === team && entry.runnerId === runnerId);
-      if (!attempt?.token || attempt.closing) return;
-      const current = lookup((await ledger.read(team)).managed, attempt.address);
-      const tls = current?.runner.observed?.tls;
-      if (current?.runner.receipt.state === 'ready' && tls?.state === 'verified' && tls.validUntil && tls.validUntil !== attempt.certificateUntil) {
-        await retire(attempt, 'consumed', true);
+      const attempts = [...active.values()].filter(entry => entry.address.teamId === team && entry.runnerId === runnerId && entry.token && !entry.closing);
+      if (!attempts.length) return;
+      const { managed } = await ledger.read(team);
+      for (const attempt of attempts) {
+        const current = lookup(managed, attempt.address);
+        if (current?.row.target.workspaceIngressRevision) {
+          const proxy = managed.sharedFleet?.observations[runnerId]?.proxy;
+          const challenge = attempt.presentedProof && managed.dnsProofs[attempt.presentedProof];
+          if (proxy?.workspaceIngress?.revision === current.row.target.workspaceIngressRevision &&
+              proxy.workspaceIngress.https === 'verified' && challenge && challenge.state === 'removed' &&
+              Date.parse(proxy.observedAt) > attempt.expires - maxAge) await retire(attempt, 'consumed', true);
+          continue;
+        }
+        const tls = current?.runner.observed?.tls;
+        if (current?.runner.receipt.state === 'ready' && tls?.state === 'verified' && tls.validUntil && tls.validUntil !== attempt.certificateUntil) {
+          await retire(attempt, 'consumed', true);
+        }
       }
     },
     async revoke(team: string, runnerId: string) {

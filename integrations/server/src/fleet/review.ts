@@ -1,3 +1,5 @@
+import type { KeyObject } from 'node:crypto';
+import { applyWorkspaceIngress, ingressCandidate } from './workspace-ingress.ts';
 import { projectFleetDelegationOffer } from './delegation.ts';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
 import { changeFleetDelegation, type SharedServerFleetJournal } from './shared-server-fleet.ts';
@@ -11,10 +13,10 @@ const same = (left: unknown, right: unknown) => runnerDocumentDigest(left) === r
 const fields: Record<Change['action'], string[]> = {
   offer_delegation: ['consumer'], accept_delegation: ['delegationId'], revoke_delegation: ['delegationId'],
   adopt_ssh_placement: ['workloadId', 'predecessorDigest'], place: ['workload', 'resources'],
-  retry_rollout: ['rolloutId'], recover_runner: ['rolloutId', 'runnerId'],
+  retry_rollout: ['rolloutId'], recover_runner: ['rolloutId', 'runnerId'], configure_ingress: ['workspaceIngress'],
 };
 
-export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope, planId: string, intent: Change): Review | undefined {
+export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope, planId: string, intent: Change, managed?: ManagedServerRunners, now = Date.now()): Review | undefined {
   if (!same(actor, fleet.owner) || fleet.revision !== intent.expectedRevision ||
       Object.keys(intent).some(key => key !== 'action' && key !== 'expectedRevision' && !fields[intent.action].includes(key))) return;
   const rollout = fleet.desiredRolloutId && fleet.rollouts[fleet.desiredRolloutId];
@@ -22,7 +24,11 @@ export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope,
   const blockers: Review['blockers'] = [];
   const affectedWorkloads = intent.delegationId ? Object.values(fleet.workloads)
     .filter(row => row.delegationId === intent.delegationId).map(({ id }) => id).slice(0, 100) : [];
-  if (intent.action === 'offer_delegation') {
+  let ingress: ReturnType<typeof ingressCandidate>;
+  if (intent.action === 'configure_ingress') {
+    ingress = managed && intent.workspaceIngress && ingressCandidate(fleet, managed, intent.workspaceIngress.workspaceDomain, now);
+    if (!ingress) blockers.push({ code: 'verification_required', message: 'Update an approved runner and select a private suffix within the reviewed TLS zone.' });
+  } else if (intent.action === 'offer_delegation') {
     if (!intent.consumer || same(intent.consumer, actor) || Object.values(fleet.delegations).some(row =>
       row.state !== 'revoked' && same(row.consumer, intent.consumer))) return;
   } else if (intent.action === 'revoke_delegation') {
@@ -36,16 +42,20 @@ export function reviewFleetChange(fleet: SharedServerFleetJournal, actor: Scope,
           'Verify the existing deployment, retained volumes and HTTPS placement before approving migration.' });
   }
   const result = { planId, fleetId: fleet.id, revision: fleet.revision, intent, affectedWorkloads, blockers,
-    ...(release ? { release } : {}) };
-  return { ...result, detailsDigest: runnerDocumentDigest(result) };
+    ...(release ? { release } : {}), ...(ingress ? { workspaceIngress: ingress.view } : {}) };
+  return { ...result, detailsDigest: runnerDocumentDigest(ingress ? [result, ingress.gatewayId,
+    ingress.runner.receipt.bindingRevision, ingress.policy, managed?.tls?.revision] : result) };
 }
 
-export function applyFleetReview(managed: ManagedServerRunners, actor: Scope, review: Review) {
+export function applyFleetReview(managed: ManagedServerRunners, actor: Scope, review: Review, issuerKey?: KeyObject, now = Date.now()) {
   const fleet = managed.sharedFleet;
-  if (!fleet || review.blockers.length || !same(review, reviewFleetChange(fleet, actor, review.planId, review.intent))) {
-    return { status: 412 } as const;
-  }
+  const current = fleet && reviewFleetChange(fleet, actor, review.planId, review.intent, managed, now);
+  if (!fleet || !current || review.blockers.length || !same(review, current)) return { status: 412 } as const;
   const { intent } = review;
+  if (intent.action === 'configure_ingress') {
+    const applied = issuerKey && applyWorkspaceIngress(fleet, managed, review, issuerKey, now);
+    return applied ? { status: 200, body: applied } as const : { status: 412 } as const;
+  }
   if (intent.action === 'offer_delegation' || intent.action === 'revoke_delegation') return changeFleetDelegation(fleet, actor, intent);
   if (intent.action !== 'retry_rollout' && intent.action !== 'recover_runner') return { status: 422 } as const;
   const rollout = fleet.rollouts[intent.rolloutId!];

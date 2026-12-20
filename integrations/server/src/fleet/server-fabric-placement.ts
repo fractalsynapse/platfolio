@@ -42,6 +42,7 @@ type OfferRecord = {
     placement: { gpuIds: string[] };
     sequence: number;
     started: boolean;
+    backendReady?: boolean;
     requestDigest: string;
     lastEventDigest?: string;
   };
@@ -234,6 +235,7 @@ export function recordFabricPlacement(placements: ServerFabricPlacements, bindin
   if (record.verified || record.cancelled || Date.parse(lease.expiresAt) <= now || event.sequence !== attempt.sequence + 1) return { status: 412 };
 
   if (event.state === 'no_writes' && attempt.started || event.state === 'cleaned_up' && !observed ||
+      event.state === 'backend_ready' && (!record.workspace || !attempt.started || !observed || event.observedDigest !== record.review.servicePlanDigest) ||
       event.state === 'verified' && (!attempt.started || !observed || event.observedDigest !== record.review.servicePlanDigest) ||
       event.state === 'started' && (attempt.started || lease.mode !== 'execute' || !eligible(record, binding, now)) ||
       event.state === 'running' && (!attempt.started || lease.mode !== 'execute')) return { status: 409 };
@@ -247,6 +249,7 @@ export function recordFabricPlacement(placements: ServerFabricPlacements, bindin
     if (predecessor?.verified) predecessor.released = true;
   } else {
     if (event.state === 'started') attempt.started = true;
+    if (event.state === 'backend_ready') attempt.backendReady = true;
     lease.expiresAt = stamp(now + leaseLifetime);
     return { status: 200, body: { progress: projectFabricPlacement(record, now), assignment: lease } };
   }

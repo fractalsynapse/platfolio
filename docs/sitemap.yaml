@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.25
+version: 0.1.26
 governance:
   state: locked
   approval:
@@ -485,7 +485,9 @@ routes:
       decision after sign-in. Pending review does not expire with an enrollment grant. Bootstrap the updater on an existing
       runner through its own exact download.
       Discovered, approved runners establish their private peer identity automatically.
-      Delegated installations see their allowed scope and cannot add or approve hosts. Link to Runner certificates.
+      Show the single fleet ingress domain, readiness and first blocker. Owners can copy one private wildcard DNS record
+      and review changes under Fleet access. Delegated installations read the active domain and their allowed scope.
+      Link to Runner certificates.
   server-fleet-certificates:
     label: Runner certificates
     path: /dashboard/teams/{teamSlug}/connections/server-runners/certificates
@@ -541,6 +543,9 @@ routes:
       Revoke future use while preserving authorized placement and recovery evidence. The owning team can replace
       its active enrollment grant here after reviewing that older installer copies will stop enrolling new hosts.
       When the confirmed replacement requires fresh sign-in, return to Fleet access with the result and start the download.
+      The fleet owner reviews its shared workspace suffix and the discovered gateway. Show one private wildcard
+      record, DNS and TLS results, and the exact applied endpoint. Approval can continue through the existing
+      interactive plan and certificate consent pages. Existing placements retain the addresses they were reviewed with.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings
@@ -696,7 +701,9 @@ routes:
       reviewing the immutable package and provider workspace for one production deployment. For Server,
       offer a ready runner or automatic fabric placement for a new workspace.
       For Server, require the active team installation adapter and list only approved, verified destinations
-      eligible to launch. Preserve the draft during enrollment. Review the exact local placement and installer.
+      eligible to launch. Preserve the draft during enrollment. Review the stable private service names and
+      exact verified installer. A release awaiting provenance or unverified private ingress shows the first blocker.
+      New shared-fleet placements keep the same service names regardless of the winning runner.
   spoke:
     label: Private Platfolio
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}

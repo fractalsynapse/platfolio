@@ -1,3 +1,4 @@
+import { lookup } from 'node:dns/promises';
 import { listenRunnerDiagnostics, type LocalJob } from './diagnostics.ts';
 import { fleetAppHostname } from '../fleet/app-recipe.ts';
 import { listRetainedFleetJobs, readActiveFleetApps } from './app-execution.ts';
@@ -50,7 +51,7 @@ async function localDestinations(directory: string, project: string, record: Loc
   return Object.fromEntries(entries);
 }
 
-async function verifyLocal(directory: string, project: string, record: LocalRecord, signal: AbortSignal) {
+async function verifyLocal(directory: string, project: string, record: LocalRecord, signal: AbortSignal, localOnly = false) {
   const images = record.bundle.images;
   const expected = { api: images.api, site: images.site, identity: images.identity, worker: images.api, database: images.database,
     vault: images.openbao, 'registry-storage': images.registry };
@@ -62,16 +63,24 @@ async function verifyLocal(directory: string, project: string, record: LocalReco
         { timeout: 5000, signal });
       if (result.stdout.trim() !== image + '|true') throw new Error('Deployment image did not match the immutable pin');
     }));
+    const local = localOnly ? await localDestinations(directory, project, record, signal) : undefined;
+    const probe = (origin: string, path: string) => {
+      const hostname = new URL(origin).hostname;
+      return fetch((local ? 'http://127.0.0.1:' + local[hostname] : origin) + path, {
+        ...(local ? { headers: { host: hostname, 'x-forwarded-host': hostname, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443' } } : {}),
+        redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]),
+      });
+    };
     const checks = await Promise.all(targets(record.origins).map(async ({ origin, service, health }) => {
-      const result = await fetch(origin + health, { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+      const result = await probe(origin, health);
       return result.ok || service === 'worker' && result.status === 401;
     }));
     if (!checks.every(Boolean)) return false;
-    const version = await fetch(record.origins.api + '/version', { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+    const version = await probe(record.origins.api, '/version');
     if (!version.ok || version.headers.get('x-platfolio-plugin-profile') !== record.profileDigest) return false;
     const running = await version.json() as { installationRole?: string; commit?: string };
     if (running.installationRole !== 'private' || running.commit !== record.bundle.pin.sourceCommit) return false;
-    const system = await fetch(record.origins.api + '/api/v2/system', { redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]) });
+    const system = await probe(record.origins.api, '/api/v2/system');
     if (!system.ok) return false;
     const gateway = await system.json() as { role?: string; origin?: string };
     return gateway.role === 'spoke' && gateway.origin === record.origins.site;
@@ -83,18 +92,20 @@ function observed(job: Job, record: LocalRecord) {
     services: { site: 'passed', api: 'passed', identity: 'passed', registry: 'passed' } } satisfies NonNullable<Report['observed']>;
 }
 
-function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: Pick<RunnerIdentity, 'runnerId' | 'hubId' | 'teamId'>, signed: string) {
+function eligibleJob(contract: SpecDocument, settings: ServerConfig, identity: Pick<RunnerIdentity, 'runnerId' | 'hubId' | 'teamId'>, signed: string, workspaceDomain?: string) {
   const value = verifyRunnerJob(signed, settings.jobKey);
   if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerJob' }, value).ok) return;
   const job = value as Job;
   const placement = job.reviewed.placement;
   const origins = Object.values(job.reviewed.origins);
+  const domain = job.reviewed.installer.provenance ? workspaceDomain : settings.domain;
+  if (!domain) return;
   if (job.runnerId !== identity.runnerId || placement.runnerId !== identity.runnerId || job.scope.hubId !== identity.hubId ||
       job.scope.teamId !== identity.teamId || Date.parse(job.lease.expiresAt) <= Date.now() ||
       Date.parse(job.issuedAt) > Date.now() + 5000 || !/^[a-f0-9-]{36}$/.test(placement.placementId) ||
       new Set(origins).size !== origins.length || origins.some(origin => {
         const url = new URL(origin);
-        return url.origin !== origin || url.protocol !== 'https:' || url.port || !url.hostname.endsWith('.' + settings.domain);
+        return url.origin !== origin || url.protocol !== 'https:' || url.port || !url.hostname.endsWith('.' + domain);
       })) return;
   return job;
 }
@@ -112,12 +123,17 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
   let renewal: Promise<unknown> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let started = false;
-  async function report(phase: Report['phase'], extra?: Partial<Report>) {
-    const event = { leaseRevision: job.lease.revision, sequence: ++sequence, phase, ...extra };
-    const result = await http<Model['ServerRunnerProgressReceipt']>('reportServerRunnerJob', 'jobs/' + encodeURIComponent(job.id) + '/progress', 'POST',
-      { input: event, requestKey: job.id + ':' + job.lease.revision + ':' + sequence });
-    if (!result || result.sequence !== sequence) throw new Error('Runner lease was not acknowledged');
-    return result;
+  let reports = Promise.resolve();
+  function report(phase: Report['phase'], extra?: Partial<Report>) {
+    const pending = reports.then(async () => {
+      const event = { leaseRevision: job.lease.revision, sequence: ++sequence, phase, ...extra };
+      const result = await http<Model['ServerRunnerProgressReceipt']>('reportServerRunnerJob', 'jobs/' + encodeURIComponent(job.id) + '/progress', 'POST',
+        { input: event, requestKey: job.id + ':' + job.lease.revision + ':' + sequence });
+      if (!result || result.sequence !== sequence) throw new Error('Runner lease was not acknowledged');
+      return result;
+    });
+    reports = pending.then(() => undefined, () => undefined);
+    return pending;
   }
   async function stopRenewals() {
     if (timer) clearInterval(timer);
@@ -128,7 +144,23 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     if (job.lease.mode === 'reconcile') {
       const record = active?.installerDigest === job.reviewed.installer.installerDigest ? active : previous?.jobId === job.id ? previous.record : undefined;
       if (record) Object.assign(destinations, await localDestinations(location, project, record, fence.signal).catch(() => ({})));
-      if (record && record.installerDigest === job.reviewed.installer.installerDigest && await verifyLocal(location, project, record, fence.signal)) {
+      const attested = Boolean(job.reviewed.installer.provenance);
+      if (attested && record?.installerDigest === job.reviewed.installer.installerDigest &&
+          await verifyLocal(location, project, record, fence.signal, true)) {
+        await refreshProxy?.();
+        await report('verifying', { observed: observed(job, record) });
+      }
+      const verifyCandidate = async () => {
+        if (!record || record.installerDigest !== job.reviewed.installer.installerDigest) return false;
+        const deadline = Date.parse(job.lease.expiresAt) - 10_000;
+        do {
+          if (await verifyLocal(location, project, record, fence.signal)) return true;
+          if (!attested || Date.now() + 5000 >= deadline) return false;
+          await delay(5000, undefined, { signal: fence.signal });
+        } while (Date.now() < deadline);
+        return false;
+      };
+      if (record && await verifyCandidate()) {
         await jsonFile(activeFile, record);
         await report('reconciled', { reconciled: 'candidate_release', observed: observed(job, record),
           ...(record.checkpoint ? { recoveryPoint: record.checkpoint } : {}) });
@@ -173,8 +205,13 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
     Object.assign(destinations, await localDestinations(location, project, next, fence.signal));
     await refreshProxy?.();
+    let backendReady = !job.reviewed.installer.provenance;
     for (let checks = 0; checks < 30; checks++) {
-      if (await verifyLocal(location, project, next, fence.signal)) {
+      if (!backendReady && await verifyLocal(location, project, next, fence.signal, true)) {
+        await report('verifying', { observed: observed(job, next) });
+        backendReady = true;
+      }
+      if (backendReady && await verifyLocal(location, project, next, fence.signal)) {
         await jsonFile(activeFile, next);
         await stopRenewals();
         fence.signal.throwIfAborted();
@@ -299,7 +336,7 @@ export async function startServerEngine(settings: ServerConfig, contract: SpecDo
   });
 }
 
-export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngineConfig, input: string): SelectedJob | undefined {
+export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngineConfig, input: string, workspaceDomain?: string): SelectedJob | undefined {
   const { assignment: signedAssignment, job: signedJob } = JSON.parse(input) as { assignment?: string; job?: string };
   if (typeof signedJob !== 'string') return;
   const { settings, installationId } = config;
@@ -307,7 +344,7 @@ export function managedWorkspaceJob(contract: SpecDocument, config: ManagedEngin
   const value = verifyRunnerJob(signedJob, settings.jobKey);
   if (!validateAgainst(contract, { $ref: '#/components/schemas/ServerRunnerJob' }, value).ok) return;
   const { runnerId } = value as Job;
-  const job = eligibleJob(contract, settings, { runnerId, hubId: installationId, teamId: settings.teamId }, signedJob);
+  const job = eligibleJob(contract, settings, { runnerId, hubId: installationId, teamId: settings.teamId }, signedJob, workspaceDomain);
   if (!job) return;
   if (typeof signedAssignment === 'string') {
     const payload = verifyFabricAssignment(signedAssignment, settings.jobKey);
@@ -353,12 +390,28 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     return running;
   }
   async function refresh(next = current) {
-    observation = await composeServerProxy(paths.engine, config.settings, Object.entries(destinations).map(([host, port]) => ({ host, port })),
-      undefined, undefined, next ? next.material : undefined).catch(error => {
+    const workspace = next?.configuration.workspaceIngress;
+    const directory = workspace && join('/var/lib/platfolio-server-runner', 'fleet-ingress-' + workspace.revision);
+    const tls = workspace?.role === 'gateway' && directory ? { domain: workspace.workspaceDomain,
+      certificate: join(directory, 'listener-certificate.pem'), certificateKey: join(directory, 'listener-key.pem') } : undefined;
+    const { workspaceHttps, ...healthy } = await composeServerProxy(paths.engine, config.settings,
+      Object.entries(destinations).map(([host, port]) => ({ host, port })), undefined, undefined, next?.material,
+      workspace ? { domain: workspace.workspaceDomain, role: workspace.role, ...(tls ? { tls } : {}) } : undefined).catch(error => {
         if (observation) observation = { ...observation, state: 'retained_previous',
           firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
         throw error;
       });
+    const gateway = workspace?.role === 'gateway' ? workspace : undefined;
+    let dns = false;
+    if (gateway) {
+      dns = await Promise.race([
+        lookup('platfolio-check.' + gateway.workspaceDomain, { all: true }).then(records =>
+          records.length > 0 && records.every(record => record.address === config.settings.listenAddress), () => false),
+        delay(3500, false),
+      ]);
+    }
+    observation = { ...healthy, ...(gateway ? { workspaceIngress: { revision: gateway.revision,
+      dns: dns ? 'verified' : 'pending', https: workspaceHttps ? 'verified' : 'pending' } } : {}) };
   }
   const proxy = fleetId ? {
     read: () => observation,
@@ -401,7 +454,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
       });
     } } : {}),
   } : undefined;
-  const activeJob = await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input), false, proxy);
+  const activeJob = await listenEngine(config.settings, contract, destinations, async input => managedWorkspaceJob(contract, config, input, current?.configuration.workspaceIngress?.workspaceDomain), false, proxy);
   await listenRunnerDiagnostics({ installationId: config.installationId, role: config.scopeRole ?? 'hub', teamId: config.settings.teamId,
     api: config.settings.api, site: config.settings.hub, ...(runnerId ? { runnerId } : {}), ...(fleetId ? { fleetId } : {}) },
   () => observation, async () => {

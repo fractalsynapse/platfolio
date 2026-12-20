@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.36
+version: 0.1.37
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -2359,7 +2359,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-fleet-certificates
   platfolio_get_shared_server_fleet:
-    description: Read the authorized shared Server fleet and update status
+    description: Read the authorized Server fleet, private ingress readiness and update status
     audience: product
     operationId: getSharedServerFleet
     installation: both
@@ -2391,7 +2391,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: server-runners
   platfolio_plan_shared_server_fleet_change:
-    description: Preview fleet access, placement, adoption or recovery for human review
+    description: Preview fleet ingress, access, placement, adoption or recovery for human review
     audience: product
     operationId: planSharedServerFleetChange
     installation: both

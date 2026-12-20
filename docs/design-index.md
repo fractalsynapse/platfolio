@@ -272,6 +272,14 @@ The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-sh
 
 The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
 
+The [private fleet ingress proposal](design/31-server-runner-fabric.md#proposed-private-fleet-ingress-and-attested-workspace-releases) adds the following draft states at desktop and 360 px.
+
+| Route and state | Light | Dark |
+| --- | --- | --- |
+| Fleet access · Private DNS record pending | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingress-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingress-dark) |
+| Fleet access · Private ingress verified | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingressready-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingressready-dark) |
+| Server placement review · Attested workspace and stable addresses | [Light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#workspaceready-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#workspaceready-dark) |
+
 The updated Server runners preview covers the inline installer, a visual fingerprint check, and the move from awaiting approval to host readiness in both themes at desktop and 360 px. The approved runner keeps its readiness action when its heartbeat is stale.
 [Pending approval, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-light) · [Pending approval, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#inventory-dark) ·
 [Registration blocker, light](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-light) · [Registration blocker, dark](design/mockups/dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#registrationblocked-dark) ·

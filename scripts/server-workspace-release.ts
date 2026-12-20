@@ -3,8 +3,11 @@ import { createPrivateKey, createPublicKey, sign, verify } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { boundedBody } from '../packages/integration-marketplace/src/response-body.ts';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { Bundle } from '../integrations/server/src/runner/compose.ts';
+import { stagingWorkspaceApi, stagingWorkspaceRef, verifyWorkspaceAttestation, type WorkspaceAttestation } from '../integrations/server/src/runner/workspace-provenance.ts';
 import { runnerDigest, runnerNativeTrust, runnerPublicKey, type RunnerSchemas } from '../integrations/server/src/fleet/server-runner-wire.ts';
 import type { renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
 import { digestOnlySpokePin } from '../packages/workspaces/src/spoke-pin.ts';
@@ -61,20 +64,28 @@ export function signServerWorkspacePayload(payload: Buffer, pem: string) {
 }
 
 type ArtifactStore = { remote: string; readOrigin: (commit: string, path: string) => string; authorization?: string };
+type WorkspaceArtifact = { bundle: Bundle; bytes: Buffer; publicKey?: string; sourceRef?: string };
+
 function readSignedManifest(bytes: Buffer, trustedKeys: readonly string[]) {
-  const envelope = JSON.parse(bytes.toString('utf8')) as { payload: string; signature: string };
+  const envelope = JSON.parse(bytes.toString('utf8')) as Partial<WorkspaceAttestation> & { payload: string; signature?: string };
   const payload = Buffer.from(envelope.payload, 'base64url');
-  if (!trustedKeys.some(key => verify(null, payload, runnerPublicKey(key), Buffer.from(envelope.signature, 'base64url')))) {
+  if (envelope.attestation && envelope.sourceRef === stagingWorkspaceRef && !envelope.signature) {
+    return { bundle: JSON.parse(payload.toString('utf8')) as Bundle, payload, sourceRef: envelope.sourceRef, attestation: envelope.attestation };
+  }
+  const signature = envelope.signature && Buffer.from(envelope.signature, 'base64url');
+  if (!signature || !trustedKeys.some(key => verify(null, payload, runnerPublicKey(key), signature))) {
     throw new Error('A published workspace manifest has an untrusted signature.');
   }
-  return JSON.parse(payload.toString('utf8')) as Bundle;
+  return { bundle: JSON.parse(payload.toString('utf8')) as Bundle, payload, sourceRef: undefined, attestation: undefined };
 }
 
 /** Store immutable signed manifests and recover the original artifact URL on retries. */
-export function storeServerWorkspaceRelease(store: ArtifactStore, signed: ReturnType<typeof signServerWorkspacePayload>,
+export function storeServerWorkspaceRelease(store: ArtifactStore, signed: WorkspaceArtifact,
   trustedKeys: readonly string[], preserved: readonly Installer[]) {
-  const { bundle, bytes, publicKey } = signed;
-  if (!releaseIdPattern.test(bundle.release) || !trustedKeys.includes(publicKey)) {
+  const { bundle, publicKey, sourceRef } = signed;
+  let { bytes } = signed;
+  if (!releaseIdPattern.test(bundle.release) ||
+      (sourceRef ? sourceRef !== stagingWorkspaceRef : !publicKey || !trustedKeys.includes(publicKey))) {
     throw new Error('Use a workspace publisher already trusted by the staging Server runners.');
   }
   const packages = new Map(preserved.map(item => [item.packageReleaseId, item]));
@@ -98,7 +109,15 @@ export function storeServerWorkspaceRelease(store: ArtifactStore, signed: Return
     const location = join(workspace, path);
     const existing = readdirSync(join(workspace, folder));
     if (existing.includes(bundle.release + '.json')) {
-      if (!readFileSync(location).equals(bytes)) throw new Error('The published workspace release has different signed bytes.');
+      const saved = readFileSync(location);
+      if (!saved.equals(bytes)) {
+        const retained = readSignedManifest(saved, trustedKeys);
+        const requested = readSignedManifest(bytes, trustedKeys);
+        if (!sourceRef || retained.sourceRef !== sourceRef || !retained.payload.equals(requested.payload)) {
+          throw new Error('The published workspace release has different signed bytes.');
+        }
+        bytes = saved;
+      }
     } else {
       writeFileSync(location, bytes, { flag: 'wx' });
       git('add', '--', path);
@@ -108,19 +127,21 @@ export function storeServerWorkspaceRelease(store: ArtifactStore, signed: Return
     }
     const current = git('log', '-1', '--format=%H', '--diff-filter=A', '--', path);
     const entry = (manifestPath: string, commit: string, artifactBytes: Buffer): Installer => {
-      const manifest = readSignedManifest(artifactBytes, trustedKeys);
+      const { bundle: manifest, sourceRef } = readSignedManifest(artifactBytes, trustedKeys);
       if (!releaseIdPattern.test(manifest.release) || !digestPattern.test(manifest.profileDigest) ||
           manifestPath !== folder + '/' + manifest.release + '.json' || !/^[a-f0-9]{40}$/.test(commit)) {
         throw new Error('The published Server workspace inventory is invalid.');
       }
       return { packageReleaseId: manifest.release, artifact: store.readOrigin(commit, manifestPath),
-        profileDigest: manifest.profileDigest, installerDigest: runnerDigest(artifactBytes) };
+        profileDigest: manifest.profileDigest, installerDigest: runnerDigest(artifactBytes),
+        ...(sourceRef ? { provenance: { kind: 'github_actions_attestation', sourceRef } } : {}) };
     };
     const published = entry(path, current, bytes);
     packages.set(bundle.release, published);
     // The API accepts up to 100 releases. Keep hand-pinned entries and then the
     // most recent automatic releases. Every older artifact remains addressable.
     const history = git('log', '--format=', '--name-only', '--diff-filter=A', '--', folder).split('\n');
+    const retainedAttestations: { payload: Buffer; bundle: object; sourceCommit: string }[] = [];
     for (const previous of new Set(history.filter(Boolean))) {
       if (packages.size >= 100) break;
       const name = previous.slice(folder.length + 1, -'.json'.length);
@@ -129,9 +150,15 @@ export function storeServerWorkspaceRelease(store: ArtifactStore, signed: Return
       const commit = git('log', '-1', '--format=%H', '--diff-filter=A', '--', previous);
       if (!commit) throw new Error('Missing published manifest commit.');
       const artifactBytes = Buffer.from(git('show', commit + ':' + previous));
-      packages.set(name, entry(previous, commit, artifactBytes));
+      const installer = entry(previous, commit, artifactBytes);
+      if (installer.provenance) {
+        const manifest = readSignedManifest(artifactBytes, trustedKeys);
+        if (!manifest.attestation || !manifest.bundle.pin.sourceCommit) throw new Error('Invalid retained workspace attestation.');
+        retainedAttestations.push({ payload: manifest.payload, bundle: manifest.attestation, sourceCommit: manifest.bundle.pin.sourceCommit });
+      }
+      packages.set(name, installer);
     }
-    return { published, inventory: [...packages.values()] };
+    return { published, bytes, inventory: [...packages.values()], retainedAttestations };
   } catch (error) {
     if (error instanceof Error && 'status' in error) {
       throw new Error('Could not read or publish the staging Server workspace artifact branch.');
@@ -142,28 +169,37 @@ export function storeServerWorkspaceRelease(store: ArtifactStore, signed: Return
   }
 }
 
-export async function publishStagingServerWorkspace(railway: RailwayInstaller, profileDigest: string, sourceCommit: string,
-  env: NodeJS.ProcessEnv, read = fetch) {
-  const { GITHUB_REPOSITORY: repository, GH_TOKEN: token, PLATFOLIO_SERVER_WORKSPACE_SIGNING_KEY: pem } = env;
-  if (!repository || !repositoryPattern.test(repository) || !token || !pem) {
-    throw new Error('Configure the staging workspace publishing grant and signing key.');
+export async function publishStagingServerWorkspace(bundle: Bundle, payload: Buffer, attestation: object,
+  sourceCommit: string, env: NodeJS.ProcessEnv, read = fetch) {
+  const { GITHUB_REPOSITORY: repository, GH_TOKEN: token } = env;
+  if (repository !== 'fractalsynapse/platfolio' || !repositoryPattern.test(repository) || !token ||
+      env.GITHUB_REF !== stagingWorkspaceRef || env.GITHUB_SHA !== sourceCommit ||
+      !payload.equals(Buffer.from(JSON.stringify(bundle)))) {
+    throw new Error('Publish the exact tested workspace manifest from the staging release workflow.');
   }
+  const proof = { payload: payload.toString('base64url'), attestation, sourceRef: stagingWorkspaceRef };
   const trustedKeys = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP)?.publishers.map(publisher => publisher.key) ?? [];
-  const signed = signServerWorkspacePayload(Buffer.from(JSON.stringify(serverWorkspaceRelease(railway, profileDigest, sourceCommit))), pem);
-  if (signed.publicKey !== env.PLATFOLIO_SERVER_WORKSPACE_PUBLISHER_KEY) {
-    throw new Error('The staging workspace key does not match the active fleet publisher.');
-  }
+  const trustedRoot = fileURLToPath(new URL('../integrations/server/runner/packaging/workspace-trusted-root.jsonl', import.meta.url));
+  await verifyWorkspaceAttestation(payload, attestation, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot);
   const preserved = JSON.parse(env.PLATFOLIO_SERVER_RUNNER_INSTALLERS || '[]') as Installer[];
-  const { published, inventory } = storeServerWorkspaceRelease({
+  const { published, inventory, bytes, retainedAttestations } = storeServerWorkspaceRelease({
     remote: 'https://github.com/' + repository + '.git',
     readOrigin: (commit, path) => 'https://raw.githubusercontent.com/' + repository + '/' + commit + '/' + path,
     authorization: 'AUTHORIZATION: basic ' + Buffer.from('x-access-token:' + token).toString('base64'),
-  }, signed, trustedKeys, preserved);
-  // The raw file can briefly return 404 after the push reaches the Git endpoint.
+  }, { bundle, bytes: Buffer.from(JSON.stringify(proof)), sourceRef: stagingWorkspaceRef }, trustedKeys, preserved);
+  if (!bytes.equals(Buffer.from(JSON.stringify(proof)))) {
+    const retained = readSignedManifest(bytes, trustedKeys);
+    if (!retained.attestation) throw new Error('The retained workspace artifact is missing its attestation.');
+    await verifyWorkspaceAttestation(retained.payload, retained.attestation, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot);
+  }
+  for (let offset = 0; offset < retainedAttestations.length; offset += 5) {
+    await Promise.all(retainedAttestations.slice(offset, offset + 5).map(({ payload, bundle, sourceCommit }) =>
+      verifyWorkspaceAttestation(payload, bundle, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot)));
+  }
   for (let attempt = 0; attempt < 5; attempt++) {
     if (attempt) await delay(1000);
     const response = await read(published.artifact, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
-    if (response.ok && Buffer.from(await response.arrayBuffer()).equals(signed.bytes)) return { published, inventory };
+    if (response.ok && (await boundedBody(response, 256 * 1024, 'GitHub')).equals(bytes)) return { published, inventory };
     await response.body?.cancel().catch(() => undefined);
     if (response.status !== 404) break;
   }

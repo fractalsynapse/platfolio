@@ -22,6 +22,7 @@ import { fleetAppWorkloadId } from '../../../integrations/server/src/fleet/app-d
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { runnerInstallers } from '../src/server-spoke-reviews.ts';
 import { productGateway } from '../src/product.ts';
 
 async function serverAdapter(publisher: string, launcher?: string) {
@@ -909,4 +910,19 @@ test('a spoke owner approves one exact batch and observes both signed certificat
   const result = await client.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: plan.id } } });
   assert.equal(result.data?.state, 'succeeded');
   assert.equal(result.data?.evidence.every(row => row.result === 'verified'), true);
+});
+
+test('installer inventory retains attested workspace provenance for the exact immutable release', async () => {
+  const contract = readProductContract({
+    sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+  });
+  const digest = runnerDigest('workspace-fixture');
+  const entry = { packageReleaseId: 'spoke-' + 'a'.repeat(40) + '-' + 'b'.repeat(64),
+    artifact: 'https://artifacts.example.test/immutable.json', installerDigest: digest, profileDigest: digest };
+  const provenance = { kind: 'github_actions_attestation', sourceRef: 'refs/heads/staging' };
+  const retained = runnerInstallers(contract, JSON.stringify([{ ...entry, provenance }]));
+  assert.deepEqual(retained.get(entry.packageReleaseId), { ...entry, provenance });
+  assert.deepEqual(runnerInstallers(contract, JSON.stringify([entry])).get(entry.packageReleaseId), entry);
 });

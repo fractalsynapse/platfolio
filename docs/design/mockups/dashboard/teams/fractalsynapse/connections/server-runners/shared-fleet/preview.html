@@ -24,6 +24,7 @@
       <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
       <a href="#access" data-state="access">Fleet access</a>
+      <a href="#ingress" data-state="ingress">Private ingress</a>
       <a href="#blocked" data-state="blocked">Update blocked</a>
       <a href="#verified" data-state="verified">Update verified</a>
     </nav>
@@ -130,6 +131,11 @@
     </section>
     <section class="section" data-view="access" hidden>
       <h1>Fleet access</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private ingress</h2><span class="status attention">Waiting for DNS</span></div>
+        <p>One wildcard record serves the fleet. The workspace keeps its address when the placement changes.</p>
+        <div class="actions"><a class="button" href="#ingress">Manage private ingress</a></div>
+      </article>
       <article class="card"><h2>Runner enrollment</h2>
         <p>Replace the grant if a copy of the installer was shared accidentally.</p>
         <a class="button" href="#installerreplace">Replace enrollment grant</a>
@@ -139,6 +145,41 @@
         <div class="actions"><button class="button" type="button">Review revocation</button></div>
       </article>
       <div class="actions"><button class="button primary" type="button">Review a delegation</button></div>
+    </section>
+    <section class="section" data-view="ingress" hidden>
+      <h1>Private ingress</h1>
+      <article class="card">
+        <h2>Workspace address</h2>
+        <label class="field">Private DNS suffix <input type="text" value="fleet.treeseed.dev"></label>
+        <div class="actions"><button class="button primary" type="button">Review ingress</button></div>
+      </article>
+      <article class="card">
+        <div class="section-heading"><h2>Private DNS record</h2><span class="status attention">Waiting for DNS</span></div>
+        <p>Add this record to your private resolver.</p>
+        <dl><dt>Name</dt><dd><code>*.fleet.treeseed.dev</code></dd><dt>Type</dt><dd>A</dd><dt>Address</dt><dd><code>10.10.10.101</code></dd></dl>
+        <div class="actions"><button class="button" type="button" data-copy-record>Copy record</button>
+          <a class="button" href="#ingressready">Check private ingress</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="ingressready" hidden>
+      <h1>Private ingress</h1>
+      <article class="card">
+        <div class="section-heading"><h2>fleet.treeseed.dev</h2><span class="status success">Ready</span></div>
+        <dl><dt>Private DNS</dt><dd>Verified</dd><dt>HTTPS</dt><dd>Verified</dd></dl>
+        <div class="actions"><a class="button primary" href="#workspaceready">Review workspace placement</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="workspaceready" hidden>
+      <h1>Review workspace placement</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private Platfolio</h2><span class="status success">Build verified</span></div>
+        <dl><dt>Site</dt><dd><code>platfolio-test.fleet.treeseed.dev</code></dd>
+          <dt>API</dt><dd><code>platfolio-test-api.fleet.treeseed.dev</code></dd>
+          <dt>Identity</dt><dd><code>platfolio-test-identity.fleet.treeseed.dev</code></dd>
+          <dt>Registry</dt><dd><code>platfolio-test-registry.fleet.treeseed.dev</code></dd></dl>
+        <p>Any eligible runner can claim this deployment.</p>
+        <div class="actions"><button class="button primary" type="button">Approve and apply</button></div>
+      </article>
     </section>
     <section class="section" data-view="blocked" hidden>
       <h1>Fleet update</h1>
@@ -189,6 +230,15 @@
         else link.removeAttribute('aria-current');
       }
     }
+    document.querySelector('[data-copy-record]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText('*.fleet.treeseed.dev A 10.10.10.101');
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Select and copy the record above';
+      }
+    });
     render();
     window.addEventListener('hashchange', render);
   </script>

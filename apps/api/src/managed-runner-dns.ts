@@ -1,3 +1,4 @@
+import { currentIngressBinding } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { runnerCertificateAssignment } from '../../../integrations/server/src/fleet/certificate-renewals.ts';
 import type { DnsProofScope } from './runner-dns-broker.ts';
 import { randomUUID } from 'node:crypto';
@@ -13,8 +14,11 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
   return async (team: string, runnerId: string, input: Model['ServerRunnerDnsChallengeWrite'], requestKey: string, now = Date.now()) => {
     const recorded = await ledger.read(team);
     const runner = recorded.managed.runners[runnerId];
-    if (!runner || !['ready', 'checking'].includes(runner.receipt.state) || runner.target.tls.mode !== 'dns_01' ||
-        runner.receipt.bindingRevision !== input.bindingRevision || runner.receipt.installProfileDigest !== input.installProfileDigest) {
+    const ingress = currentIngressBinding(recorded.managed, runnerId, input.installProfileDigest);
+    const target = ingress?.target ?? runner?.target;
+    if (!runner || !['ready', 'checking'].includes(runner.receipt.state) || target?.tls.mode !== 'dns_01' ||
+        runner.receipt.bindingRevision !== input.bindingRevision ||
+        !ingress && runner.receipt.installProfileDigest !== input.installProfileDigest) {
       return { status: 403 } as const;
     }
     const renewal = /^certificate-renewal:([a-f0-9-]{36}):[a-f0-9-]{36}$/.exec(requestKey)?.[1];
@@ -32,7 +36,8 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
         const reservation = await ledger.change(team, undefined, ({ managed }, at) => {
           if (renewal && runnerCertificateAssignment(managed, runnerId, at)?.assignmentId !== renewal) return;
           const current = managed.runners[runnerId]?.receipt;
-          if (!current || current.bindingRevision !== input.bindingRevision || !['ready', 'checking'].includes(current.state)) return;
+          if (!current || current.bindingRevision !== input.bindingRevision || !['ready', 'checking'].includes(current.state) ||
+              ingress && !currentIngressBinding(managed, runnerId, input.installProfileDigest)) return;
           const previous = Object.entries(managed.dnsProofs).find(([, proof]) => proof.requestDigest.startsWith(idempotency + '.'));
           if (previous) {
             const [id, proof] = previous;
@@ -75,8 +80,8 @@ export function managedRunnerDns(ledger: ReturnType<typeof serverRunnerState>, u
       const stored = recorded.managed.dnsProofs[input.proofId];
       if (!stored || stored.runnerId !== runnerId || stored.bindingRevision !== input.bindingRevision ||
           stored.installProfileDigest !== input.installProfileDigest || !stored.record) return { status: 404 } as const;
-      return await use(runner.target, { record: stored.record }, operation) ?? { status: 412 } as const;
+      return await use(target, { record: stored.record }, operation) ?? { status: 412 } as const;
     }
-    return await use(runner.target, { value: input.challengeValue }, operation) ?? { status: 412 } as const;
+    return await use(target, { value: input.challengeValue }, operation) ?? { status: 412 } as const;
   };
 }

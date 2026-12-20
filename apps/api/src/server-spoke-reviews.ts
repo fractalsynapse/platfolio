@@ -32,12 +32,12 @@ export function runnerInstallers(contract: ProductContract, text: string | undef
   const entries: unknown = JSON.parse(text);
   if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
   for (const entry of entries) {
-    const { packageReleaseId, artifact, installerDigest, profileDigest } = entry as Installer;
+    const { packageReleaseId, artifact, installerDigest, profileDigest, provenance } = entry as Installer;
     const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
     if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
       throw new Error('Server installer inventory contains an invalid or duplicate release');
     }
-    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest });
+    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest, ...(provenance ? { provenance } : {}) });
   }
   return result;
 }
@@ -77,6 +77,9 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     if (!configured || !selected || selected.release.buildEvidence?.digest !== input.packageEvidenceDigest ||
         selected.release.buildEvidence && selected.release.buildEvidence.profileDigest !== configured.profileDigest) {
       return { status: 409, reason: 'Select a Server installer admitted for this team and release.' } as const;
+    }
+    if (input.action === 'launch' && configured.provenance) {
+      return { status: 422, reason: 'Review automatic fleet placement for this attested workspace release.' } as const;
     }
     const prior = input.action === 'launch' ? undefined : runnerWorkspace(ledger, input.spokeId);
     const runnerId = input.action === 'launch' ? input.runnerId : prior?.intent.runnerId;
