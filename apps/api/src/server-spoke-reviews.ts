@@ -1,3 +1,4 @@
+import { digestOnlySpokePin } from '@platfolio/workspaces/spoke-pin';
 import { randomUUID } from 'node:crypto';
 import { validateAgainst } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -104,7 +105,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     const details: Model['ServerSpokePlanDetails'] = {
       action: input.action, bindingRevision: runner.bindingRevision, origins, integrationDigest: options.digest,
       placement: prior?.intent.reviewed.placement ?? { provider: 'server', runnerId: runner.id, placementId: randomUUID(), firstSignIn: 'local_owner_setup' },
-      installer: { ...configured, pin: selected.release.pin }, ...(recovery ? { recoveryPoint: recovery } : {}),
+      installer: { ...configured, pin: digestOnlySpokePin(selected.release.pin) }, ...(recovery ? { recoveryPoint: recovery } : {}),
     };
     const link = { rel: 'review', href: site + '/dashboard/changes/' + id };
     const data = { id, scope: { installationId: hubId, teamId, spokeId: prior?.intent.spokeId ?? randomUUID(), environment: 'production' },
@@ -112,7 +113,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
       expiresAt: stamp(clock() + 15 * 60_000), blockers: [],
       changes: [input.action === 'launch' ? 'Create private workspace services and volumes on ' + runner.host.hostname :
         'Apply the reviewed release on ' + runner.host.hostname + ' using the original workspace placement.'],
-      proposed: selected.release.pin, ...(prior ? { expected: prior.intent.reviewed.installer.pin } : {}),
+      proposed: details.installer.pin, ...(prior ? { expected: prior.intent.reviewed.installer.pin } : {}),
       ...(selected.release.buildEvidence ? { spokePackage: selected.release.buildEvidence } : {}), review: link, serverSpoke: details };
     const plan: Model['ServerSpokePlan'] = { ...data, digest: runnerDocumentDigest([data, options.revision]) };
     const document: ServerSpokeReview = { kind: 'server-spoke', plan, actorId: personId, adapterRevision: options.revision };

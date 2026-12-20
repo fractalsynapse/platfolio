@@ -28,6 +28,8 @@ inputs:
     description: Hub Stripe API key when enabled
   stripe-webhook-secret:
     description: Hub Stripe webhook secret when enabled
+  server-workspace-signing-key:
+    description: Staging Ed25519 workspace manifest signing key
   stripe-connect-webhook-secret:
     description: Staging Connect webhook secret when enabled
 runs:
@@ -130,6 +132,9 @@ runs:
         PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
+        GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
+        PLATFOLIO_SERVER_WORKSPACE_PUBLISHER_KEY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_WORKSPACE_PUBLISHER_KEY || '' }}
+        PLATFOLIO_SERVER_WORKSPACE_SIGNING_KEY: ${{ inputs.environment == 'staging' && inputs.server-workspace-signing-key || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}
         PLATFOLIO_SERVER_RUNNER_DNS_OAUTH: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_DNS_OAUTH || '' }}
         PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP || '' }}
