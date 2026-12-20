@@ -2,6 +2,7 @@ import { approvedProductContribution, type ProductContract } from '@platfolio/ap
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 
 const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
+const serverBeforeStableInstallerFilenameDigest = 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033';
 const serverBeforeCertificateRenewal = {
   routeIds: ['server-fleet-access', 'server-fleet-review', 'server-fleet-update', 'server-runners'],
   operationIds: ['claimSharedServerFleetWork', 'downloadSharedServerFleetInstaller', 'getDelegatedServerFleetCapacity',
@@ -27,8 +28,13 @@ export function productContributionPolicy(contract: ProductContract) {
       return sameNames(candidate.operationIds, serverBeforeCertificateRenewal.operationIds) &&
         sameNames(candidate.routeIds, serverBeforeCertificateRenewal.routeIds) && sameNames(candidate.tools, serverBeforeCertificateRenewal.tools);
     }
+    // The revised contract changes installer presentation. The gateway normalizes the filename for these immutable releases.
+    const acceptsPreviousServerInstallerSchema = manifest.name === '@platfolio/server' &&
+      (manifest.version === '0.13.6' || manifest.version === '0.13.7') &&
+      candidate.schemaDigest === serverBeforeStableInstallerFilenameDigest;
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
-      candidate.schemaDigest === approved.schemaDigest && sameNames(candidate.operationIds, approved.operationIds) &&
+      (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema) &&
+      sameNames(candidate.operationIds, approved.operationIds) &&
       sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools) && sameNames(candidate.cliCommands ?? [], approved.cliCommands ?? []));
   };
 }

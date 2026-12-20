@@ -8,10 +8,26 @@ interface Props {
   incoming: Model['SharedServerFleetDelegationOffer'][];
   outgoing: Model['SharedServerFleetDelegation'][];
   revision?: number | undefined;
+  enrollment?: Model['SharedServerFleet']['enrollment'];
 }
-const { incoming, outgoing, revision } = Astro.props;
+const { incoming, outgoing, revision, enrollment } = Astro.props;
 const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
 ---
+{enrollment && <section class="workspace-block workspace-full">
+  <h2>Runner enrollment</h2>
+  <div class="panel panel-body">
+    <p>Replace the grant if a copy of the installer was shared accidentally.</p>
+    <details>
+      <summary class="button secondary">Replace enrollment grant</summary>
+      <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
+      <form method="post" data-fleet-installer>
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="expectedEnrollmentGeneration" value={enrollment.generation} />
+        <button type="submit" name="action" value="replace-installer" class="button primary">Replace and download</button>
+      </form>
+    </details>
+  </div>
+</section>}
 <section class="workspace-block workspace-full">
   <h2>Received offers</h2>
   {incoming.length ? <ul class="panel workspace-list">{incoming.map(offer => <li>
@@ -38,3 +54,5 @@ const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active',
     </form>}
   </li>)}</ul> : <p>This fleet has no delegations.</p>}
 </section>}
+
+<script>import './fleet-installer-form.ts';</script>

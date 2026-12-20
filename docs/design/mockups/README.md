@@ -225,13 +225,13 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ### Reusable fleet installer proposal
 
-The [fleet enrollment design](../31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers one installer for multiple servers, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
+The [fleet enrollment design](../31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers the fixed `platfolio-runner-installer.sh` filename, its seven-day window, and grant replacement under Fleet access while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
 
 | Runner installer state | Light | Dark |
 | --- | --- | --- |
 | Reusable installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
 | Enrollment expired | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-dark) |
-| Replace installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
+| Fleet access · Replace enrollment grant | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
 
 ### Runner certificates and CLI proposal
 

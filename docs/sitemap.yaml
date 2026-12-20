@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.23
+version: 0.1.24
 governance:
   state: locked
   approval:
@@ -472,10 +472,11 @@ routes:
       downloadSharedServerFleetInstaller, decideDiscoveredServerRunner, planSharedServerFleetChange ]
     description: >-
       The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
-      proxy health and the installed and desired release. Download the private zero-argument installer once and run
-      the same file on hosts in this fleet during the seven-day enrollment window. Show the deadline and distinguish installer
-      replacement from downloading another copy. The owner reviews each host and fingerprint. Pending review does
-      not expire with an enrollment grant. Bootstrap the updater on an existing runner through its own exact download.
+      proxy health and the installed and desired release. Download the private zero-argument installer as
+      platfolio-runner-installer.sh and run the same file on hosts in this fleet during the seven-day enrollment
+      window. Show the filename and deadline with a single Download installer action. The owner reviews each host
+      and fingerprint. Pending review does not expire with an enrollment grant. Bootstrap the updater on an existing
+      runner through its own exact download.
       Discovered, approved runners establish their private peer identity automatically.
       Delegated installations see their allowed scope and cannot add or approve hosts. Link to Runner certificates.
   server-fleet-certificates:
@@ -526,10 +527,12 @@ routes:
     access: team_owner
     navigation: false
     contributionOwner: '@platfolio/server'
-    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange ]
+    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange,
+      prepareSharedServerFleetInstaller, downloadSharedServerFleetInstaller ]
     description: Review delegation to a verified installation and team. The receiving team owner sees the exact inbound
       offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
-      Revoke future use while preserving authorized placement and recovery evidence.
+      Revoke future use while preserving authorized placement and recovery evidence. The owning team can replace
+      its active enrollment grant here after reviewing that older installer copies will stop enrolling new hosts.
   server-runner-tls-policy:
     label: Runner TLS settings
     path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings

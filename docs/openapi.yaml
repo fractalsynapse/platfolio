@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.46
+  version: 0.1.47
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -6620,8 +6620,9 @@ paths:
       description: >-
         Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment
         grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted
-        native distribution for seven days from issuance. A deliberate replacement fences the expected enrollment generation and invalidates previously
-        downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity,
+        native distribution for seven days from issuance. A deliberate replacement from Fleet access fences the
+        expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted
+        challenges. Preserve submitted registrations, local runner identity,
         and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
       tags: [ Server runners ]
       x-installation: both
@@ -6663,7 +6664,9 @@ paths:
         prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser
         download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct
         runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through
-        a new interactive request. Use a distinct fleet installer filename for each generation.
+        a new interactive request. Use platfolio-runner-installer.sh as the filename for every reusable fleet enrollment
+        download. Keep enrollment generation in the signed grant and its server-side binding. Exact updater bootstrap
+        downloads keep their target-specific filename.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"

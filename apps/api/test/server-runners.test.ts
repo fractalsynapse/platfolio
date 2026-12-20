@@ -545,11 +545,13 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
     headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
   });
   assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
+  assert.equal(prepared.data!.filename, 'platfolio-runner-installer.sh');
   const download = origin + new URL(prepared.data!.download.href).pathname;
   assert.equal((await fetch(download, { headers: auth('owner', 'other-session') })).status, 404);
   const delivered = await fetch(download, { headers: owner });
   assert.equal(delivered.status, 200);
   assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
+  assert.equal(delivered.headers.get('content-disposition'), 'attachment; filename="platfolio-runner-installer.sh"');
   const script = await delivered.text();
   assert.equal(runnerDigest(script), prepared.data!.digest);
   assert.equal((await fetch(download, { headers: owner })).status, 412);
@@ -590,7 +592,8 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
       expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
   });
   assert.equal(rotated.response.status, 201, JSON.stringify(rotated.error));
-  assert.notEqual(rotated.data!.filename, prepared.data!.filename);
+  assert.equal(rotated.data!.filename, prepared.data!.filename);
+  assert.notEqual(rotated.data!.digest, prepared.data!.digest);
   const replacementState = (await read()).data!;
   assert.equal(replacementState.enrollment?.registrationCount, 0);
   assert.equal(replacementState.awaitingApproval.length, 3);

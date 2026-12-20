@@ -1,6 +1,6 @@
 ---
 import SharedFleetInventory from '../../../../../../../../../integrations/server/web/SharedFleetInventory.astro';
-import { productApiOrigin } from '../../../../../../server/product.ts';
+import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import ConnectionRows from '../../../../../../features/account/ConnectionRows.astro';
@@ -33,30 +33,12 @@ if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
   const action = form?.get('action');
   const key = String(form?.get('requestKey') ?? '');
   const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
-  if (action === 'download' || action === 'replace-installer') {
-    const enrollment = fleet.enrollment;
-    if (action === 'replace-installer' && !enrollment) return redirect(Astro.url.pathname);
-    const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-      params: { ...params, header: { 'Idempotency-Key': key } }, body: action === 'replace-installer' && enrollment
-        ? { action: 'replace_enrollment', expectedRevision: fleet.revision,
-          expectedEnrollmentGeneration: Number(form?.get('expectedEnrollmentGeneration')) }
-        : { action: 'enroll', expectedRevision: fleet.revision },
-    }).catch(() => null);
-    if (prepared?.error?.code === 'verification_required') return stepUp();
-    const local = Astro.locals.identity;
-    if (prepared?.data && local.state === 'authenticated') {
-      const url = new URL(prepared.data.download.href);
-      const expected = '/api/v2/extensions/server/teams/' + encodeURIComponent(team.id) + '/fleet/installer/';
-      if (url.pathname.startsWith(expected) && /^[a-f0-9-]{36}$/.test(url.pathname.slice(expected.length))) {
-        const file = await fetch(new URL(url.pathname, productApiOrigin()), { redirect: 'error',
-          headers: { Authorization: 'Bearer ' + local.access }, signal: AbortSignal.timeout(25000) }).catch(() => null);
-        if (file?.ok && file.headers.get('content-type') === 'application/x-sh') return new Response(file.body, {
-          headers: { 'Content-Type': 'application/x-sh', 'Cache-Control': 'no-store',
-            'Content-Disposition': 'attachment; filename="' + prepared.data.filename + '"', 'X-Content-Type-Options': 'nosniff' },
-        });
-      }
-    }
-    actionError = prepared?.error?.detail ?? 'Platfolio could not verify this server download. Prepare a fresh installer.';
+  if (action === 'download' && Astro.locals.identity.state === 'authenticated') {
+    const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, key,
+      { action: 'enroll', expectedRevision: fleet.revision });
+    if (result instanceof Response) return result;
+    if ('stepUp' in result) return stepUp();
+    actionError = result.error;
   } else if (action === 'approve' || action === 'reject') {
     const runnerId = String(form?.get('runnerId') ?? '');
     if (fleet.awaitingApproval.some(row => row.id === runnerId)) {

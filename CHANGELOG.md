@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Changed — Fleet installer downloads
+
+Server runners offers one download named `platfolio-runner-installer.sh`.
+Fleet owners can invalidate earlier copies under Fleet access.
+
 ### Changed — Railway reconnect for spoke updates
 
 Owners can reconnect the original Railway project and resume a reviewed spoke

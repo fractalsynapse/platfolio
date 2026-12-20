@@ -15,6 +15,9 @@ keeps long-lived provider credentials in its own Vault.
 
 ### Reuse a fleet installer across servers and installations
 
+The maintainer approved the matched installer filename and Fleet access
+revision `959e52f0f9e94cdaf81baf4df07384769138b2bc` on December 19, 2026.
+
 Download one private zero-argument installer from the fleet owner’s Server
 runners page. Copy the same file to each host and run the displayed command
 from a local sudo session. The installer is valid for new registrations for
@@ -33,11 +36,15 @@ download link discloses its bytes once to that same session. The downloaded
 file carries the current fleet enrollment grant, which accepts one
 registration per distinct runner key. Downloading another copy during an
 active enrollment window retains the grant and its existing deadline. Show
-the exact filename, seven-day deadline and current registration count.
-**Replace installer** creates a new enrollment generation after owner
-confirmation and invalidates older files and unused challenges. A release
-activation change also fences old installer grants. Submitted registrations
-and approved hosts retain their original identities, TLS policy and work.
+the filename `platfolio-runner-installer.sh`, the seven-day deadline and the
+current registration count. The download and installation command use the
+same filename for every generation. Server runners has one **Download
+installer** action. Under **Fleet access**, the owner can **Replace
+enrollment grant** if a copy was shared accidentally. Confirmation
+invalidates older files and unused challenges and makes a current copy
+available. A release activation change also fences old installer grants.
+Submitted registrations and approved hosts retain their original identities,
+TLS policy and work.
 
 Keep issued credentials out of logs, URLs, MCP and inventory projections.
 Retain a verifier and exact grant metadata, including the issuer, owner team,
