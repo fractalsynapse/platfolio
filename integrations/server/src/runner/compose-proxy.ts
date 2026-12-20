@@ -14,6 +14,7 @@ const project = 'platfolio-server-ingress';
 const admin = 'unix//run/caddy/admin.sock';
 export const proxyHostPattern = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
 
+export type WorkspaceProxy = { domain: string; role: 'gateway' | 'backend'; certificateId?: string };
 export type ProxyDestination = { host: string; port: number };
 type RemoteDestination = { host: string; address: string; port: number; serverName: string; certificate: string };
 export type PeerProxyConfiguration = {
@@ -26,15 +27,22 @@ export type PeerProxyConfiguration = {
 type ProxySettings = Parameters<typeof readIngressCertificate>[0] & { listenAddress: string };
 const localAddress = (ip: string, port: number) => isIP(ip) === 6 ? '[' + ip + ']:' + port : ip + ':' + port;
 
-export function renderProxyConfiguration(address: string, port: number, domain: string, destinations: ProxyDestination[], certificateId: string, peer?: PeerProxyConfiguration) {
+export function renderProxyConfiguration(address: string, port: number, domain: string, destinations: ProxyDestination[], certificateId: string, peer?: PeerProxyConfiguration, workspace?: WorkspaceProxy) {
   serverConfig.shape.listenAddress.parse(address);
   if (!Number.isInteger(port) || port <= 0 || port > 65535 || !/^[0-9a-f]{64}$/.test(certificateId)) {
     throw new Error('Invalid proxy listener or certificate identity');
   }
+  if (workspace && (!proxyHostPattern.test(workspace.domain) || workspace.domain === domain ||
+      workspace.certificateId && (!/^[0-9a-f]{64}$/.test(workspace.certificateId) || workspace.role !== 'gateway'))) {
+    throw new Error('Invalid shared workspace listener');
+  }
+  const shared = (host: string) => Boolean(workspace && host.endsWith('.' + workspace.domain));
+  const exposed = (host: string) => host.endsWith('.' + domain) || Boolean(shared(host) && workspace?.certificateId);
   const hosts = new Set<string>();
   const routes = [...destinations].sort((left, right) => left.host.localeCompare(right.host)).map(destination => {
     const { host, port: backend } = destination;
-    if (!proxyHostPattern.test(host) || !host.endsWith('.' + domain) || host === 'platfolio-check.' + domain || hosts.has(host) ||
+    if (!proxyHostPattern.test(host) || !(host.endsWith('.' + domain) || peer && shared(host)) || host === 'platfolio-check.' + domain ||
+        workspace && host === 'platfolio-check.' + workspace.domain || hosts.has(host) ||
         !Number.isInteger(backend) || backend <= 0 || backend > 65535 || backend === port) {
       throw new Error('Invalid or repeated local proxy route');
     }
@@ -51,8 +59,8 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
   const tlsFiles = (id: string) => ({ certificate: '/source/' + id + '.pem', key: '/source/' + id + '.key' });
   const certificatePolicy = (tag: string) => ({ protocol_min: 'tls1.2', certificate_selection: { any_tag: [tag] } });
   const listener = { automatic_https: { disable: true }, protocols: ['h1', 'h2'] };
-  const forwarding = (peer?.remote ?? []).map(remote => {
-    if (hosts.has(remote.host) || !proxyHostPattern.test(remote.host) || !remote.host.endsWith('.' + domain)) {
+  const forwarding = (peer?.remote ?? []).filter(remote => exposed(remote.host)).map(remote => {
+    if (hosts.has(remote.host) || !proxyHostPattern.test(remote.host) || !exposed(remote.host)) {
       throw new Error('Invalid or repeated peer proxy route');
     }
     hosts.add(remote.host);
@@ -68,10 +76,14 @@ export function renderProxyConfiguration(address: string, port: number, domain: 
     admin: { listen: admin, config: { persist: false } },
     apps: {
       tls: { certificates: { load_files: [{ ...tlsFiles(certificateId), tags: ['public'] },
-        ...(peer ? [{ ...tlsFiles(peer.certificateId), tags: ['peer'] }] : [])] } },
+        ...(peer ? [{ ...tlsFiles(peer.certificateId), tags: ['peer'] }] : []),
+        ...(workspace?.certificateId ? [{ ...tlsFiles(workspace.certificateId), tags: ['workspace'] }] : [])] } },
       http: { servers: { fleet: {
-        ...listener, listen: [localAddress(address, port)], tls_connection_policies: [certificatePolicy('public')],
-        routes: [...routes, ...forwarding, notFound],
+        ...listener, listen: [localAddress(address, port)], tls_connection_policies: [
+          ...(workspace?.certificateId ? [{ match: { sni: ['*.' + workspace.domain] }, ...certificatePolicy('workspace') }] : []),
+          certificatePolicy('public'),
+        ],
+        routes: [...routes.filter(route => exposed(route.match[0]!.host[0]!)), ...forwarding, notFound],
       }, ...(peer ? { peer: {
         ...listener, listen: [localAddress(peer.address, peer.port)], strict_sni_host: false,
         tls_connection_policies: [{ ...certificatePolicy('peer'),
@@ -94,13 +106,25 @@ function proxyCompose(image: string, directory: string, owner: { uid: number; gi
 
 /** Manage a local-only proxy project without transferring Docker authority to the enrollment process. */
 export async function composeServerProxy(directory: string, settings: ProxySettings, destinations: ProxyDestination[],
-  port = 443, image = serverProxyImage, peer?: PeerProxyConfiguration & { certificate: Buffer; key: Buffer }) {
+  port = 443, image = serverProxyImage, peer?: PeerProxyConfiguration & { certificate: Buffer; key: Buffer },
+  workspace?: Omit<WorkspaceProxy, 'certificateId'> & { tls?: Pick<ProxySettings, 'domain' | 'certificate' | 'certificateKey'> }) {
   if (!/^docker\.io\/library\/caddy@sha256:[0-9a-f]{64}$/.test(image)) throw new Error('Use an admitted digest-pinned Caddy image');
   const projectDirectory = join(directory, 'ingress');
   await secureDirectory(projectDirectory);
   const { cert, key } = await readIngressCertificate(settings);
   const certificateId = runnerDocumentDigest([cert.toString('base64'), key.toString('base64')]).slice(7);
-  const configuration = renderProxyConfiguration(settings.listenAddress, port, settings.domain, destinations, certificateId, peer);
+  const additional = workspace?.tls ? await readIngressCertificate(workspace.tls).catch(() => undefined) : undefined;
+  const workspaceId = additional && runnerDocumentDigest([additional.cert.toString('base64'), additional.key.toString('base64')]).slice(7);
+  if (additional && workspaceId) {
+    await atomicFile(join(projectDirectory, workspaceId + '.pem'), additional.cert);
+    await atomicFile(join(projectDirectory, workspaceId + '.key'), additional.key);
+  }
+  const configuration = renderProxyConfiguration(settings.listenAddress, port, settings.domain, destinations, certificateId, peer,
+    workspace ? { domain: workspace.domain, role: workspace.role, ...(workspaceId ? { certificateId: workspaceId } : {}) } : undefined);
+  const verify = async () => {
+    await verifyProxyListener(settings, port, cert);
+    if (workspace && additional) await verifyProxyListener({ ...settings, domain: workspace.domain }, port, additional.cert);
+  };
   await atomicFile(join(projectDirectory, certificateId + '.pem'), cert);
   await atomicFile(join(projectDirectory, certificateId + '.key'), key);
   if (peer) {
@@ -121,7 +145,7 @@ export async function composeServerProxy(directory: string, settings: ProxySetti
     const reload = (file: string) => command(['exec', '-T', 'proxy', 'caddy', 'reload', '--address', admin, '--config', '/source/' + file]);
     await reload('candidate.json');
     try {
-      await verifyProxyListener(settings, port, cert);
+      await verify();
       await jsonFile(join(projectDirectory, 'active.json'), configuration);
     } catch (error) {
       await reload('active.json');
@@ -130,10 +154,11 @@ export async function composeServerProxy(directory: string, settings: ProxySetti
   } else {
     await jsonFile(join(projectDirectory, 'active.json'), configuration);
     await command(['up', '--detach', '--no-deps', 'proxy']);
-    await verifyProxyListener(settings, port, cert);
+    await verify();
   }
   return { imageDigest: image.slice(image.indexOf('@') + 1), configurationDigest: runnerDocumentDigest(configuration),
-    observedAt: new Date().toISOString(), state: 'verified' } satisfies Model['SharedServerFleetProxyObservation'];
+    observedAt: new Date().toISOString(), state: 'verified',
+    ...(additional ? { workspaceHttps: true } : {}) } satisfies Model['SharedServerFleetProxyObservation'] & { workspaceHttps?: true };
 }
 
 

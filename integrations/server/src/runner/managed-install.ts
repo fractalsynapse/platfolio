@@ -3,7 +3,7 @@ import { certificateRenewalAgent } from '../fleet/certificate-renewals.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign, X509Certificate } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lchown, mkdir, open, readFile, stat } from 'node:fs/promises';
+import { lchown, mkdir, open, readFile, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { connect } from 'node:tls';
 import { networkInterfaces } from 'node:os';
@@ -13,7 +13,7 @@ import {
   runnerDigest, runnerDocumentDigest, runnerFingerprint, runnerRawKey, verifyFabricAssignment, verifyRunnerInstallProfile, writeInstallationRunnerProof,
   type RunnerSchemas as Model,
 } from '../fleet/server-runner-wire.ts';
-import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, serverConfig, type ManagedEngineConfig } from './config.ts';
+import { atomicFile, jsonFile, loadManagedEngineConfiguration, paths, secureDirectory, serverConfig, type ManagedEngineConfig } from './config.ts';
 import { docker, execute, hostSnapshot } from './preflight.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
@@ -282,6 +282,7 @@ export async function runManagedRunner(contract: SpecDocument) {
   let activeMaterial: CertificateMaterial | undefined;
   let nextRenewal = 0;
   let renewalBlocked = false;
+  let nextWorkspaceCertificate = 0;
   let attemptedRenewal: string | undefined;
   let lastHeartbeat: Model['ServerRunnerProfileHeartbeat'] | undefined;
   let renewalResult: Model['ServerRunnerCertificateRenewalResult'] | undefined;
@@ -317,6 +318,11 @@ export async function runManagedRunner(contract: SpecDocument) {
       if (current.bindingRevision && ['ready', 'checking'].includes(current.state)) {
         const identity = { receipt: current, key };
         const bindingRevision = current.bindingRevision;
+        if (shared && current.pendingChangeProfile && Date.now() >= nextWorkspaceCertificate) {
+          nextWorkspaceCertificate = Date.now() + 120_000;
+          await updateWorkspaceCertificate(contract, current.pendingChangeProfile, managed.issuerKey, current, target, key)
+            .catch(() => undefined);
+        }
         const assignment = target.scope.installationRole === 'spoke' && target.tls.mode === 'dns_01' &&
           current.certificateRenewalAssignment?.bindingRevision === bindingRevision && Date.parse(current.certificateRenewalAssignment.expiresAt) > Date.now()
           ? current.certificateRenewalAssignment : undefined;
@@ -410,6 +416,50 @@ export async function runManagedRunner(contract: SpecDocument) {
     }
     await delay(30_000);
   }
+}
+
+async function updateWorkspaceCertificate(spec: SpecDocument, signed: Model['ServerRunnerInstallProfile'],
+  issuerKey: string, receipt: Receipt, target: Settings['target'], key: ReturnType<typeof createPrivateKey>) {
+  if (!receipt.bindingRevision) return;
+  const verified = configuredProfile(spec, { issuerKey, profile: signed });
+  const workspace = verified.target;
+  const revision = workspace.workspaceIngressRevision;
+  if (!revision || verified.action !== 'reconfigure' || Date.parse(verified.expiresAt) <= Date.now() ||
+      workspace.runnerId !== receipt.runnerId || workspace.expectedBindingRevision !== receipt.bindingRevision ||
+      workspace.fabricId !== target.fabricId || workspace.api !== target.api ||
+      runnerDocumentDigest(workspace.scope) !== runnerDocumentDigest(target.scope) ||
+      workspace.privateAddress !== target.privateAddress) return;
+  const observation = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
+  if (observation.workspaceIngress?.revision !== revision) return;
+  const slot = join(directory, 'fleet-ingress-' + revision);
+  await secureDirectory(slot);
+  const binding = { ...receipt, targetId: workspace.targetId, installProfileDigest: signed.installProfileDigest };
+  const http = managedHttp(workspace, spec);
+  const candidate = await prepareRunnerCertificate(workspace, slot, command =>
+    http('applyServerRunnerDnsChallenge', { key: randomUUID(), body: { ...command,
+      bindingRevision: receipt.bindingRevision!, installProfileDigest: signed.installProfileDigest } }, { receipt: binding, key }) as
+      Promise<Model['ServerRunnerDnsChallengeReceipt']>, Date.now());
+  const certFile = join(slot, 'listener-certificate.pem');
+  const keyFile = join(slot, 'listener-key.pem');
+  const previous = await Promise.all([readFile(certFile), readFile(keyFile)]).catch(() => undefined);
+  const changed = await activateRunnerCertificate(slot, candidate, async leaf => {
+    await atomicFile(keyFile, candidate.key);
+    await atomicFile(certFile, candidate.certificate);
+    try {
+      await engineRequest('/proxy', '{}');
+      if (await servesCertificate(workspace, leaf)) return true;
+    } catch { /* Restore the prior independently verified listener below. */ }
+    if (previous) {
+      await atomicFile(keyFile, previous[1]!);
+      await atomicFile(certFile, previous[0]!);
+    } else {
+      await rm(keyFile, { force: true });
+      await rm(certFile, { force: true });
+    }
+    await engineRequest('/proxy', '{}').catch(() => undefined);
+    return false;
+  });
+  if (!changed) throw new Error('The fleet workspace certificate failed gateway readback');
 }
 
 async function registryReachable() {

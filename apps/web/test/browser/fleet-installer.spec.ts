@@ -26,6 +26,7 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
   const freshHandle = '2'.repeat(43);
   let challenge = '';
 
+  let workspaceDnsReady: boolean | undefined;
   let generation = 2;
   let tlsRevision = 8;
   let certificateSlot = 'server-cert';
@@ -82,7 +83,10 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
     if (pathname === '/api/v2/teams') return reply({ items: [team] });
     if (pathname === '/api/v2/team-addresses/' + team.slug || pathname === '/api/v2/teams/' + team.id) return reply(team);
     if (pathname.endsWith('/fleet')) return reply({ mode: 'owner', revision: 5, servers: [], awaitingApproval: [], delegations: [],
-      desiredRelease: { integrationReleaseId: 'fixture', version: '0.13.7' }, enrollment: { generation, expiresAt, registrationCount: 0 } });
+      desiredRelease: { integrationReleaseId: 'fixture', version: '0.13.7' }, enrollment: { generation, expiresAt, registrationCount: 0 },
+      ...(workspaceDnsReady === undefined ? {} : { workspaceIngress: { revision: 5, workspaceDomain: 'fleet.example.test',
+        state: workspaceDnsReady ? 'ready' : 'pending_dns',
+        dnsRecord: { name: '*.fleet.example.test', type: 'A', value: '10.0.0.10' } } }) });
     if (pathname === '/api/v2/teams/' + team.id + '/server-runner-tls-policy') {
       const preference = { mode: 'existing_certificate', certificateSlot, keySlot: 'server-key' };
       if (req.method !== 'PUT') return reply({ revision: tlsRevision, defaultPreference: preference, dnsChoices: [] });
@@ -223,6 +227,18 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
     expect(tlsRevision).toBe(9);
     expect(tlsWrites).toHaveLength(2);
     expect(tlsWrites[1]).toEqual(tlsWrites[0]);
+
+    workspaceDnsReady = false;
+    await page.goto(accessPage);
+    await expect(page.getByRole('heading', { name: 'Private ingress' })).toBeVisible();
+    await expect(page.getByText('Waiting for private DNS', { exact: true })).toBeVisible();
+    await expect(page.getByText('*.fleet.example.test A 10.0.0.10', { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Copy record' })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+
+    workspaceDnsReady = true;
+    await page.getByRole('link', { name: 'Check private ingress' }).click();
+    await expect(page.getByText('Private DNS and HTTPS verified.', { exact: true })).toBeVisible();
   } finally {
     if (web.pid && web.exitCode === null && web.signalCode === null) {
       const exited = once(web, 'exit');

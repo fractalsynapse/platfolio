@@ -109,6 +109,10 @@ if (server && Astro.request.method === 'POST') {
   </nav>
   {server ? <section class="workspace-block workspace-full">
     <h2>Server destination</h2>
+    {fleet?.workspaceIngress && <p class="workspace-notice" role="status">{fleet.workspaceIngress.firstBlocker?.message ??
+      'Private workspace address verified for ' + fleet.workspaceIngress.workspaceDomain + '.'}</p>}
+    {fleet?.mode === 'owner' && fleet.workspaceIngress?.state !== 'ready' &&
+      <a class="button secondary" href={base + '/connections/server-runners/access'}>Manage private ingress</a>}
     {!automatic && (!inventory?.data ? <p class="workspace-notice">Server runner access is unavailable on this hub.</p> :
       !runners.length && <p class="workspace-notice">Approve a runner and wait for its first verified heartbeat and host checks.</p>)}
     {standard && (automatic || inventory?.data) ? <form class="workspace-form" method="post">

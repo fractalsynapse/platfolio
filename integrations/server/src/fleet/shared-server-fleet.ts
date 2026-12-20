@@ -1,5 +1,6 @@
 import { currentFleetEnrollment, type FleetEnrollment } from './server-runner-discovery.ts';
 import { readFleetPeer, verifiedFleetPeer } from './fleet-peer-trust.ts';
+import { currentIngressBinding, fleetSupportsWorkspace, projectWorkspaceIngress, type FleetWorkspaceIngress } from './workspace-ingress.ts';
 import { fleetAppHostname } from './app-recipe.ts';
 import type { SharedFleetDownload } from './shared-fleet-installer.ts';
 import { randomUUID } from 'node:crypto';
@@ -22,7 +23,7 @@ type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' 
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
-type RecordedRelease = { release: Release; native: Record<string, NativePackage> };
+type RecordedRelease = { release: Release; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
 type Update = NonNullable<Observation['update']>;
 
 export type SharedServerFleetJournal = {
@@ -37,6 +38,7 @@ export type SharedServerFleetJournal = {
   peerDirectory?: { fingerprint: string; revision: number };
   rollouts: Record<string, { id: string; generation: number; desired: RecordedRelease; assignments: Record<string, Assignment>;
     results: Record<string, Update>; retryGeneration?: Record<string, number>; serverSnapshot?: ServerView[] }>;
+  workspaceIngress?: FleetWorkspaceIngress;
   desiredRolloutId?: string;
   activationRevision?: number;
   downloads?: Record<string, SharedFleetDownload>;
@@ -194,8 +196,10 @@ export function listFleetOffers(fleet: SharedServerFleetJournal, managed: Manage
   return Object.values(fleet.workloads).flatMap(row => {
     const placement = fleet.placements[row.operationId];
     if (!placement) return [];
+    const ingressReady = !placement.workspace?.installer.provenance ||
+      fleetSupportsWorkspace(fleet, runnerId) && projectWorkspaceIngress(fleet, managed, now, false)?.state === 'ready';
     return listFabricPlacementOffers({ [row.operationId]: placement }, runner, now)
-      .filter(offer => offer.mode === 'reconcile' || canUse(fleet, row.consumer, row.delegationId));
+      .filter(offer => offer.mode === 'reconcile' || ingressReady && canUse(fleet, row.consumer, row.delegationId));
   }).slice(0, 100);
 }
 
@@ -205,8 +209,12 @@ export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: Manage
   if (!runner) return failure.forbidden;
   const workload = Object.values(fleet.workloads).find(row => fleet.placements[row.operationId]?.offerId === claim.offerId);
   if (!workload) return failure.missing;
-  const previous = fleet.placements[workload.operationId]?.attempt;
-  if (!previous?.started && !canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+  const placement = fleet.placements[workload.operationId];
+  if (!placement?.attempt?.started) {
+    if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+    if (placement?.workspace?.installer.provenance &&
+        (!fleetSupportsWorkspace(fleet, runnerId) || projectWorkspaceIngress(fleet, managed, now, false)?.state !== 'ready')) return failure.stale;
+  }
   // Include historical running reservations until their volumes and placements are adopted.
   const reservations = Object.fromEntries([...Object.entries(managed.placements).map(([id, row]) => ['retained:' + id, row] as const),
     ...Object.entries(fleet.placements)]);
@@ -377,6 +385,17 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
   const peer = input.peer ?? previous?.peer;
   fleet.observations[runnerId] = { ...input, ...(peer?.bindingRevision === input.bindingRevision ? { peer } : {}) };
   if (rollout && update) rollout.results[runnerId] = update;
+  const ingress = currentIngressBinding(managed, runnerId);
+  if (ingress && ingress.revision === input.proxy.workspaceIngress?.revision && input.proxy.state === 'verified' &&
+      input.proxy.workspaceIngress?.dns === 'verified' && input.proxy.workspaceIngress.https === 'verified') {
+    const tlsRollout = managed.rollouts[ingress.rolloutId];
+    const target = tlsRollout?.targets.find(row => row.target.targetId === ingress.target.targetId);
+    if (tlsRollout && target?.state === 'checking') {
+      target.state = 'ready';
+      target.completedAt = stamp(now);
+      tlsRollout.state = 'succeeded';
+    }
+  }
   return { status: 200, body: { acceptedAt: stamp(now), fleetRevision: fleet.revision,
     ...(deployment ? { deployment } : {}), ...(update ? { update: projectFleetServer(fleet, managed, runnerId, now)! } : {}) } } as const;
 }
@@ -393,9 +412,13 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
         privateAddress: row.target.privateAddress }, now) ? [peer] : [];
   });
   const endpoints = new Map(approvedPeers.map(peer => [peer.runnerId, peer]));
+  const ingress = fleetSupportsWorkspace(fleet, runnerId) ? fleet.workspaceIngress : undefined;
+  const routeIngress = ingress && { revision: ingress.revision, workspaceDomain: ingress.workspaceDomain,
+    role: ingress.gatewayId === runnerId ? 'gateway' as const : 'backend' as const };
   const routes = Object.values(fleet.placements).flatMap(placement => {
     const lease = placement.attempt?.assignment;
-    if (!placement.verified || placement.released || !lease) return [];
+    const provisional = placement.attempt?.backendReady && lease && Date.parse(lease.expiresAt) > now;
+    if ((!placement.verified && !provisional) || placement.cancelled || placement.released || !lease) return [];
     const peer = endpoints.get(lease.runnerId);
     const host = managed.runners[lease.runnerId];
     const endpoint = peer && readFleetPeer(peer, now);
@@ -408,20 +431,24 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
     return hosts.map(hostname => ({ host: hostname, placementId: lease.placementId, runnerId: lease.runnerId,
       backend: peer.endpoint, backendIdentity: 'peer-' + runnerDigest(endpoint.certificate.raw).slice(7) }));
   }).sort((left, right) => left.host.localeCompare(right.host));
-  const conflicts = new Set(routes.filter((route, index) => index && routes[index - 1]?.host === route.host).map(route => route.host));
-  const projectable = routes.filter(route => !conflicts.has(route.host));
+  const unique = [...new Map(routes.map(route => [runnerDocumentDigest(route), route])).values()];
+  const conflicts = new Set(unique.filter((route, index) => index && unique[index - 1]?.host === route.host).map(route => route.host));
+  const projectable = unique.filter(route => !conflicts.has(route.host));
   // The global revision advances on both route changes and trust withdrawal.
   const directory = fleet.peerDirectory;
   if (!directory && !approvedPeers.length) return;
-  const fingerprint = runnerDocumentDigest([approvedPeers, projectable]);
+  const fingerprint = runnerDocumentDigest([approvedPeers, projectable, fleet.workspaceIngress?.revision ?? null]);
   if (!directory || directory.fingerprint !== fingerprint) {
     fleet.peerDirectory = { fingerprint, revision: (directory?.revision ?? 0) + 1 };
   }
   const revision = fleet.peerDirectory!.revision;
   const suffix = '.' + recipient.target.workspaceDomain;
+  const sharedSuffix = routeIngress?.role === 'gateway' ? '.' + routeIngress.workspaceDomain : undefined;
   const entries = projectable.flatMap(({ runnerId: destination, ...entry }) =>
-    destination !== runnerId && entry.host.endsWith(suffix) ? [{ ...entry, placementRevision: revision }] : []).slice(0, 1000);
-  return { fleetId: fleet.id, runnerId, revision, approvedPeers, entries };
+    destination !== runnerId && (entry.host.endsWith(suffix) || sharedSuffix && entry.host.endsWith(sharedSuffix))
+      ? [{ ...entry, placementRevision: revision }] : []).slice(0, 1000);
+  return { fleetId: fleet.id, runnerId, revision, approvedPeers, entries,
+    ...(routeIngress ? { workspaceIngress: routeIngress } : {}) };
 }
 
 export function fleetInventory(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, consumer: Scope, now: number):
@@ -441,10 +468,11 @@ export function fleetInventory(fleet: SharedServerFleetJournal, managed: Managed
   const awaitingApproval = owner ? Object.entries(managed.discovery.registrations).flatMap(([id, row]) =>
     row.receipt.state === 'pending_approval' && !managed.runners[id] ? [{ id, hostname: row.host.hostname }] : []) : [];
   const enrollment = owner ? currentFleetEnrollment(managed, now) : undefined;
+  const workspaceIngress = projectWorkspaceIngress(fleet, managed, now, owner);
   return { id: fleet.id, revision: fleet.revision, mode: owner ? 'owner' : 'delegated', servers, awaitingApproval,
     ...(enrollment ? { enrollment: { generation: enrollment.generation, expiresAt: enrollment.expiresAt,
       registrationCount: enrollment.registrationCount } } : {}),
-    ...(desired ? { desiredRelease: desired } : {}), ...(owner ? { delegations: Object.values(fleet.delegations).slice(0, 100) } : {}) };
+    ...(desired ? { desiredRelease: desired } : {}), ...(workspaceIngress ? { workspaceIngress } : {}), ...(owner ? { delegations: Object.values(fleet.delegations).slice(0, 100) } : {}) };
 }
 
 export function convergeFleetRelease(managed: ManagedServerRunners, owner: Scope, desired: RecordedRelease, activationRevision: number, now: number) {

@@ -10,6 +10,8 @@ import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
 import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
+import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
+import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
   activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
@@ -673,6 +675,36 @@ test('the fleet attests only the current approved host address and withdraws rev
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer: { ...peer, endpoint: 'https://10.0.0.11:' + fleetPeerPort } },
     false, instant).status, 422);
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer }, false, instant).status, 200);
+  state.sharedFleet = fleet;
+  const dns = { mode: 'dns_01', connectionId: 'dns', connectionRevision: 1, dnsReleaseId: 'dns-release',
+    bundleDigest: digest('4'), zoneId: 'zone', zoneName: 'example.test' } as const;
+  state.tls = { scope: hub, revision: 1, defaultPreference: dns, dnsChoices: [] };
+  const input = { action: 'configure_ingress', expectedRevision: fleet.revision,
+    workspaceIngress: { workspaceDomain: 'fleet.example.test' } } as const;
+  const reviewId = randomUUID();
+  assert.ok(reviewFleetChange(fleet, hub, reviewId, input, state, instant)?.blockers.length);
+  const installed = fleet.rollouts[fleet.desiredRolloutId!]!.desired;
+  installed.workspaceFeatures = ['shared_workspace_ingress', 'attested_workspace_manifest'];
+  const ingressReview = reviewFleetChange(fleet, hub, reviewId, input, state, instant)!;
+  assert.deepEqual(ingressReview.workspaceIngress?.dnsRecord, { name: '*.fleet.example.test', type: 'A', value: '10.0.0.10' });
+  const { privateKey } = generateKeyPairSync('ed25519');
+  assert.equal(applyFleetReview(state, spoke, ingressReview, privateKey, instant).status, 412);
+  assert.equal(applyFleetReview(state, hub, ingressReview, privateKey, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'pending_dns');
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.dnsRecord, undefined);
+  const approved = currentIngressBinding(state, runnerId)!;
+  const observed = { revision: approved.revision, dns: 'verified', https: 'pending' } as const;
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer,
+    proxy: { ...report.proxy, workspaceIngress: observed } }, false, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'pending_tls');
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer,
+    proxy: { ...report.proxy, workspaceIngress: { ...observed, https: 'verified' } } }, false, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'ready');
+  assert.equal(state.rollouts[reviewId]?.state, 'succeeded');
+  const originalProfile = approved.profile.installProfileDigest;
+  assert.equal(workspaceIngressProfile(state, runnerId, privateKey, instant)?.installProfileDigest, originalProfile);
+  assert.notEqual(workspaceIngressProfile(state, runnerId, privateKey, instant + 88 * 86_400_000)?.installProfileDigest, originalProfile);
+  assert.equal(currentIngressBinding(state, runnerId, originalProfile), undefined);
   const allowed = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', consumer: spoke, expectedRevision: fleet.revision });
   assert.ok('body' in allowed);
   assert.equal(changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', expectedRevision: fleet.revision,

@@ -1,3 +1,4 @@
+import { projectWorkspaceIngress } from './workspace-ingress.ts';
 import { runnerFabric } from './server-runner-discovery.ts';
 import { expireFabricPlacements, recordFabricPlacement, type LiveFabricBinding } from './server-fabric-placement.ts';
 import type { ManagedServerRunners } from './managed-server-runners.ts';
@@ -49,6 +50,9 @@ export function claimFabricWorkspaceJob(ledger: RunnerLedger, runner: Model['Ser
   const { workspace } = placement;
   const origins = workspace.origins[runner.id];
   if (!origins) return stale;
+  const fleet = ledger.managed.sharedFleet;
+  if (workspace.installer.provenance && assignment.mode === 'execute' &&
+      (!fleet || projectWorkspaceIngress(fleet, ledger.managed, now, false)?.state !== 'ready')) return stale;
   if (assignment.mode === 'execute' && (runnerFabric(ledger.managed, placement.review.fabricId)?.revision !== placement.review.fabricRevision ||
       adapter?.digest !== placement.review.integrationDigest || adapter.revision !== workspace.adapterRevision)) return stale;
   const jobId = workspace.change ? assignment.operationId : assignment.placementId;
@@ -84,12 +88,20 @@ export function reportFabricWorkspaceJob(ledger: RunnerLedger, binding: LiveFabr
   if (!('body' in result) || job.sequence === previous.sequence) return result;
   if (!assignmentCurrent(attempt.assignment, runner, now)) return stale;
   if (report.phase === 'started' && runnerFabric(ledger.managed, record.review.fabricId)?.revision !== record.review.fabricRevision) return stale;
+  const sharedIngress = record.workspace.installer.provenance && ledger.managed.sharedFleet;
+  const backendReady = Boolean(sharedIngress && report.phase === 'verifying' && report.observed &&
+    report.observed.placementId === attempt.assignment.placementId &&
+    report.observed.installerDigest === record.workspace.installer.installerDigest &&
+    report.observed.profileDigest === record.workspace.installer.profileDigest &&
+    Object.values(report.observed.services).every(value => value === 'passed'));
+  if (sharedIngress && job.state === 'succeeded' &&
+      (!attempt.backendReady || projectWorkspaceIngress(sharedIngress, ledger.managed, now, false)?.state !== 'ready')) return stale;
   const event: Model['ServerFabricPlacementEvent'] = { assignmentId: attempt.assignment.id, sequence: attempt.sequence + 1,
-    state: job.state === 'succeeded' ? 'verified' : job.state === 'uncertain' ? 'uncertain' :
+    state: job.state === 'succeeded' ? 'verified' : backendReady ? 'backend_ready' : job.state === 'uncertain' ? 'uncertain' :
       report.phase === 'reconciled' ? 'cleaned_up' : report.phase === 'started' ? 'started' : 'running',
-    ...(job.state === 'succeeded' ? { observedDigest: attempt.assignment.servicePlanDigest } : {}) };
+    ...(job.state === 'succeeded' || backendReady ? { observedDigest: attempt.assignment.servicePlanDigest } : {}) };
   const accepted = recordFabricPlacement(placements, binding, event,
-    event.state === 'verified' || event.state === 'cleaned_up', now);
+    event.state === 'verified' || event.state === 'backend_ready' || event.state === 'cleaned_up', now);
   if (!('body' in accepted)) return accepted;
   if (event.state === 'cleaned_up') job.state = 'cancelled';
   ledger.jobs[id] = job;

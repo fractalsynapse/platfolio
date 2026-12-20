@@ -10,6 +10,7 @@ import { acceptFleetDelegation, projectFleetDelegationOffer, recordFleetDecision
 import type { applyFleetReview, reviewFleetChange, reviewInboundFleetOffer } from '../../../integrations/server/src/fleet/review.ts';
 import { serverRunnerState, stamp } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { fleetDelegationSigner, runnerDocumentDigest, verifyFleetDelegationDecision, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { fleetSupportsWorkspace } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import type { Operator } from './operator.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -33,6 +34,7 @@ const actions: Record<Intent['action'], string> = {
   revoke_delegation: 'Revoke future fleet placements for this delegation.', adopt_ssh_placement: 'Adopt an existing private deployment.',
   place: 'Place the approved workload against current fleet capacity.', retry_rollout: 'Retry servers with failed updates.',
   recover_runner: 'Recover the selected runner with its verified release.',
+  configure_ingress: 'Configure the private fleet workspace address.',
 };
 
 export function bindSharedFleetReviews(contract: ProductContract, context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>,
@@ -132,7 +134,9 @@ export function bindSharedFleetReviews(contract: ProductContract, context: Kerne
     scope: Scope, id: string, intent: Intent, revision: number) => {
     if (intent.action === 'accept_delegation') return handlers.reviewInboundFleetOffer?.(managed, scope, id, intent);
     const fleet = managed.sharedFleet;
-    if (fleet?.activationRevision === revision) return handlers.reviewFleetChange(fleet, scope, id, intent);
+    if (fleet?.activationRevision === revision && (intent.action !== 'configure_ingress' || fleetSupportsWorkspace(fleet))) {
+      return handlers.reviewFleetChange(fleet, scope, id, intent, managed, clock());
+    }
   };
 
   async function preview(teamId: string, person: string, input: Intent, requestKey: string) {
@@ -145,6 +149,9 @@ export function bindSharedFleetReviews(contract: ProductContract, context: Kerne
       if (existing) return existing.intentDigest === intentDigest && (existing.document as SharedFleetReview).kind === 'shared-server-fleet'
         ? { status: 201, body: (existing.document as SharedFleetReview).plan } as const : { status: 409 } as const;
       const { managed } = await state.read(teamId);
+      if (input.action === 'configure_ingress' && managed.sharedFleet && !fleetSupportsWorkspace(managed.sharedFleet)) {
+        return { status: 422, reason: 'Enable a signed Server release that supports private workspace ingress.' } as const;
+      }
       const id = randomUUID();
       const details = currentDetails(handlers, managed, scope, id, input, revision);
       if (!details) return { status: 422, reason: 'Review the current fleet revision and exact change.' } as const;
@@ -262,7 +269,7 @@ export function bindSharedFleetReviews(contract: ProductContract, context: Kerne
             return { status: 503, reason: 'The linked marketplace decision channel is unavailable.' } as const;
           }
         } else {
-          const applied = handlers.applyFleetReview(ledger.managed, scope, review.details);
+          const applied = handlers.applyFleetReview(ledger.managed, scope, review.details, authority?.key, now);
           if (!('body' in applied)) return applied;
           if (authority && relay && 'consumer' in applied.body) {
             handlers.queueFleetDecision?.(ledger.managed, review.details, scope, approved, relay, authority.key, applied.body);

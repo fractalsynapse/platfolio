@@ -142,7 +142,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       <button type="submit" class="button primary" name="action" value="download">Download installer</button>
     </form>}
     {hubDns && authorization && <section class="panel panel-body workspace-block">
-      <h2>DNS authorization</h2>
+      <h2>{target.target.workspaceIngressRevision ? 'Gateway DNS authorization' : 'DNS authorization'}</h2>
       <WorkspaceFacts>
         {target.target.tls.mode === 'dns_01' && <>
           <div><dt>DNS zone</dt><dd>{target.target.tls.zoneName}</dd></div>
@@ -157,7 +157,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         {canAuthorize && !consentInProgress && (authorization.state === 'cleanup_pending' ?
           <button type="submit" class="button primary" name="action" value="clean-up-dns">Authorize DNS cleanup</button> :
           <button type="submit" class:list={['button', authorizingRenewal ? 'secondary' : 'primary']} name="action" value="authorize-dns">
-            {authorizingRenewal ? 'Authorize certificate renewal' : 'Authorize DNS for this server'}
+            {authorizingRenewal ? 'Authorize certificate renewal' : target.target.workspaceIngressRevision ? 'Authorize gateway DNS' : 'Authorize DNS for this server'}
           </button>)}
         {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
           <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}

@@ -1,3 +1,4 @@
+import { currentIngressBinding, workspaceIngressProfile } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { certificateRenewalAgent, observeCertificateRenewal, runnerCertificateAssignment } from '../../../integrations/server/src/fleet/certificate-renewals.ts';
 import { challengeDiscoveredRunner, discoveryBinding, fleetEnrollmentPin, registerDiscoveredRunner, runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import type { KeyObject } from 'node:crypto';
@@ -89,8 +90,10 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
         if (name === 'applyServerRunnerDnsChallenge') {
           const allowed = await ledger.change(teamId, undefined, ({ managed, nonces }, at) => {
             const current = managed.runners[runnerId];
-            if (!current || current.key !== key || current.receipt.targetId !== targetId ||
-                current.receipt.installProfileDigest !== installProfileDigest || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return false;
+            const ingress = currentIngressBinding(managed, runnerId, installProfileDigest);
+            const bindingMatches = current?.receipt.targetId === targetId && current.receipt.installProfileDigest === installProfileDigest ||
+              ingress?.target.targetId === targetId;
+            if (!current || current.key !== key || !bindingMatches || exp * 1000 <= at || Object.hasOwn(nonces, jti)) return false;
             nonces[jti] = exp * 1000;
             return true;
           });
@@ -108,7 +111,8 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
             if (binding && pending?.key === key && binding.targetId === targetId &&
                 exp * 1000 > at && !Object.hasOwn(nonces, jti)) {
               nonces[jti] = exp * 1000;
-              return { status: 200, body: binding };
+              const profile = workspaceIngressProfile(managed, runnerId, signer, at);
+              return { status: 200, body: profile ? { ...binding, pendingChangeProfile: profile } : binding };
             }
           }
           if (!current || current.key !== key || current.receipt.targetId !== targetId ||
@@ -116,7 +120,8 @@ export function managedRunnerBridge(contract: ProductContract, ledger: ReturnTyp
           nonces[jti] = exp * 1000;
           if (name === 'getServerRunnerProfileBinding') {
             const assignment = compatibleRenewal && runnerCertificateAssignment(managed, runnerId, at);
-            return { status: 200, body: { ...current.receipt, ...(assignment ? { certificateRenewalAssignment: assignment } : {}) } };
+            const profile = workspaceIngressProfile(managed, runnerId, signer, at);
+            return { status: 200, body: { ...current.receipt, ...(profile ? { pendingChangeProfile: profile } : {}), ...(assignment ? { certificateRenewalAssignment: assignment } : {}) } };
           }
           if (name === 'recordServerRunnerProfileHeartbeat') {
             const heartbeat = body as Model['ServerRunnerProfileHeartbeat'];

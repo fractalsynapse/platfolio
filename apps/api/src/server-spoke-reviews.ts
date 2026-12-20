@@ -78,6 +78,9 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
         selected.release.buildEvidence && selected.release.buildEvidence.profileDigest !== configured.profileDigest) {
       return { status: 409, reason: 'Select a Server installer admitted for this team and release.' } as const;
     }
+    if (input.action === 'launch' && configured.provenance) {
+      return { status: 422, reason: 'Review automatic fleet placement for this attested workspace release.' } as const;
+    }
     const prior = input.action === 'launch' ? undefined : runnerWorkspace(ledger, input.spokeId);
     const runnerId = input.action === 'launch' ? input.runnerId : prior?.intent.runnerId;
     const managed = runnerId && input.action !== 'launch' && ledger.managed.runners[runnerId];

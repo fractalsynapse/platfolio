@@ -44,7 +44,8 @@ export function acceptFleetRoutes(spec: SpecDocument, envelope: string, local: {
     const url = URL.parse(backend);
     const old = previous.get(host);
     if (!endpoint || !url || url.protocol !== 'https:' || url.username || url.password || url.hash || url.search || url.pathname !== '/' ||
-        !proxyHostPattern.test(host) || !host.endsWith('.' + local.domain) || host === 'platfolio-check.' + local.domain || hosts.has(host) ||
+        !proxyHostPattern.test(host) || !(host.endsWith('.' + local.domain) ||
+        configuration.workspaceIngress?.role === 'gateway' && host.endsWith('.' + configuration.workspaceIngress.workspaceDomain)) || host === 'platfolio-check.' + local.domain || hosts.has(host) ||
         !privateDiscoveryAddress(endpoint.address) || !Number.isInteger(endpoint.port) || endpoint.port < 1 || endpoint.port > 65535 ||
         url.hostname.replace(/^\[|\]$/g, '') !== endpoint.address || Number(url.port || 443) !== endpoint.port ||
         fleetPeerIdentity(endpoint.certificate) !== backendIdentity || !proxyHostPattern.test(endpoint.serverName) ||

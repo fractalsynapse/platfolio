@@ -45,9 +45,12 @@ if (Astro.request.method === 'POST') {
     const revocation = action === 'revoke' && owned && outgoing.find(row => row.id === delegationId && row.state !== 'revoked');
     const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
       : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
-    if (body) {
+    const workspaceDomain = String(form?.get('workspaceDomain') ?? '').trim().toLowerCase();
+    const change = action === 'configure-ingress' && owned && workspaceDomain
+      ? { action: 'configure_ingress' as const, expectedRevision: owned.revision, workspaceIngress: { workspaceDomain } } : body;
+    if (change) {
       const plan = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
-        params: { path, header: { 'Idempotency-Key': requestKey } }, body,
+        params: { path, header: { 'Idempotency-Key': requestKey } }, body: change,
       }).catch(() => undefined);
       if (plan?.data) return redirect(base + '/reviews/' + encodeURIComponent(plan.data.id));
       error = plan?.error?.detail ?? 'Reload fleet access and review the current offer.';
@@ -60,6 +63,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet access</span></nav>
   <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <FleetAccess {incoming} {outgoing} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} />
+  <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
+    configureIngress={Boolean(owned?.desiredRelease)} />
   {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
 </Workspace>

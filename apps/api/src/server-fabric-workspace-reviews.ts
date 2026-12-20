@@ -1,3 +1,4 @@
+import { fleetSupportsWorkspace, projectWorkspaceIngress } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { digestOnlySpokePin } from '@platfolio/workspaces/spoke-pin';
 import { runnerFabric } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { randomUUID } from 'node:crypto';
@@ -65,6 +66,11 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     if (fabric.revision !== input.expectedFabricRevision) return stale;
     const [active, installer] = await Promise.all([adapter(teamId), selectInstaller(teamId, personId, input.subject)]);
     if (!active || !installer) return unavailable;
+    const sharedFleet = managed.sharedFleet?.id === fabricId ? managed.sharedFleet : undefined;
+    const ingress = sharedFleet && projectWorkspaceIngress(sharedFleet, managed, clock(), false);
+    if (installer.provenance && (!sharedFleet || ingress?.state !== 'ready')) {
+      return { status: 409, reason: 'Verify the shared fleet ingress and a compatible signed Server runner release.' } as const;
+    }
     const origins: WorkspaceFabricReview['origins'] = {};
     const candidates: Plan['serverFabricPlacement']['candidates'] = [];
     const now = clock();
@@ -76,9 +82,12 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
       const capacity = shared?.capacity ?? binding?.capacity;
       const candidate = { runnerId, bindingRevision, ...(capacity ? { capacity } : {}) };
       let endpoints: Model['ServerSpokeOrigins'] | undefined;
-      try { endpoints = active.origins(input.subject.name, row.target.workspaceDomain); } catch { /* DNS name cannot be placed here. */ }
+      try { endpoints = active.origins(input.subject.name, installer.provenance ? ingress!.workspaceDomain : row.target.workspaceDomain); } catch { /* DNS name cannot be placed here. */ }
       if (!endpoints || Object.values(jobs).some(job => job.state !== 'cancelled' && job.intent.reviewed.origins.site === endpoints!.site)) {
         candidates.push({ ...candidate, state: 'excluded', blocker: { code: 'provider_state_uncertain', message: 'This runner cannot use the reviewed workspace address.' } });
+      } else if (installer.provenance && (!sharedFleet || !fleetSupportsWorkspace(sharedFleet, runnerId) ||
+          !sharedFleet.observations[runnerId]?.peer)) {
+        candidates.push({ ...candidate, state: 'excluded', blocker: { code: 'verification_required', message: 'Update this runner and verify its private peer listener.' } });
       } else if (!(managed.sharedFleet?.id === fabricId ? shared?.state === 'ready' : binding?.ready) || !capacity || !placementCapacityIsCurrent(capacity, now)) {
         candidates.push({ ...candidate, state: 'excluded', blocker: { code: 'service_unreachable', message: 'Wait for a fresh runner heartbeat and verified TLS.' } });
       } else if (input.resources.cpuMillis > capacity.cpuCores * 1000 || input.resources.memoryBytes > capacity.memoryBytes ||
@@ -131,6 +140,10 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
     const plan = review.plan.serverFabricPlacement;
     const teamId = review.plan.scope.teamId!;
     const [active, current, latest] = await Promise.all([adapter(teamId), selectInstaller(teamId, operator.person.id, plan.subject), ledger.read(teamId)]);
+    const fleet = latest.managed.sharedFleet;
+    const ingress = fleet && projectWorkspaceIngress(fleet, latest.managed, clock(), false);
+    if (current?.provenance && (ingress?.state !== 'ready' || Object.values(review.origins).some(origin =>
+      !new URL(origin.site).hostname.endsWith('.' + ingress.workspaceDomain)))) return stale;
     if (!current || runnerDocumentDigest(current) !== runnerDocumentDigest(review.installer) || active?.digest !== plan.integrationDigest ||
         active.revision !== review.revision || runnerFabric(latest.managed, plan.fabricId)?.revision !== plan.fabricRevision ||
         review.plan.blockers.length || Date.parse(review.plan.expiresAt) <= clock()) return stale;

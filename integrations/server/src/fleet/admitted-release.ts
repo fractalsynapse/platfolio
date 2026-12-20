@@ -12,5 +12,5 @@ export function admittedFleetRelease(releaseId: string, evidence: IntegrationPac
   const release: Model['SharedServerFleetRelease'] = { integrationReleaseId: releaseId, version: manifest.version, bundleDigest,
     nativeDescriptorDigest: descriptorDigest, proxyDigest: nativeDistribution.proxyImage.split('@')[1]!,
     protocol: runnerDiscoveryProtocol };
-  return { release, native: Object.fromEntries(targets.map(target => [target.platform, target])) };
+  return { release, workspaceFeatures: nativeDistribution.workspaceFeatures, native: Object.fromEntries(targets.map(target => [target.platform, target])) };
 }
