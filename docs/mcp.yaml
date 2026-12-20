@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.35
+version: 0.1.36
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -114,8 +114,9 @@ bindings:
       installers retain their one-use credential. Registered key proof is required for readiness, DNS challenges, placement
       offers, claims and progress. Installer preparation, replacement, download and enrollment have no MCP tool.
       The owner-scoped inventory may return the current enrollment deadline and generation without access material.
-      The fixed installer filename on Server runners and enrollment grant replacement on Fleet access are browser
-      controls and add no MCP tool.
+      Reusing an active enrollment grant with an existing owner session applies to the protected browser
+      download only. Runner sign-in handoffs, exact submitted actions and resumed results stay in the owner
+      browser. MCP tools cannot create, read or redeem those handoffs or satisfy fresh interactive approval.
   browserOnly:
     - listSharedServerFleetDelegationOffers
     - prepareSharedServerFleetInstaller

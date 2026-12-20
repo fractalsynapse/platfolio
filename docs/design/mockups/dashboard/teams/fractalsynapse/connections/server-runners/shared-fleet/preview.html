@@ -18,6 +18,8 @@
       <a href="#install" data-state="install">Installer</a>
       <a href="#installerexpired" data-state="installerexpired">Enrollment expired</a>
       <a href="#installerreplace" data-state="installerreplace">Replace enrollment grant</a>
+      <a href="#installerresumed" data-state="installerresumed">Replacement downloaded</a>
+      <a href="#installerstale" data-state="installerstale">Enrollment changed</a>
       <a href="#registrationblocked" data-state="registrationblocked">Registration blocked</a>
       <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
@@ -67,15 +69,33 @@
       <h1>Runner installer</h1>
       <article class="card">
         <div class="section-heading"><h2>Enrollment has expired</h2><span class="status attention">Expired</span></div>
-        <p>Download a current installer before registering another server. Submitted registrations can still be approved.</p>
-        <a class="button primary" href="#install">Prepare installer</a>
+        <p>Confirm your sign-in to open a new enrollment window. Your installer will download afterward. Submitted registrations can still be approved.</p>
+        <a class="button primary" href="#install">Download installer</a>
       </article>
     </section>
     <section class="section" data-view="installerreplace" hidden>
       <h1>Replace enrollment grant</h1>
       <article class="card">
         <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
-        <div class="actions"><a class="button" href="#access">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
+        <p>If asked to sign in, your download will start after you return.</p>
+        <div class="actions"><a class="button" href="#access">Cancel</a><a class="button primary" href="#installerresumed">Replace and download</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="installerresumed" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <h2>Enrollment grant replaced</h2>
+        <p class="notice success" role="status">Your installer download has started.</p>
+        <p><code>sudo sh ./platfolio-runner-installer.sh</code></p>
+        <a class="button" href="#install">View current installer</a>
+      </article>
+    </section>
+    <section class="section" data-view="installerstale" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <h2>Enrollment grant changed</h2>
+        <p class="notice attention" role="status">Another change took effect while you signed in. Review the current grant before replacing it.</p>
+        <a class="button primary" href="#access">Review current grant</a>
       </article>
     </section>
     <section class="section" data-view="registrationblocked" hidden>
