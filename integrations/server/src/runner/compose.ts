@@ -7,6 +7,7 @@ import { runnerDocumentDigest, runnerPublicKey } from '../fleet/server-runner-wi
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';
+import { verifyWorkspaceAttestation, type WorkspaceAttestation } from './workspace-provenance.ts';
 
 export const serviceNames = ['api', 'site', 'identity', 'worker'] as const;
 export const volumeNames = ['database', 'vault', 'registry', 'worker'] as const;
@@ -38,15 +39,25 @@ export async function fetchSpokeBundle(installer: Installer, config: ServerConfi
   }
   const bytes = Buffer.concat(chunks);
   if ('sha256:' + createHash('sha256').update(bytes).digest('hex') !== installer.installerDigest) throw new Error('Installer digest mismatch');
-  const envelope = JSON.parse(bytes.toString('utf8')) as { payload: string; signature: string };
+  const envelope = JSON.parse(bytes.toString('utf8')) as Partial<WorkspaceAttestation> & { signature?: string };
+  if (typeof envelope.payload !== 'string') throw new Error('Installer payload is missing');
   const payload = Buffer.from(envelope.payload, 'base64url');
-  if (!verify(null, payload, runnerPublicKey(config.releaseKey), Buffer.from(envelope.signature, 'base64url'))) {
+  if (installer.provenance) {
+    if (installer.provenance.kind !== 'github_actions_attestation' || !envelope.attestation ||
+        envelope.signature || envelope.sourceRef !== installer.provenance.sourceRef || !installer.pin.sourceCommit) {
+      throw new Error('Installer attestation does not match the reviewed release');
+    }
+    await verifyWorkspaceAttestation(payload, envelope.attestation, envelope.sourceRef, installer.pin.sourceCommit,
+      config.api, undefined, '/usr/share/platfolio-server-runner/workspace-trusted-root.jsonl');
+  } else if (typeof envelope.signature !== 'string' || envelope.attestation ||
+      !verify(null, payload, runnerPublicKey(config.releaseKey), Buffer.from(envelope.signature, 'base64url'))) {
     throw new Error('Installer publisher signature mismatch');
   }
   const bundle = JSON.parse(payload.toString('utf8')) as Bundle;
   if (bundle.format !== 1 || bundle.release !== installer.packageReleaseId || bundle.profileDigest !== installer.profileDigest ||
       !validateAgainst(contract, { $ref: '#/components/schemas/Pin' }, bundle.pin).ok || bundle.pin.digest !== installer.pin.digest ||
       bundle.pin.recipeDigest !== installer.pin.recipeDigest || bundle.pin.releaseId !== installer.pin.releaseId ||
+      bundle.pin.sourceCommit !== installer.pin.sourceCommit ||
       !imageKeys.every(service => imagePattern.test(bundle.images?.[service])) || Object.keys(bundle.images).length !== imageKeys.length) {
     throw new Error('Installer does not match the reviewed release and locked profile');
   }

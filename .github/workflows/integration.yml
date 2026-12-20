@@ -64,9 +64,11 @@ jobs:
       cancel-in-progress: false
       queue: max
     permissions:
-      contents: read
+      contents: write
       actions: read
       deployments: write
+      attestations: write
+      id-token: write
     steps:
       - uses: actions/checkout@v7
         with:

@@ -15,6 +15,9 @@ keeps long-lived provider credentials in its own Vault.
 
 ### Reuse a fleet installer across servers and installations
 
+The maintainer approved the matched installer filename and Fleet access
+revision `959e52f0f9e94cdaf81baf4df07384769138b2bc` on December 19, 2026.
+
 Download one private zero-argument installer from the fleet owner’s Server
 runners page. Copy the same file to each host and run the displayed command
 from a local sudo session. The installer is valid for new registrations for
@@ -33,11 +36,15 @@ download link discloses its bytes once to that same session. The downloaded
 file carries the current fleet enrollment grant, which accepts one
 registration per distinct runner key. Downloading another copy during an
 active enrollment window retains the grant and its existing deadline. Show
-the exact filename, seven-day deadline and current registration count.
-**Replace installer** creates a new enrollment generation after owner
-confirmation and invalidates older files and unused challenges. A release
-activation change also fences old installer grants. Submitted registrations
-and approved hosts retain their original identities, TLS policy and work.
+the filename `platfolio-runner-installer.sh`, the seven-day deadline and the
+current registration count. The download and installation command use the
+same filename for every generation. Server runners has one **Download
+installer** action. Under **Fleet access**, the owner can **Replace
+enrollment grant** if a copy was shared accidentally. Confirmation
+invalidates older files and unused challenges and makes a current copy
+available. A release activation change also fences old installer grants.
+Submitted registrations and approved hosts retain their original identities,
+TLS policy and work.
 
 Keep issued credentials out of logs, URLs, MCP and inventory projections.
 Retain a verifier and exact grant metadata, including the issuer, owner team,
@@ -57,6 +64,49 @@ team or fleet cannot reuse its enrollment authority. Capture the first
 blocker and verified outcome on hub and spoke at 360 px and desktop, in both
 themes. Use an exact native pin and the existing staged hosts for live
 acceptance.
+
+#### Runner sign-in and continuation proposal
+
+The maintainer approved revision `018b89fc364802b1d18ddec2b0c3e56cbca2dfa3` on December 19, 2026.
+
+**Download installer** serves the current private installer using the owner's
+existing interactive session. Each request issues a separate browser
+download for the same grant and deadline. If there is no usable grant for the
+current release, creation requires fresh sign-in. **Replace enrollment grant**
+still confirms the consequences before submission. The existing five-minute
+freshness check still applies to creation, replacement and other runner
+actions that already require step-up. Routine reads use the regular owner
+session.
+
+When a submitted action needs fresh sign-in, retain its exact validated
+intent with the server-held identity handoff. The same authorized owner
+returns to the chosen task. For installer creation or replacement, start the
+download and show the result on the originating page. For a runner decision,
+show the recorded result on that runner. For DNS authorization, open the
+reviewed provider consent. For a plan, complete only the submitted action.
+If the owner chose **Approve and apply**, complete the reviewed sequence.
+If the browser blocks the attachment, offer another download of the
+current grant from the result.
+
+Check the browser, owner identity, current authority, resource and reviewed
+state before resuming once. Keep the original idempotency key. If a grant,
+runner review, provider scope or plan changed, show the relevant review with
+an explanation. A cancelled sign-in, expired handoff or different account
+cannot complete the action. A lost result after success can be recovered
+without replacing a grant again. Browser handoff expiry has no effect on
+pending runner approvals or the enrollment deadline.
+
+Acceptance covers a repeat download with an owner session older than five
+minutes, grant creation and replacement with exactly one submitted action,
+permission loss, concurrent replacement, changed runner evidence, wrong
+browser or account, cancelled and replayed callbacks, and automatic
+navigation to the verified result or provider consent. Verify signed bytes,
+deadlines and enrollment effects against the active Server pin. Confirm
+existing scope and MCP boundaries and exercise both hub and spoke browsers
+at desktop and 360 px in both themes. Existing pinned Server releases keep
+their declared wire shapes. Validate their exact contribution metadata
+before changing the gateway policy and test that their active bindings
+recover after restart.
 
 ### Place workloads across the fleet
 
@@ -91,6 +141,88 @@ backends only when the workload and its data support replicas. A proxy
 configuration reload and a proxy image replacement have separate
 availability requirements. A redundant fleet entry point allows proxy
 replacements to proceed one instance at a time.
+
+### Proposed private fleet ingress and attested workspace releases
+
+#### One private workspace suffix
+
+In **Connections → Server runners → Fleet access**, the fleet owner reviews a
+dedicated workspace suffix within the approved certificate scope. Platfolio
+derives an ingress gateway from approved discovery and pins its address and
+binding in the plan. The owner copies one wildcard A or AAAA record into the
+private DNS resolver. For example, `*.fleet.treeseed.dev` points at the reviewed
+private gateway address. Use a private wildcard record for the fleet. ACME
+DNS-01 writes the separate challenge TXT record through the selected Marketplace
+DNS connection. Saving a private record grants no public DNS provider access.
+
+The first rollout uses one bound gateway, with no implicit DNS failover. If that
+gateway becomes unavailable, report the ingress blocker and retain existing
+route configuration. Replacing the gateway requires a reviewed endpoint change.
+Its DNS record remains independent of workload placement. Gateway redundancy can
+use an independently managed private entry address after that topology is verified.
+
+The gateway keeps a separate fleet wildcard certificate and private key alongside
+its existing host TLS. It obtains the wildcard through the existing reviewed TLS
+rollout and Marketplace DNS-01 flow for the single fleet challenge owner. The
+hub keeps temporary provider consent only and the spoke uses its own Vault
+connection. The runner on the gateway owns the local wildcard key. Placement
+runners retain their own host certificates and mutually authenticated private
+listeners.
+
+Give Site, API, Identity and Registry single-label service names under the shared
+suffix. Put the exact four origins in the approved placement. The winning runner
+starts the Compose workspace, verifies the local backends and reports the approved
+service digest with its live lease. The gateway installs only the signed routes for
+that deployment and forwards to the authenticated placement runner. Complete the
+operation after resolving the shared names from the private network and verifying
+HTTPS and the workspace release. Withdraw an incomplete route when its lease is
+revoked or expires. Existing workspace origins and their certificate bindings
+remain stable until an explicit address migration.
+
+#### CI signs the exact workspace build
+
+Render the Server workspace bytes from the same tested candidate and reviewed
+Railway recipe. The protected first-party GitHub Actions workflow attests the exact
+manifest with its short-lived GitHub OIDC identity using GitHub artifact
+attestations. Publish the manifest and its Sigstore bundle together at an immutable
+HTTPS address, verify the readback, and register the exact envelope digest and
+approved image pin. Register nothing if attestation, publication or readback
+fails. Use the repository release identity already associated with the build.
+The staging job accepts the exact tested staging commit. Stable production
+publication remains under the authorized repository tag and release gate.
+
+Bundle a maintained Sigstore verifier or the approved GitHub verifier with the
+native runner. Verify the attestation independently on the runner before any
+Compose write. Bind the artifact subject to the manifest bytes and require the
+locally approved trust roots, GitHub issuer, first-party repository identity,
+approved workflow, hosted runner, source reference and exact commit in the review.
+Pin the trust policy independently of job and registry inputs. Package the
+attestation evidence so the runner can verify it using its approved trust
+material without a GitHub login. Check that the manifest still matches the
+installer digest, exact release pin, plugin profile and reviewed image digests.
+The separately signed placement job continues to authorize the attempt.
+
+Use keyless publication for new compatible workspace launches. Keep existing
+Ed25519 workspace artifacts available for their retained authorizations and use
+the current publisher verification for the native runner installer and update.
+Do not offer the new manifest or ingress configuration to a native release that
+does not advertise both capabilities in its admitted native distribution
+evidence. Resolve the capability through the observed exact release ID so the
+older native update wire shape still works. A staged
+workspace selection shows the first missing prerequisite before a plan can be
+approved.
+
+Local acceptance uses the same candidate for both providers and rejects changed
+manifest bytes, wrong workflow, repository, ref or commit, a self-hosted signer,
+and mismatched image pins. Exercise retained signatures and existing placements.
+With three local runners, point one private wildcard at the gateway, place a
+private workspace on another host, verify its four HTTPS routes and local
+first sign-in, then verify the same names following a reviewed move. Exercise
+a failed certificate, wrong DNS target, unreachable or revoked peer, stale
+route, failed rollout and restart before staging. On staging verify the approved
+native upgrade and both prerequisites before trying the first private workspace.
+
+[GitHub artifact attestations](https://docs.github.com/en/actions/concepts/security/artifact-attestations) · [Verifier policy options](https://cli.github.com/manual/gh_attestation_verify)
 
 ### Converge on the approved Server release
 

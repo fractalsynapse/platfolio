@@ -225,13 +225,15 @@ Provider artwork · [github-mark-light.svg](assets/github-mark-light.svg) · [gi
 
 ### Reusable fleet installer proposal
 
-The [fleet enrollment design](../31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers one installer for multiple servers, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
+The [fleet enrollment design](../31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers the fixed `platfolio-runner-installer.sh` filename, its seven-day window, and grant replacement under Fleet access while pending approvals stay intact. The [sign-in proposal](../31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal) covers repeat downloads and return after confirmation. These draft states use the same responsive shell at desktop and 360 px.
 
 | Runner installer state | Light | Dark |
 | --- | --- | --- |
 | Reusable installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#install-dark) |
 | Enrollment expired | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerexpired-dark) |
-| Replace installer | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
+| Fleet access · Replace enrollment grant | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerreplace-dark) |
+| Fleet access · Replacement downloaded after sign-in | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerresumed-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerresumed-dark) |
+| Fleet access · Enrollment changed during sign-in | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerstale-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#installerstale-dark) |
 
 ### Runner certificates and CLI proposal
 
@@ -259,6 +261,9 @@ This proposal covers hub and spoke at desktop and 360 px. All states use the sam
 | Server runners · Approved and waiting for DNS | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-light) | [DNS authorization](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#readiness-dark) |
 | Server fleet review · Placement candidates | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-light) | [Placement review](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#review-dark) |
 | Fleet access · Scoped spoke authorization | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-light) | [Fleet access](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#access-dark) |
+| Fleet access · Private DNS record pending | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingress-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingress-dark) |
+| Fleet access · Private ingress verified | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingressready-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#ingressready-dark) |
+| Server placement review · Attested workspace and stable addresses | [Light](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#workspaceready-light) | [Dark](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#workspaceready-dark) |
 | Fleet update · First blocker and local rollback | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-light) | [Blocked](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#blocked-dark) |
 | Fleet update · Verified release and ingress | [Verified](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#verified-light) | [Verified](dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html#verified-dark) |
 

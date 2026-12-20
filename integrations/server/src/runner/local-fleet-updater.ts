@@ -3,11 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { runnerDigest, runnerFingerprint, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
+import { finishNativePublisherMigration, localNativePublishers } from './native-publisher-migration.ts';
 import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, runnerVersion } from './preflight.ts';
 
@@ -42,14 +43,17 @@ export async function updateFleetRunner(spec: SpecDocument) {
 
   const origin = new URL(initial.artifact);
   origin.pathname = origin.pathname.split('/').slice(0, -2).join('/') + '/';
-  const publishers = [{ id: 'ed25519-' + runnerFingerprint(settings.releaseKey).slice(7), origin: origin.href, key: settings.releaseKey }];
+  const publishers = await localNativePublishers(settings.releaseKey, origin.href);
   const assignment = await fleetUpdateToRun(state, async () => {
     const work = await http('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
     return work.updateAssignment ? acceptedFleetUpdate(spec, work.updateAssignment, {
       ...binding, issuerKey: settings.jobKey, state,
     }, Date.now()) : undefined;
   });
-  if (!assignment) return;
+  if (!assignment) {
+    if (!state.intent) await finishNativePublisherMigration(state.installed.release.version);
+    return;
+  }
 
   const observations = join(data, 'observation.json');
   const saved = await readFile(observations, 'utf8').then(value => JSON.parse(value) as { assignmentId: string; phase: Update; observation: Model['SharedServerFleetObservation']; key: string },
@@ -97,7 +101,7 @@ export async function updateFleetRunner(spec: SpecDocument) {
     await execute(systemctl, ['restart', ...services], { timeout: 45_000 });
   }
 
-  await convergeFleetRunner(state, assignment, {
+  const result = await convergeFleetRunner(state, assignment, {
     save: async next => { await jsonFile(journal, next); state = next; },
     activeWrites: async () => (await engineRequest('/active')).trim() !== '{"busy":false}',
     retain: async pkg => { await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers)); },
@@ -123,4 +127,5 @@ export async function updateFleetRunner(spec: SpecDocument) {
     },
     report,
   });
+  if (result === 'verified') await finishNativePublisherMigration(state.installed.release.version);
 }

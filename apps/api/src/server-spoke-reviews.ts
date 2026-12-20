@@ -1,3 +1,4 @@
+import { digestOnlySpokePin } from '@platfolio/workspaces/spoke-pin';
 import { randomUUID } from 'node:crypto';
 import { validateAgainst } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -31,12 +32,12 @@ export function runnerInstallers(contract: ProductContract, text: string | undef
   const entries: unknown = JSON.parse(text);
   if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
   for (const entry of entries) {
-    const { packageReleaseId, artifact, installerDigest, profileDigest } = entry as Installer;
+    const { packageReleaseId, artifact, installerDigest, profileDigest, provenance } = entry as Installer;
     const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
     if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
       throw new Error('Server installer inventory contains an invalid or duplicate release');
     }
-    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest });
+    result.set(packageReleaseId, { packageReleaseId, artifact, installerDigest, profileDigest, ...(provenance ? { provenance } : {}) });
   }
   return result;
 }
@@ -77,6 +78,9 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
         selected.release.buildEvidence && selected.release.buildEvidence.profileDigest !== configured.profileDigest) {
       return { status: 409, reason: 'Select a Server installer admitted for this team and release.' } as const;
     }
+    if (input.action === 'launch' && configured.provenance) {
+      return { status: 422, reason: 'Review automatic fleet placement for this attested workspace release.' } as const;
+    }
     const prior = input.action === 'launch' ? undefined : runnerWorkspace(ledger, input.spokeId);
     const runnerId = input.action === 'launch' ? input.runnerId : prior?.intent.runnerId;
     const managed = runnerId && input.action !== 'launch' && ledger.managed.runners[runnerId];
@@ -104,7 +108,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     const details: Model['ServerSpokePlanDetails'] = {
       action: input.action, bindingRevision: runner.bindingRevision, origins, integrationDigest: options.digest,
       placement: prior?.intent.reviewed.placement ?? { provider: 'server', runnerId: runner.id, placementId: randomUUID(), firstSignIn: 'local_owner_setup' },
-      installer: { ...configured, pin: selected.release.pin }, ...(recovery ? { recoveryPoint: recovery } : {}),
+      installer: { ...configured, pin: digestOnlySpokePin(selected.release.pin) }, ...(recovery ? { recoveryPoint: recovery } : {}),
     };
     const link = { rel: 'review', href: site + '/dashboard/changes/' + id };
     const data = { id, scope: { installationId: hubId, teamId, spokeId: prior?.intent.spokeId ?? randomUUID(), environment: 'production' },
@@ -112,7 +116,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
       expiresAt: stamp(clock() + 15 * 60_000), blockers: [],
       changes: [input.action === 'launch' ? 'Create private workspace services and volumes on ' + runner.host.hostname :
         'Apply the reviewed release on ' + runner.host.hostname + ' using the original workspace placement.'],
-      proposed: selected.release.pin, ...(prior ? { expected: prior.intent.reviewed.installer.pin } : {}),
+      proposed: details.installer.pin, ...(prior ? { expected: prior.intent.reviewed.installer.pin } : {}),
       ...(selected.release.buildEvidence ? { spokePackage: selected.release.buildEvidence } : {}), review: link, serverSpoke: details };
     const plan: Model['ServerSpokePlan'] = { ...data, digest: runnerDocumentDigest([data, options.revision]) };
     const document: ServerSpokeReview = { kind: 'server-spoke', plan, actorId: personId, adapterRevision: options.revision };

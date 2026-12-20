@@ -1,5 +1,12 @@
 # @platfolio/server changes
 
+## 0.13.8
+
+- Recover a lost native publisher through a one-time local migration that retains enrollment, TLS, and verified rollback.
+
+- Verify GitHub Actions workspace attestations offline before installing the exact reviewed images.
+- Route fleet workspace services through one private wildcard DNS record and a reviewed gateway.
+
 ## 0.13.7
 
 - Build the x86-64 runner and CLI for SSE4.2 hosts, including older Xeons without AVX2.

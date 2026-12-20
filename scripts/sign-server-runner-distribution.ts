@@ -54,6 +54,6 @@ for (const { platform, file } of builds) {
   targets.push({ platform, launcher: signedLauncher.url, launcherDigest: signedLauncher.digest,
     artifact: artifact.url, artifactDigest: artifact.digest, protocol: runnerDiscoveryProtocol });
 }
-const descriptor = serverNativeDistribution.parse({ publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length), targets, proxyImage: serverProxyImage });
+const descriptor = serverNativeDistribution.parse({ publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length), targets, workspaceFeatures: ['attested_workspace_manifest', 'shared_workspace_ingress'], proxyImage: serverProxyImage });
 await writeFile(join(output, 'server-native-distribution.json'), JSON.stringify(descriptor, null, 2) + '\n', { flag: 'wx' });
 await writeFile(join(output, 'server-native-publisher.txt'), publicKey + '\n', { flag: 'wx' });

@@ -1,10 +1,11 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
@@ -20,6 +21,13 @@ const details = detailsResult?.data;
 const plan = planResult?.data;
 if (!details || !plan || plan.scope.teamId !== team.id || plan.integrationContribution?.detailsDigest !== details.detailsDigest) return Astro.rewrite('/404');
 Astro.response.headers.set('Cache-Control', 'no-store');
+const gateway = details.intent.action === 'configure_ingress' && !plan.blockers.length
+  ? await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path: { teamId: team.id, rolloutId: planId } } })
+    .then(result => result.data?.targets.find(entry => entry.target.targetId === planId && entry.target.workspaceIngressRevision))
+    .catch(() => undefined)
+  : undefined;
+const record = details.workspaceIngress?.dnsRecord;
+const gatewayLink = base + '/rollouts/' + encodeURIComponent(planId) + '/targets/' + encodeURIComponent(planId);
 let error: string | undefined;
 if (Astro.request.method === 'POST' && !plan.blockers.length) {
   const form = await Astro.request.formData().catch(() => null);
@@ -27,11 +35,12 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
     const params = { path: { planId }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } };
     const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
     if (approval?.error?.code === 'verification_required') {
-      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, params.header['Idempotency-Key'], { digest: plan.digest },
+        details.workspaceIngress ? 'rollout' : 'operation');
     }
     if (approval?.data) {
       const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approval.data.id } }).catch(() => null);
-      if (applied?.data) return redirect('/dashboard/operations/' + encodeURIComponent(applied.data.id));
+      if (applied?.data) return redirect(details.workspaceIngress ? gatewayLink : '/dashboard/operations/' + encodeURIComponent(applied.data.id));
       error = applied?.error?.detail ?? 'Platfolio could not apply the reviewed change.';
     } else error = approval?.error?.detail ?? 'Platfolio could not record the approval.';
   }
@@ -46,10 +55,15 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
       {details.release && <div><dt>Server release</dt><dd>{details.release.version}</dd></div>}
       {details.intent.consumer && <div><dt>Delegated installation</dt><dd>{details.intent.consumer.installationId} · {details.intent.consumer.teamId}</dd></div>}
       {details.delegationOffer && <div><dt>Fleet owner</dt><dd>{details.delegationOffer.owner.installationId} · {details.delegationOffer.owner.teamId}</dd></div>}
+      {details.workspaceIngress && <div><dt>Private workspace suffix</dt><dd>{details.workspaceIngress.workspaceDomain}</dd></div>}
+      {record && <div><dt>Private DNS record</dt><dd><code class="workspace-wrap-code">
+        {[record.name, record.type, record.value].join(' ')}
+      </code></dd></div>}
       <div><dt>Affected workloads</dt><dd>{details.affectedWorkloads.length}</dd></div>
     </WorkspaceFacts>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    {plan.blockers.length ? <ul>{plan.blockers.map(blocker => <li>{blocker.message}</li>)}</ul> : <form method="post" class="workspace-form">
+    {plan.blockers.length ? <ul>{plan.blockers.map(blocker => <li>{blocker.message}</li>)}</ul> :
+      gateway ? <a class="button primary" href={gatewayLink}>Review gateway TLS</a> : <form method="post" class="workspace-form">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <input type="hidden" name="digest" value={plan.digest} />
       <button type="submit" class="button primary">Approve and apply</button>

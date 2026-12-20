@@ -22,6 +22,7 @@ import { fleetAppWorkloadId } from '../../../integrations/server/src/fleet/app-d
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { runnerInstallers } from '../src/server-spoke-reviews.ts';
 import { productGateway } from '../src/product.ts';
 
 async function serverAdapter(publisher: string, launcher?: string) {
@@ -500,10 +501,11 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   t.after(async () => { await gateway.stop(); if (database) await dropSchema(database, schema); });
   const origin = 'http://127.0.0.1:' + gateway.address.port;
   const client = createProductClient({ baseUrl: origin + '/api/v2' });
-  const auth = (subject: string, sid: string) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
-    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000), email: 'owner@example.test', email_verified: true,
+  const auth = (subject: string, sid: string, ageSeconds = 0) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user', extra: {
+    azp: 'platfolio-web', sid, auth_time: Math.floor(Date.now() / 1000) - ageSeconds, email: 'owner@example.test', email_verified: true,
   } }) });
   const owner = auth('owner', 'enrollment-browser');
+  const earlierSignIn = auth('owner', 'still-signed-in', 20 * 60);
   const header = () => ({ 'Idempotency-Key': randomUUID() });
   const team = await client.POST('/teams', { headers: owner, params: { header: header() },
     body: { slug: 'fleet-fixture', displayName: 'Shared fleet test team' } });
@@ -541,18 +543,38 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
   assert.equal(stranger.response.status, 404);
 
+  const deniedCreation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(deniedCreation.response.status, 403);
+  assert.equal(deniedCreation.error?.code, 'verification_required');
+  assert.equal((await read()).data?.enrollment, undefined);
   const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
     headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
   });
   assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
+  assert.equal(prepared.data!.filename, 'platfolio-runner-installer.sh');
   const download = origin + new URL(prepared.data!.download.href).pathname;
   assert.equal((await fetch(download, { headers: auth('owner', 'other-session') })).status, 404);
   const delivered = await fetch(download, { headers: owner });
   assert.equal(delivered.status, 200);
   assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
+  assert.equal(delivered.headers.get('content-disposition'), 'attachment; filename="platfolio-runner-installer.sh"');
   const script = await delivered.text();
   assert.equal(runnerDigest(script), prepared.data!.digest);
   assert.equal((await fetch(download, { headers: owner })).status, 412);
+  const repeated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+  });
+  assert.equal(repeated.response.status, 201, JSON.stringify(repeated.error));
+  assert.equal(repeated.data?.digest, prepared.data?.digest);
+  assert.equal(repeated.data?.expiresAt, prepared.data?.expiresAt);
+  const repeatUrl = origin + new URL(repeated.data!.download.href).pathname;
+  assert.equal((await fetch(repeatUrl, { headers: owner })).status, 404);
+  const repeatedScript = await fetch(repeatUrl, { headers: earlierSignIn });
+  assert.equal(repeatedScript.status, 200);
+  assert.equal(await repeatedScript.text(), script);
+  assert.equal((await fetch(repeatUrl, { headers: earlierSignIn })).status, 412);
   const protectedProfile = /^profile_envelope='([^']+)'/m.exec(script)?.[1];
   assert.ok(protectedProfile);
   const { credential, profileDigest } = JSON.parse(Buffer.from(protectedProfile, 'base64').toString('utf8')) as {
@@ -585,12 +607,20 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const enrollmentState = (await read()).data!.enrollment!;
   assert.equal(enrollmentState.registrationCount, 3);
   assert.equal(JSON.stringify(await read()).includes(credential), false);
+  const deniedRotation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'replace_enrollment',
+      expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
+  });
+  assert.equal(deniedRotation.response.status, 403);
+  assert.equal(deniedRotation.error?.code, 'verification_required');
+  assert.equal((await read()).data?.enrollment?.generation, enrollmentState.generation);
   const rotated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
     headers: owner, params: { path, header: header() }, body: { action: 'replace_enrollment',
       expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
   });
   assert.equal(rotated.response.status, 201, JSON.stringify(rotated.error));
-  assert.notEqual(rotated.data!.filename, prepared.data!.filename);
+  assert.equal(rotated.data!.filename, prepared.data!.filename);
+  assert.notEqual(rotated.data!.digest, prepared.data!.digest);
   const replacementState = (await read()).data!;
   assert.equal(replacementState.enrollment?.registrationCount, 0);
   assert.equal(replacementState.awaitingApproval.length, 3);
@@ -880,4 +910,19 @@ test('a spoke owner approves one exact batch and observes both signed certificat
   const result = await client.GET('/operations/{operationId}', { headers: owner, params: { path: { operationId: plan.id } } });
   assert.equal(result.data?.state, 'succeeded');
   assert.equal(result.data?.evidence.every(row => row.result === 'verified'), true);
+});
+
+test('installer inventory retains attested workspace provenance for the exact immutable release', async () => {
+  const contract = readProductContract({
+    sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+  });
+  const digest = runnerDigest('workspace-fixture');
+  const entry = { packageReleaseId: 'spoke-' + 'a'.repeat(40) + '-' + 'b'.repeat(64),
+    artifact: 'https://artifacts.example.test/immutable.json', installerDigest: digest, profileDigest: digest };
+  const provenance = { kind: 'github_actions_attestation', sourceRef: 'refs/heads/staging' };
+  const retained = runnerInstallers(contract, JSON.stringify([{ ...entry, provenance }]));
+  assert.deepEqual(retained.get(entry.packageReleaseId), { ...entry, provenance });
+  assert.deepEqual(runnerInstallers(contract, JSON.stringify([entry])).get(entry.packageReleaseId), entry);
 });

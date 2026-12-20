@@ -8,10 +8,61 @@ interface Props {
   incoming: Model['SharedServerFleetDelegationOffer'][];
   outgoing: Model['SharedServerFleetDelegation'][];
   revision?: number | undefined;
+  enrollment?: Model['SharedServerFleet']['enrollment'];
+  ingress?: Model['SharedServerFleet']['workspaceIngress'];
+  configureIngress: boolean;
+  base: string;
 }
-const { incoming, outgoing, revision } = Astro.props;
+const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base } = Astro.props;
+const dnsRecord = ingress?.dnsRecord && [ingress.dnsRecord.name, ingress.dnsRecord.type, ingress.dnsRecord.value].join(' ');
+const rolloutId = ingress?.firstBlocker?.resource && encodeURIComponent(ingress.firstBlocker.resource);
+const ingressStatus = { pending_dns: 'Waiting for private DNS', pending_tls: 'Waiting for gateway TLS',
+  verifying: 'Verifying', ready: 'Ready', degraded: 'Needs attention' };
 const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
 ---
+{configureIngress && <section class="workspace-block workspace-full">
+  <h2>Private ingress</h2>
+  <div class="panel panel-body">
+    {ingress ? <>
+      <p><strong>{ingress.workspaceDomain}</strong> <StatusChip tone={ingress.state === 'ready' ? 'success' : 'info'}>{ingressStatus[ingress.state]}</StatusChip></p>
+      {ingress.firstBlocker && <p role="status">{ingress.firstBlocker.message}</p>}
+      {dnsRecord && <>
+        <p>Add this one wildcard record to your private DNS resolver.</p>
+        <p><code class="workspace-wrap-code">{dnsRecord}</code></p>
+        <div class="workspace-actions">
+          <button class="button secondary" type="button" data-fleet-dns-record={dnsRecord}>Copy record</button>
+          {ingress.state !== 'ready' && <a class="button secondary" href={base + '/access'}>Check private ingress</a>}
+          {rolloutId && ingress.state !== 'degraded' && <a class="button primary"
+            href={base + '/rollouts/' + rolloutId + '/targets/' + rolloutId}>Review gateway TLS</a>}
+        </div>
+      </>}
+    </> : <p>Use one private address suffix for workspaces deployed anywhere on the fleet.</p>}
+    {ingress?.state === 'ready' && <p>Private DNS and HTTPS verified.</p>}
+    {(!ingress || ingress.state === 'degraded') && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Workspace DNS suffix
+        <input name="workspaceDomain" type="text" required maxlength="190" value={ingress?.workspaceDomain}
+          spellcheck="false" autocapitalize="none" placeholder="fleet.example.com" />
+      </label>
+      <button type="submit" name="action" value="configure-ingress" class="button primary">Review private address</button>
+    </form>}
+  </div>
+</section>}
+{enrollment && <section class="workspace-block workspace-full">
+  <h2>Runner enrollment</h2>
+  <div class="panel panel-body">
+    <p>Replace the grant if a copy of the installer was shared accidentally.</p>
+    <details>
+      <summary class="button secondary">Replace enrollment grant</summary>
+      <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
+      <form method="post" data-fleet-installer>
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="expectedEnrollmentGeneration" value={enrollment.generation} />
+        <button type="submit" name="action" value="replace-installer" class="button primary">Replace and download</button>
+      </form>
+    </details>
+  </div>
+</section>}
 <section class="workspace-block workspace-full">
   <h2>Received offers</h2>
   {incoming.length ? <ul class="panel workspace-list">{incoming.map(offer => <li>
@@ -38,3 +89,17 @@ const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active',
     </form>}
   </li>)}</ul> : <p>This fleet has no delegations.</p>}
 </section>}
+
+<script>
+  import './fleet-installer-form.ts';
+
+  document.querySelector<HTMLButtonElement>('[data-fleet-dns-record]')?.addEventListener('click', async event => {
+    const button = event.currentTarget as HTMLButtonElement;
+    try {
+      await navigator.clipboard.writeText(button.dataset.fleetDnsRecord ?? '');
+      button.textContent = 'Record copied';
+    } catch {
+      button.textContent = 'Select and copy the record above';
+    }
+  });
+</script>

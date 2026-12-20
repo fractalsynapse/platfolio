@@ -1,11 +1,12 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import SharedFleetInventory from '../../../../../../../../../integrations/server/web/SharedFleetInventory.astro';
-import { productApiOrigin } from '../../../../../../server/product.ts';
+import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import ConnectionRows from '../../../../../../features/account/ConnectionRows.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
 const hub = Astro.locals.gateway.role === 'hub';
 const scope = await readTeamPage(Astro);
@@ -32,41 +33,23 @@ if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const action = form?.get('action');
   const key = String(form?.get('requestKey') ?? '');
-  const stepUp = () => startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
-  if (action === 'download' || action === 'replace-installer') {
-    const enrollment = fleet.enrollment;
-    if (action === 'replace-installer' && !enrollment) return redirect(Astro.url.pathname);
-    const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-      params: { ...params, header: { 'Idempotency-Key': key } }, body: action === 'replace-installer' && enrollment
-        ? { action: 'replace_enrollment', expectedRevision: fleet.revision,
-          expectedEnrollmentGeneration: Number(form?.get('expectedEnrollmentGeneration')) }
-        : { action: 'enroll', expectedRevision: fleet.revision },
-    }).catch(() => null);
-    if (prepared?.error?.code === 'verification_required') return stepUp();
-    const local = Astro.locals.identity;
-    if (prepared?.data && local.state === 'authenticated') {
-      const url = new URL(prepared.data.download.href);
-      const expected = '/api/v2/extensions/server/teams/' + encodeURIComponent(team.id) + '/fleet/installer/';
-      if (url.pathname.startsWith(expected) && /^[a-f0-9-]{36}$/.test(url.pathname.slice(expected.length))) {
-        const file = await fetch(new URL(url.pathname, productApiOrigin()), { redirect: 'error',
-          headers: { Authorization: 'Bearer ' + local.access }, signal: AbortSignal.timeout(25000) }).catch(() => null);
-        if (file?.ok && file.headers.get('content-type') === 'application/x-sh') return new Response(file.body, {
-          headers: { 'Content-Type': 'application/x-sh', 'Cache-Control': 'no-store',
-            'Content-Disposition': 'attachment; filename="' + prepared.data.filename + '"', 'X-Content-Type-Options': 'nosniff' },
-        });
-      }
-    }
-    actionError = prepared?.error?.detail ?? 'Platfolio could not verify this server download. Prepare a fresh installer.';
+  if (action === 'download' && Astro.locals.identity.state === 'authenticated') {
+    const body = { action: 'enroll', expectedRevision: fleet.revision } as const;
+    const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, key, body);
+    if (result instanceof Response) return result;
+    if ('stepUp' in result) return confirmRunnerAction(Astro, team.id, 'prepareSharedServerFleetInstaller', params.path, key, body);
+    actionError = result.error;
   } else if (action === 'approve' || action === 'reject') {
     const runnerId = String(form?.get('runnerId') ?? '');
     if (fleet.awaitingApproval.some(row => row.id === runnerId)) {
       const expectedDigest = String(form?.get('reviewDigest') ?? '');
+      const path = { teamId: team.id, runnerId };
+      const body = action === 'approve' ? { action: 'approve' as const, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+        : { action: 'reject' as const, expectedDigest, reason: String(form?.get('reason') ?? '').trim() };
       const decision = await client.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
-        params: { path: { teamId: team.id, runnerId }, header: { 'Idempotency-Key': key } },
-        body: action === 'approve' ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
-          : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
+        params: { path, header: { 'Idempotency-Key': key } }, body,
       }).catch(() => null);
-      if (decision?.error?.code === 'verification_required') return stepUp();
+      if (decision?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'decideDiscoveredServerRunner', path, key, body);
       if (decision?.data) return redirect(Astro.url.pathname);
       actionError = decision?.error?.detail ?? 'Check the current registration and terminal fingerprint.';
     } else {

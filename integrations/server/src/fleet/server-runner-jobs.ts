@@ -121,7 +121,10 @@ export function reportRunnerJob(ledger: RunnerLedger, runner: Model['ServerRunne
   if (replay) return replay.intent === intent ? { status: 200, body: replay.receipt } : { status: 409, code: 'idempotency_conflict' };
   if (!work.grant || !work.deadline || work.deadline <= now || final(work) || report.sequence !== (work.sequence ?? 0) + 1) return stale;
 
-  if (work.grant.lease.mode === 'reconcile') {
+  if (work.grant.lease.mode === 'reconcile' && work.fabricPlacement && work.intent.reviewed.installer.provenance &&
+      report.phase === 'verifying' && matchesReviewed(work, report.observed)) {
+    work.state = 'verifying';
+  } else if (work.grant.lease.mode === 'reconcile') {
     if (report.phase !== 'reconciled') return forbidden;
     if (report.reconciled === 'candidate_release' && matchesReviewed(work, report.observed)) work.state = 'succeeded';
     else if (report.reconciled === 'no_effect' && !work.intent.expected ||

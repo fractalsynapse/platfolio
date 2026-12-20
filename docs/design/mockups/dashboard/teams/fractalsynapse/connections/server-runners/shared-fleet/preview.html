@@ -17,11 +17,14 @@
       <a href="#inventory" data-state="inventory">Inventory</a>
       <a href="#install" data-state="install">Installer</a>
       <a href="#installerexpired" data-state="installerexpired">Enrollment expired</a>
-      <a href="#installerreplace" data-state="installerreplace">Replace installer</a>
+      <a href="#installerreplace" data-state="installerreplace">Replace enrollment grant</a>
+      <a href="#installerresumed" data-state="installerresumed">Replacement downloaded</a>
+      <a href="#installerstale" data-state="installerstale">Enrollment changed</a>
       <a href="#registrationblocked" data-state="registrationblocked">Registration blocked</a>
       <a href="#readiness" data-state="readiness">DNS authorization</a>
       <a href="#review" data-state="review">Placement review</a>
       <a href="#access" data-state="access">Fleet access</a>
+      <a href="#ingress" data-state="ingress">Private ingress</a>
       <a href="#blocked" data-state="blocked">Update blocked</a>
       <a href="#verified" data-state="verified">Update verified</a>
     </nav>
@@ -31,7 +34,7 @@
       </div>
       <article class="card section-heading"><div><h2>Runner installer</h2>
         <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
-        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+        <p><code>sudo sh ./platfolio-runner-installer.sh</code></p>
       </div><a class="button primary" href="#install">Download installer</a></article>
       <div class="section-heading"><div><h2>Servers</h2><p>Fleet release <strong>0.13.5</strong></p></div>
         <a class="button" href="#blocked">Update status</a>
@@ -58,24 +61,42 @@
       <h1>Runner installer</h1>
       <article class="card">
         <p>Use this private installer on each server joining this fleet. Approve each server separately.</p>
-        <p><code>sudo sh ./platfolio-fleet-27.sh</code></p>
+        <p><code>sudo sh ./platfolio-runner-installer.sh</code></p>
         <p>Accepts new registrations until December 26, 2026 at 16:00 UTC. Two hosts have registered.</p>
-        <div class="actions"><button class="button primary" type="button">Download installer</button><a class="button" href="#installerreplace">Replace installer</a></div>
+        <div class="actions"><button class="button primary" type="button">Download installer</button></div>
       </article>
     </section>
     <section class="section" data-view="installerexpired" hidden>
       <h1>Runner installer</h1>
       <article class="card">
         <div class="section-heading"><h2>Enrollment has expired</h2><span class="status attention">Expired</span></div>
-        <p>Download a current installer before registering another server. Submitted registrations can still be approved.</p>
-        <a class="button primary" href="#install">Prepare installer</a>
+        <p>Confirm your sign-in to open a new enrollment window. Your installer will download afterward. Submitted registrations can still be approved.</p>
+        <a class="button primary" href="#install">Download installer</a>
       </article>
     </section>
     <section class="section" data-view="installerreplace" hidden>
-      <h1>Replace fleet installer</h1>
+      <h1>Replace enrollment grant</h1>
       <article class="card">
-        <p>The current installer will stop registering new hosts. Servers already approved and registrations awaiting approval keep their place.</p>
-        <div class="actions"><a class="button" href="#install">Cancel</a><a class="button primary" href="#install">Replace and download</a></div>
+        <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
+        <p>If asked to sign in, your download will start after you return.</p>
+        <div class="actions"><a class="button" href="#access">Cancel</a><a class="button primary" href="#installerresumed">Replace and download</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="installerresumed" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <h2>Enrollment grant replaced</h2>
+        <p class="notice success" role="status">Your installer download has started.</p>
+        <p><code>sudo sh ./platfolio-runner-installer.sh</code></p>
+        <a class="button" href="#install">View current installer</a>
+      </article>
+    </section>
+    <section class="section" data-view="installerstale" hidden>
+      <h1>Fleet access</h1>
+      <article class="card">
+        <h2>Enrollment grant changed</h2>
+        <p class="notice attention" role="status">Another change took effect while you signed in. Review the current grant before replacing it.</p>
+        <a class="button primary" href="#access">Review current grant</a>
       </article>
     </section>
     <section class="section" data-view="registrationblocked" hidden>
@@ -110,11 +131,55 @@
     </section>
     <section class="section" data-view="access" hidden>
       <h1>Fleet access</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private ingress</h2><span class="status attention">Waiting for DNS</span></div>
+        <p>One wildcard record serves the fleet. The workspace keeps its address when the placement changes.</p>
+        <div class="actions"><a class="button" href="#ingress">Manage private ingress</a></div>
+      </article>
+      <article class="card"><h2>Runner enrollment</h2>
+        <p>Replace the grant if a copy of the installer was shared accidentally.</p>
+        <a class="button" href="#installerreplace">Replace enrollment grant</a>
+      </article>
       <article class="card"><div class="section-heading"><h2>Rehearsal spoke</h2><span class="status success">Active</span></div>
         <p>Workspace team · May place app environments</p>
         <div class="actions"><button class="button" type="button">Review revocation</button></div>
       </article>
       <div class="actions"><button class="button primary" type="button">Review a delegation</button></div>
+    </section>
+    <section class="section" data-view="ingress" hidden>
+      <h1>Private ingress</h1>
+      <article class="card">
+        <h2>Workspace address</h2>
+        <label class="field">Private DNS suffix <input type="text" value="fleet.treeseed.dev"></label>
+        <div class="actions"><button class="button primary" type="button">Review ingress</button></div>
+      </article>
+      <article class="card">
+        <div class="section-heading"><h2>Private DNS record</h2><span class="status attention">Waiting for DNS</span></div>
+        <p>Add this record to your private resolver.</p>
+        <dl><dt>Name</dt><dd><code>*.fleet.treeseed.dev</code></dd><dt>Type</dt><dd>A</dd><dt>Address</dt><dd><code>10.10.10.101</code></dd></dl>
+        <div class="actions"><button class="button" type="button" data-copy-record>Copy record</button>
+          <a class="button" href="#ingressready">Check private ingress</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="ingressready" hidden>
+      <h1>Private ingress</h1>
+      <article class="card">
+        <div class="section-heading"><h2>fleet.treeseed.dev</h2><span class="status success">Ready</span></div>
+        <dl><dt>Private DNS</dt><dd>Verified</dd><dt>HTTPS</dt><dd>Verified</dd></dl>
+        <div class="actions"><a class="button primary" href="#workspaceready">Review workspace placement</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="workspaceready" hidden>
+      <h1>Review workspace placement</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Private Platfolio</h2><span class="status success">Build verified</span></div>
+        <dl><dt>Site</dt><dd><code>platfolio-test.fleet.treeseed.dev</code></dd>
+          <dt>API</dt><dd><code>platfolio-test-api.fleet.treeseed.dev</code></dd>
+          <dt>Identity</dt><dd><code>platfolio-test-identity.fleet.treeseed.dev</code></dd>
+          <dt>Registry</dt><dd><code>platfolio-test-registry.fleet.treeseed.dev</code></dd></dl>
+        <p>Any eligible runner can claim this deployment.</p>
+        <div class="actions"><button class="button primary" type="button">Approve and apply</button></div>
+      </article>
     </section>
     <section class="section" data-view="blocked" hidden>
       <h1>Fleet update</h1>
@@ -165,6 +230,15 @@
         else link.removeAttribute('aria-current');
       }
     }
+    document.querySelector('[data-copy-record]').addEventListener('click', async (event) => {
+      const button = event.currentTarget;
+      try {
+        await navigator.clipboard.writeText('*.fleet.treeseed.dev A 10.10.10.101');
+        button.textContent = 'Copied';
+      } catch {
+        button.textContent = 'Select and copy the record above';
+      }
+    });
     render();
     window.addEventListener('hashchange', render);
   </script>

@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createSessionStore } from '@platfolio/web-session';
-import { webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessionRequestLimit,
+import { runnerAttachmentHeader, runnerAttachmentRequestLimit, webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessionRequestLimit,
   type HubBrowserClient, type WebSessionCommand } from '@platfolio/web-session/protocol';
 import { operatorIdentity } from '../../identity/src/browser-identity.ts';
 import { operatorSessionSeconds } from '../../identity/src/operator-session.ts';
@@ -23,9 +23,14 @@ export function webSessionGateway(env: NodeJS.ProcessEnv, allowPrivateDomainVeri
         !timingSafeEqual(auth, expected)) return context.body(null, 404);
     return next();
   });
-  app.post('/', bodyLimit({ maxSize: webSessionRequestLimit }), async (context) => {
+  const sessionLimit = bodyLimit({ maxSize: webSessionRequestLimit });
+  const attachmentLimit = bodyLimit({ maxSize: runnerAttachmentRequestLimit });
+  app.post('/', (context, next) =>
+    (context.req.header(runnerAttachmentHeader) === '1' ? attachmentLimit : sessionLimit)(context, next), async (context) => {
     const parsed = webSessionCommand.safeParse(await context.req.json().catch(() => undefined));
     if (!parsed.success) return context.body(null, 400);
+    const attachment = parsed.data.action === 'begin' && Boolean(parsed.data.handoff.runnerAttachment?.content);
+    if (attachment !== (context.req.header(runnerAttachmentHeader) === '1')) return context.body(null, 400);
     try {
       return context.json(await execute(parsed.data));
     } catch {

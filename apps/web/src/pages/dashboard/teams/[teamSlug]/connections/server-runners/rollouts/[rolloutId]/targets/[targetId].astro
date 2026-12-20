@@ -1,11 +1,12 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
 import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 import { loadSpec } from '@platfolio/api-contract';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust } from '../../../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { renderConfiguredRunnerInstaller } from '../../../../../../../../../../../../integrations/server/src/runner/installer.ts';
@@ -47,18 +48,19 @@ if (Astro.request.method === 'POST') {
       hubDns && Astro.locals.identity.state === 'authenticated') {
     const dnsClient = productClient(Astro.request, Astro.locals.identity.access, 45_000);
     const params = { path: { ...path, targetId }, header };
-    const reply = action === 'cancel-dns' && authorization?.attemptId
-      ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation', {
-        params, body: { expectedAttemptId: authorization.attemptId },
-      }).catch(() => null)
-      : canAuthorize && target.installProfileDigest && action !== 'cancel-dns'
-        ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization', {
-          params, body: { expectedRolloutRevision: rollout.revision, expectedInstallProfileDigest: target.installProfileDigest,
-            intent: action === 'clean-up-dns' ? 'clean_up' : 'issue_certificate' },
-        }).catch(() => null)
-        : null;
+    const cancelBody = action === 'cancel-dns' && authorization?.attemptId ? { expectedAttemptId: authorization.attemptId } : undefined;
+    const beginBody = canAuthorize && target.installProfileDigest && action !== 'cancel-dns' ?
+      { expectedRolloutRevision: rollout.revision, expectedInstallProfileDigest: target.installProfileDigest,
+        intent: action === 'clean-up-dns' ? 'clean_up' as const : 'issue_certificate' as const } : undefined;
+    const reply = cancelBody
+      ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization/cancellation',
+        { params, body: cancelBody }).catch(() => null)
+      : beginBody ? await dnsClient.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/dns-authorization',
+        { params, body: beginBody }).catch(() => null) : null;
     if (reply?.data) return redirect('href' in reply.data ? reply.data.href : Astro.url.pathname);
-    if (reply?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    if (reply?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      cancelBody ? 'cancelServerRunnerDnsAuthorization' : 'beginServerRunnerDnsAuthorization',
+      params.path, header['Idempotency-Key'], cancelBody ?? beginBody);
     error = reply?.error?.detail ?? reply?.error?.title ?? 'Platfolio couldn’t update the DNS authorization. Reload the target and try again.';
   }
   if (action === 'download' && needsEmail) return redirect('/dashboard/account/emails');
@@ -83,10 +85,12 @@ if (Astro.request.method === 'POST') {
         if (size > 65536) { await reader.cancel(); throw new Error('Launcher download exceeded its limit'); }
         parts.push(chunk.value);
       }
+      const body = { expectedRolloutRevision: rollout.revision, targetIds: [targetId] };
       const setup = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/installers', {
-        params: { path, header }, body: { expectedRolloutRevision: rollout.revision, targetIds: [targetId] },
+        params: { path, header }, body,
       });
-      if (setup.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      if (setup.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+        'prepareServerRunnerInstallers', path, header['Idempotency-Key'], body);
       const installer = setup.data?.installers[0];
       if (!installer) throw new Error('Download preparation failed');
       const script = renderConfiguredRunnerInstaller(installer, loadSpec(runnerContract), Buffer.concat(parts).toString('utf8'),
@@ -100,13 +104,15 @@ if (Astro.request.method === 'POST') {
   }
   if ((action === 'approve' || action === 'reject') && target.state === 'pending_approval' && target.reviewDigest) {
     const expectedDigest = String(form?.get('reviewDigest') ?? '');
+    const targetPath = { ...path, targetId };
+    const body = action === 'approve' ? { action: 'approve' as const, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+      : { action: 'reject' as const, expectedDigest, reason: String(form?.get('reason') ?? '').trim() };
     const decision = await client.POST('/teams/{teamId}/server-runner-rollouts/{rolloutId}/targets/{targetId}/decision', {
-      params: { path: { ...path, targetId }, header }, body: action === 'approve'
-        ? { action, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
-        : { action, expectedDigest, reason: String(form?.get('reason') ?? '').trim() },
+      params: { path: targetPath, header }, body,
     }).catch(() => null);
     if (decision?.data) return redirect(Astro.url.pathname);
-    if (decision?.error?.code === 'verification_required') return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    if (decision?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id,
+      'decideServerRunnerRolloutTarget', targetPath, header['Idempotency-Key'], body);
     error = decision?.error?.detail ?? 'Platfolio couldn’t record the decision. Confirm the runner fingerprint.';
   }
 }
@@ -136,7 +142,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       <button type="submit" class="button primary" name="action" value="download">Download installer</button>
     </form>}
     {hubDns && authorization && <section class="panel panel-body workspace-block">
-      <h2>DNS authorization</h2>
+      <h2>{target.target.workspaceIngressRevision ? 'Gateway DNS authorization' : 'DNS authorization'}</h2>
       <WorkspaceFacts>
         {target.target.tls.mode === 'dns_01' && <>
           <div><dt>DNS zone</dt><dd>{target.target.tls.zoneName}</dd></div>
@@ -151,7 +157,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         {canAuthorize && !consentInProgress && (authorization.state === 'cleanup_pending' ?
           <button type="submit" class="button primary" name="action" value="clean-up-dns">Authorize DNS cleanup</button> :
           <button type="submit" class:list={['button', authorizingRenewal ? 'secondary' : 'primary']} name="action" value="authorize-dns">
-            {authorizingRenewal ? 'Authorize certificate renewal' : 'Authorize DNS for this server'}
+            {authorizingRenewal ? 'Authorize certificate renewal' : target.target.workspaceIngressRevision ? 'Authorize gateway DNS' : 'Authorize DNS for this server'}
           </button>)}
         {authorization.attemptId && (consentInProgress || authorization.state === 'expired') &&
           <button type="submit" class="button secondary" name="action" value="cancel-dns">Cancel DNS authorization</button>}

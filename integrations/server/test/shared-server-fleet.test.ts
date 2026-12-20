@@ -10,6 +10,8 @@ import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
 import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
+import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
+import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
   activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
@@ -337,7 +339,8 @@ test('a seven-day fleet installer registers distinct keys and browser downloads 
   const day = 86_400_000;
   assert.equal(Date.parse(profile.expiresAt) - Date.parse(profile.issuedAt), 7 * day);
   assert.equal(JSON.stringify(state).includes(credential), false);
-  assert.equal(prepared.body.filename, 'platfolio-fleet-1.sh');
+  assert.equal(prepared.body.filename, 'platfolio-runner-installer.sh');
+  assert.equal(delivered.filename, prepared.body.filename);
   const another = prepareFleetDownload(state, randomUUID(), fleet.revision, 'another-download', actor,
     { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day);
   assert.ok('body' in another);
@@ -389,7 +392,8 @@ test('a seven-day fleet installer registers distinct keys and browser downloads 
   const replacement = prepareFleetDownload(state, randomUUID(), fleet.revision, 'replace-download', actor,
     { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1);
   assert.ok('body' in replacement);
-  assert.equal(replacement.body.filename, 'platfolio-fleet-2.sh');
+  assert.equal(replacement.body.filename, prepared.body.filename);
+  assert.notEqual(replacement.body.digest, prepared.body.digest);
   assert.equal(takeFleetDownload(state, unclaimed, actor, issuer.privateKey, distribution, spec, now + day).status, 412);
   assert.equal(registerDiscoveredRunner(state, credential, unused.proof, unused.requestKey, now + day)?.status, 401);
   assert.equal(prepareFleetDownload(state, randomUUID(), fleet.revision, 'stale-replacement', actor,
@@ -413,6 +417,12 @@ test('the browser and MCP capability declarations are locked to the approved ope
     ...['sitemap', 'openapi', 'mcp'].map(name => readFile(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8')),
   ] as const);
   const contract = readProductContract({ sitemap: sitemap as string, openapi: openapi as string, mcp: mcp as string });
+  const { runnerOperations } = await import('../../../packages/web-session/src/runner-continuation.ts');
+  for (const [id, [method, path]] of Object.entries(runnerOperations)) {
+    const operation = contract.operations.get(id);
+    assert.equal(operation?.method, method);
+    assert.equal(operation?.path, path);
+  }
   const contribution = approvedProductContribution(contract, '@platfolio/server');
   assert.ok(contribution);
   assert.ok(contribution.operationIds.includes('recordSharedServerFleetObservation'));
@@ -428,6 +438,15 @@ test('the browser and MCP capability declarations are locked to the approved ope
   const check = verify(contract);
   assert.equal(check(manifest), true);
   assert.ok(contribution.cliCommands?.includes('runner.doctor'));
+  const previousContribution = { ...contribution,
+    schemaDigest: 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033' };
+  const previousManifest = { ...manifest, version: '0.13.7',
+    platfolioIntegration: { ...manifest.platfolioIntegration, productContribution: previousContribution } };
+  assert.equal(check(previousManifest), true);
+  assert.equal(check({ ...previousManifest, version: '0.13.6' }), true);
+  assert.equal(check({ ...previousManifest, version: '0.13.8' }), false);
+  assert.equal(check({ ...previousManifest, platfolioIntegration: { ...previousManifest.platfolioIntegration,
+    productContribution: { ...previousContribution, routeIds: [] } } }), false);
   assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
     productContribution: { ...contribution, cliCommands: ['runner.shell'] } } }), false);
   assert.equal(check({ ...manifest, name: '@platfolio/another' }), false);
@@ -656,6 +675,36 @@ test('the fleet attests only the current approved host address and withdraws rev
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer: { ...peer, endpoint: 'https://10.0.0.11:' + fleetPeerPort } },
     false, instant).status, 422);
   assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer }, false, instant).status, 200);
+  state.sharedFleet = fleet;
+  const dns = { mode: 'dns_01', connectionId: 'dns', connectionRevision: 1, dnsReleaseId: 'dns-release',
+    bundleDigest: digest('4'), zoneId: 'zone', zoneName: 'example.test' } as const;
+  state.tls = { scope: hub, revision: 1, defaultPreference: dns, dnsChoices: [] };
+  const input = { action: 'configure_ingress', expectedRevision: fleet.revision,
+    workspaceIngress: { workspaceDomain: 'fleet.example.test' } } as const;
+  const reviewId = randomUUID();
+  assert.ok(reviewFleetChange(fleet, hub, reviewId, input, state, instant)?.blockers.length);
+  const installed = fleet.rollouts[fleet.desiredRolloutId!]!.desired;
+  installed.workspaceFeatures = ['shared_workspace_ingress', 'attested_workspace_manifest'];
+  const ingressReview = reviewFleetChange(fleet, hub, reviewId, input, state, instant)!;
+  assert.deepEqual(ingressReview.workspaceIngress?.dnsRecord, { name: '*.fleet.example.test', type: 'A', value: '10.0.0.10' });
+  const { privateKey } = generateKeyPairSync('ed25519');
+  assert.equal(applyFleetReview(state, spoke, ingressReview, privateKey, instant).status, 412);
+  assert.equal(applyFleetReview(state, hub, ingressReview, privateKey, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'pending_dns');
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.dnsRecord, undefined);
+  const approved = currentIngressBinding(state, runnerId)!;
+  const observed = { revision: approved.revision, dns: 'verified', https: 'pending' } as const;
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer,
+    proxy: { ...report.proxy, workspaceIngress: observed } }, false, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'pending_tls');
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...report, peer,
+    proxy: { ...report.proxy, workspaceIngress: { ...observed, https: 'verified' } } }, false, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(fleet, state, instant, true)?.state, 'ready');
+  assert.equal(state.rollouts[reviewId]?.state, 'succeeded');
+  const originalProfile = approved.profile.installProfileDigest;
+  assert.equal(workspaceIngressProfile(state, runnerId, privateKey, instant)?.installProfileDigest, originalProfile);
+  assert.notEqual(workspaceIngressProfile(state, runnerId, privateKey, instant + 88 * 86_400_000)?.installProfileDigest, originalProfile);
+  assert.equal(currentIngressBinding(state, runnerId, originalProfile), undefined);
   const allowed = changeFleetDelegation(fleet, hub, { action: 'offer_delegation', consumer: spoke, expectedRevision: fleet.revision });
   assert.ok('body' in allowed);
   assert.equal(changeFleetDelegation(fleet, spoke, { action: 'accept_delegation', expectedRevision: fleet.revision,

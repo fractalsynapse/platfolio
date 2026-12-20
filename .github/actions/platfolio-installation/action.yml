@@ -98,9 +98,40 @@ runs:
         corepack enable
         pnpm install --frozen-lockfile
 
+    - name: Prepare the exact Railway recipe and Server workspace manifest
+      id: workspace
+      if: steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
+      env:
+        RAILWAY_TOKEN: ${{ inputs.railway-token }}
+        PLATFOLIO_HUB_SITE_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_SITE_HOST }}
+        PLATFOLIO_HUB_API_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_API_HOST }}
+        PLATFOLIO_HUB_AUTH_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_AUTH_HOST }}
+        PLATFOLIO_HUB_ARTIFACT_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_ARTIFACT_HOST }}
+        PLATFOLIO_INSTALL_OWNER_EMAIL: ${{ fromJSON(inputs.configuration).PLATFOLIO_INSTALL_OWNER_EMAIL }}
+        PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT }}
+        PLATFOLIO_RAILWAY_INSTALL_TEMPLATE: ${{ fromJSON(inputs.configuration).PLATFOLIO_RAILWAY_INSTALL_TEMPLATE }}
+        PLATFOLIO_CROSS_SPOKE_SERVICES: ${{ fromJSON(inputs.configuration).PLATFOLIO_CROSS_SPOKE_SERVICES }}
+        PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE }}
+        PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: ${{ fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        pnpm exec tsx scripts/deploy-hub.ts --apply --target staging \
+          --candidate "$RUNNER_TEMP/installation-candidate/release-candidate.json" \
+          --prepare-workspace "$RUNNER_TEMP/server-workspace"
+        printf 'manifest=%s\n' "$RUNNER_TEMP/server-workspace/manifest.json" >> "$GITHUB_OUTPUT"
+
+    - name: Attest the tested Server workspace manifest
+      id: workspace-attestation
+      if: steps.workspace.outputs.manifest != ''
+      uses: actions/attest@v4
+      with:
+        subject-path: ${{ steps.workspace.outputs.manifest }}
+
     - name: Deploy and verify the hub
       if: steps.profile.outputs.name == 'hub'
       env:
+        WORKSPACE_ATTESTATION: ${{ steps.workspace-attestation.outputs.bundle-path }}
         DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
@@ -130,6 +161,7 @@ runs:
         PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
+        GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}
         PLATFOLIO_SERVER_RUNNER_DNS_OAUTH: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_DNS_OAUTH || '' }}
         PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP || '' }}
@@ -149,6 +181,9 @@ runs:
         set -euo pipefail
         args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
         if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
+        if [ -n "$WORKSPACE_ATTESTATION" ]; then
+          args+=(--attested-workspace "$RUNNER_TEMP/server-workspace" --workspace-attestation "$WORKSPACE_ATTESTATION")
+        fi
         pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
 
     - name: Deploy and verify the spoke

@@ -5,6 +5,21 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Server workspace manifests
+
+Staging hub deployments can publish and register a signed Server workspace
+manifest from the same tested build used for Railway.
+
+### Changed — Server runner sign-in
+
+Fleet owners can download the current installer with their existing session.
+When a protected runner action needs fresh sign-in, it resumes after confirmation.
+
+### Changed — Fleet installer downloads
+
+Server runners offers one download named `platfolio-runner-installer.sh`.
+Fleet owners can invalidate earlier copies under Fleet access.
+
 ### Changed — Railway reconnect for spoke updates
 
 Owners can reconnect the original Railway project and resume a reviewed spoke

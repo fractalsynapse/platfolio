@@ -717,6 +717,20 @@ entry to its versioned artifact base.
 Previously approved runners keep their bindings and local TLS configuration.
 Use the signed discovery download for new servers.
 
+If the previous native publisher is unavailable, prepare the exact signed
+replacement release and retain the old public publisher in hub admission.
+For an enrolled x86-64 DEB runner, prepare a local migration download with
+`pnpm exec tsx scripts/prepare-server-publisher-migration.ts SIGNED_ASSETS VERSION ISSUER_API OLD_PUBLIC_KEY_FILE OUTPUT`.
+Supply the script and its verified SHA-256 to the host owner. Bundle the
+reviewed DEB and detached signature alongside the script for offline
+preparation. Run it locally with sudo before the fleet assigns the new release. It checks the package signature and exact digest, adds the new
+public key beside the existing trust, and prepares the updater to verify both
+the candidate and the retained rollback package. The signed fleet assignment
+still gates installation. The regular updater resumes after verified success.
+If an old runner already reported an update blocked, retry that server's
+rollout after local preparation.
+
+
 - Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
@@ -726,6 +740,20 @@ Use the signed discovery download for new servers.
   Exercise the upgrade from the active supported version on that CPU and
   verify the runner service, CLI, and retained proxy.
 - Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Set `PLATFOLIO_SERVER_RUNNER_INSTALLERS` on the hub API to the resulting inventory entries. Configure private image access in the engine's root-owned Docker configuration when required.
+The staging deployment attests the Server workspace manifest from the same
+candidate and Railway recipe using the staging GitHub Actions identity. It
+publishes the manifest and Sigstore bundle on `server-workspace-artifacts-staging`,
+verifies the commit-addressed HTTPS bytes and registers the exact installer pin.
+Compatible Server runners verify the attestation offline before applying Compose.
+Existing signed inventory entries can still be supplied through
+`PLATFOLIO_SERVER_RUNNER_INSTALLERS`. Native packages retain their signed release
+path and publisher checks.
+
+In Server runners → Fleet access, review the private workspace DNS suffix. Add
+the single wildcard A or AAAA record shown on the review to your private resolver.
+Complete gateway TLS authorization from the review. Launch a workspace once the
+fleet reports the address as ready.
+
 Reviewed Server fleet app deployments use the existing environment review and
 approval flow. A linked spoke reads the fleet’s eligible capacity through its
 Marketplace connection. The fleet owner validates both delegation approvals and

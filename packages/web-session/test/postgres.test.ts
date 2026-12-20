@@ -27,14 +27,25 @@ test('login exchange, credential refresh, and revocation remain atomic in Postgr
 
   const state = opaqueCredential();
   const browser = opaqueCredential();
-  const flow = { verifier: opaqueCredential(), destination: '/dashboard/teams/team-a?tab=members' };
+  const flow = { verifier: opaqueCredential(), destination: '/dashboard/teams/team-a/connections/server-runners/access',
+    runnerContinuation: {
+      session: { installationId: 'installer-fixture', subjectId: 'owner-fixture', issuer: 'https://issuer.example.test/realms/platfolio' },
+      intent: { operation: 'prepareSharedServerFleetInstaller' as const, path: { teamId: 'team-a' }, teamId: 'team-a',
+        key: 'runner-original-request', body: { action: 'replace_enrollment', expectedRevision: 3, expectedEnrollmentGeneration: 2 } },
+    } };
   await store.beginAuthorization(state, browser, flow, future());
+  const handoffRows = await pool.query<{ sealed: Buffer }>('SELECT sealed FROM web_session_records');
+  assert.equal(handoffRows.rows.length, 1);
+  assert.doesNotMatch(handoffRows.rows[0]!.sealed.toString(), /runner-original-request|replace_enrollment/);
   assert.equal(await other.takeAuthorization(state, opaqueCredential()), undefined);
   const claimed = await Promise.all([store.takeAuthorization(state, browser), other.takeAuthorization(state, browser)]);
   assert.deepEqual(claimed.filter(Boolean), [flow]);
+  const expiredState = opaqueCredential();
+  await store.beginAuthorization(expiredState, browser, flow, new Date(0));
+  assert.equal(await other.takeAuthorization(expiredState, browser), undefined);
 
   const handle = await store.create(previous, future());
-  const { rows: [stored] } = await pool.query<{ id_hash: string; sealed: Buffer }>('SELECT id_hash, sealed FROM web_session_records');
+  const { rows: [stored] } = await pool.query<{ id_hash: string; sealed: Buffer }>("SELECT id_hash, sealed FROM web_session_records WHERE kind = 'session'");
   assert.ok(stored);
   assert.notEqual(stored.id_hash, handle);
   assert.doesNotMatch(stored.sealed.toString(), /access-fixture|refresh-fixture/);

@@ -1,5 +1,6 @@
 ---
 import Public from './Public.astro';
+import { readRunnerOutcome } from '../server/session.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
 import LinkDisclosure from '../features/account/LinkDisclosure.astro';
@@ -26,6 +27,19 @@ interface Props {
 
 const { title, team, setup } = Astro.props;
 const identity = Astro.locals.identity;
+const runnerOutcome = readRunnerOutcome(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname);
+const runnerDownload = /^download-([a-zA-Z0-9_-]{43})$/.exec(runnerOutcome ?? '')?.[1];
+const runnerDownloadHref = runnerDownload && '/callback?runnerDownload=' + runnerDownload;
+const runnerMessages: Record<string, string> = {
+  updated: 'Runner action completed.',
+  cancelled: 'Sign-in was cancelled. Submit the action again when you are ready.',
+  account: 'Sign in with the account that submitted the runner action.',
+  access: 'Confirm your owner access and review the current runner action.',
+  changed: 'The runner or enrollment grant changed while you signed in. Review the current state before making a change.',
+  uncertain: 'Platfolio could not verify the result. Review the current state before retrying.',
+  'download-unavailable': 'Platfolio could not deliver the installer. Download the current installer from Server runners.',
+};
+const runnerMessage = runnerOutcome && Object.hasOwn(runnerMessages, runnerOutcome) ? runnerMessages[runnerOutcome] : undefined;
 const client = identity.state === 'authenticated' ? productClient(Astro.request, identity.access) : undefined;
 const gateway = Astro.locals.gateway;
 const [teams, profile, system] = await Promise.all([
@@ -77,6 +91,11 @@ const teamLinks = [
   <div class:list={['wrap workspace-content', team && !setup && 'workspace-with-rail', Astro.props.accountLayout && 'account-layout']}>
     {team && !setup && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
     <div class="workspace-page">
+      {runnerDownloadHref && <div class="workspace-notice" role="status">
+        Your installer download has started. <a href={runnerDownloadHref}>Download installer</a>
+        <iframe src={runnerDownloadHref} title="Runner installer download" hidden></iframe>
+      </div>}
+      {runnerMessage && <p class="workspace-notice" role="status">{runnerMessage}</p>}
       <slot />
     </div>
   </div>

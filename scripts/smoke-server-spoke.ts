@@ -1,32 +1,34 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import { parse } from 'yaml';
 import { readReleaseCandidate } from '../packages/manifest/src/platform-candidate.ts';
-import { composeCommand, localSpokeSecrets, projectName, serverCompose, type Bundle } from '../integrations/server/src/runner/compose.ts';
+import { composeCommand, localSpokeSecrets, projectName, serverCompose } from '../integrations/server/src/runner/compose.ts';
 import { captureCheckpoint, restoreCheckpoint } from '../integrations/server/src/runner/checkpoints.ts';
 import { jsonFile, type ServerConfig } from '../integrations/server/src/runner/config.ts';
 import type { Model } from '../integrations/server/src/runner/http.ts';
+import { renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
+import { serverWorkspaceRelease } from './server-workspace-release.ts';
 
 const [candidatePath, databaseImage] = process.argv.slice(2);
 if (!candidatePath || !databaseImage || !/^postgres(?::[a-z0-9.-]+)?@sha256:[0-9a-f]{64}$/.test(databaseImage)) {
   throw new Error('Pass a verified Platfolio release candidate and a digest-pinned Postgres image');
 }
 const candidate = readReleaseCandidate(candidatePath);
-const source = parse(await readFile(new URL('../compose.yaml', import.meta.url), 'utf8'));
 const digest = candidate.pluginProfileDigest;
-const { api, site, identity } = candidate.images;
-assert(digest && api && site && identity, 'The tested candidate must pin the three spoke images and locked profile');
+assert(digest, 'The tested candidate must pin the locked profile.');
+const railway = await renderRailwayInstaller(candidatePath, undefined, {
+  source: { image: databaseImage }, variables: {}, volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } },
+});
+const bundle = serverWorkspaceRelease(railway, digest, candidate.sourceCommit);
 const placementId = randomUUID();
 const project = projectName(placementId);
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-server-spoke-'));
 const scope = { hubId: 'hub-fixture', teamId: 'team-fixture' };
-const installer = { packageReleaseId: 'local-platform-acceptance', artifact: 'https://releases.example.test/artifact.json',
-  installerDigest: digest, profileDigest: digest, pin: { kind: 'release' as const, digest, recipeDigest: digest,
-    releaseId: 'local-platform-acceptance', sourceCommit: candidate.sourceCommit } };
+const installer = { packageReleaseId: bundle.release, artifact: 'https://releases.example.test/artifact.json',
+  installerDigest: digest, profileDigest: digest, pin: bundle.pin };
 const origins = { site: 'https://platfolio.lab.example.test', api: 'https://platfolio-api.lab.example.test',
   identity: 'https://platfolio-identity.lab.example.test', registry: 'https://platfolio-registry.lab.example.test' };
 const job: Model['ServerRunnerJob'] = { id: placementId, operationId: placementId, spokeId: placementId, runnerId: placementId,
@@ -34,10 +36,6 @@ const job: Model['ServerRunnerJob'] = { id: placementId, operationId: placementI
   lease: { revision: 1, expiresAt: new Date(Date.now() + 600_000).toISOString(), mode: 'execute' },
   reviewed: { action: 'launch', placement: { provider: 'server', runnerId: placementId, placementId, firstSignIn: 'local_owner_setup' },
     bindingRevision: 1, origins, installer, integrationDigest: digest } };
-const image = (item: { image: string; digest: string }) => item.image + '@' + item.digest;
-const bundle: Bundle = { format: 1, release: installer.packageReleaseId, pin: installer.pin, profileDigest: digest,
-  images: { api: image(api), identity: image(identity), site: image(site),
-    database: databaseImage, openbao: source.services.openbao.image, registry: source.services['artifact-backend'].image } };
 const config: ServerConfig = { hub: 'https://hub.example.test', api: 'https://hub-api.example.test', teamId: scope.teamId,
   releaseKey: 'a'.repeat(43), jobKey: 'a'.repeat(43), domain: 'lab.example.test', ownerEmail: 'owner@example.test',
   listenAddress: '127.0.0.1', certificate: '/fixture/cert.pem', certificateKey: '/fixture/key.pem' };

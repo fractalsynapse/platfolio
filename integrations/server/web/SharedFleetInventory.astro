@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '../../../packages/api-contract/src/generated/product.d.ts';
+import { fleetInstallerFilename } from '../src/fleet/installer-filename.ts';
 import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
 
 type Schemas = components['schemas'];
@@ -27,7 +28,7 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
       {enrollment ? <>
         <p>Run this installer from a local sudo session on each server joining this fleet.</p>
         <p>Enrollment is open until <time datetime={enrollment.expiresAt}>{deadline} UTC</time>. Registrations awaiting approval stay in the fleet inventory.</p>
-        <code class="runner-command">sudo sh ./platfolio-fleet-{enrollment.generation}.sh</code>
+        <code class="runner-command">sudo sh ./{fleetInstallerFilename}</code>
       </> : fleet.desiredRelease
         ? <p>Download a private installer and run it with sudo on a server joining this fleet.</p>
         : <p role="status">Enable a reviewed Server release with signed installer downloads.</p>}
@@ -37,15 +38,6 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button type="submit" name="action" value="download" class="button primary">Download installer</button>
       </form>
-      {enrollment && <details>
-        <summary class="button secondary">Replace installer</summary>
-        <p>The previous installer will stop accepting new enrollments. Pending and approved servers keep their registration.</p>
-        <form method="post" data-fleet-installer>
-          <input type="hidden" name="requestKey" value={randomUUID()} />
-          <input type="hidden" name="expectedEnrollmentGeneration" value={enrollment.generation} />
-          <button type="submit" name="action" value="replace-installer" class="button primary">Replace and download</button>
-        </form>
-      </details>}
     </div>}
   </div>
 </section>}
@@ -162,11 +154,4 @@ const gb = (bytes: number) => new Intl.NumberFormat('en', { maximumFractionDigit
   summary::-webkit-details-marker { display: none; }
 </style>
 
-<script>
-  for (const form of document.querySelectorAll<HTMLFormElement>('form[data-fleet-installer]')) {
-    form.addEventListener('submit', () => {
-      const key = form.querySelector<HTMLInputElement>('input[name="requestKey"]');
-      if (key && typeof crypto.randomUUID === 'function') key.value = crypto.randomUUID();
-    });
-  }
-</script>
+<script>import './fleet-installer-form.ts';</script>

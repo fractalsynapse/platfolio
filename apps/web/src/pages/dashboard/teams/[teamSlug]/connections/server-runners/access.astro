@@ -1,7 +1,9 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import FleetAccess from '../../../../../../../../../integrations/server/web/FleetAccess.astro';
+import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
@@ -25,20 +27,35 @@ const outgoing = owned?.delegations ?? [];
 let error = received?.response.ok ? undefined : 'Fleet offers could not be loaded.';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => undefined);
-  const delegationId = String(form?.get('delegationId') ?? '');
   const requestKey = String(form?.get('requestKey') ?? '');
-  const acceptance = form?.get('action') === 'accept' && incoming.find(row =>
-    row.delegation.id === delegationId && row.delegation.state === 'awaiting_acceptance');
-  const revocation = form?.get('action') === 'revoke' && owned && outgoing.find(row => row.id === delegationId && row.state !== 'revoked');
-  const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
-    : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
-  if (body) {
-    const plan = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
-      params: { path, header: { 'Idempotency-Key': requestKey } }, body,
-    }).catch(() => undefined);
-    if (plan?.data) return redirect(base + '/reviews/' + encodeURIComponent(plan.data.id));
-    error = plan?.error?.detail ?? 'Reload fleet access and review the current offer.';
-  } else error = 'Reload fleet access and review the current offer.';
+  const action = form?.get('action');
+  if (action === 'replace-installer') {
+    if (form && owned?.desiredRelease && owned.enrollment && Astro.locals.identity.state === 'authenticated') {
+      const body = { action: 'replace_enrollment', expectedRevision: owned.revision,
+        expectedEnrollmentGeneration: Number(form.get('expectedEnrollmentGeneration')) } as const;
+      const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, requestKey, body);
+      if (result instanceof Response) return result;
+      if ('stepUp' in result) return confirmRunnerAction(Astro, team.id, 'prepareSharedServerFleetInstaller', path, requestKey, body);
+      error = result.error;
+    } else error = 'Reload Fleet access to review the current enrollment grant.';
+  } else {
+    const delegationId = String(form?.get('delegationId') ?? '');
+    const acceptance = action === 'accept' && incoming.find(row =>
+      row.delegation.id === delegationId && row.delegation.state === 'awaiting_acceptance');
+    const revocation = action === 'revoke' && owned && outgoing.find(row => row.id === delegationId && row.state !== 'revoked');
+    const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
+      : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
+    const workspaceDomain = String(form?.get('workspaceDomain') ?? '').trim().toLowerCase();
+    const change = action === 'configure-ingress' && owned && workspaceDomain
+      ? { action: 'configure_ingress' as const, expectedRevision: owned.revision, workspaceIngress: { workspaceDomain } } : body;
+    if (change) {
+      const plan = await client.POST('/extensions/server/teams/{teamId}/fleet/plans', {
+        params: { path, header: { 'Idempotency-Key': requestKey } }, body: change,
+      }).catch(() => undefined);
+      if (plan?.data) return redirect(base + '/reviews/' + encodeURIComponent(plan.data.id));
+      error = plan?.error?.detail ?? 'Reload fleet access and review the current offer.';
+    } else error = 'Reload fleet access and review the current offer.';
+  }
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
 ---
@@ -46,6 +63,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet access</span></nav>
   <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
   {error && <p class="workspace-error" role="alert">{error}</p>}
-  <FleetAccess {incoming} {outgoing} revision={owned?.revision} />
+  <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
+    configureIngress={Boolean(owned?.desiredRelease)} />
   {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
 </Workspace>
