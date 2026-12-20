@@ -1,7 +1,9 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.10
 
+- Build the runner and CLI with Bun 1.5.0 so gateway peers can refresh TLS and receive the fleet wildcard certificate. Retain the x86-64 baseline target for older Xeons.
+- Ship one copy of the runtime for both commands to keep native packages within the existing download limit.
 - Allow the enrollment service to read the private LAN prefix used to review floating gateway addresses.
 
 ## 0.13.9

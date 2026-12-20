@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Shared wildcard certificates on Server runners
+
+The native runner uses Bun 1.5.0 to refresh gateway peer TLS and share the
+fleet wildcard certificate with standby gateways. The x86-64 build retains
+support for older Xeons without AVX2.
+
 ### Added — Private fleet gateway failover
 
 Fleet owners can review one private floating IP for three Server runners. A
