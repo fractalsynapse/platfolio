@@ -1,6 +1,8 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.8
+
+- Recover a lost native publisher through a one-time local migration that retains enrollment, TLS, and verified rollback.
 
 - Verify GitHub Actions workspace attestations offline before installing the exact reviewed images.
 - Route fleet workspace services through one private wildcard DNS record and a reviewed gateway.

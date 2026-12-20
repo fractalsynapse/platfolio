@@ -717,6 +717,20 @@ entry to its versioned artifact base.
 Previously approved runners keep their bindings and local TLS configuration.
 Use the signed discovery download for new servers.
 
+If the previous native publisher is unavailable, prepare the exact signed
+replacement release and retain the old public publisher in hub admission.
+For an enrolled x86-64 DEB runner, prepare a local migration download with
+`pnpm exec tsx scripts/prepare-server-publisher-migration.ts SIGNED_ASSETS VERSION ISSUER_API OLD_PUBLIC_KEY_FILE OUTPUT`.
+Supply the script and its verified SHA-256 to the host owner. Bundle the
+reviewed DEB and detached signature alongside the script for offline
+preparation. Run it locally with sudo before the fleet assigns the new release. It checks the package signature and exact digest, adds the new
+public key beside the existing trust, and prepares the updater to verify both
+the candidate and the retained rollback package. The signed fleet assignment
+still gates installation. The regular updater resumes after verified success.
+If an old runner already reported an update blocked, retry that server's
+rollout after local preparation.
+
+
 - Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
