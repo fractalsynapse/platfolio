@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.47
+  version: 0.1.48
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -46,6 +46,32 @@ x-design:
   webSession: The first-party web adapter holds the installation-local session. It validates browser intent
     and delegates the actual user's authority for allowlisted operations. Product REST authorization remains
     bearer-based. Interactive and step-up authority cannot be constructed from an agent grant or key.
+  runnerActionContinuation:
+    requester: Current interactive owner of the addressed runner scope, after an explicit browser submission.
+    operations: [ prepareSharedServerFleetInstaller, prepareServerRunnerDiscoveryInstallers, prepareServerRunnerInstallers,
+      decideDiscoveredServerRunner, decideServerRunnerRegistration, decideServerRunnerRolloutTarget,
+      revokeServerRunner, revokeServerRunnerProfileBinding, setServerRunnerTlsPolicy, setServerRunnerTlsOverride,
+      beginServerRunnerDnsAuthorization, cancelServerRunnerDnsAuthorization, approvePlan, applyPlan ]
+    scope: >-
+      Use only allowlisted Server runner actions that already require fresh sign-in and the existing browser callback.
+      Generic plan operations qualify only for a reviewed Server runner plan and the exact submitted action. A combined
+      approval and apply may resume both only when the original control explicitly submitted both for the same plan.
+      Keep any separate approval, apply action or provider consent separate.
+    handoff: >-
+      On verification_required, before any mutation, save the typed normalized action and idempotency key in the
+      protected installation-local sign-in handoff. Bind it to the original browser, issuer and owner identity,
+      installation, team, same-origin route, resource, and applicable revision, digest or enrollment generation.
+      Use the existing 15-minute handoff lifetime and existing fresh sign-in policy. Keep action data and credentials
+      out of URLs, browser storage and logs. Consume OAuth codes at their verified callbacks. Browser navigation and
+      a generic public continuation cannot authorize a runner action.
+    resume: >-
+      Verify the issuer and PKCE state, the same browser and owner, current authority, fresh authentication and exact
+      reviewed state before resuming once. Consume the handoff atomically and reuse the saved idempotency key.
+      Complete a download in the new authorized browser session or follow the verified provider consent handoff.
+      Return to the exact scoped view with the outcome. On stale evidence, cancellation, expiry or account mismatch,
+      apply nothing and offer the relevant safe review or access message. Resolve a lost outcome through the original
+      idempotency record. If the browser needs another attachment request after a successful issuance, allow
+      downloading the current file without submitting the sensitive action again.
   installationPolicy:
     hub: Publish approved catalog and public proposals, operate marketplace and payments, and launch and manage
       the dedicated pinned spoke package. Each private installation has one production deployment. Hub itself
@@ -6618,9 +6644,12 @@ paths:
       operationId: prepareSharedServerFleetInstaller
       summary: Prepare a private zero-argument fleet installer
       description: >-
-        Require fresh interactive fleet owner authority. Prepare a protected download for the current reusable enrollment
-        grant, or create the grant if none is current. Bind it to the owning installation, team, fleet, and exact admitted
-        native distribution for seven days from issuance. A deliberate replacement from Fleet access fences the
+        Require interactive fleet owner authority and an active browser session. Reuse the current enrollment grant for
+        the exact admitted native distribution without requiring fresh sign-in or extending its seven-day deadline.
+        Creating a grant when none is current, replacing an active grant, and bootstrapping an exact updater require
+        fresh interactive owner sign-in. Check freshness against current grant state before mutation and return
+        verification_required when the submitted action needs confirmation. Bind any new grant to the owning installation,
+        team, fleet, and exact admitted native distribution. A deliberate replacement from Fleet access fences the
         expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted
         challenges. Preserve submitted registrations, local runner identity,
         and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
@@ -6660,10 +6689,11 @@ paths:
       operationId: downloadSharedServerFleetInstaller
       summary: Download the prepared private runner installer
       description: >-
-        Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that
-        prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser
-        download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct
-        runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through
+        Deliver exact verified launcher bytes with the signed profile only to the active interactive owner session that
+        prepared the download. Recheck owner authority and bind the ID to the current fleet, release and enrollment
+        generation. Use the authorization from preparation for this single read without a second freshness check.
+        A protected browser download ID only discloses the installer once. The downloaded enrollment file can register
+        multiple distinct runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through
         a new interactive request. Use platfolio-runner-installer.sh as the filename for every reusable fleet enrollment
         download. Keep enrollment generation in the signed grant and its server-side binding. Exact updater bootstrap
         downloads keep their target-specific filename.

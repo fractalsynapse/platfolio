@@ -82,6 +82,11 @@ facts and verifies TLS and readiness before the host can take work.
 
 The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-shared-server-fleet) gives one inventory to a fleet owner and lets authorized hubs and spokes place workloads in it. Owners review one-use enrollment and fleet access in the browser. Workload placement uses fresh capacity and one fenced reservation across participating installations. A Marketplace activation assigns a native update to each server, and the separate proxy keeps its last verified configuration during runner recovery.
 
+The [runner sign-in proposal](design/31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal)
+uses the current owner session to download another copy of a current fleet installer.
+When creating or replacing an enrollment grant requires fresh sign-in, the same
+browser resumes the submitted action and starts the download on return.
+
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 
 ### Complete first sign-in, mail, and vault readiness

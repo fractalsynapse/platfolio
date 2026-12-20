@@ -415,6 +415,12 @@ test('the browser and MCP capability declarations are locked to the approved ope
     ...['sitemap', 'openapi', 'mcp'].map(name => readFile(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8')),
   ] as const);
   const contract = readProductContract({ sitemap: sitemap as string, openapi: openapi as string, mcp: mcp as string });
+  const { runnerOperations } = await import('../../../packages/web-session/src/runner-continuation.ts');
+  for (const [id, [method, path]] of Object.entries(runnerOperations)) {
+    const operation = contract.operations.get(id);
+    assert.equal(operation?.method, method);
+    assert.equal(operation?.path, path);
+  }
   const contribution = approvedProductContribution(contract, '@platfolio/server');
   assert.ok(contribution);
   assert.ok(contribution.operationIds.includes('recordSharedServerFleetObservation'));

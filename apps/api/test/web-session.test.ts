@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { test } from 'node:test';
-import { opaqueCredential, webSessionAuthorization } from '@platfolio/web-session/protocol';
+import { opaqueCredential, runnerAttachmentHeader, webSessionAuthorization } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from '../src/web-session.ts';
 
 test('the internal session service refuses public callers before opening its store', async () => {
@@ -19,6 +19,10 @@ test('the internal session service refuses public callers before opening its sto
     }
     assert.equal((await gateway.app.request('/', { method: 'POST', headers, body: '{"action":"active","handle":"invalid"}' })).status, 400);
     assert.equal((await gateway.app.request('/', { method: 'POST', headers, body: ' '.repeat(49 * 1024) })).status, 413);
+    const attachmentHeaders = { ...headers, [runnerAttachmentHeader]: '1' };
+    assert.equal((await gateway.app.request('/', { method: 'POST', headers: attachmentHeaders, body })).status, 400);
+    assert.equal((await gateway.app.request('/', { method: 'POST', headers: { [runnerAttachmentHeader]: '1' }, body })).status, 404);
+    assert.equal((await gateway.app.request('/', { method: 'POST', headers: attachmentHeaders, body: ' '.repeat(257 * 1024) })).status, 413);
   } finally {
     await gateway.close();
   }

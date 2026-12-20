@@ -1,10 +1,11 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
 import WorkspaceFacts from '../../../../../../../features/account/WorkspaceFacts.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
@@ -27,7 +28,7 @@ if (Astro.request.method === 'POST' && !plan.blockers.length) {
     const params = { path: { planId }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } };
     const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
     if (approval?.error?.code === 'verification_required') {
-      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, params.header['Idempotency-Key'], { digest: plan.digest }, 'operation');
     }
     if (approval?.data) {
       const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approval.data.id } }).catch(() => null);

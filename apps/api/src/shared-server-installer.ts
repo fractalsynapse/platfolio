@@ -6,6 +6,7 @@ import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-i
 import type { admittedFleetRelease } from '../../../integrations/server/src/fleet/admitted-release.ts';
 import type { prepareFleetDownload, takeFleetDownload, verifyFleetLauncher } from '../../../integrations/server/src/fleet/shared-fleet-installer.ts';
 import { fleetInstallerFilename } from '../../../integrations/server/src/fleet/installer-filename.ts';
+import { currentFleetEnrollment } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model, type runnerNativeTrust } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -39,7 +40,7 @@ export function sharedServerInstallerRoutes(contract: ProductContract, context: 
     const member = await context.store.getTeamMember(team, operator.person.id);
     if (!member.ok) return { status: 404 } as const;
     if (member.value.role !== 'owner') return { status: 403 } as const;
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock()) || !operator.claims.sessionId) return stepUp;
+    if (!operator.claims.sessionId) return { status: 403 } as const;
     const email = operator.claims.emailVerified ? operator.claims.email : undefined;
     if (installation.installationRole === 'hub' && !email) return stepUp;
     return { status: 200 as const, id: operator.person.id, sessionDigest: runnerDocumentDigest([operator.claims.issuer, operator.claims.sessionId]),
@@ -69,6 +70,8 @@ export function sharedServerInstallerRoutes(contract: ProductContract, context: 
       const result = await run(team, prepareName, (handlers, distribution, revision) =>
         state.change(team, person.id, ({ managed }, now) => managed.sharedFleet?.activationRevision !== revision ? { status: 412 } as const :
           input.action === 'replace_enrollment' && managed.sharedFleet?.enrollment?.activationRevision !== revision ? { status: 412 } as const :
+          (input.action === 'replace_enrollment' || !currentFleetEnrollment(managed, now)) &&
+            !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, now) ? stepUp :
           handlers.prepareFleetDownload(managed, randomUUID(), input.expectedRevision, headers.get('Idempotency-Key')!, person,
             { api, site, operationPath: preparePath.replace(':teamId', encodeURIComponent(team)) }, issuerKey, distribution, contract.api, now,
             input.action === 'replace_enrollment' ? input.expectedEnrollmentGeneration : undefined)))

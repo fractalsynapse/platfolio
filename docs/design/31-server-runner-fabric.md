@@ -65,6 +65,49 @@ blocker and verified outcome on hub and spoke at 360 px and desktop, in both
 themes. Use an exact native pin and the existing staged hosts for live
 acceptance.
 
+#### Runner sign-in and continuation proposal
+
+The maintainer approved revision `018b89fc364802b1d18ddec2b0c3e56cbca2dfa3` on December 19, 2026.
+
+**Download installer** serves the current private installer using the owner's
+existing interactive session. Each request issues a separate browser
+download for the same grant and deadline. If there is no usable grant for the
+current release, creation requires fresh sign-in. **Replace enrollment grant**
+still confirms the consequences before submission. The existing five-minute
+freshness check still applies to creation, replacement and other runner
+actions that already require step-up. Routine reads use the regular owner
+session.
+
+When a submitted action needs fresh sign-in, retain its exact validated
+intent with the server-held identity handoff. The same authorized owner
+returns to the chosen task. For installer creation or replacement, start the
+download and show the result on the originating page. For a runner decision,
+show the recorded result on that runner. For DNS authorization, open the
+reviewed provider consent. For a plan, complete only the submitted action.
+If the owner chose **Approve and apply**, complete the reviewed sequence.
+If the browser blocks the attachment, offer another download of the
+current grant from the result.
+
+Check the browser, owner identity, current authority, resource and reviewed
+state before resuming once. Keep the original idempotency key. If a grant,
+runner review, provider scope or plan changed, show the relevant review with
+an explanation. A cancelled sign-in, expired handoff or different account
+cannot complete the action. A lost result after success can be recovered
+without replacing a grant again. Browser handoff expiry has no effect on
+pending runner approvals or the enrollment deadline.
+
+Acceptance covers a repeat download with an owner session older than five
+minutes, grant creation and replacement with exactly one submitted action,
+permission loss, concurrent replacement, changed runner evidence, wrong
+browser or account, cancelled and replayed callbacks, and automatic
+navigation to the verified result or provider consent. Verify signed bytes,
+deadlines and enrollment effects against the active Server pin. Confirm
+existing scope and MCP boundaries and exercise both hub and spoke browsers
+at desktop and 360 px in both themes. Existing pinned Server releases keep
+their declared wire shapes. Validate their exact contribution metadata
+before changing the gateway policy and test that their active bindings
+recover after restart.
+
 ### Place workloads across the fleet
 
 Select **Server fleet** for a workspace or app environment. The existing

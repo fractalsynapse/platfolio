@@ -1,10 +1,11 @@
 ---
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
 import FleetAccess from '../../../../../../../../../integrations/server/web/FleetAccess.astro';
 import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
-import { redirect, sessionUnavailable, startSignIn } from '../../../../../../server/session.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
@@ -30,11 +31,11 @@ if (Astro.request.method === 'POST') {
   const action = form?.get('action');
   if (action === 'replace-installer') {
     if (form && owned?.desiredRelease && owned.enrollment && Astro.locals.identity.state === 'authenticated') {
-      const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, requestKey,
-        { action: 'replace_enrollment', expectedRevision: owned.revision,
-          expectedEnrollmentGeneration: Number(form.get('expectedEnrollmentGeneration')) });
+      const body = { action: 'replace_enrollment', expectedRevision: owned.revision,
+        expectedEnrollmentGeneration: Number(form.get('expectedEnrollmentGeneration')) } as const;
+      const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, requestKey, body);
       if (result instanceof Response) return result;
-      if ('stepUp' in result) return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      if ('stepUp' in result) return confirmRunnerAction(Astro, team.id, 'prepareSharedServerFleetInstaller', path, requestKey, body);
       error = result.error;
     } else error = 'Reload Fleet access to review the current enrollment grant.';
   } else {

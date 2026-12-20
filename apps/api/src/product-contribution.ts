@@ -28,7 +28,7 @@ export function productContributionPolicy(contract: ProductContract) {
       return sameNames(candidate.operationIds, serverBeforeCertificateRenewal.operationIds) &&
         sameNames(candidate.routeIds, serverBeforeCertificateRenewal.routeIds) && sameNames(candidate.tools, serverBeforeCertificateRenewal.tools);
     }
-    // The revised contract changes installer presentation. The gateway normalizes the filename for these immutable releases.
+    // The gateway enforces installer presentation and session policy for these immutable releases.
     const acceptsPreviousServerInstallerSchema = manifest.name === '@platfolio/server' &&
       (manifest.version === '0.13.6' || manifest.version === '0.13.7') &&
       candidate.schemaDigest === serverBeforeStableInstallerFilenameDigest;

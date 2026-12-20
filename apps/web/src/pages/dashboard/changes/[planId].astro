@@ -1,4 +1,5 @@
 ---
+import { confirmRunnerAction } from '../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
 import ReleasePublicationDetails from '../../../features/deployment/ReleasePublicationDetails.astro';
@@ -186,7 +187,8 @@ if (Astro.request.method === 'POST') {
   } else if (removing && (!removalTarget || form?.get('removeTarget') !== removalTarget)) {
     error = 'Enter the exact app and environment to confirm removal.';
   } else {
-    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest, ...(rollout ? { acceptedAcmeAgreements: form?.getAll('acmeAgreement').map(String) ?? [] } : {}) } }).catch(() => null);
+    const approvalBody = { digest, ...(rollout ? { acceptedAcmeAgreements: form?.getAll('acmeAgreement').map(String) ?? [] } : {}) };
+    const approval = await client.POST('/plans/{planId}/approvals', { params, body: approvalBody }).catch(() => null);
     if (approval?.data) {
       const executor = appDomain || retiring || appAccessChange ? productClient(Astro.request, identity.access, 52000) : client;
       const applied = await executor.POST('/plans/{planId}/applications', { params, body: { digest, approvalId: approval.data.id } }).catch(() => null);
@@ -196,8 +198,11 @@ if (Astro.request.method === 'POST') {
         return redirect(domain ? operationPath + '?from=verification' : withDeploymentReturn(operationPath, returnTo?.href));
       }
       error = applied?.error?.detail ?? applied?.error?.title ?? 'Platfolio couldn’t start the reviewed change.';
-    } else if ((managed || serverSpoke || rollout || placement) && approval?.response.status === 403 && approval.error?.code === 'verification_required') {
-      return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+    } else if (approval?.response.status === 403 && approval.error?.code === 'verification_required') {
+      if (serverSpoke || rollout || placement) return confirmRunnerAction(Astro, team.id, 'approvePlan', path, key,
+        approvalBody, rollout ? 'rollout' : 'operation');
+      if (managed) return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true, { localOnly: true });
+      error = approval.error.detail ?? 'Platfolio couldn’t record approval for this change.';
     } else error = approval?.error?.detail ?? approval?.error?.title ?? 'Platfolio couldn’t record approval for this change.';
   }
 }
