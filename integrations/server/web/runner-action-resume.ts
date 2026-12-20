@@ -1,3 +1,4 @@
+/// <reference path="../../../apps/web/src/raw-imports.d.ts" />
 import { verify } from 'node:crypto';
 import { loadSpec, validateAgainst } from '@platfolio/api-contract';
 import type { components } from '../../../packages/api-contract/src/generated/product.d.ts';
@@ -9,11 +10,11 @@ import { renderConfiguredRunnerInstaller, renderDiscoveryRunnerInstaller } from 
 import runnerContract from '../../../docs/openapi.yaml?raw';
 import { productApiOrigin, productClient } from '../../../apps/web/src/server/product.ts';
 import { openProviderFlow } from '../../../apps/web/src/server/provider-flow.ts';
-import { redirect, returnToRunner, safeDestination } from '../../../apps/web/src/server/session.ts';
+import { redirect, returnToRunner, safeDestination, type RequestIdentity } from '../../../apps/web/src/server/session.ts';
 import { webSession } from '../../../apps/web/src/server/session-service.ts';
 
 type Cookies = Parameters<typeof returnToRunner>[0];
-export type RunnerSignInContext = { cookies: Cookies; locals: Pick<App.Locals, 'identity' | 'browserOrigin'>; url: URL };
+export type RunnerSignInContext = { cookies: Cookies; locals: { identity: RequestIdentity; browserOrigin: string }; url: URL };
 type Model = components['schemas'];
 type Attachment = { filename: string } & ({ content: string } | { download: string });
 
