@@ -2812,7 +2812,7 @@ export interface paths {
         };
         /**
          * Download the prepared private runner installer
-         * @description Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through a new interactive request. Use a distinct fleet installer filename for each generation.
+         * @description Deliver exact verified launcher bytes with the signed profile only to the step-up interactive session that prepared the download. Bind the ID to the current fleet, release and enrollment generation. A protected browser download ID only discloses the installer once. The downloaded enrollment file can register multiple distinct runner keys in the same fleet before the grant expires or is replaced. Download another protected copy through a new interactive request. Use platfolio-runner-installer.sh as the filename for every reusable fleet enrollment download. Keep enrollment generation in the signed grant and its server-side binding. Exact updater bootstrap downloads keep their target-specific filename.
          */
         get: operations["downloadSharedServerFleetInstaller"];
         put?: never;

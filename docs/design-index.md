@@ -244,7 +244,7 @@ Provider artwork · [github-mark-light.svg](design/mockups/assets/github-mark-li
 
 ### Reusable fleet installer proposal
 
-The [fleet enrollment design](design/31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers one installer for multiple servers, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
+The [fleet enrollment design](design/31-server-runner-fabric.md#reuse-a-fleet-installer-across-servers-and-installations) covers the fixed `platfolio-runner-installer.sh` filename, its seven-day window, and replacement while pending approvals stay intact. These draft states use the same responsive shell at desktop and 360 px.
 
 | Runner installer state | Light | Dark |
 | --- | --- | --- |
