@@ -721,6 +721,10 @@ Use the signed discovery download for new servers.
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
   verifies detached signatures for those files against the configured native publisher.
+- Compile both x86-64 executables for the Bun baseline target. Before signing,
+  run the packaged executables on an SSE4.2 host or CPU model without AVX2.
+  Exercise the upgrade from the active supported version on that CPU and
+  verify the runner service, CLI, and retained proxy.
 - Prepare a reviewed installer JSON with `format: 1`, `release`, `profileDigest`, `pin`, and digest-pinned `images` for `api`, `site`, `identity`, `database`, `openbao` and `registry`. Use the `pin` from the team's admitted workspace package. `pnpm exec tsx scripts/sign-server-spoke-bundle.ts INPUT SIGNING_KEY OUTPUT HTTPS_ARTIFACT_URL` emits the signed artifact and its exact API inventory entry. The runner verifies the publisher signature, artifact digest, and reviewed image pins before applying Compose. Set `PLATFOLIO_SERVER_RUNNER_INSTALLERS` on the hub API to the resulting inventory entries. Configure private image access in the engine's root-owned Docker configuration when required.
 Reviewed Server fleet app deployments use the existing environment review and
 approval flow. A linked spoke reads the fleet’s eligible capacity through its
