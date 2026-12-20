@@ -26,7 +26,7 @@ COPY packages/contracts/src/github-connection.ts packages/contracts/src/marketpl
 COPY packages/contracts/src/generated/contract-version.ts ./packages/contracts/src/generated/
 COPY packages/api-contract/src ./packages/api-contract/src
 COPY packages/catalog/src/help.ts ./packages/catalog/src/
-COPY integrations/server/src/fleet/server-runner-wire.ts ./integrations/server/src/fleet/
+COPY integrations/server/src/fleet/server-runner-wire.ts integrations/server/src/fleet/installer-filename.ts ./integrations/server/src/fleet/
 COPY integrations/server/src/runner/installer.ts ./integrations/server/src/runner/
 COPY integrations/server/web ./integrations/server/web
 COPY docs/openapi.yaml ./docs/
