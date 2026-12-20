@@ -7,6 +7,7 @@ import {
   type runnerNativeTrust,
 } from './server-runner-wire.ts';
 import { renderDiscoveryRunnerInstaller } from '../runner/installer.ts';
+import { fleetInstallerFilename } from './installer-filename.ts';
 
 type Native = Model['ServerRunnerNativePackage'];
 type Distribution = { packages: Native[]; launcher: string; publisherKey: string };
@@ -64,7 +65,7 @@ export function prepareFleetDownload(managed: ManagedServerRunners, id: string, 
       profile.profile.issuer !== origin.site || runnerDocumentDigest(profile.profile.packages) !== runnerDocumentDigest(distribution.packages)) {
     return { status: 412 } as const;
   }
-  const filename = 'platfolio-fleet-' + grant.generation + '.sh';
+  const filename = fleetInstallerFilename;
   const download: SharedFleetDownload = { actor: actor.id, sessionDigest: actor.sessionDigest, requestDigest, requestIntent, grantId,
     installer: { ...profile, fileName: filename }, revision: fleet.revision, releaseId, intent: {
       filename, expiresAt: grant.expiresAt, digest: '',

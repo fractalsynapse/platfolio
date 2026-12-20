@@ -337,7 +337,8 @@ test('a seven-day fleet installer registers distinct keys and browser downloads 
   const day = 86_400_000;
   assert.equal(Date.parse(profile.expiresAt) - Date.parse(profile.issuedAt), 7 * day);
   assert.equal(JSON.stringify(state).includes(credential), false);
-  assert.equal(prepared.body.filename, 'platfolio-fleet-1.sh');
+  assert.equal(prepared.body.filename, 'platfolio-runner-installer.sh');
+  assert.equal(delivered.filename, prepared.body.filename);
   const another = prepareFleetDownload(state, randomUUID(), fleet.revision, 'another-download', actor,
     { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day);
   assert.ok('body' in another);
@@ -389,7 +390,8 @@ test('a seven-day fleet installer registers distinct keys and browser downloads 
   const replacement = prepareFleetDownload(state, randomUUID(), fleet.revision, 'replace-download', actor,
     { api: localhost, site: localhost, operationPath: '/installer' }, issuer.privateKey, distribution, spec, now + day, 1);
   assert.ok('body' in replacement);
-  assert.equal(replacement.body.filename, 'platfolio-fleet-2.sh');
+  assert.equal(replacement.body.filename, prepared.body.filename);
+  assert.notEqual(replacement.body.digest, prepared.body.digest);
   assert.equal(takeFleetDownload(state, unclaimed, actor, issuer.privateKey, distribution, spec, now + day).status, 412);
   assert.equal(registerDiscoveredRunner(state, credential, unused.proof, unused.requestKey, now + day)?.status, 401);
   assert.equal(prepareFleetDownload(state, randomUUID(), fleet.revision, 'stale-replacement', actor,
@@ -428,6 +430,15 @@ test('the browser and MCP capability declarations are locked to the approved ope
   const check = verify(contract);
   assert.equal(check(manifest), true);
   assert.ok(contribution.cliCommands?.includes('runner.doctor'));
+  const previousContribution = { ...contribution,
+    schemaDigest: 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033' };
+  const previousManifest = { ...manifest, version: '0.13.7',
+    platfolioIntegration: { ...manifest.platfolioIntegration, productContribution: previousContribution } };
+  assert.equal(check(previousManifest), true);
+  assert.equal(check({ ...previousManifest, version: '0.13.6' }), true);
+  assert.equal(check({ ...previousManifest, version: '0.13.8' }), false);
+  assert.equal(check({ ...previousManifest, platfolioIntegration: { ...previousManifest.platfolioIntegration,
+    productContribution: { ...previousContribution, routeIds: [] } } }), false);
   assert.equal(check({ ...manifest, platfolioIntegration: { ...manifest.platfolioIntegration,
     productContribution: { ...contribution, cliCommands: ['runner.shell'] } } }), false);
   assert.equal(check({ ...manifest, name: '@platfolio/another' }), false);

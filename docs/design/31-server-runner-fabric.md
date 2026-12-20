@@ -15,6 +15,9 @@ keeps long-lived provider credentials in its own Vault.
 
 ### Reuse a fleet installer across servers and installations
 
+The maintainer approved the matched installer filename and Fleet access
+revision `959e52f0f9e94cdaf81baf4df07384769138b2bc` on December 19, 2026.
+
 Download one private zero-argument installer from the fleet owner’s Server
 runners page. Copy the same file to each host and run the displayed command
 from a local sudo session. The installer is valid for new registrations for
