@@ -4,8 +4,9 @@ import { runnerContinuation } from './runner-continuation.ts';
 export { runnerAction, runnerOperations, type RunnerAction } from './runner-continuation.ts';
 
 export const webSessionPath = '/internal/web-session';
-// Includes one bounded, private runner attachment held for the authenticated browser.
-export const webSessionRequestLimit = 256 * 1024;
+export const webSessionRequestLimit = 48 * 1024;
+export const runnerAttachmentRequestLimit = 256 * 1024;
+export const runnerAttachmentHeader = 'x-platfolio-runner-attachment';
 export const webHandoffSeconds = 15 * 60;
 const opaquePattern = /^[a-zA-Z0-9_-]{43}$/;
 const opaque = z.string().regex(opaquePattern);
