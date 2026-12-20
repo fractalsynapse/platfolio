@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## 0.13.7
+
+- Build the x86-64 runner and CLI for SSE4.2 hosts, including older Xeons without AVX2.
+
 ## 0.13.6
 
 - Reuse one fleet installer for seven days, with a distinct key and owner approval for each host.

@@ -8,8 +8,8 @@ format=${4:?Use deb or rpm}
 
 case "$version" in *[!0-9.]*|'') exit 2;; esac
 case "$architecture" in
-  x86_64) bunarch=x64; debarch=amd64; rpmarch=x86_64 ;;
-  arm64) bunarch=arm64; debarch=arm64; rpmarch=aarch64 ;;
+  x86_64) bun_target=bun-linux-x64-baseline; debarch=amd64; rpmarch=x86_64 ;;
+  arm64) bun_target=bun-linux-arm64; debarch=arm64; rpmarch=aarch64 ;;
   *) exit 2 ;;
 esac
 mkdir -p "$output"
@@ -21,13 +21,13 @@ install -d "$root/usr/bin" "$root/usr/lib/systemd/system" "$root/usr/share/platf
 if [ -n "${RUNNER_BINARY:-}" ]; then
   install -m 0755 "$RUNNER_BINARY" "$root/usr/bin/platfolio-server-runner"
 else
-  "${BUN_BIN:-bun}" build integrations/server/src/runner/main.ts --compile --target="bun-linux-$bunarch" \
+  "${BUN_BIN:-bun}" build integrations/server/src/runner/main.ts --compile --target="$bun_target" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio-server-runner"
 fi
 if [ -n "${CLI_BINARY:-}" ]; then
   install -m 0755 "$CLI_BINARY" "$root/usr/bin/platfolio"
 else
-  "${BUN_BIN:-bun}" build integrations/server/src/runner/native-cli.ts --compile --target="bun-linux-$bunarch" \
+  "${BUN_BIN:-bun}" build integrations/server/src/runner/native-cli.ts --compile --target="$bun_target" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio"
 fi
 install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
