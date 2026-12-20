@@ -1,6 +1,6 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.9
 
 - Move one private floating IP between three reviewed gateways with Keepalived and a local quorum.
 - Stage the fleet wildcard certificate on standby gateways through authenticated private peer links.
