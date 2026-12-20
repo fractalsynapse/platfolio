@@ -80,7 +80,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
     const current = target, currentElection = election, version = generation;
     const { workspace, floating, routes, identity, material } = current;
     const leafDigest = material ? runnerDigest(new X509Certificate(material.cert).raw) : undefined;
-    latest = { revision: workspace.revision, dns: 'pending', https: 'pending',
+    let sample: Evidence = { revision: workspace.revision, dns: 'pending', https: 'pending',
       floating: { state: 'blocked', routesRevision: routes.revision } };
     try {
       if (!currentElection || !material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) return;
@@ -90,7 +90,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
       ]);
       if (version !== generation) return;
       const master = await currentElection.vrrp.eligible(true);
-      latest = { revision: workspace.revision, dns: 'pending', https: 'verified',
+      sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: master ? 'blocked' : 'standby_ready', routesRevision: routes.revision, leafDigest } };
       if (!master) {
         await currentElection.vrrp.remove();
@@ -109,19 +109,22 @@ export function localGatewayFailover(onAddressChange: () => void) {
       if (address === floating.address && vipProxyReady) {
         const dns = await resolves(floating.address, workspace.workspaceDomain);
         await verifyWorkspaceGateway(floating.address, workspace.workspaceDomain, material.cert);
-        latest = { revision: workspace.revision, dns: dns ? 'verified' : 'pending', https: 'verified',
+        sample = { revision: workspace.revision, dns: dns ? 'verified' : 'pending', https: 'verified',
           floating: { state: 'active', routesRevision: routes.revision, leafDigest, ownershipEpoch: grant.epoch } };
       }
     } catch {
-      latest = { revision: workspace.revision, dns: 'pending', https: 'pending',
+      sample = { revision: workspace.revision, dns: 'pending', https: 'pending',
         floating: { state: 'blocked', routesRevision: routes.revision } };
     }
     finally {
-      if (currentElection && latest?.https !== 'verified') {
+      if (currentElection && sample.https !== 'verified') {
         await currentElection.vrrp.eligible(false).catch(() => undefined);
-        setAddress(undefined);
       }
-      lastSample = Date.now();
+      if (version === generation) {
+        if (sample.https !== 'verified') setAddress(undefined);
+        latest = sample;
+        lastSample = Date.now();
+      }
       inFlight = false;
     }
   }

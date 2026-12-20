@@ -54,6 +54,13 @@ function readPeer(endpoint: Peer, identity: Identity, scope: string, domain: str
 const encode = ({ cert, key }: Material) => ({ cert: cert.toString(), key: key.toString() });
 const expires = ({ cert }: Material) => new Date(new X509Certificate(cert).validTo).getTime();
 
+async function verifiedIssuerCertificate(slot: string, domain: string) {
+  const value: unknown = JSON.parse(await readFile(join(slot, 'active-certificate.json'), 'utf8'));
+  if (!value || typeof value !== 'object' || !('certificate' in value) || !('key' in value) ||
+      typeof value.certificate !== 'string' || typeof value.key !== 'string') return;
+  return checkIngressCertificate(domain, Buffer.from(value.certificate), Buffer.from(value.key));
+}
+
 /** Replicate the wildcard only over direct links with reviewed gateway identities. */
 export function gatewayCertificates() {
   let server: ReturnType<typeof createServer> | undefined;
@@ -102,16 +109,20 @@ export function gatewayCertificates() {
       const cache = join(directory, workspace.revision + '.json');
       const issuerPeer = routes.approvedPeers?.find(peer => peer.runnerId === issuer.runnerId && peer.bindingRevision === issuer.bindingRevision);
       const endpoint = issuerPeer && readFleetPeer(issuerPeer, Date.now());
-      const [issued, retained, received] = await Promise.all([
+      const [issued, verified, retained, received] = await Promise.all([
         serves ? readIngressCertificate({ domain: workspace.workspaceDomain, certificate: join(slot, 'listener-certificate.pem'),
           certificateKey: join(slot, 'listener-key.pem') }).catch(() => undefined) : undefined,
+        serves ? verifiedIssuerCertificate(slot, workspace.workspaceDomain).catch(() => undefined) : undefined,
         readFile(cache, 'utf8').then(body => decode(body, workspace.workspaceDomain)).catch(() => undefined),
         !serves && endpoint ? readPeer(endpoint, identity, scope, workspace.workspaceDomain) : undefined,
       ]);
       const previous = material;
-      material = [issued, received, retained].flatMap(value => value ? [value] : []).sort((a, b) => expires(b) - expires(a))[0];
-      if (material && !previous?.cert.equals(material.cert)) await jsonFile(cache, encode(material));
-      return material;
+      material = serves ? verified :
+        [received, retained].flatMap(value => value ? [value] : []).sort((a, b) => expires(b) - expires(a))[0];
+      if (!serves && material && !previous?.cert.equals(material.cert)) await jsonFile(cache, encode(material));
+      // Only the issuing gateway can try a candidate before its managed TLS
+      // service has recorded a successful Caddy readback. Peers get verified bytes.
+      return serves ? issued : material;
     },
     close() {
       allowed = [];

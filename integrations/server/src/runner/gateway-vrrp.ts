@@ -83,10 +83,11 @@ export async function openGatewayVrrp(settings: Election) {
   let child: ChildProcess | undefined;
   let closed = false;
   let installed = false;
-  let probed = false;
 
-  function start() {
+  async function start() {
     if (child || closed) return;
+    await rm(roleFile, { force: true });
+    if (closed) return;
     const daemon = spawn(keepalived, ['--dont-fork', '--log-console', '--vrrp', '--use-file', config,
       '--pid', join(directory, 'keepalived.pid'), '--vrrp_pid', join(directory, 'vrrp.pid')], { stdio: 'ignore' });
     child = daemon;
@@ -109,21 +110,25 @@ export async function openGatewayVrrp(settings: Election) {
         await remove();
         return false;
       }
-      start();
+      await start();
       await atomicFile(heartbeat, String(Math.floor(Date.now() / 1000)) + '\n');
       return Boolean(child && (await readFile(roleFile, 'utf8').catch(() => '')).trim() === 'MASTER');
     },
     async claim(grant: Grant) {
       if (closed || !child || (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
-      if (!probed && isIP(address) === 4) {
+      if (!installed && isIP(address) === 4) {
         // Duplicate address detection must succeed before taking the initially reserved IP.
         await execute(neighbor, ['-D', '-w', '1', '-c', '1', '-I', network.name, address], { timeout: 1500 });
-        probed = true;
       }
       const lifetime = remainingAddressLifetime(grant);
-      if (lifetime < 1) return false;
+      if (closed || !child || lifetime < 1) return false;
       await execute(ip, ['address', 'replace', addr, 'dev', network.name, 'noprefixroute',
         'valid_lft', String(lifetime), 'preferred_lft', String(lifetime)], { timeout: 800 });
+      if (closed) {
+        installed = true;
+        await remove();
+        return false;
+      }
       if (!installed) {
         installed = true;
         const args = isIP(address) === 4 ? ['-U', '-c', '1', '-I', network.name, address] : [address, network.name];
