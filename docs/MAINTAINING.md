@@ -674,6 +674,42 @@ the saved event ID and verify payment and fulfillment separately.
   unchanged branch head, absence of other open PRs or retained work, and worktree use. Preserve
   `staging`, `main` and unrelated branches. Record any retention reason instead of discarding work.
 
+### Local runner rehearsal
+
+Run these from a development checkout after installing the workspace
+dependencies. Use them for runner changes before starting a release.
+
+```sh
+pnpm run runner:check
+pnpm run runner:rehearse
+pnpm run runner:rehearse:native /path/to/ubuntu-cloud.qcow2 /path/to/installed-runner.deb
+```
+
+- **Runner checks** cover enrollment, package selection, TLS, fleet placement,
+  release convergence, gateway failover logic and CLI diagnostics.
+- **Routing rehearsal** uses OpenSSL and the local Docker socket. It starts
+  two instances of the shipping Caddy image with generated certificates and
+  loopback-only test endpoints. It sends HTTPS to a workspace fixture
+  through the shared gateway and directly to the backend. A simulated
+  readiness transition exercises signed route projection and proxy reload.
+  A revoked binding must lose its routes. The command prints status codes
+  and exits with an error if the shared route disappears during the
+  readiness check. This covers route continuity independently of live DNS
+  and VIP election.
+- **Native upgrade rehearsal** uses an x86-64 Linux host with KVM, QEMU,
+  xorriso and the Debian packaging tools. Supply a clean systemd cloud image
+  in qcow2 format with cloud-init and Python 3, plus the amd64 runner DEB
+  you want to upgrade from. With Bun 1.5.0 available, it builds an unsigned
+  local candidate from the working tree. A third argument can supply a
+  prebuilt candidate DEB. `BUN_BIN` can select a Bun executable and
+  `WORKSPACE_VERIFIER_ARCHIVE` can point to the cached verifier archive used
+  by the existing package builder.
+  The disposable Ivy Bridge guest verifies SSE4.2 with no AVX2, installs
+  both packages in order, and checks the installed runner, CLI output and
+  systemd unit registration. The VM has restricted networking and uses an
+  overlay on the supplied image. Fleet enrollment and signed assignment
+  remain separate acceptance checks.
+
 ### Private Server runner
 
 On a hub or spoke, enable the signed, reviewed Server release at the installation’s
