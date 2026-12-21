@@ -736,7 +736,7 @@ first report identifies the installed package and the final report identifies
 the new release.
 
 
-- Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` and `CLI_BINARY` can point to the previously compiled runner and CLI for the selected architecture. Both binaries ship at the same version. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
+- Build packages with `sh integrations/server/runner/packaging/build.sh VERSION OUTPUT x86_64 deb` or `rpm`. Use `arm64` for ARM. Build with Bun 1.5.0 and the native packaging tools. For an RPM build on RHEL, `RUNNER_BINARY` can point to the previously compiled runner for the selected architecture. The `platfolio` launcher uses the same runtime as the runner. Sign the exact `.deb` and `.rpm` bytes with the release key and place their raw detached `.sig` files alongside them. The installer verifies the selected package before installation. Publication remains a separate release action. Supply the bound metadata in
   `PLATFOLIO_SERVER_RUNNER_NATIVE_DESCRIPTOR` when preparing the corresponding npm candidate.
   Pin the exact launcher and native artifact URLs and digests for each target. The admission review
   verifies detached signatures for those files against the configured native publisher.

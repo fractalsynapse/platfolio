@@ -12,6 +12,14 @@ case "$architecture" in
   arm64) bun_target=bun-linux-arm64; debarch=arm64; rpmarch=aarch64 ;;
   *) exit 2 ;;
 esac
+if [ -z "${RUNNER_BINARY:-}" ]; then
+  bun_bin=${BUN_BIN:-bun}
+  bun_version=$("$bun_bin" --version)
+  if [ "$bun_version" != 1.5.0 ]; then
+    printf 'Server native packages require Bun 1.5.0 (found %s).\n' "$bun_version" >&2
+    exit 1
+  fi
+fi
 mkdir -p "$output"
 output=$(cd "$output" && pwd)
 work=$(mktemp -d)
@@ -21,15 +29,10 @@ install -d "$root/usr/bin" "$root/usr/lib/systemd/system" "$root/usr/share/platf
 if [ -n "${RUNNER_BINARY:-}" ]; then
   install -m 0755 "$RUNNER_BINARY" "$root/usr/bin/platfolio-server-runner"
 else
-  "${BUN_BIN:-bun}" build integrations/server/src/runner/main.ts --compile --target="$bun_target" \
+  "$bun_bin" build integrations/server/src/runner/main.ts --compile --target="$bun_target" \
   --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio-server-runner"
 fi
-if [ -n "${CLI_BINARY:-}" ]; then
-  install -m 0755 "$CLI_BINARY" "$root/usr/bin/platfolio"
-else
-  "${BUN_BIN:-bun}" build integrations/server/src/runner/native-cli.ts --compile --target="$bun_target" \
-  --define "PLATFOLIO_RUNNER_BUILD_VERSION=\"$version\"" --outfile "$root/usr/bin/platfolio"
-fi
+install -m 0755 integrations/server/runner/packaging/platfolio-cli.sh "$root/usr/bin/platfolio"
 install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
 install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
 case "$architecture" in

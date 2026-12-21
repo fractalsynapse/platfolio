@@ -12,6 +12,7 @@ import { engineRequest, enrollmentPath, FleetHttpError, runnerHttp, type Model }
 import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { installDiscoveredRunner, pollDiscoveredRunner, RunnerDiscoveryError } from './discovery.ts';
 import { hostSnapshot, runnerVersion } from './preflight.ts';
+import { runNativeCli } from './native-cli.ts';
 
 async function stdinCode() {
   let value = '';
@@ -39,6 +40,7 @@ function argumentsForConfiguration(args: string[]) {
 }
 
 async function main([command, ...args]: string[]) {
+  if (command === 'cli') { await runNativeCli(args); return; }
   if (command === 'fleet-update') { await updateFleetRunner(await loadRunnerContract()); return; }
   if (command === 'prepare-native-publisher-migration' && args.length === 3) {
     await prepareNativePublisherMigration(args[0]!, args[1]!, args[2]!);
