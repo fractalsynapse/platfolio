@@ -62,6 +62,9 @@ export async function openGatewayVrrp(settings: Election) {
   const tools = await gatewayTools(address);
   if (!tools) throw new Error('The local Keepalived and address announcement tools are unavailable.');
   const { ip, keepalived, neighbor } = tools;
+  const help = await execute(keepalived, ['--help'], { timeout: 4000 });
+  // Keepalived's --vrrp still opens a BFD PID file under /run on BFD-enabled builds.
+  const bfdOptions = /(?:^|[\s,])--no_bfd\b/.test(help.stdout + help.stderr) ? ['--no_bfd'] : [];
   await rm(roleFile, { force: true });
   await rm(heartbeat, { force: true });
   await Promise.all([
@@ -88,7 +91,7 @@ export async function openGatewayVrrp(settings: Election) {
     if (child || closed) return;
     await rm(roleFile, { force: true });
     if (closed) return;
-    const daemon = spawn(keepalived, ['--dont-fork', '--log-console', '--vrrp', '--use-file', config,
+    const daemon = spawn(keepalived, ['--dont-fork', '--log-console', '--vrrp', ...bfdOptions, '--use-file', config,
       '--pid', join(directory, 'keepalived.pid'), '--vrrp_pid', join(directory, 'vrrp.pid')], { stdio: 'ignore' });
     child = daemon;
     const exited = () => { if (child === daemon) child = undefined; };
@@ -104,15 +107,16 @@ export async function openGatewayVrrp(settings: Election) {
 
   return {
     async eligible(ready: boolean) {
-      if (closed) return false;
+      if (closed) return;
       if (!ready) {
         await rm(heartbeat, { force: true });
         await remove();
-        return false;
+        return;
       }
       await start();
       await atomicFile(heartbeat, String(Math.floor(Date.now() / 1000)) + '\n');
-      return Boolean(child && (await readFile(roleFile, 'utf8').catch(() => '')).trim() === 'MASTER');
+      const role = (await readFile(roleFile, 'utf8').catch(() => '')).trim();
+      if (child && (role === 'MASTER' || role === 'BACKUP')) return role;
     },
     async claim(grant: Grant) {
       if (closed || !child || (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;

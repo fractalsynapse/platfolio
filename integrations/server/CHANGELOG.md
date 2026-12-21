@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Start Keepalived inside the runner's restricted filesystem and report standby readiness only after it confirms the backup role.
+
 ## 0.13.11
 
 - Let a fleet recover an unserved floating endpoint through a serial runner upgrade while both peers report healthy local proxies.
