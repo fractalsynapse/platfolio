@@ -136,8 +136,10 @@ Give the fleet one ingress endpoint that private DNS resolves for hosted
 names. The fleet ingress receives the hostname and forwards it to the
 current placement over an authenticated private connection between hosts.
 Keep placement out of user-facing DNS and URLs. Publish routes after backend
-health checks and withdraw them when the placement is retired. A hostname can have several
-backends only when the workload and its data support replicas. A proxy
+health checks. A verified placement keeps its route while its approved runner
+checks readiness after an upgrade. Withdraw the route when the placement is
+retired or its runner binding is revoked. A hostname can have several backends
+only when the workload and its data support replicas. A proxy
 configuration reload and a proxy image replacement have separate
 availability requirements. A redundant fleet entry point allows proxy
 replacements to proceed one instance at a time.
