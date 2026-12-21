@@ -285,6 +285,8 @@ certificate while the hub is unreachable. Measure interruption from a
 routed VPN client and confirm that permitted runner upgrades preserve
 ownership and quorum. Test retained single-gateway deployments and mixed
 versions before introducing the signed failover-capable release.
+Run the gateway test with Keepalived inside the packaged engine's read-only
+filesystem layout. A standby must report an explicit Keepalived backup role.
 
 ### Converge on the approved Server release
 

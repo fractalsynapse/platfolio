@@ -712,7 +712,7 @@ and web process need the matching public job key and native publisher configurat
 in `PLATFOLIO_SERVER_RUNNER_BOOTSTRAP`. Spokes provision their own issuer key.
 To keep prior installers verifiable during publisher rotation, add public
 `{ releaseOrigin, releaseKey }` entries to `additionalPublishers`. Scope each
-entry to its versioned artifact base. The hub can keep up to eight additional
+entry to its versioned artifact base. The hub can keep up to sixteen additional
 version-scoped publishers alongside its primary publisher.
 
 Previously approved runners keep their bindings and local TLS configuration.

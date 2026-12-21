@@ -89,10 +89,10 @@ export function localGatewayFailover(onAddressChange: () => void) {
         gatewayQuorumRequest(identity, '/v3/kv/range', { key: Buffer.from('/platfolio/gateway/member').toString('base64') }),
       ]);
       if (version !== generation) return;
-      const master = await currentElection.vrrp.eligible(true);
+      const role = await currentElection.vrrp.eligible(true);
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
-        floating: { state: master ? 'blocked' : 'standby_ready', routesRevision: routes.revision, leafDigest } };
-      if (!master) {
+        floating: { state: role === 'BACKUP' ? 'standby_ready' : 'blocked', routesRevision: routes.revision, leafDigest } };
+      if (role !== 'MASTER') {
         await currentElection.vrrp.remove();
         setAddress(undefined);
         return;
