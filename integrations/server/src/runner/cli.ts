@@ -1,6 +1,6 @@
 import { setTimeout as wait } from 'node:timers/promises';
 import type { CliCommand, CliContribution, CliResult } from '../../../../packages/contracts/src/cli.ts';
-import { readRunnerDiagnostics, type RunnerDiagnostics } from './diagnostics.ts';
+import { readRunnerDiagnostics, workspaceJobBlockers, type RunnerDiagnostics } from './diagnostics.ts';
 import { execute, runnerVersion } from './preflight.ts';
 
 type Flags = { installation?: string; service?: string; since?: string; lines?: string; teamSlug?: string; follow: boolean; positional: string[] };
@@ -43,6 +43,7 @@ function status(snapshot: RunnerDiagnostics, units: Awaited<ReturnType<typeof se
     observed: snapshot.observed ?? null, proxy: snapshot.proxy ?? null, update: snapshot.update ?? null,
     ...(snapshot.observed ? { evidence: Date.now() - Date.parse(snapshot.observed.observedAt) < 90_000 ? 'fresh' : 'cached' } : { evidence: 'unknown' }),
     activeJobs: snapshot.jobs.filter(job => job.state === 'applying').length,
+    blockedJobs: snapshot.jobs.filter(job => job.state === 'blocked').length,
   };
 }
 
@@ -59,6 +60,11 @@ function health(snapshot: RunnerDiagnostics, units: Awaited<ReturnType<typeof se
   }
   if (snapshot.owner.fleetId && (snapshot.proxy?.state !== 'verified' || Date.now() - Date.parse(snapshot.proxy.observedAt) >= 90_000)) {
     return issue('proxy_unverified', 'The managed ingress proxy lacks a recent verified observation.', 'Inspect proxy events and check local service health.', value);
+  }
+  const blocked = snapshot.jobs.find(job => job.kind === 'workspace' && job.state === 'blocked' && job.blocker);
+  if (blocked?.kind === 'workspace' && blocked.blocker) {
+    return issue(blocked.blocker, workspaceJobBlockers[blocked.blocker],
+      'Run platfolio runner jobs show ' + blocked.id + ' --json for the deployment details.', { ...value, blockedJob: blocked });
   }
   return ok('runner_ready', value);
 }
@@ -115,8 +121,13 @@ export function runnerCli(overrides: Partial<Dependencies> = {}): CliContributio
     command('jobs.list', 'List locally observed fleet jobs.', '[--installation ID]', ['--installation'], 0,
       async (flags, snapshot) => ok('jobs', snapshot.jobs.filter(job => !flags.installation || flags.installation === job.installationId))),
     command('jobs.show', 'Show a locally recorded operation.', 'JOB [--installation ID]', ['--installation'], 1, async (flags, snapshot) => {
-      const job = snapshot.jobs.find(row => row.id === flags.positional[0] && (!flags.installation || flags.installation === row.installationId));
-      return job ? ok('job', job) : issue('job_not_observed', 'No matching operation appears in the local runner journal.');
+      const jobs = snapshot.jobs.filter(row => !flags.installation || flags.installation === row.installationId);
+      const job = jobs.find(row => row.id === flags.positional[0]) ?? jobs.find(row => row.placementId === flags.positional[0]);
+      if (!job) return issue('job_not_observed', 'No matching operation appears in the local runner journal.');
+        if (job.kind === 'workspace' && job.blocker) {
+        return issue(job.blocker, workspaceJobBlockers[job.blocker], 'Check the matching operation in the owning installation.', job);
+      }
+      return ok('job', job);
     }),
     command('connections.list', 'Show the owner and installation scopes observed on this host.', '', [], 0,
       async (_, snapshot) => ok('connections', connections(snapshot))),

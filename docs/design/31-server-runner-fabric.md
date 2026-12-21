@@ -643,6 +643,13 @@ for rollback.
 | `connections disconnect <installation>` | Show the existing revocation or detach review for the addressed linked installation. Show affected work and retain required audit evidence. No implicit owner transfer or running-work deletion. |
 | `updates status`, `updates check`, `updates retry` | Report the installed pin, approved target and drain or recovery state. Check the existing signed assignment. Retry only that assignment, with local admin authority and the existing drain, signature and readiness gates. |
 
+The runner retains the latest workspace deployment or reconciliation result for
+each local placement. Operators can use the operation ID from the hub in
+`platfolio runner jobs show <job-id> --json`. Report the phase and a bounded
+error code when Compose, the installer, or service verification fails. Include
+the blocking operation in `doctor` and its latest failure event in `logs`.
+Keep provider output and workspace credentials in the private execution context.
+
 Use a restricted local read channel for diagnostics. Local mutation requires
 administrator authority and follows the corresponding installation approval.
 For commands that act on an installation, require explicit `--installation`
