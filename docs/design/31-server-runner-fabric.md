@@ -287,6 +287,9 @@ ownership and quorum. Test retained single-gateway deployments and mixed
 versions before introducing the signed failover-capable release.
 Run the gateway test with Keepalived inside the packaged engine's read-only
 filesystem layout. A standby must report an explicit Keepalived backup role.
+Keep a reviewed gateway's peer identity in the quorum configuration when its
+proxy becomes unhealthy. Exclude it from traffic routes while it checks
+readiness, and withdraw its peer trust if the binding is revoked or changes.
 
 ### Converge on the approved Server release
 
