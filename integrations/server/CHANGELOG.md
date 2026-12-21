@@ -3,6 +3,7 @@
 ## 0.13.12
 
 - Start Keepalived inside the runner's restricted filesystem and report standby readiness only after it confirms the backup role.
+- Retain up to sixteen additional version-specific native publisher scopes.
 
 ## 0.13.11
 

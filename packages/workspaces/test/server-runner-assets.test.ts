@@ -36,7 +36,7 @@ test('native asset trust rejects other release prefixes and redirect destination
 
 
 test('adding a replacement publisher preserves all retained version scopes', () => {
-  const versions = ['0.13.2', '0.13.3', '0.13.5', '0.13.6', '0.13.7', '0.13.8'];
+  const versions = ['0.13.2', '0.13.3', '0.13.5', '0.13.6', '0.13.7', '0.13.8', '0.13.9', '0.13.10', '0.13.11', '0.13.12'];
   const [initial, ...additionalPublishers] = versions.map(version => ({
     releaseOrigin: new URL(version, base.href.replace('0.13.2', '')).href,
     releaseKey: runnerRawKey(generateKeyPairSync('ed25519').publicKey),
