@@ -691,7 +691,8 @@ pnpm run runner:rehearse:native /path/to/ubuntu-cloud.qcow2 /path/to/installed-r
   two instances of the shipping Caddy image with generated certificates and
   loopback-only test endpoints. It sends HTTPS to a workspace fixture
   through the shared gateway and directly to the backend. A simulated
-  readiness transition exercises signed route projection and proxy reload.
+  fleet rollout exercises update assignment, readiness, signed route
+  projection and proxy reload.
   A revoked binding must lose its routes. The command prints status codes
   and exits with an error if the shared route disappears during the
   readiness check. This covers route continuity independently of live DNS

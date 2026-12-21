@@ -137,21 +137,21 @@ try {
 
   console.log('HTTPS status order: site, API, identity, registry');
   await check('before upgrade', 'ready', false);
+  await check('native update applying', 'applying');
   await check('backend checking after restart', 'checking');
-  await check('backend ready again', 'ready');
+  await check('backend ready on the new release', 'ready');
   await check('backend access revoked', 'revoked');
-  assert.deepEqual(checks[0]?.gateway, expected, 'baseline HTTPS must work');
-  assert.deepEqual(checks[1]?.backend, expected, 'the workspace remained healthy on its own proxy');
-  assert.deepEqual(checks[2]?.gateway, expected, 'the shared route must recover after readiness');
-  assert.deepEqual(checks[3]?.gateway, hosts.map(() => 404), 'revoking the binding must remove its routes');
-  if (checks[1]?.gateway.some((status, index) => status !== expected[index])) {
-    console.error('FAIL: The workspace disappeared from the shared endpoint during the runner readiness transition.');
-    process.exitCode = 1;
-  } else {
-    console.log('PASS: The workspace stayed reachable through the readiness transition.');
+  const revocation = checks.at(-1)!;
+  for (const phase of checks) {
+    assert.deepEqual(phase.backend, expected, 'Backend HTTPS must remain healthy during ' + phase.phase);
   }
+  assert.deepEqual(revocation.gateway, hosts.map(() => 404), 'Revoking the binding must remove its routes');
+  for (const phase of checks.slice(0, -1)) {
+    assert.deepEqual(phase.gateway, expected, 'The workspace must stay reachable during ' + phase.phase);
+  }
+  console.log('PASS: Workspace HTTPS stayed reachable throughout the rollout. Revoked routes disappeared.');
 } catch (error) {
-  if (checks.length < 4) {
+  if (checks.length < 5) {
     for (const container of created) dockerDiagnostic('logs', '--tail', '16', container);
   }
   throw error;

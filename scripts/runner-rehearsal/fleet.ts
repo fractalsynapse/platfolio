@@ -8,7 +8,7 @@ import {
   claimFabricPlacement, listFabricPlacementOffers, openFabricPlacement, recordFabricPlacement,
 } from '../../integrations/server/src/fleet/server-fabric-placement.ts';
 import { runnerDiscoveryPlatforms, runnerRawKey, signFleetRoutes, type RunnerSchemas as Model } from '../../integrations/server/src/fleet/server-runner-wire.ts';
-import { activateFleetRelease, fleetPeerConfiguration, newSharedServerFleet, observeFleetRunner } from '../../integrations/server/src/fleet/shared-server-fleet.ts';
+import { activateFleetRelease, fleetPeerConfiguration, issueFleetUpdate, newSharedServerFleet, observeFleetRunner, projectFleetServer } from '../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { acceptFleetRoutes } from '../../integrations/server/src/runner/fleet-peer-routes.ts';
 
 export const fleetDomain = 'fleet.platfolio.test';
@@ -43,8 +43,10 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
   const tls = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' } as const;
   managed.tls = { scope, revision: 1, dnsChoices: [], defaultPreference: tls };
   const { privateKey } = generateKeyPairSync('ed25519');
-  assert.ok(activateFleetRelease(fleet, { release, native: Object.fromEntries(runnerDiscoveryPlatforms.map(platform => [platform, { ...native, platform }])),
-    workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'] }, fleet.revision));
+  const workspaceFeatures: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] =
+    ['attested_workspace_manifest', 'floating_workspace_ingress'];
+  assert.ok(activateFleetRelease(fleet, { release, workspaceFeatures,
+    native: Object.fromEntries(runnerDiscoveryPlatforms.map(platform => [platform, { ...native, platform }])) }, fleet.revision));
   for (const runner of runners) {
     const domain = runnerDomain(runner.name);
     const host = { hostname: domain, workspaceDomain: domain, distribution: 'debian', distributionVersion: '13',
@@ -88,9 +90,45 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
   assert.equal(recordFabricPlacement(fleet.placements, binding, { assignmentId, sequence: 1, state: 'started' }, false, now).status, 200);
   assert.equal(recordFabricPlacement(fleet.placements, binding, { assignmentId, sequence: 2, state: 'verified', observedDigest: digest }, true, now).status, 200);
 
+  const ingressRevision = fleet.workspaceIngress!.revision;
+  for (const runner of runners) {
+    const observed = fleet.observations[runner.id]!;
+    assert.equal(observeFleetRunner(fleet, managed, runner.id, { ...observed, proxy: { ...observed.proxy,
+      workspaceIngress: { revision: ingressRevision, dns: 'verified', https: 'verified', floating: {
+        state: runner.id === gateway.id ? 'active' : 'standby_ready', routesRevision: 1, leafDigest: digest,
+        ...(runner.id === gateway.id ? { ownershipEpoch: 1 } : {}),
+      } } } }, false, now).status, 200);
+  }
+  const candidateDigest = 'sha256:' + 'b'.repeat(64);
+  const candidateRelease = { ...release, integrationReleaseId: 'fixture-server-next', version: '1.0.1', bundleDigest: candidateDigest };
+  const candidate = { release: candidateRelease, workspaceFeatures,
+    native: Object.fromEntries(runnerDiscoveryPlatforms.map(platform => [platform, {
+      ...native, platform, integrationReleaseId: candidateRelease.integrationReleaseId, bundleDigest: candidateDigest, artifactDigest: candidateDigest,
+    }])) };
+  let update: ReturnType<typeof issueFleetUpdate>;
+  function observeUpdate(state: 'draining' | 'applying' | 'verified', sequence: number) {
+    assert.ok(update);
+    const observed = fleet.observations[backend.id]!;
+    assert.equal(observeFleetRunner(fleet, managed, backend.id, { ...observed,
+      ...(state === 'verified' ? { installedRelease: candidateRelease, artifactDigest: candidateDigest } : {}),
+      update: { assignmentId: update.id, generation: update.generation, sequence, state },
+    }, false, now).status, 200);
+  }
+
   let active: Model['SharedServerFleetRouteConfiguration'] | undefined;
-  return (state: 'ready' | 'checking' | 'revoked') => {
-    managed.runners[backend.id]!.receipt.state = state;
+  return (state: 'ready' | 'applying' | 'checking' | 'revoked') => {
+    const receipt = managed.runners[backend.id]!.receipt;
+    if (state === 'applying') {
+      assert.ok(activateFleetRelease(fleet, candidate, fleet.revision));
+      update = issueFleetUpdate(fleet, managed, backend.id, now);
+      observeUpdate('draining', 1);
+      observeUpdate('applying', 2);
+      assert.equal(projectFleetServer(fleet, managed, backend.id, now)?.state, 'upgrading');
+    } else {
+      receipt.state = state;
+      if (state === 'checking') observeUpdate('verified', 3);
+      assert.equal(projectFleetServer(fleet, managed, backend.id, now)?.state, state);
+    }
     const configuration = fleetPeerConfiguration(fleet, managed, gateway.id, now);
     assert.ok(configuration?.workspaceIngress?.floating, 'Expected signed floating gateway configuration');
     const accepted = acceptFleetRoutes(spec, signFleetRoutes(configuration, privateKey), {
