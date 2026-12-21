@@ -37,7 +37,8 @@ export type SharedServerFleetJournal = {
   observations: Record<string, Observation>;
   peerDirectory?: { fingerprint: string; revision: number };
   rollouts: Record<string, { id: string; generation: number; desired: RecordedRelease; assignments: Record<string, Assignment>;
-    results: Record<string, Update>; retryGeneration?: Record<string, number>; serverSnapshot?: ServerView[] }>;
+    results: Record<string, Update>; retryGeneration?: Record<string, number>; serverSnapshot?: ServerView[];
+    recoveryIngressRevision?: number }>;
   workspaceIngress?: FleetWorkspaceIngress;
   desiredRolloutId?: string;
   activationRevision?: number;
@@ -297,29 +298,37 @@ export function activateFleetRelease(fleet: SharedServerFleetJournal, desired: R
   return rollout;
 }
 
-function gatewayCanUpdate(fleet: SharedServerFleetJournal, managed: ManagedServerRunners,
+function gatewayUpdateEligibility(fleet: SharedServerFleetJournal, managed: ManagedServerRunners,
   rollout: NonNullable<ReturnType<typeof activeRollout>>, runnerId: string, now: number) {
   const ingress = fleet.workspaceIngress;
   const gateways = ingress?.floating?.members;
-  if (!ingress || !gateways?.some(member => member.runnerId === runnerId)) return true;
-  // A first-time certificate handoff may require the very release waiting for assignment.
-  const protectIngress = ingress.lastVerifiedAt !== undefined ||
-    Object.values(managed.rollouts).some(previous => previous.targets.some(({ target, state }) =>
-      target.workspaceIngressRevision !== undefined && state === 'ready')) ||
-    gateways.some(member => fleet.observations[member.runnerId]?.proxy.workspaceIngress?.floating?.state === 'active') ||
-    [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
+  if (!ingress || !gateways?.some(member => member.runnerId === runnerId)) return {};
+  const active = gateways.filter(member => {
+    const report = fleet.observations[member.runnerId];
+    return report?.bindingRevision === member.bindingRevision && report.proxy.workspaceIngress?.revision === ingress.revision &&
+      report.proxy.workspaceIngress.floating?.state === 'active';
+  });
+  const hasWorkloads = [managed.placements, fleet.placements].some(placements =>
+    Object.values(placements).some(placement =>
       !placement.released && !placement.cancelled && (placement.verified || placement.attempt?.started)));
-  return gateways.filter(member => member.runnerId !== runnerId).every(member => {
+  const hasVerifiedIngress = ingress.lastVerifiedAt !== undefined || Object.values(managed.rollouts).some(previous =>
+    previous.targets.some(({ target, state }) => target.workspaceIngressRevision !== undefined && state === 'ready'));
+  // Carry the initial recovery through its first verified gateway without restarting that gateway.
+  const recovering = !hasWorkloads && (rollout.recoveryIngressRevision === ingress.revision ||
+    !hasVerifiedIngress && active.length === 0);
+  if (recovering && active.some(member => member.runnerId === runnerId)) return;
+  const peersReady = gateways.filter(member => member.runnerId !== runnerId).every(member => {
     const other = fleet.observations[member.runnerId];
     const peerIngress = other?.proxy.workspaceIngress;
     const progress = rollout.results[member.runnerId]?.state;
     const assignment = rollout.assignments[member.runnerId];
     return other && other.bindingRevision === member.bindingRevision && currentObservation(other, now) &&
-      (protectIngress ? peerIngress?.revision === ingress.revision && peerIngress.https === 'verified' :
-        other.proxy.state === 'verified') && progress !== 'applying' &&
+      (recovering ? other.proxy.state === 'verified' && managed.runners[member.runnerId]?.receipt.state === 'ready' :
+        peerIngress?.revision === ingress.revision && peerIngress.https === 'verified') && progress !== 'applying' &&
       (!assignment || Date.parse(assignment.expiresAt) <= now ||
         progress === 'verified' || progress === 'rolled_back' || progress === 'blocked');
   });
+  if (peersReady) return recovering ? { recoveryIngressRevision: ingress.revision } : {};
 }
 
 export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
@@ -330,7 +339,8 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
       !observed || observed.bindingRevision !== row.receipt.bindingRevision || releaseMatches(rollout.desired, observed)) return;
   const result = rollout.results[runnerId];
   if (result?.state === 'blocked' || result?.state === 'rolled_back') return;
-  if (result?.state !== 'applying' && !gatewayCanUpdate(fleet, managed, rollout, runnerId, now)) return;
+  const eligibility = result?.state === 'applying' ? {} : gatewayUpdateEligibility(fleet, managed, rollout, runnerId, now);
+  if (!eligibility) return;
   const generation = rollout.retryGeneration?.[runnerId] ?? rollout.generation;
   const previous = rollout.assignments[runnerId];
   if (previous?.generation === generation && previous.bindingRevision === row.receipt.bindingRevision && Date.parse(previous.expiresAt) > now) return previous;
@@ -343,6 +353,7 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
   const assignment: Assignment = { id: randomUUID(), fleetId: fleet.id, runnerId, bindingRevision: row.receipt.bindingRevision,
     generation, desiredRelease: rollout.desired.release, nativePackage,
     previousArtifactDigest: observed.artifactDigest, expiresAt: stamp(now + 15 * 60_000) };
+  if (eligibility.recoveryIngressRevision !== undefined) rollout.recoveryIngressRevision = eligibility.recoveryIngressRevision;
   rollout.assignments[runnerId] = assignment;
   delete rollout.results[runnerId];
   return assignment;
@@ -392,7 +403,7 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
       result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
         result ? [] : ['draining', 'blocked'];
     if (!replay && !permitted.includes(update.state)) return failure.conflict;
-    if (!replay && update.state === 'applying' && !gatewayCanUpdate(fleet, managed, rollout!, runnerId, now)) return failure.conflict;
+    if (!replay && update.state === 'applying' && !gatewayUpdateEligibility(fleet, managed, rollout!, runnerId, now)) return failure.conflict;
     if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
       !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
       return failure.conflict;

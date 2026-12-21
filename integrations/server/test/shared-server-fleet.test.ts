@@ -124,9 +124,10 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   for (const member of members) {
     assert.equal(fleetPeerConfiguration(fleet, state, member, instant)?.workspaceIngress?.floating?.address, '10.0.0.50');
   }
-  const unservedState = structuredClone(state);
-  const unservedFleet = unservedState.sharedFleet!;
-  assert.ok(activateFleetRelease(unservedFleet, next, unservedFleet.revision));
+  const floatingNext = { ...next, workspaceFeatures: rollout.desired.workspaceFeatures };
+  let unservedState = structuredClone(state);
+  let unservedFleet = unservedState.sharedFleet!;
+  assert.ok(activateFleetRelease(unservedFleet, floatingNext, unservedFleet.revision));
   const [first, second, third] = members;
   const thirdObservation = unservedFleet.observations[third]!;
   unservedFleet.observations[third] = { ...thirdObservation, observedAt: new Date(instant - 90_000).toISOString() };
@@ -135,13 +136,40 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   const assignment = issueFleetUpdate(unservedFleet, unservedState, first, instant);
   assert.ok(assignment);
   assert.equal(issueFleetUpdate(unservedFleet, unservedState, second, instant), undefined);
-  for (const [index, phase] of (['draining', 'applying', 'verified'] as const).entries()) {
-    const report = observation(phase === 'verified' ? next : previous, instant);
-    assert.equal(observeFleetRunner(unservedFleet, unservedState, first, { ...report, update: {
-      assignmentId: assignment.id, generation: assignment.generation, sequence: index + 1, state: phase,
-    } }, false, instant).status, 200);
+  function completeUpdate(update: NonNullable<ReturnType<typeof issueFleetUpdate>>) {
+    for (const [index, phase] of (['draining', 'applying', 'verified'] as const).entries()) {
+      const report = observation(phase === 'verified' ? floatingNext : previous, instant);
+      assert.equal(observeFleetRunner(unservedFleet, unservedState, update.runnerId, { ...report, update: {
+        assignmentId: update.id, generation: update.generation, sequence: index + 1, state: phase,
+      } }, false, instant).status, 200);
+    }
   }
-  assert.ok(issueFleetUpdate(unservedFleet, unservedState, second, instant));
+  completeUpdate(assignment);
+  const upgraded = unservedFleet.observations[first]!;
+  assert.equal(observeFleetRunner(unservedFleet, unservedState, first, { ...upgraded, proxy: { ...upgraded.proxy,
+    workspaceIngress: { revision, dns: 'verified', https: 'verified', floating: {
+      state: 'active', routesRevision: revision, leafDigest: digest('a'), ownershipEpoch: 1,
+    } },
+  } }, false, instant).status, 200);
+  assert.equal(projectWorkspaceIngress(unservedFleet, unservedState, instant, true)?.failover?.activeRunnerId, first);
+  unservedState = JSON.parse(JSON.stringify(unservedState)) as typeof unservedState;
+  unservedFleet = unservedState.sharedFleet!;
+  const secondAssignment = issueFleetUpdate(unservedFleet, unservedState, second, instant);
+  assert.ok(secondAssignment);
+  assert.equal(issueFleetUpdate(unservedFleet, unservedState, third, instant), undefined);
+  completeUpdate(secondAssignment);
+  const waiting = unservedFleet.observations[third]!;
+  assert.equal(observeFleetRunner(unservedFleet, unservedState, third, { ...waiting, proxy: { ...waiting.proxy,
+    workspaceIngress: { revision, dns: 'verified', https: 'verified', floating: {
+      state: 'active', routesRevision: revision, leafDigest: digest('a'), ownershipEpoch: 2,
+    } },
+  } }, false, instant).status, 200);
+  assert.equal(issueFleetUpdate(unservedFleet, unservedState, third, instant), undefined);
+  assert.equal(observeFleetRunner(unservedFleet, unservedState, third, waiting, false, instant).status, 200);
+  const thirdAssignment = issueFleetUpdate(unservedFleet, unservedState, third, instant);
+  assert.ok(thirdAssignment);
+  completeUpdate(thirdAssignment);
+  assert.equal(projectWorkspaceIngress(unservedFleet, unservedState, instant, true)?.failover?.activeRunnerId, first);
 
   const degradedState = structuredClone(state);
   const degradedFleet = degradedState.sharedFleet!;

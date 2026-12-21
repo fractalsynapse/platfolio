@@ -305,8 +305,11 @@ recovery, including when the local server hosts the issuing spoke.
 
 A floating endpoint that has never served traffic can take a recovery release
 one runner at a time if it has no active gateway or workloads and both other
-members report healthy local proxies. An endpoint that has served traffic
-requires two peers with verified ingress TLS during an update.
+members report healthy local proxies. Bind that recovery to the reviewed
+ingress revision. If a gateway becomes active during the rollout, keep it in
+service while the other runners finish their upgrades. Established endpoints
+and fleets with active workloads require two peers with verified ingress TLS
+during an update.
 
 Each fleet has one desired release for the runner, even when several
 installations submit work. Joining a fleet and changing a consumer's

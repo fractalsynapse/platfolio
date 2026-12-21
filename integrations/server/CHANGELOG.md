@@ -1,8 +1,9 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.11
 
 - Let a fleet recover an unserved floating endpoint through a serial runner upgrade while both peers report healthy local proxies.
+- Keep the first active gateway in service while the rest of that recovery rollout upgrades.
 
 ## 0.13.10
 
