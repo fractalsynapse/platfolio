@@ -1,6 +1,6 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.13
 
 - Preserve the reviewed gateway quorum while a member's proxy is checking readiness. Withdraw its workload routes until it recovers.
 
