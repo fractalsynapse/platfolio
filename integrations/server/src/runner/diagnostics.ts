@@ -1,5 +1,5 @@
 import { createServer, request } from 'node:http';
-import { chmod, chown, lstat, mkdir, readFile, unlink } from 'node:fs/promises';
+import { chmod, chown, lstat, mkdir, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { jsonFile, paths } from './config.ts';
@@ -12,11 +12,25 @@ const observationPath = '/var/lib/platfolio-server-runner/diagnostics.json';
 const maxPayload = 262144;
 
 type Heartbeat = Pick<Model['ServerRunnerProfileHeartbeat'], 'tls' | 'preflight' | 'capacity'>;
-export type LocalJob = { id: string; installationId: string; teamId: string; placementId: string; state: 'applying' | 'retained' };
+export const workspaceJobBlockers = {
+  installer_verification_failed: 'The runner could not fetch or verify the reviewed workspace installer.',
+  workspace_preparation_failed: 'The runner could not prepare the local workspace files.',
+  compose_output_limit: 'Docker Compose exceeded the runner’s output limit while applying the workspace.',
+  compose_apply_failed: 'Docker Compose could not start or update the reviewed services.',
+  workspace_verification_failed: 'The runner could not verify the workspace services and HTTPS routes.',
+  workspace_reconciliation_pending: 'The runner is waiting to verify the existing placement.',
+} as const;
+type WorkspacePhase = 'installer' | 'prepare' | 'compose' | 'verify' | 'reconcile' | 'complete';
+type WorkspaceJobBlocker = keyof typeof workspaceJobBlockers;
+type JobIdentity = { id: string; installationId: string; teamId: string; placementId: string };
+export type LocalJob = JobIdentity & { kind?: 'app'; state: 'applying' | 'retained' };
+export type WorkspaceJob = JobIdentity & { kind: 'workspace'; state: 'applying' | 'retained' | 'blocked';
+  phase: WorkspacePhase; observedAt: string;
+  blocker?: WorkspaceJobBlocker };
 type LocalCertificate = { hostname: string; state: Heartbeat['tls']['state']; checkedAt: string; validUntil?: string; fingerprint?: string };
 type LocalObservation = { observedAt: string; state: Model['ServerRunnerProfileReceipt']['state']; hostname: string;
   checks: Heartbeat['preflight']; capacity: Heartbeat['capacity']; certificate: LocalCertificate };
-type DiagnosticEvent = { observedAt: string; service: 'runner' | 'proxy' | 'updater'; code: string };
+type DiagnosticEvent = { observedAt: string; service: 'runner' | 'proxy' | 'updater'; code: string; operationId?: string };
 type LocalOwner = { installationId: string; role: 'hub' | 'spoke'; teamId: string; api: string; site?: string; runnerId?: string; fleetId?: string };
 export type RunnerDiagnostics = {
   owner: LocalOwner;
@@ -24,7 +38,7 @@ export type RunnerDiagnostics = {
   observed?: LocalObservation;
   proxy?: { state: Model['SharedServerFleetProxyObservation']['state']; observedAt: string; imageDigest: string };
   update?: { installedVersion: string; artifactDigest: string; state: string; desiredVersion?: string; assignmentId?: string };
-  jobs: LocalJob[];
+  jobs: (LocalJob | WorkspaceJob)[];
   events: DiagnosticEvent[];
 };
 
@@ -43,6 +57,40 @@ async function optionalJson<T>(path: string) {
   });
 }
 
+const workspaceJobFile = 'workspace-job.json';
+const placementPattern = /^[a-f0-9-]{36}$/;
+
+export async function recordWorkspaceJob(directory: string, job: WorkspaceJob) {
+  await jsonFile(join(directory, workspaceJobFile), job);
+}
+
+export function readWorkspaceJob(directory: string) {
+  return optionalJson<WorkspaceJob>(join(directory, workspaceJobFile));
+}
+
+/** The local observer receives the sanitized journal, never Compose files or raw command output. */
+export async function listWorkspaceJobs(root: string) {
+  const directories = await readdir(root, { withFileTypes: true });
+  const jobs: WorkspaceJob[] = [];
+  for (const directory of directories) {
+    if (!directory.isDirectory() || !placementPattern.test(directory.name)) continue;
+    const saved = await readWorkspaceJob(join(root, directory.name)).catch(() => undefined);
+    if (!saved) continue;
+    const { id, installationId, teamId, placementId, state, phase, observedAt, blocker } = saved;
+    jobs.push({ id, installationId, teamId, placementId, state, kind: 'workspace', phase, observedAt,
+      ...(blocker && Object.hasOwn(workspaceJobBlockers, blocker) ? { blocker } : {}) });
+  }
+  return jobs.sort((a, b) => b.observedAt.localeCompare(a.observedAt)).slice(0, 200);
+}
+
+export function workspaceJobFailure(phase: WorkspacePhase, error: unknown): WorkspaceJobBlocker {
+  if (phase === 'compose') return (error as NodeJS.ErrnoException | undefined)?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
+    ? 'compose_output_limit' : 'compose_apply_failed';
+  if (phase === 'installer') return 'installer_verification_failed';
+  if (phase === 'prepare') return 'workspace_preparation_failed';
+  return phase === 'reconcile' ? 'workspace_reconciliation_pending' : 'workspace_verification_failed';
+}
+
 function updateSummary(state?: FleetUpdaterState): RunnerDiagnostics['update'] {
   if (!state) return;
   const target = state.intent?.assignment ?? state.outcome?.assignment;
@@ -52,7 +100,7 @@ function updateSummary(state?: FleetUpdaterState): RunnerDiagnostics['update'] {
 }
 
 export async function listenRunnerDiagnostics(owner: LocalOwner, readProxy: () => Model['SharedServerFleetProxyObservation'] | undefined,
-  listJobs: () => Promise<LocalJob[]>) {
+  listJobs: () => Promise<RunnerDiagnostics['jobs']>) {
   const gid = Number((await execute('/usr/bin/getent', ['group', 'platfolio-runner-observer'], { timeout: 3000 })).stdout.split(':')[2]);
   if (!Number.isSafeInteger(gid) || gid <= 0) throw new Error('Runner observer group is unavailable');
   await mkdir(socketDirectory, { mode: 0o750, recursive: true });
@@ -81,7 +129,10 @@ export async function listenRunnerDiagnostics(owner: LocalOwner, readProxy: () =
       observed?.observedAt ?? observedAt);
     collect('proxy', proxy?.state ?? 'awaiting_proxy', proxy?.observedAt ?? observedAt);
     collect('updater', update?.state ?? 'awaiting_update_state', observedAt);
-    return { owner, runnerVersion, jobs, events: [...events], ...(observed ? { observed } : {}), ...(update ? { update } : {}),
+    const jobEvents: DiagnosticEvent[] = jobs.flatMap(job => job.kind === 'workspace' && job.blocker ?
+      [{ service: 'runner', code: job.blocker, observedAt: job.observedAt, operationId: job.id }] : []);
+    const recent = [...events, ...jobEvents].sort((a, b) => a.observedAt.localeCompare(b.observedAt)).slice(-200);
+    return { owner, runnerVersion, jobs, events: recent, ...(observed ? { observed } : {}), ...(update ? { update } : {}),
       ...(proxy ? { proxy: { state: proxy.state, observedAt: proxy.observedAt, imageDigest: proxy.imageDigest } } : {}) };
   }
   const server = createServer({ requestTimeout: 4000, maxHeaderSize: 2048 }, async (req, res) => {

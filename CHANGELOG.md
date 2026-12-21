@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Server workspace launches and diagnostics
+
+Cold workspace launches use quiet image pulls. The runner CLI shows the deployment
+phase, first blocker, and affected operation without exposing provider output.
+
 ### Fixed — First-time floating gateway recovery
 
 A fleet can upgrade one runner at a time to recover a floating endpoint that
