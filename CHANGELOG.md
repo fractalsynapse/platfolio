@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — First-time floating gateway recovery
+
+A fleet can upgrade one runner at a time to recover a floating endpoint that
+has never served traffic, when both peers report healthy local proxies.
+
 ### Fixed — Shared wildcard certificates on Server runners
 
 The native runner uses Bun 1.5.0 to refresh gateway peer TLS and share the
