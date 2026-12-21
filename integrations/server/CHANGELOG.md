@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Let a fleet recover an unserved floating endpoint through a serial runner upgrade while both peers report healthy local proxies.
+
 ## 0.13.10
 
 - Build the runner and CLI with Bun 1.5.0 so gateway peers can refresh TLS and receive the fleet wildcard certificate. Retain the x86-64 baseline target for older Xeons.

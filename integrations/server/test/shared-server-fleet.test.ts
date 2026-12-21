@@ -86,7 +86,7 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   } };
   const rollout = fleet.rollouts[fleet.desiredRolloutId!]!;
   rollout.desired = { ...rollout.desired, workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'] };
-  const members = [runnerId, randomUUID(), randomUUID()];
+  const members = [runnerId, randomUUID(), randomUUID()] as const;
   const instant = Date.now();
   const runner = state.runners[runnerId]!;
   const fixture = await mkdtemp(join(tmpdir(), 'platfolio-floating-ingress-'));
@@ -124,6 +124,31 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   for (const member of members) {
     assert.equal(fleetPeerConfiguration(fleet, state, member, instant)?.workspaceIngress?.floating?.address, '10.0.0.50');
   }
+  const unservedState = structuredClone(state);
+  const unservedFleet = unservedState.sharedFleet!;
+  assert.ok(activateFleetRelease(unservedFleet, next, unservedFleet.revision));
+  const [first, second, third] = members;
+  const thirdObservation = unservedFleet.observations[third]!;
+  unservedFleet.observations[third] = { ...thirdObservation, observedAt: new Date(instant - 90_000).toISOString() };
+  assert.equal(issueFleetUpdate(unservedFleet, unservedState, first, instant), undefined);
+  unservedFleet.observations[third] = thirdObservation;
+  const assignment = issueFleetUpdate(unservedFleet, unservedState, first, instant);
+  assert.ok(assignment);
+  assert.equal(issueFleetUpdate(unservedFleet, unservedState, second, instant), undefined);
+  for (const [index, phase] of (['draining', 'applying', 'verified'] as const).entries()) {
+    const report = observation(phase === 'verified' ? next : previous, instant);
+    assert.equal(observeFleetRunner(unservedFleet, unservedState, first, { ...report, update: {
+      assignmentId: assignment.id, generation: assignment.generation, sequence: index + 1, state: phase,
+    } }, false, instant).status, 200);
+  }
+  assert.ok(issueFleetUpdate(unservedFleet, unservedState, second, instant));
+
+  const degradedState = structuredClone(state);
+  const degradedFleet = degradedState.sharedFleet!;
+  degradedFleet.workspaceIngress!.lastVerifiedAt = instant;
+  assert.ok(activateFleetRelease(degradedFleet, next, degradedFleet.revision));
+  assert.equal(issueFleetUpdate(degradedFleet, degradedState, first, instant), undefined);
+
   function report(runner: string, stateName: 'active' | 'standby_ready', epoch?: number) {
     const prior = fleet.observations[runner]!;
     const ingress = { revision, dns: stateName === 'active' ? 'verified' : 'pending', https: 'verified',

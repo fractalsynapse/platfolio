@@ -297,16 +297,26 @@ export function activateFleetRelease(fleet: SharedServerFleetJournal, desired: R
   return rollout;
 }
 
-function gatewayCanUpdate(fleet: SharedServerFleetJournal, rollout: NonNullable<ReturnType<typeof activeRollout>>, runnerId: string, now: number) {
-  const gateways = fleet.workspaceIngress?.floating?.members;
-  if (!gateways?.some(member => member.runnerId === runnerId)) return true;
+function gatewayCanUpdate(fleet: SharedServerFleetJournal, managed: ManagedServerRunners,
+  rollout: NonNullable<ReturnType<typeof activeRollout>>, runnerId: string, now: number) {
+  const ingress = fleet.workspaceIngress;
+  const gateways = ingress?.floating?.members;
+  if (!ingress || !gateways?.some(member => member.runnerId === runnerId)) return true;
+  // A first-time certificate handoff may require the very release waiting for assignment.
+  const protectIngress = ingress.lastVerifiedAt !== undefined ||
+    Object.values(managed.rollouts).some(previous => previous.targets.some(({ target, state }) =>
+      target.workspaceIngressRevision !== undefined && state === 'ready')) ||
+    gateways.some(member => fleet.observations[member.runnerId]?.proxy.workspaceIngress?.floating?.state === 'active') ||
+    [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
+      !placement.released && !placement.cancelled && (placement.verified || placement.attempt?.started)));
   return gateways.filter(member => member.runnerId !== runnerId).every(member => {
     const other = fleet.observations[member.runnerId];
+    const peerIngress = other?.proxy.workspaceIngress;
     const progress = rollout.results[member.runnerId]?.state;
     const assignment = rollout.assignments[member.runnerId];
     return other && other.bindingRevision === member.bindingRevision && currentObservation(other, now) &&
-      other.proxy.workspaceIngress?.revision === fleet.workspaceIngress?.revision &&
-      other.proxy.workspaceIngress?.https === 'verified' && progress !== 'applying' &&
+      (protectIngress ? peerIngress?.revision === ingress.revision && peerIngress.https === 'verified' :
+        other.proxy.state === 'verified') && progress !== 'applying' &&
       (!assignment || Date.parse(assignment.expiresAt) <= now ||
         progress === 'verified' || progress === 'rolled_back' || progress === 'blocked');
   });
@@ -320,7 +330,7 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
       !observed || observed.bindingRevision !== row.receipt.bindingRevision || releaseMatches(rollout.desired, observed)) return;
   const result = rollout.results[runnerId];
   if (result?.state === 'blocked' || result?.state === 'rolled_back') return;
-  if (result?.state !== 'applying' && !gatewayCanUpdate(fleet, rollout, runnerId, now)) return;
+  if (result?.state !== 'applying' && !gatewayCanUpdate(fleet, managed, rollout, runnerId, now)) return;
   const generation = rollout.retryGeneration?.[runnerId] ?? rollout.generation;
   const previous = rollout.assignments[runnerId];
   if (previous?.generation === generation && previous.bindingRevision === row.receipt.bindingRevision && Date.parse(previous.expiresAt) > now) return previous;
@@ -382,7 +392,7 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
       result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
         result ? [] : ['draining', 'blocked'];
     if (!replay && !permitted.includes(update.state)) return failure.conflict;
-    if (!replay && update.state === 'applying' && !gatewayCanUpdate(fleet, rollout!, runnerId, now)) return failure.conflict;
+    if (!replay && update.state === 'applying' && !gatewayCanUpdate(fleet, managed, rollout!, runnerId, now)) return failure.conflict;
     if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
       !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
       return failure.conflict;

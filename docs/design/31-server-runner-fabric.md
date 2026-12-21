@@ -303,6 +303,11 @@ restores the verified previous package and reports the blocker. Preserve
 the proxy project, routes, certificates and workload state during that
 recovery, including when the local server hosts the issuing spoke.
 
+A floating endpoint that has never served traffic can take a recovery release
+one runner at a time if it has no active gateway or workloads and both other
+members report healthy local proxies. An endpoint that has served traffic
+requires two peers with verified ingress TLS during an update.
+
 Each fleet has one desired release for the runner, even when several
 installations submit work. Joining a fleet and changing a consumer's
 Marketplace integration must check compatibility with that release. The
