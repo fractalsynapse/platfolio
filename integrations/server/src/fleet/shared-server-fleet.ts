@@ -451,9 +451,15 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
   Model['SharedServerFleetRouteConfiguration'] | undefined {
   const recipient = managed.runners[runnerId];
   if (!recipient?.receipt.bindingRevision || recipient.receipt.state !== 'ready') return;
+  // The signed directory uses one fleet-wide revision. Retain a reviewed
+  // quorum identity for every recipient while its proxy checks readiness.
+  const quorumMembers = fleet.workspaceIngress?.floating?.members;
   const approvedPeers = Object.values(fleet.observations).flatMap(({ peer }) => {
     const row = peer && managed.runners[peer.runnerId];
-    return peer && row?.receipt.bindingRevision && row.receipt.state === 'ready' &&
+    if (!peer || !row?.receipt.bindingRevision) return [];
+    const reviewedGatewayChecking = row.receipt.state === 'checking' && quorumMembers?.some(member =>
+      member.runnerId === peer.runnerId && member.bindingRevision === row.receipt.bindingRevision);
+    return (row.receipt.state === 'ready' || reviewedGatewayChecking) &&
       verifiedFleetPeer(peer, { runnerId: row.receipt.runnerId, bindingRevision: row.receipt.bindingRevision,
         privateAddress: row.target.privateAddress }, now) ? [peer] : [];
   });
@@ -470,7 +476,7 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
     const peer = endpoints.get(lease.runnerId);
     const host = managed.runners[lease.runnerId];
     const endpoint = peer && readFleetPeer(peer, now);
-    if (!peer || !host || !endpoint || lease.bindingRevision !== peer.bindingRevision) return [];
+    if (!peer || host?.receipt.state !== 'ready' || !endpoint || lease.bindingRevision !== peer.bindingRevision) return [];
     const recipe = fleet.workloadOperations?.[lease.operationId]?.execution?.recipe;
     const origins = placement.workspace?.origins[lease.runnerId];
     const hosts = origins ? Object.values(origins).map(origin => new URL(origin).hostname) :

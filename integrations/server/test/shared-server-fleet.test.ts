@@ -87,7 +87,6 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   const rollout = fleet.rollouts[fleet.desiredRolloutId!]!;
   rollout.desired = { ...rollout.desired, workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'] };
   const members = [runnerId, randomUUID(), randomUUID()] as const;
-  const instant = Date.now();
   const runner = state.runners[runnerId]!;
   const fixture = await mkdtemp(join(tmpdir(), 'platfolio-floating-ingress-'));
   t.after(() => rm(fixture, { recursive: true, force: true }));
@@ -108,9 +107,11 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
     const leaf = new X509Certificate(await readFile(certificateFile));
     const peer = { runnerId: id, bindingRevision: 1, endpoint: 'https://' + privateAddress + ':' + fleetPeerPort,
       serverName, certificate: leaf.raw.toString('base64') };
-    assert.equal(observeFleetRunner(fleet, state, id, { ...observation(previous, instant), peer,
-      ingressNetwork: { address: privateAddress, prefixLength: 24 } }, false, instant).status, 200);
+    const observedAt = Date.now();
+    assert.equal(observeFleetRunner(fleet, state, id, { ...observation(previous, observedAt), peer,
+      ingressNetwork: { address: privateAddress, prefixLength: 24 } }, false, observedAt).status, 200);
   }
+  const instant = Date.now();
   const intent = { action: 'configure_ingress', expectedRevision: fleet.revision,
     workspaceIngress: { workspaceDomain: 'fleet.example.test', floatingAddress: '10.0.0.50' } } as const;
   const id = randomUUID();
@@ -124,11 +125,31 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   for (const member of members) {
     assert.equal(fleetPeerConfiguration(fleet, state, member, instant)?.workspaceIngress?.floating?.address, '10.0.0.50');
   }
+  const [first, second, third] = members;
+  const failedProxyState = structuredClone(state);
+  const failedProxyFleet = failedProxyState.sharedFleet!;
+  const readyDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, second, instant)!;
+  assert.equal(readyDirectory.approvedPeers?.length, 3);
+  failedProxyState.runners[first]!.receipt.state = 'checking';
+  const degradedDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, second, instant)!;
+  assert.deepEqual(degradedDirectory.approvedPeers, readyDirectory.approvedPeers);
+  assert.equal(degradedDirectory.revision, readyDirectory.revision);
+  const backendId = randomUUID();
+  const backend = structuredClone(failedProxyState.runners[third]!);
+  backend.receipt.runnerId = backendId;
+  failedProxyState.runners[backendId] = backend;
+  const backendDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, backendId, instant)!;
+  assert.deepEqual(backendDirectory.approvedPeers, readyDirectory.approvedPeers);
+  assert.equal(backendDirectory.revision, readyDirectory.revision);
+  assert.notEqual(projectFleetServer(failedProxyFleet, failedProxyState, first, instant)?.state, 'ready');
+  failedProxyState.runners[first]!.receipt.state = 'revoked';
+  const revokedDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, second, instant)!;
+  assert.equal(revokedDirectory.approvedPeers?.length, 2);
+  assert.equal(revokedDirectory.revision, readyDirectory.revision + 1);
   const floatingNext = { ...next, workspaceFeatures: rollout.desired.workspaceFeatures };
   let unservedState = structuredClone(state);
   let unservedFleet = unservedState.sharedFleet!;
   assert.ok(activateFleetRelease(unservedFleet, floatingNext, unservedFleet.revision));
-  const [first, second, third] = members;
   const thirdObservation = unservedFleet.observations[third]!;
   unservedFleet.observations[third] = { ...thirdObservation, observedAt: new Date(instant - 90_000).toISOString() };
   assert.equal(issueFleetUpdate(unservedFleet, unservedState, first, instant), undefined);
