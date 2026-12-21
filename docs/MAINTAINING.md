@@ -790,6 +790,12 @@ administrators can grant read-only diagnostics to an operator account using
 the `platfolio-runner-observer` group. Fleet access changes continue through
 the owning and receiving installations’ approval pages.
 
+For a workspace deployment, run `platfolio runner jobs list --json` or
+`platfolio runner jobs show <operation-id> --json` on the assigned runner.
+Use the operation or placement ID from the hub. The output includes the latest
+local phase and a failure code. `platfolio runner logs --service runner --json`
+includes retained workspace failure events.
+
 SSH app deployments are retired. Keep existing Compose projects and recovery
 records in place until the owner reviews their migration to the fleet.
 

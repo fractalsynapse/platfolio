@@ -1,5 +1,6 @@
 import { lookup } from 'node:dns/promises';
-import { listenRunnerDiagnostics, type LocalJob } from './diagnostics.ts';
+import { listenRunnerDiagnostics, listWorkspaceJobs, readWorkspaceJob, recordWorkspaceJob, workspaceJobFailure,
+  type LocalJob, type WorkspaceJob } from './diagnostics.ts';
 import { fleetAppHostname } from '../fleet/app-recipe.ts';
 import { listRetainedFleetJobs, readActiveFleetApps } from './app-execution.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
@@ -124,6 +125,16 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
   let renewal: Promise<unknown> | undefined;
   let timer: ReturnType<typeof setInterval> | undefined;
   let started = false;
+  let phase: WorkspaceJob['phase'] = 'prepare';
+  const savedJob = job.lease.mode === 'reconcile' ? await readWorkspaceJob(location).catch(() => undefined) : undefined;
+  const priorFailure = savedJob?.id === job.operationId ? savedJob : undefined;
+  function saveJob(state: WorkspaceJob['state'], blocker?: WorkspaceJob['blocker'], reportedPhase = phase) {
+    return recordWorkspaceJob(location, { kind: 'workspace', id: job.operationId, installationId: job.scope.hubId,
+      teamId: job.scope.teamId, placementId: job.reviewed.placement.placementId, state, phase: reportedPhase,
+      observedAt: new Date().toISOString(), ...(blocker ? { blocker } : {}) }).catch(() => {
+      console.error('Workspace diagnostics could not be saved: ' + job.operationId);
+    });
+  }
   let reports = Promise.resolve();
   function report(phase: Report['phase'], extra?: Partial<Report>) {
     const pending = reports.then(async () => {
@@ -143,6 +154,7 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
   }
   try {
     if (job.lease.mode === 'reconcile') {
+      phase = 'reconcile';
       const record = active?.installerDigest === job.reviewed.installer.installerDigest ? active : previous?.jobId === job.id ? previous.record : undefined;
       if (record) Object.assign(destinations, await localDestinations(location, project, record, fence.signal).catch(() => ({})));
       const attested = Boolean(job.reviewed.installer.provenance);
@@ -165,12 +177,19 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
         await jsonFile(activeFile, record);
         await report('reconciled', { reconciled: 'candidate_release', observed: observed(job, record),
           ...(record.checkpoint ? { recoveryPoint: record.checkpoint } : {}) });
+        await saveJob('retained', undefined, 'complete');
       } else {
         const untouched = !previous || previous.jobId !== job.id || previous.stage === 'preparing';
         const expected = active && active.bundle.release === job.expected?.releaseId && await verifyLocal(location, project, active, fence.signal);
-        await report('reconciled', { reconciled: untouched && expected ? 'expected_release' :
-          untouched && !active && job.reviewed.action === 'launch' ? 'no_effect' : 'uncertain',
+        const reconciled = untouched && expected ? 'expected_release' :
+          untouched && !active && job.reviewed.action === 'launch' ? 'no_effect' : 'uncertain';
+        await report('reconciled', { reconciled,
           ...(untouched && expected && active ? { observed: observed(job, active) } : {}) });
+        if (previous || savedJob) {
+          if (reconciled === 'uncertain') {
+            await saveJob('blocked', priorFailure?.blocker ?? 'workspace_reconciliation_pending', priorFailure?.phase);
+          } else await saveJob('retained');
+        }
       }
       return;
     }
@@ -187,9 +206,13 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
       throw new Error('Local installation no longer matches the reviewed release');
     }
     if (active && !await verifyLocal(location, project, active, fence.signal)) throw new Error('Reconcile the original services before applying');
+    phase = 'installer';
+    await saveJob('applying');
     const bundle = await fetchSpokeBundle(job.reviewed.installer, settings, contract);
     const next: LocalRecord = { bundle, installerDigest: job.reviewed.installer.installerDigest,
       profileDigest: job.reviewed.installer.profileDigest, origins: job.reviewed.origins };
+    phase = 'prepare';
+    await saveJob('applying');
     await jsonFile(attemptFile, { jobId: job.id, stage: 'preparing', record: next });
     const secrets = await localSpokeSecrets(location, job.reviewed.action === 'launch');
     // Verify the rollback archive before capturing or stopping any running service.
@@ -203,7 +226,11 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     }
     fence.signal.throwIfAborted();
     await jsonFile(join(location, 'compose.json'), serverCompose(bundle, job, settings, secrets));
-    await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
+    phase = 'compose';
+    await saveJob('applying');
+    await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--quiet-pull', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
+    phase = 'verify';
+    await saveJob('applying');
     Object.assign(destinations, await localDestinations(location, project, next, fence.signal));
     await refreshProxy?.();
     let backendReady = !job.reviewed.installer.provenance;
@@ -217,18 +244,22 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
         await stopRenewals();
         fence.signal.throwIfAborted();
         await report('succeeded', { observed: observed(job, next), ...(next.checkpoint ? { recoveryPoint: next.checkpoint } : {}) });
+        await saveJob('retained', undefined, 'complete');
         await unlink(attemptFile);
         return;
       }
       await delay(5000, undefined, { signal: fence.signal });
     }
     throw new Error('The deployed services did not verify');
-  } catch {
+  } catch (error) {
     await stopRenewals();
     if (started && !fence.signal.aborted) await report('failed', { failure: 'provider_state_uncertain' }).catch(() => {});
+    if (started || savedJob || previous) await saveJob('blocked', priorFailure?.blocker ?? workspaceJobFailure(phase, error),
+      priorFailure?.blocker ? priorFailure.phase : phase);
     // Keep the private local journal for reconciliation and omit potentially sensitive provider errors.
     console.error('Server job needs reconciliation: ' + job.id);
   } finally { await stopRenewals(); }
+
 }
 
 async function envelope(request: IncomingMessage, limit = 131072) {
@@ -473,8 +504,9 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     api: config.settings.api, site: config.settings.hub, ...(runnerId ? { runnerId } : {}), ...(fleetId ? { fleetId } : {}) },
   readProxy, async () => {
     const active = activeJob();
-    const jobs = await listRetainedFleetJobs(apps);
-    return active ? [active, ...jobs.filter(job => job.id !== active.id)] : jobs;
+    const [workspaces, appsJobs] = await Promise.all([listWorkspaceJobs(paths.engine), listRetainedFleetJobs(apps)]);
+    const jobs = [...workspaces, ...appsJobs];
+    return active && !jobs.some(job => job.id === active.id) ? [active, ...jobs] : jobs;
   }).catch(() => console.error('The read-only runner diagnostics channel is unavailable'));
   if (proxy) {
     const restore = () => void proxy.refresh().catch(() => undefined);
