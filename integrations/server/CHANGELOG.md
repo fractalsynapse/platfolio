@@ -1,6 +1,6 @@
 # @platfolio/server changes
 
-## Unreleased
+## 0.13.15
 
 - Use quiet image pulls to keep progress output from interrupting cold workspace deployments.
 - Show workspace deployment phases and sanitized failures in the runner CLI by operation or placement ID.
