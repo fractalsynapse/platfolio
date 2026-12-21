@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Preserve the reviewed gateway quorum while a member's proxy is checking readiness. Withdraw its workload routes until it recovers.
+
 ## 0.13.12
 
 - Start Keepalived inside the runner's restricted filesystem and report standby readiness only after it confirms the backup role.
