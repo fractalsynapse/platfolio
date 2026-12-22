@@ -29,6 +29,8 @@ import { bindGithubMarketplaceRuntime } from '../../control-plane/src/github-mar
 import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
 import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { stagingArtifactReader } from '../../../packages/integration-marketplace/src/staging-artifact-read.ts';
+import { configuredStagingCandidates, stagingCandidatePolicy } from '../../../packages/integration-marketplace/src/staging-candidate.ts';
 import { githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
 import { productCapabilities } from './gateway-capabilities.ts';
 import { createProductMcp } from './product-mcp.ts';
@@ -39,6 +41,7 @@ import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
+import { withStagingArtifactTimeout } from './staging-artifact-http.ts';
 import { validateAgainst, validateResponse } from '@platfolio/api-contract';
 import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
@@ -69,6 +72,7 @@ import { bindWorkspaceLaunch } from './workspace-launch.ts';
 import { bindManagedWorkspaceUpdates } from './managed-workspace-updates.ts';
 import { bindWorkspaceUpdateAvailability } from './workspace-update-availability.ts';
 import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
+import { bindLocalServerOwnerSetup } from './server-owner-setup.ts';
 import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
@@ -231,13 +235,34 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The runtime integration runner configuration is invalid.');
         }
       }
+      let nativeArtifactRequest = fetchKeys;
+      const stagingCandidates = (() => {
+        const input = env.PLATFOLIO_STAGING_INTEGRATION_POLICY;
+        if (installation.role !== 'hub' || !input) return;
+        try {
+          const policy = stagingCandidatePolicy.parse(JSON.parse(input));
+          if (policy.apiOrigin !== apiOrigin || policy.installationId !== id) return;
+          const publishers = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP)?.publishers;
+          if (!publishers || publishers[0]?.id === policy.nativePublisherKeyId ||
+              !publishers.slice(1).some(publisher => publisher.id === policy.nativePublisherKeyId &&
+                new URL(publisher.origin).href.replace(/\/$/, '') === policy.artifactBase.replace(/\/$/, ''))) {
+            context.logger.warn('The staging candidate requires a dedicated native publisher for its artifact origin.');
+            return;
+          }
+          nativeArtifactRequest = stagingArtifactReader(policy.artifactBase,
+            env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY, env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY, fetchKeys);
+          return configuredStagingCandidates(policy, nativeArtifactRequest);
+        } catch {
+          context.logger.warn('The staging integration candidate policy is invalid.');
+        }
+      })();
       const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
         ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(), ...(customer ? {
           'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
-          artifact => acceptsProductContribution(artifact.evidence.manifest)) : undefined;
+          artifact => acceptsProductContribution(artifact.evidence.manifest), stagingCandidates?.allows) : undefined;
       const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const exchange = worker ? async (input: MarketplaceExtensionRequest) => {
         const outcome = await worker.call('marketplace-extension-bridge', input);
@@ -425,7 +450,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const nativeRunnerTrust = (() => {
         try {
           const trust = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
-          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, fetchKeys) };
+          if (trust) return { publishers: trust.publishers,
+            verify: verifyRunnerPublishers(trust.publishers, nativeArtifactRequest, stagingCandidates?.publisherKeyId) };
         } catch {
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
@@ -451,8 +477,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const member = await context.store.getTeamMember(customer.teamId, person.id);
           return member.ok && member.value.role === 'owner';
         },
-        ...(sharedServerFleet ? { activated: sharedServerFleet.activated } : {}),
+        ...(sharedServerFleet ? { activated: sharedServerFleet.activated, reviewStagingRollout: sharedServerFleet.reviewStagingRollout,
+          observeStagingRollout: sharedServerFleet.observeStagingRollout } : {}),
         ...(nativeRunnerTrust ? { verifyNative: nativeRunnerTrust.verify } : {}),
+        ...(stagingCandidates ? { stagingCandidates } : {}),
         verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
       });
       const serverRunners = (() => {
@@ -499,7 +527,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const broker = customer && delegatedApps && seal
             ? bindDelegatedFleetInputs(contract, context, integrationRuntime, id, customer.teamId, apiOrigin, delegatedApps, seal) : undefined;
           return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            seal, Date.now, broker);
+            seal, Date.now, broker, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];
@@ -509,7 +537,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (!runnerSigningKey || !integrationRuntime || !nativeRunnerTrust) return [];
         try {
           return sharedServerInstallerRoutes(contract, context, integrationRuntime, { installationId: id, installationRole: installation.role },
-            siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), nativeRunnerTrust.publishers, fetchKeys);
+            siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), nativeRunnerTrust.publishers, nativeArtifactRequest);
         } catch {
           context.logger.warn('Shared Server fleet installer routes are unavailable.');
           return [];
@@ -537,6 +565,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
                     if (pin.releaseId === reviewed.releaseId && pin.revision === reviewed.activationRevision) return action();
                   }) } : {}),
               ...(nativeRunnerTrust ? { nativePublishers: nativeRunnerTrust.publishers } : {}),
+              ...(stagingCandidates ? { candidatePolicy: stagingCandidates.allows } : {}),
               ...(dnsVault && integrationRuntime ? { dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, dnsVault.choices),
                 useDns: runnerDnsRuntime(context.store.runtimeIntegrations, integrationRuntime, dnsVault.authorize) } : {}),
               ...(oauth && integrationRuntime ? { oauth, dnsChoices: marketplaceDnsChoices(context.store.runtimeIntegrations, oauth.choices),
@@ -656,9 +685,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const webSessions = webSessionGateway(env, has('domain-sign-in'));
       if (webSessions) app.route(webSessionPath, webSessions.app);
       const session = sessionReader(contract, context, id);
+      const serverOwnerSetup = installation.role === 'spoke' && bind('workspace-setup', () =>
+        bindLocalServerOwnerSetup(contract, context.store.serverRunners, config, env, id, siteOrigin, apiOrigin, fetchKeys));
       const setupRoutes = [...mail, ...setup?.routes ?? []];
       if (setup) {
-        const initialPaths = new Set([session.path, ...setupRoutes.map(({ path }) => path), ...Array.from(readers.values(), ({ path }) => path)]);
+        const initialPaths = new Set([session.path, ...setupRoutes.map(({ path }) => path), ...(serverOwnerSetup || []).map(({ path }) => path), ...Array.from(readers.values(), ({ path }) => path)]);
         app.use(contract.base + '/*', async ({ req }, next) => {
           const available = initialPaths.has(req.path) || req.path.startsWith(contract.base + '/operations/') ||
             await setup.admitted().catch(() => false);
@@ -667,6 +698,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
+      if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);
@@ -720,8 +752,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
-      const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const productListener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+      const listener = stagingCandidates
+        ? withStagingArtifactTimeout(contract, productListener)
+        : productListener;
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(serverOwnerSetup && serverOwnerSetup.length ? ['/internal/server-owner-setup/password'] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();

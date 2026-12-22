@@ -3,10 +3,13 @@ import { copyFile, mkdir, readFile, stat, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { serverProxyImage } from '../integrations/server/src/runner/compose-proxy.ts';
 import { serverNativeDistribution } from '../packages/contracts/src/runtime-integration.ts';
-import { runnerDigest, runnerDiscoveryProtocol, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../integrations/server/src/fleet/server-runner-wire.ts';
+import { nativeAdmissionEvidence, nativeAdmissionFilename } from '../integrations/server/src/fleet/native-admission.ts';
+import { runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, runnerRawKey } from '../integrations/server/src/fleet/server-runner-wire.ts';
 
-const [packages, signer, outputArgument, address] = process.argv.slice(2);
-if (!packages || !signer || !outputArgument || !address) throw new Error('Pass a native package directory, private PEM path, new output directory and artifact HTTPS base');
+const [packages, signer, outputArgument, address, option] = process.argv.slice(2);
+if (!packages || !signer || !outputArgument || !address || option && option !== '--staging-admission') {
+  throw new Error('Pass a native package directory, private PEM path, new output directory and artifact HTTPS base');
+}
 const output = resolve(outputArgument);
 const base = new URL(address);
 if (base.protocol !== 'https:' || base.username || base.password || base.search || base.hash || !base.pathname.endsWith('/')) {
@@ -32,13 +35,16 @@ for (const { file } of builds) {
 }
 
 await mkdir(output, { mode: 0o755 });
+const signedAssets = new Map<string, { digest: string; signatureDigest: string }>();
 async function signFile(file: string) {
   const path = join(output, file);
   const bytes = await readFile(path);
   const signature = sign(null, bytes, key);
   if (!verify(null, bytes, runnerPublicKey(publicKey), signature)) throw new Error('Signature did not verify for ' + file);
   await writeFile(path + '.sig', signature, { flag: 'wx' });
-  return { url: new URL(file, base).href, digest: runnerDigest(bytes) };
+  const digest = runnerDigest(bytes);
+  signedAssets.set(file, { digest, signatureDigest: runnerDigest(signature) });
+  return { url: new URL(file, base).href, digest };
 }
 
 const [family, launcher] = await Promise.all([
@@ -61,3 +67,9 @@ const descriptor = serverNativeDistribution.parse({
 });
 await writeFile(join(output, 'server-native-distribution.json'), JSON.stringify(descriptor, null, 2) + '\n', { flag: 'wx' });
 await writeFile(join(output, 'server-native-publisher.txt'), publicKey + '\n', { flag: 'wx' });
+if (option === '--staging-admission') {
+  const evidence = nativeAdmissionEvidence.parse({ purpose: 'platfolio.server.native-admission.v1',
+    descriptorDigest: runnerDocumentDigest(descriptor), assets: Object.fromEntries(signedAssets) });
+  await writeFile(join(output, nativeAdmissionFilename), JSON.stringify(evidence), { flag: 'wx' });
+  await signFile(nativeAdmissionFilename);
+}

@@ -138,6 +138,7 @@ const detachedAppDomain = ready && operation.action === 'detach_app_domain';
 const imageCheckFailed = build && operation.evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
 const cutoverTitle = restoredBinding ? 'Previous sign-in restored' : restoringBinding ? 'Restore previous sign-in' : ready ? 'Identity switch verified' : 'Verify active sign-in';
 const runtimeIntegration = operation.action.endsWith('_integration');
+const fleetUpdate = runtimeIntegration && operation.evidence.find(({ link }) => link?.rel === 'fleet-rollout')?.link;
 const integrationOutcome = operation.action === 'disable_integration' ? 'Integration disabled'
   : operation.action === 'rollback_integration' ? 'Integration rolled back'
   : operation.action === 'update_integration' ? 'Integration updated' : 'Integration enabled';
@@ -148,7 +149,7 @@ const domainProgress = attachedAppDomain ? 'Railway attachment' : detachedAppDom
 const progress = runtimeIntegration ? 'Activation state' : binding ? 'Identity connection verification' : appHealth ? healthSubject + ' check' : removingSpoke ? 'Removal progress' : removing ? 'Removal evidence' : build ? 'Build verification' : backupPolicy ? 'Coverage verification' : checkpoint ? 'Checkpoint verification' : rollback ? 'Rollback verification' : deployment ? 'Deployment verification' : retention ? 'Registry copy' : disconnect ? 'Disconnection progress' : marketplace ? 'Marketplace enrollment' : starter ? 'Repository handoff' : preparedApp ? 'Source inspection' : mail ? 'Mail verification' : vault ? 'Vault progress' : domain ? domainProgress : 'Launch progress';
 const vaultHeading = operation.action === 'initialize_vault' ? 'Recovery file ready' : 'Secret storage verified';
 const restoreWaiting = restore && operation.blockers.some(({ code }) => code === 'provider_authorization_required');
-const heading = runtimeIntegration && ready ? integrationOutcome : imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
+const heading = runtimeIntegration ? ready ? integrationOutcome : working ? 'Verifying integration change' : 'Integration change needs attention' : imagePreparation ? ready ? 'Images verified' : working ? 'Preparing images' : 'Image preparation needs attention'
   : successor ? title : binding ? revokingBinding ? 'Revoking Shared Identity' : 'Verifying Shared Identity' : removing ? ready ? environmentName(operation.scope.environment ?? '') + ' removed'
   : working ? 'Removing environment' : operation.blockers.some(({ code }) => code === 'dependency_in_use') ? 'Removal blocked' : 'Removal awaiting verification'
   : removingSpoke ? ready ? 'Workspace removal verified' : working ? 'Removing private workspace' : 'Workspace removal awaiting verification'
@@ -552,6 +553,7 @@ const managedReview = managed && reviewed ? reviewed.data : undefined;
     {!restore && !successor && operation.blockers.map(({ code, message }) =>
       <p class={waitingOnRemovalInventory && code === 'provider_unavailable' ? 'workspace-notice' : 'workspace-error'} role="status">{message}</p>)}
     <div class="workspace-actions">
+    {fleetUpdate && <a class="button primary" href={new URL(fleetUpdate.href).pathname}>Follow fleet update</a>}
     {runtimeIntegration && team && <a class="button secondary" href={base + '/marketplace?view=installed'}>Installed integrations</a>}
       {testSignIn && <a class="button primary" href={testSignIn} target="_blank" rel="noreferrer">Test application sign-in</a>}
       {testSuccessor && <a class="button primary" href={testSuccessor} target="_blank" rel="noreferrer">

@@ -5,6 +5,43 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Verify Server workspace owner setup through its enrolled runner on private networks.
+
+### Added — Server workspace addresses and owner setup
+
+The hub shows the verified private Site, API, Identity and Registry addresses and
+the shared fleet DNS record. The original owner can use a one-time browser
+handoff to set the local password on a compatible private installation.
+
+### Fixed — Staging Server candidate verification
+
+Staging verifies publisher-signed file digests as native packages download.
+The hub also checks and serves enrolled downloads without buffering an entire
+package in API memory. Staging review and enrolled downloads have time to
+verify large artifacts over a slow link, and review failures show the problem
+returned by the hub.
+
+### Fixed — Server runner downloads and gateway handoff
+
+Enrolled runners use their identity to fetch signed updates through the hub.
+An issued download stays valid as gateway readiness changes, and the updater
+checks gateway safety before installing. The gateway keeps serving the shared
+address and certificate during upgrades and rollback to Server 0.13.16.
+
+### Fixed — Server fleet gateway after runner revocation
+
+Two authorized gateway runners can keep serving the floating address after
+the third runner is revoked. The revoked runner loses peer access and its
+workload routes are withdrawn.
+
+### Added — Server staging integration candidates
+
+The staging hub can review attested Server builds for a scoped team and stage
+an upgrade or exact rollback without an npm publication or stable release.
+Adds a configurable orchestrator for three-runner fleet and workload rehearsals.
+The staging workflow and API use the private artifact store. Enrolled runners
+retrieve approved package bytes through the API.
+
 ### Fixed — Server fleet routing during upgrades
 
 Verified workspace and app routes stay active while an approved runner checks

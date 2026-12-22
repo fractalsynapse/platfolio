@@ -1,10 +1,11 @@
-import type { IntegrationRevision } from '../../../packages/contracts/src/integration-state.ts';
-import type { admittedFleetRelease } from '../../../integrations/server/src/fleet/admitted-release.ts';
+import { reviewStagingFleetRollout } from '../../../integrations/server/src/fleet/staging-rollout-review.ts';
+import { admittedFleetRelease } from '../../../integrations/server/src/fleet/admitted-release.ts';
+import type { IntegrationRelease, IntegrationRevision } from '../../../packages/contracts/src/integration-state.ts';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
-import { type convergeFleetRelease, type fleetInventory, type fleetRollout } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
+import { fleetRollout as projectedRollout, type convergeFleetRelease, type fleetInventory, type fleetRollout } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import type { RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -48,7 +49,26 @@ export function bindSharedServerFleet(contract: ProductContract, context: Kernel
       ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
     } satisfies Model['SharedServerFleet'] } as const;
   }));
-  return { reads, async activated(revision: IntegrationRevision, teamId: string, actor: string) {
+  return { reads, async observeStagingRollout(teamId: string, revision: IntegrationRevision) {
+    const { managed } = await state.read(teamId);
+    const fleet = managed.sharedFleet;
+    if (!fleet || fleet.activationRevision !== revision.revision) return;
+    const scope = { ...installation, teamId };
+    const result = projectedRollout(fleet, managed, scope, revision.releaseId, clock());
+    if (!result) return;
+    const eligible = result.servers.filter(server => server.state !== 'revoked');
+    const complete = eligible.length > 0 && eligible.every(server => server.state === 'ready' &&
+      server.observedRelease?.integrationReleaseId === revision.releaseId && server.proxy?.state === 'verified' &&
+      server.proxy.imageDigest === result.desiredRelease.proxyDigest);
+    const firstBlocker = result.firstBlocker ?? (eligible.some(server => server.state === 'rolled_back' || server.state === 'blocked')
+      ? { code: 'service_unreachable' as const, message: 'A runner did not verify its new release. Open the fleet update to review recovery.' } : undefined);
+    return { id: result.id, complete, firstBlocker };
+  }, async reviewStagingRollout(teamId: string, release: IntegrationRelease, trustedFleets: readonly string[]) {
+    const target = admittedFleetRelease(release.id, release.evidence);
+    if (!target) return { blocker: 'The selected release has no complete signed native distribution.' } as const;
+    const { managed } = await state.read(teamId);
+    return reviewStagingFleetRollout(managed, target, trustedFleets, clock());
+  }, async activated(revision: IntegrationRevision, teamId: string, actor: string) {
     if (revision.package !== '@platfolio/server' || revision.state !== 'enabled' || revision.scope.kind === 'platform') return true;
     const release = await context.store.runtimeIntegrations.release(revision.releaseId);
     if (!release?.evidence.manifest.platfolioIntegration.productContribution) return true;

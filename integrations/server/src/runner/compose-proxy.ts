@@ -172,8 +172,8 @@ async function verifyProxyListener(settings: ProxySettings, port: number, certif
   await verifyProxyResponse(settings, port, certificate, 'platfolio-check.' + settings.domain, '/', code => code === 404);
 }
 
-export function verifyWorkspaceGateway(address: string, domain: string, certificate: Buffer) {
-  return verifyProxyResponse({ listenAddress: address }, 443, certificate, 'platfolio-check.' + domain, '/', code => code === 404);
+export function verifyWorkspaceGateway(address: string, domain: string, certificate: Buffer, timeoutMs?: number) {
+  return verifyProxyResponse({ listenAddress: address }, 443, certificate, 'platfolio-check.' + domain, '/', code => code === 404, timeoutMs);
 }
 
 export async function verifyFleetAppIngress(settings: ProxySettings, host: string, healthPath: string) {
@@ -182,15 +182,15 @@ export async function verifyFleetAppIngress(settings: ProxySettings, host: strin
 }
 
 async function verifyProxyResponse(settings: Pick<ProxySettings, 'listenAddress'>, port: number, certificate: Buffer, host: string, path: string,
-  expectedStatus: (code: number) => boolean) {
+  expectedStatus: (code: number) => boolean, timeoutMs = 10_000) {
   const presented = new X509Certificate(certificate);
   if (!presented.checkHost(host, { subject: 'never' })) throw new Error('The Server certificate does not cover the approved hostname');
-  const deadline = Date.now() + 10_000;
+  const deadline = Date.now() + timeoutMs;
   do {
     const verified = await new Promise<boolean>(resolve => {
       // Connect to the host-owned listener and pin the exact configured certificate leaf.
       const probe = request({ host: settings.listenAddress, port, servername: host, headers: { Host: host }, path,
-        rejectUnauthorized: false, signal: AbortSignal.timeout(1500) }, response => {
+        rejectUnauthorized: false, signal: AbortSignal.timeout(Math.max(1, Math.min(1500, deadline - Date.now()))) }, response => {
         response.resume();
         const socket = response.socket as import('node:tls').TLSSocket;
         resolve(expectedStatus(response.statusCode ?? 0) && probe.socket === socket &&

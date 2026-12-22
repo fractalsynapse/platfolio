@@ -3,7 +3,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { MemoryStore, PostgresStore } from '@platfolio/contracts';
 import { applyMigrations, dropSchema } from '../../contracts/src/migrations.ts';
-import { type IntegrationState, type IntegrationSwitch } from '../../contracts/src/integration-state.ts';
+import { type IntegrationState, type IntegrationSwitch, type StagingIntegrationEvidence } from '../../contracts/src/integration-state.ts';
 import { runtimeIntegrationManifest } from '../../contracts/src/runtime-integration.ts';
 import { cordisIntegrationDriver, runtimeIntegrations, type IntegrationDriver } from '../src/runtime-integrations.ts';
 
@@ -17,7 +17,7 @@ function latch() {
   return { promise, resolve };
 }
 
-async function retain(state: IntegrationState, name: string, version: string) {
+async function retain(state: IntegrationState, name: string, version: string, candidate?: StagingIntegrationEvidence) {
   const tarball = Buffer.from(name + version);
   return state.retain({
     bundle, tarball, evidence: { bundleDigest: digest(bundle), tarballDigest: digest(tarball),
@@ -32,7 +32,7 @@ async function retain(state: IntegrationState, name: string, version: string) {
         },
       }),
     },
-  });
+  }, candidate);
 }
 
 async function approve(state: IntegrationState, release: Awaited<ReturnType<typeof retain>>, official: boolean) {
@@ -149,4 +149,79 @@ test('failed startup preserves the active binding, and a disabled spoke override
   const restarted = runtimeIntegrations(state, { trusted: {}, sandbox: { 'installation-worker': driver } }, assert.fail);
   assert.equal(await restarted.use(south, name, 'installation-worker', 'dns', async (_binding, pin) => pin.releaseId), v1.id);
   restarted.close();
+});
+
+async function candidateScope(state: IntegrationState) {
+  const name = '@platfolio/staging-fixture';
+  const stable = await retain(state, name, '1.0.0');
+  await approve(state, stable, true);
+  const version = '0.0.0-staging.42.1';
+  const candidate: StagingIntegrationEvidence = {
+    channel: 'staging_candidate', receiptId: 'staging-42-1', installationId: 'staging-hub', teamId: 'fixture-team',
+    commit: 'a'.repeat(40), validationRunId: '42', validationAttempt: 1, buildRunId: '42', buildAttempt: 1,
+    manifestDigest: digest(Buffer.from('candidate fixture')), tarballDigest: digest(Buffer.from(name + version)),
+  };
+  const release = await retain(state, name, version, candidate);
+  await assert.rejects(() => retain(state, name, version));
+  await assert.rejects(() => retain(state, name, '0.0.0-staging.42.2', candidate));
+  const row = {
+    id: 'stage-review', actorId, requestKey: randomUUID(), teamId: 'fixture-team', release, notes: 'Fixture',
+    source: 'fixture', proof: 'provenance', status: 'in_review', submittedAt: new Date().toISOString(),
+  } as const;
+  assert.ok(await state.submit(row));
+  assert.equal((await state.submit({ ...row, actorId: 'second-reviewer', requestKey: randomUUID() }))?.id, row.id);
+  assert.equal(await state.decide({ id: row.id, actorId, requestKey: randomUUID(), expectedDigest: release.evidence.bundleDigest,
+    action: 'approve_and_publish', expectedStatus: 'in_review', reason: 'invalid promotion',
+    verified: { kind: 'platfolio_attestation', evidence: 'fixture' } }), undefined);
+  const approveStage = { id: row.id, actorId, requestKey: randomUUID(),
+    action: 'approve_for_staging', expectedStatus: 'in_review', expectedManifestDigest: candidate.manifestDigest,
+    reason: 'approved exact candidate' } as const;
+  assert.equal(await state.decide({ ...approveStage, expectedManifestDigest: candidate.tarballDigest }), undefined);
+  assert.equal((await state.decide(approveStage))?.status, 'admitted');
+  assert.equal((await state.decide(approveStage))?.status, 'admitted');
+  assert.equal(await state.publication(release.id), undefined);
+  assert.deepEqual((await state.catalog(name, undefined, 10)).map(item => item.id), [stable.id]);
+  assert.deepEqual((await state.admittedCandidates(candidate.installationId, candidate.teamId, undefined, 10)).map(item => item.id), [release.id]);
+  assert.deepEqual(await state.admittedCandidates(candidate.installationId, 'other-team', undefined, 10), []);
+  const drivers = { trusted: { api: cordisIntegrationDriver() }, sandbox: {} };
+  const staging = runtimeIntegrations(state, drivers, assert.fail, undefined, proof => proof.installationId === 'staging-hub');
+  const other = runtimeIntegrations(state, drivers, assert.fail);
+  try {
+    const scope = { kind: 'team', teamId: candidate.teamId } as const;
+    const base = { scope, package: name, actorId, installationRole: 'hub', action: 'enable', expectedRevision: 0 } as const;
+    assert.equal((await staging.change({ ...base, releaseId: stable.id, changeId: randomUUID() })).kind, 'changed');
+    const upgrade = { ...base, action: 'update', expectedRevision: 1, releaseId: release.id, changeId: randomUUID(),
+      candidate: { installationId: candidate.installationId, manifestDigest: candidate.manifestDigest } } as const;
+    assert.equal((await other.change(upgrade)).kind, 'inadmissible');
+    assert.equal((await staging.change({ ...upgrade, scope: { kind: 'team', teamId: 'foreign' }, expectedRevision: 0,
+      action: 'enable', changeId: randomUUID() })).kind, 'inadmissible');
+    assert.equal((await staging.change(upgrade)).kind, 'changed');
+    assert.equal(await staging.use(scope, name, 'api', 'dns', async (_adapter, pin) => pin.releaseId), release.id);
+    assert.equal(await other.use(scope, name, 'api', 'dns', async () => assert.fail('candidate reached another installation')), undefined);
+    assert.equal((await state.decide({ ...approveStage, action: 'withdraw', expectedStatus: 'admitted', requestKey: randomUUID() }))?.status, 'withdrawn');
+    assert.equal(await staging.use(scope, name, 'api', 'dns', async () => assert.fail('withdrawn candidate ran')), undefined);
+    const recorded = { scope, revision: 2, bundleDigest: release.evidence.bundleDigest };
+    assert.equal(await staging.use(scope, name, 'api', 'dns', async (_adapter, pin) => pin.releaseId, recorded), release.id);
+    assert.equal(await other.use(scope, name, 'api', 'dns', async () => assert.fail('recorded candidate reached an unconfigured installation'), recorded), undefined);
+    const rolled = await staging.change({ ...base, action: 'rollback', expectedRevision: 2, releaseId: stable.id, changeId: randomUUID() });
+    assert.equal(rolled.kind, 'changed');
+    assert.equal(await staging.use(scope, name, 'api', 'dns', async (_adapter, pin) => pin.releaseId), stable.id);
+  } finally {
+    staging.close();
+    other.close();
+  }
+}
+test('staging candidate admission is private, revision scoped and supports retained rollback', async () => {
+  const store = new MemoryStore();
+  await candidateScope(store.runtimeIntegrations);
+  await store.close();
+});
+test('Postgres stores private candidate admission and rollback separately from publication',
+  { skip: !process.env.PLATFOLIO_DB_URL }, async t => {
+  const connectionString = process.env.PLATFOLIO_DB_URL!;
+  const schema = 'staging_candidate_fixture_' + randomUUID().replaceAll('-', '');
+  await applyMigrations({ connectionString, schema });
+  const store = new PostgresStore({ connectionString, schema });
+  t.after(async () => { await store.close(); await dropSchema(connectionString, schema); });
+  await candidateScope(store.runtimeIntegrations);
 });

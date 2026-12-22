@@ -1,23 +1,25 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { nativePublisherForAsset, runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
-import { finishNativePublisherMigration, localNativePublishers } from './native-publisher-migration.ts';
-import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
-import { execute, runnerVersion } from './preflight.ts';
+import { finishNativePublisherMigration, localNativePublishers, retireDirectArtifactGrant, retainEnrolledUpdater, retainGatewayForLegacy } from './native-publisher-migration.ts';
+import { gatewayStatus, packagedGatewayUnit } from './gateway-supervisor.ts';
+import { engineRequest, enrolledUpdateReader, FleetHttpError, fleetRunnerHttp } from './http.ts';
+import { execute, installedRunner, runnerVersion, runsInstalledRunner } from './preflight.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Update = NonNullable<Model['SharedServerFleetObservation']['update']>;
 type Native = Model['ServerRunnerNativePackage'];
 const systemctl = '/usr/bin/systemctl';
-const installedRunner = '/usr/bin/platfolio-server-runner';
-const services = ['platfolio-server-engine.service', 'platfolio-server-runner-enrollment.service'];
+const engineService = 'platfolio-server-engine.service';
+const enrollmentService = 'platfolio-server-runner-enrollment.service';
+const gatewayService = 'platfolio-server-gateway.service';
 const data = paths.updater;
 
 async function initialInstalledRelease(spec: SpecDocument, native: Native): Promise<FleetUpdaterState['installed']> {
@@ -59,17 +61,19 @@ export async function updateFleetRunner(spec: SpecDocument) {
   const origin = new URL(initial.artifact);
   origin.pathname = origin.pathname.split('/').slice(0, -2).join('/') + '/';
   const publishers = await localNativePublishers(settings.releaseKey, origin.href);
-  const assignment = await fleetUpdateToRun(state, async () => {
+  const selected = await fleetUpdateToRun(state, async () => {
     const work = await http('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
     return work.updateAssignment ? acceptedFleetUpdate(spec, work.updateAssignment, {
       ...binding, issuerKey: settings.jobKey, state,
     }, Date.now()) : undefined;
   });
-  if (!assignment) {
+  if (!selected) {
     if (!state.intent) await finishNativePublisherMigration(state.installed.release.version);
     return;
   }
 
+  const assignment = selected;
+  const readArtifact = enrolledUpdateReader(settings.api, binding, key, assignment.id);
   const observations = join(data, 'observation.json');
   const saved = await readFile(observations, 'utf8').then(value => JSON.parse(value) as { assignmentId: string; phase: Update; observation: Model['SharedServerFleetObservation']; key: string },
     (error: NodeJS.ErrnoException) => {
@@ -118,15 +122,60 @@ export async function updateFleetRunner(spec: SpecDocument) {
     const file = artifactPath(pkg);
     const contents = await readFile(file);
     if (runnerDigest(contents) !== pkg.artifactDigest) throw new Error('The retained native runner artifact was modified');
+    const target = pkg.artifactDigest === assignment.nativePackage.artifactDigest ? assignment.desiredRelease : state.installed.release;
+    const retainedGateway = target.version === '0.13.16' && await retainGatewayForLegacy();
     if (pkg.platform.startsWith('debian-')) await execute('/usr/bin/dpkg', ['--install', file], { timeout: 120_000 });
     else await execute('/usr/bin/rpm', ['--upgrade', '--replacepkgs', '--oldpackage', file], { timeout: 120_000 });
-    await execute(systemctl, ['restart', ...services], { timeout: 45_000 });
+    const independentGateway = await access(packagedGatewayUnit).then(() => true, (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    });
+    if (!independentGateway) {
+      if (retainedGateway) {
+        if (!await waitForHealth(async () => (await gatewayStatus())?.legacyEngine === true)) {
+          throw new Error('The retained gateway did not release the legacy certificate relay');
+        }
+      } else if (await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
+        .then(() => true, () => false)) {
+        // A predecessor with an in-process gateway must be its sole controller.
+        await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });
+      }
+      await execute(systemctl, ['restart', engineService], { timeout: 45_000 });
+      // Legacy enrollment can cache a failed certificate check for five
+      // minutes if it starts before the new engine has verified the proxy.
+      if (!await waitForHealth(async () => (await proxyObservation())?.state === 'verified' &&
+        await runsInstalledRunner(engineService))) throw new Error('The legacy Server engine did not verify its proxy');
+      await execute(systemctl, ['restart', enrollmentService], { timeout: 45_000 });
+    } else {
+      await execute(systemctl, ['restart', engineService, enrollmentService], { timeout: 45_000 });
+    }
+  }
+
+  function proxyObservation() {
+    return engineRequest('/proxy').then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
+  }
+
+  async function waitForHealth(check: () => Promise<boolean>) {
+    const deadline = Date.now() + 90_000;
+    do {
+      if (await check()) return true;
+      await wait(1000);
+    } while (Date.now() < deadline);
+    return false;
   }
 
   const result = await convergeFleetRunner(state, assignment, {
     save: async next => { await jsonFile(journal, next); state = next; },
     activeWrites: async () => (await engineRequest('/active')).trim() !== '{"busy":false}',
-    retain: async pkg => { await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers)); },
+    retain: async pkg => {
+      if (!nativePublisherForAsset(publishers, pkg.publisherKeyId, pkg.artifact)) throw new Error('The native package publisher is outside local trust.');
+      const cached = await readFile(artifactPath(pkg)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (cached && runnerDigest(cached) === pkg.artifactDigest) return;
+      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers, readArtifact));
+      await retireDirectArtifactGrant();
+    },
     install,
     healthy: async installed => {
       const version = await execute(installedRunner, ['--version'], { timeout: 10_000 });
@@ -136,18 +185,18 @@ export async function updateFleetRunner(spec: SpecDocument) {
         const cli = await execute('/usr/bin/platfolio', ['--version'], { timeout: 10_000 });
         if (cli.stdout.trim() !== 'platfolio ' + installed.release.version) return false;
       }
-      await execute(systemctl, ['is-active', ...services], { timeout: 10_000 });
-      // systemd starts the socket before the engine has restored and validated the independent proxy.
-      const deadline = Date.now() + 90_000;
-      do {
-        const observation = await engineRequest('/proxy')
-          .then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
-        if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest) return true;
-        await wait(1000);
-      } while (Date.now() < deadline);
-      return false;
+      // Restart and proxy readback converge independently. Give the candidate
+      // the existing readiness window if a service is still starting.
+      return waitForHealth(async () => {
+        const observation = await proxyObservation();
+        return observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest &&
+          (await Promise.all([engineService, enrollmentService].map(runsInstalledRunner))).every(Boolean);
+      });
     },
     report,
   });
-  if (result === 'verified') await finishNativePublisherMigration(state.installed.release.version);
+  if (result === 'verified') {
+    await retainEnrolledUpdater();
+    await finishNativePublisherMigration(state.installed.release.version);
+  }
 }

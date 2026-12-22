@@ -18,6 +18,8 @@ jobs:
     if: github.ref == 'refs/heads/staging' || (github.repository == 'fractalsynapse/platfolio' && github.event.created && !github.event.deleted)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      server-only: ${{ steps.scope.outputs.server-only }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -28,6 +30,21 @@ jobs:
         run: |
           [[ "$GITHUB_REF_NAME" =~ ^0\.0\.0-staging-rehearsal\.[1-9][0-9]*(\.[1-9][0-9]*)*$ ]]
           git merge-base --is-ancestor HEAD refs/remotes/origin/staging
+      - name: Select staging candidate scope
+        id: scope
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
+          STAGING_CANDIDATE_TEAM: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_TEAM }}
+        run: |
+          server_only=false
+          if [[ "$GITHUB_REF" == 'refs/heads/staging' && -n "$STAGING_CANDIDATE_TEAM" &&
+                "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]] &&
+             git merge-base --is-ancestor "$BEFORE_SHA" "$GITHUB_SHA" &&
+             git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- . ':(exclude)integrations/server/**' &&
+             ! git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- integrations/server/; then
+            server_only=true
+          fi
+          printf 'server-only=%s\n' "$server_only" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/platfolio-tests
         with:
           suite: light
@@ -35,7 +52,7 @@ jobs:
   candidate:
     name: Publish tested image candidate
     needs: checks
-    if: github.ref == 'refs/heads/staging'
+    if: github.ref == 'refs/heads/staging' && needs.checks.outputs.server-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -84,6 +101,8 @@ jobs:
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
           r2-access-key: ${{ secrets.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID }}
           r2-secret-key: ${{ secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY }}
+          candidate-read-access-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY }}
+          candidate-read-secret-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY }}
           smtp-password: ${{ secrets.PLATFOLIO_SMTP_PASSWORD }}
           stripe-api-key: ${{ secrets.PLATFOLIO_STRIPE_KEY }}
           stripe-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}
@@ -197,3 +216,69 @@ jobs:
           name: integration-package-rehearsal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/integration-packages/
           if-no-files-found: error
+
+  server_staging_candidate:
+    name: Stage the signed Server candidate
+    needs: [checks, candidate, deploy]
+    if: >-
+      ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+      vars.PLATFOLIO_STAGING_CANDIDATE_TEAM != '' && needs.checks.result == 'success' &&
+      (needs.checks.outputs.server-only == 'true' ||
+      (needs.candidate.result == 'success' && needs.deploy.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Verify Server runner contracts
+        run: pnpm run runner:check
+      - name: Verify Server gateway routing and rollback
+        run: pnpm run runner:rehearse
+      - name: Prepare native packaging dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y rpm
+      - name: Pack and sign candidate
+        id: pack
+        env:
+          PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ vars.PLATFOLIO_STAGING_INTEGRATION_POLICY }}
+          PLATFOLIO_STAGING_CANDIDATE_TEAM: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_TEAM }}
+          PLATFOLIO_STAGING_CANDIDATE_SIGNER: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_SIGNER }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$PLATFOLIO_STAGING_CANDIDATE_SIGNER" > "$key"
+          unset PLATFOLIO_STAGING_CANDIDATE_SIGNER
+          pnpm exec tsx scripts/build-server-staging-candidate.ts "$RUNNER_TEMP/server-candidate" "$key"
+      - uses: actions/attest@v4
+        id: attest
+        with:
+          subject-path: ${{ steps.pack.outputs.asset-path }}/candidate.json
+      - name: Publish immutable staging evidence
+        env:
+          ASSET_PATH: ${{ steps.pack.outputs.asset-path }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ vars.PLATFOLIO_STAGING_INTEGRATION_POLICY }}
+          PLATFOLIO_STAGING_CANDIDATE_S3: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_S3 }}
+          PLATFOLIO_STAGING_CANDIDATE_ACCESS_KEY: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_ACCESS_KEY }}
+          PLATFOLIO_STAGING_CANDIDATE_SECRET_KEY: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_SECRET_KEY }}
+        run: |
+          cp "$BUNDLE" "$ASSET_PATH/attestation.json"
+          pnpm exec tsx scripts/publish-staging-candidate.ts "$ASSET_PATH"
+      - name: Record candidate receipt
+        env:
+          RECEIPT: ${{ steps.pack.outputs.receipt }}
+          DIGEST: ${{ steps.pack.outputs.manifest-digest }}
+        run: printf 'Build receipt `%s`\n\nManifest digest `%s`\n' "$RECEIPT" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

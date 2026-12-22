@@ -1,5 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { recordedSpokePin } from '@platfolio/workspaces/spoke-pin';
 import Workspace from '../../../../../layouts/Workspace.astro';
@@ -69,10 +69,54 @@ let identityAdminError: string | undefined;
 const resume = Astro.request.method === 'GET' && !!setupKey && resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, setupKey);
 const resumeAdmin = Astro.request.method === 'GET' && !!adminSetupKey &&
   resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, adminSetupKey, 'identity-admin');
+const serverAddresses = server?.origins ? [
+  { label: 'Site', url: server.origins.site },
+  { label: 'API', url: server.origins.api },
+  { label: 'Identity', url: server.origins.identity },
+  { label: 'Registry', url: server.origins.registry },
+] : [];
+const ingressBlockers = {
+  pending_dns: 'Verify that the private wildcard DNS record points to the fleet address.',
+  pending_tls: 'Verify the fleet wildcard TLS certificate.',
+  unavailable: 'Check the fleet gateway and the workspace DNS mapping.',
+};
+const ingressBlocker = server?.ingress && server.ingress.state !== 'ready' ? ingressBlockers[server.ingress.state] : undefined;
 const rollbackLink = spoke.evidence?.find(item => item.link?.rel === 'server-rollback')?.link;
 const rollbackRelease = rollbackLink && new URL(rollbackLink.href).searchParams.get('release');
-if (server && owner && Astro.request.method === 'POST') {
-  const form = await Astro.request.formData().catch(() => null);
+const ownerHandoffPurpose = 'server-owner-setup';
+const ownerHandoffKey = owner && server?.ownerSetup === 'available' &&
+  firstSignInActionKey(Astro.cookies, Astro.locals.browserOrigin, spoke.id, Astro.url.pathname, ownerHandoffPurpose);
+const ownerHandoffResume = Astro.request.method === 'GET' && ownerHandoffKey &&
+  resumeFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url, ownerHandoffKey, ownerHandoffPurpose);
+const serverForm = server && owner && Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => null) : null;
+let ownerHandoff: { setupUrl: string; ticket: string; verifier: string } | undefined;
+if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get('action') === ownerHandoffPurpose)) {
+  const verifierCookie = 'platfolio-server-owner-verifier';
+  const cookieOptions = { path: Astro.url.pathname, httpOnly: true, secure: true, sameSite: 'lax' as const, maxAge: 300 };
+  const saved = Astro.cookies.get(verifierCookie)?.value;
+  const verifier = saved && /^[A-Za-z0-9_-]{43}$/.test(saved) ? saved : randomBytes(32).toString('base64url');
+  Astro.cookies.set(verifierCookie, verifier, cookieOptions);
+  const browserChallenge = 'sha256:' + createHash('sha256').update(verifier).digest('hex');
+  const result = await client.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
+    params: { path: { teamId: team.id, spokeId: spoke.id }, header: {
+      'Idempotency-Key': createHash('sha256').update(ownerHandoffKey + browserChallenge).digest('hex'),
+    } },
+    body: { browserChallenge },
+  }).catch(() => null);
+  if (result?.error?.code === 'verification_required') {
+    return confirmFirstSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, ownerHandoffKey, ownerHandoffPurpose);
+  }
+  const expected = new URL('/setup/server-owner', server.origins.site).href;
+  if (result?.data?.setupUrl === expected) {
+    Astro.cookies.delete(verifierCookie, cookieOptions);
+    // The private site verifies the Origin of this cross-site form submission.
+    Astro.response.headers.set('Referrer-Policy', 'strict-origin');
+    ownerHandoff = { ...result.data, verifier };
+  } else {
+    error = result?.error?.title ?? 'Platfolio couldn’t prepare private owner setup.';
+  }
+} else if (server && serverForm) {
+  const form = serverForm;
   const rollback = form?.get('action') === 'rollback';
   const selected = updates.find(item => installerChoice(item) === form?.get('installer'));
   if (rollback && rollbackRelease && server.rollbackRecoveryPointId || !rollback && selected) {
@@ -178,9 +222,29 @@ if (server && owner && Astro.request.method === 'POST') {
     <WorkspaceFacts>
       <div><dt>Installer</dt><dd>{installer}</dd></div>
       <div><dt>Server runner</dt><dd>{owner ? <a href={base + '/connections/server-runners/' + encodeURIComponent(server.runnerId)}>{server.runnerId}</a> : server.runnerId}</dd></div>
-      {spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site}>{spoke.site}</a></dd></div>}
+      {serverAddresses.map(({ label, url }) => <div><dt>{label}</dt><dd><a href={url}>{url}</a></dd></div>)}
+      {!serverAddresses.length && spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site}>{spoke.site}</a></dd></div>}
+      {server.ingress?.dnsRecord && <div><dt>Fleet DNS record</dt><dd>
+        <code>{server.ingress.dnsRecord.name} {server.ingress.dnsRecord.type} {server.ingress.dnsRecord.value}</code>
+      </dd></div>}
     </WorkspaceFacts>
-    {spoke.site && owner && <p>From a private terminal on the server, run <code>sudo platfolio-server-runner first-login {server.placementId}</code> for the temporary owner password. Open the workspace over its private network and complete local setup.</p>}
+    {ingressBlocker && <div class="workspace-actions">
+      <p role="status">{ingressBlocker}</p>
+      {owner && <a class="button secondary" href={base + '/connections/server-runners/access'}>Open Fleet access</a>}
+    </div>}
+    {ownerHandoff ? <form id="server-owner-handoff" method="post" action={ownerHandoff.setupUrl} class="workspace-actions">
+      <input type="hidden" name="ticket" value={ownerHandoff.ticket} />
+      <input type="hidden" name="browserVerifier" value={ownerHandoff.verifier} />
+      <button class="button primary" type="submit">Continue to private owner setup</button>
+    </form> : ownerHandoffKey ? <form method="post" class="workspace-actions">
+      <button class="button primary" type="submit" name="action" value={ownerHandoffPurpose}>Open owner setup</button>
+    </form> : server.ownerSetup === 'complete' && spoke.site ?
+      <a class="button primary" href={spoke.site}>Open private workspace</a> : null}
+    {server.ownerSetup === 'unavailable' && <p role="status">The private workspace’s runner has yet to verify owner setup.</p>}
+    {spoke.site && owner && server.ownerSetup !== 'complete' && <details>
+      <summary>Sign in from the runner console</summary>
+      <p>On the host running this workspace, use <code>sudo platfolio-server-runner first-login {server.placementId}</code> to show the temporary owner password.</p>
+    </details>}
     {spoke.launchOperationId && <p><a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Open operation status</a></p>}
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {owner && spoke.state === 'succeeded' && updates.length > 0 && <form class="workspace-form" method="post">
@@ -261,3 +325,8 @@ if (server && owner && Astro.request.method === 'POST') {
   .details-section > :is(h2, p) { margin-block-end: .5rem; }
   .details-section > p, .details-section > .workspace-actions { margin-block-start: .75rem; }
 </style>
+
+<script>
+  const handoff = document.querySelector<HTMLFormElement>('#server-owner-handoff');
+  handoff?.requestSubmit();
+</script>

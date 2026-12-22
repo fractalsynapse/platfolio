@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { serverOwnerHub } from './server/server-owner-setup.ts';
 import { webGateway } from './server/gateway.ts';
 import { browserSiteOrigin } from './server/oidc.ts';
 import { productClient } from './server/product.ts';
@@ -13,7 +14,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   const origin = browserSiteOrigin(context.request);
   if (!origin) return new Response('This address is unavailable.', { status: 421, headers: { 'Cache-Control': 'no-store' } });
   context.locals.browserOrigin = origin;
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) &&
+  const serverOwnerHandoff = method === 'POST' && path === '/setup/server-owner' && gateway.role === 'spoke' &&
+    headers.get('Origin') === serverOwnerHub();
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(method) && !serverOwnerHandoff &&
       (headers.get('Origin') !== origin || headers.get('Sec-Fetch-Site') === 'cross-site')) {
     return new Response('Submit this form from your Platfolio site.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }

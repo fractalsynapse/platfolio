@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.50
+  version: 0.1.54
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -18,6 +18,15 @@ x-design:
   governanceRef: sitemap.yaml#/governance
   sitemap: sitemap.yaml
   mcp: mcp.yaml
+  stagingIntegrationCandidates:
+    policy: >-
+      The staging hub must have an explicit deployment policy for the source workflow and artifact origin,
+      allowed packages, installation and target teams. Candidates are private to their bound staging hub team
+      and its eligible fleet. Staging qualification is derived from trusted configuration and verified evidence.
+      Request fields, hostnames, prerelease versions and Git ref names alone confer no eligibility. Production,
+      spokes and public catalogs do not admit, list, fetch, or execute candidates. A rehearsal spoke may be a
+      workload on the staging fleet. It does not acquire the candidate integration.
+    evidence: design/30-integration-journeys.md#staging-integration-candidates-proposal
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
   runtimeContributions:
@@ -1853,8 +1862,9 @@ paths:
     get:
       operationId: getSpoke
       summary: Read the spoke launch journal, pin, and available workspace link
-      description: On a Server placement return the placement reference and local first-sign-in mode. Project
-        the eligible rollback recovery point only to an authorized team owner. Preserve the existing Railway view.
+      description: On a Server placement return the verified service origins and private DNS status from retained
+        placement evidence. Expose owner setup eligibility and any eligible recovery point only to the authorized owner.
+        Preserve the existing Railway view.
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -2425,7 +2435,7 @@ paths:
       tags: [ Spokes ]
       description: Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse
         after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or
-        MCP binding. Server-hosted placements use local owner setup and are unavailable on this route.
+        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -2455,6 +2465,95 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/spokes/{spokeId}/server-owner-setup:
+    post:
+      operationId: beginServerSpokeOwnerSetup
+      summary: Authorize the original hub owner to set up the private Server-hosted workspace
+      description: >-
+        Require recent interactive hub sign-in and the original verified launch owner, a verified current
+        placement, and a signed observation from its owning runner confirming that its initial credential
+        is active. Require the current runner binding, verified exact placement, and evidence received within
+        90 seconds of both its observation and issuance. Do not connect to private workspace addresses from
+        the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
+        the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer.
+        Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries
+        to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+      tags: [ Spokes ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: spokes:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: spokeId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ browserChallenge ]
+              properties:
+                browserChallenge: { $ref: "#/components/schemas/Digest" }
+      responses:
+        "200":
+          description: A single-use ticket for opening private owner setup by POST
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ setupUrl, ticket, expiresAt ]
+                properties:
+                  setupUrl: { $ref: "#/components/schemas/WebUrl" }
+                  ticket: { type: string, minLength: 64, maxLength: 8192 }
+                  expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/server-owner/exchange:
+    post:
+      operationId: exchangeServerSpokeOwnerSetup
+      summary: Exchange the browser handoff for private owner setup
+      description: >-
+        Accept a same-origin request from the private Site and verify the ticket against the hub issuer
+        trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement,
+        expiry, current placement and exact audience. Require the bootstrap credential to remain active.
+        Redeem atomically into an expiring, private-site setup session able only to set the initial local
+        password. Local verification and password change retire the bootstrap credential. Preserve any
+        current owner password. Never issue a normal session for a hub identity through this exchange.
+      tags: [ Spokes ]
+      x-installation: spoke
+      security: []
+      x-policy: { actor: public, scope: installation, capability: spokes:write, effect: handoff }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ ticket, browserVerifier ]
+              properties:
+                ticket: { type: string, minLength: 64, maxLength: 8192 }
+                browserVerifier: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+      responses:
+        "204": { description: "Private owner setup session bound to this Site and browser" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in:
@@ -3312,6 +3411,37 @@ paths:
           $ref: "#/components/responses/Throttled"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /teams/{teamId}/integrations/staging-candidates:
+    get:
+      operationId: listStagingIntegrationCandidates
+      summary: List admitted integration candidates for the addressed staging hub team
+      description: Return admissible exact pins and sanitized build evidence in this team's private Marketplace.
+        Omit withdrawn or newly ineligible pins from selection. Existing activation and audit reads retain
+        authorized historical evidence. Resolve scope before loading or paginating records.
+      tags: [ Integrations ]
+      x-installation: hub
+      x-staging-only: true
+      security:
+        - Operator: []
+      x-policy: { actor: member, scope: team, capability: 'integration:read', effect: read }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: *a1 }
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Admitted candidates
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/StagingIntegrationCandidatePage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/integrations/installed:
     get:
       operationId: listIntegrationActivations
@@ -3414,6 +3544,13 @@ paths:
       summary: Preview a team or hosted platform integration change
       description: Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision,
         source, capabilities, dependencies and eligibility are bound to interactive approval.
+        When selecting a staging candidate, require its admitted exact releaseId in the resolved staging hub team.
+        A rollback from a candidate selects the authorized retained predecessor. Disable resolves the current pin.
+        Bind the candidate manifest, current revision, retained predecessor, and relevant native and proxy
+        evidence to the plan. Check scope and eligibility again at apply. Return exact current and proposed pins
+        in expected and proposed, sanitized options and blockers in changes and blockers, and the browser
+        review link. For Server, bind exact fleet membership and per-target artifacts with the integration
+        contribution's scoped details. Block unsafe upgrades or rollback.
       x-server-fleet-activation: >-
         For the fleet-owner Server activation, include the immutable runner and proxy release and current fleet revision
         in interactive review. Successful apply writes the desired revision and an update assignment for every enrolled
@@ -3736,6 +3873,82 @@ paths:
           $ref: "#/components/responses/Throttled"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /administration/integration-reviews/staging-candidates:
+    post:
+      operationId: importStagingIntegrationCandidate
+      summary: Import one attested integration candidate into staging hub review
+      description: Require an interactive staging hub reviewer. Resolve the receipt only through the configured
+        artifact source. Verify its exact successful staging validation run and candidate build attestation,
+        intended scope, manifest, package and auxiliary artifacts before retaining verified bytes for review.
+        Never execute code during intake. The same receipt and scope resolve to the same review. A receipt
+        reused with different bytes is a conflict. A failed import creates no admissible release.
+      tags: [ Integrations ]
+      x-installation: hub
+      x-staging-only: true
+      security:
+        - Operator: []
+      x-policy: { actor: installation_admin, scope: installation, capability: 'integration:review', effect: record }
+      parameters:
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StagingIntegrationCandidateImport" }
+      responses:
+        "201":
+          description: Scoped review record for the verified candidate
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationSubmission" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /administration/integration-reviews/staging-candidates/{submissionId}/decisions:
+    post:
+      operationId: decideStagingIntegrationCandidate
+      summary: Record an interactive decision for a verified staging candidate
+      description: Require an interactive staging hub reviewer. Recheck the intended staging team,
+        immutable evidence and expected status. Approval admits only this exact pin and records admitted.
+        Reject public submissions on this path. Withdrawal blocks plans selecting the withdrawn release.
+        Retain the evidence and artifacts for authorized reconciliation, disable or rollback away from it.
+      tags: [ Integrations ]
+      x-installation: hub
+      x-staging-only: true
+      security:
+        - Operator: []
+      x-policy: { actor: installation_admin, scope: installation, capability: 'integration:review', effect: record }
+      parameters:
+        - { name: submissionId, in: path, required: true, schema: *a1 }
+        - $ref: "#/components/parameters/Idempotency"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/StagingIntegrationCandidateDecision" }
+      responses:
+        "201":
+          description: Recorded decision
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/IntegrationSubmission" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /administration/integration-reviews/{submissionId}:
     get:
       operationId: getIntegrationReview
@@ -3786,6 +3999,7 @@ paths:
         requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes.
         Withdrawal blocks new hub use. When a release declares a native distribution, bind its descriptor digest
         and verified artifact evidence to the same review. An npm approval does not grant local native installer trust.
+        Candidate decisions use the separate staging operation. Reject a candidate ID under this operation.
       tags:
         - Integrations
       x-installation: hub
@@ -7121,6 +7335,55 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/updates/{assignmentId}/artifacts/{digest}/{part}:
+    get:
+      operationId: downloadSharedServerFleetUpdateArtifact
+      summary: Fetch one verified artifact for this enrolled runner's update
+      description: >-
+        Require a fresh enrolled-runner proof bound to the issuer and this exact encoded request path.
+        Resolve the owning installation, fleet, registered runner, binding revision, active assignment
+        and rollout generation before accessing storage. Serve only the immutable native package or its
+        detached signature for the exact assigned target or recorded rollback package for this host
+        and platform. Allow issuer-authorized reconciliation of already acknowledged work under its
+        retained assignment. Deny stale, revoked or cross-scope requests even when their digest exists.
+        The installation or its artifact service resolves storage privately and streams the verified
+        bytes over this authenticated endpoint. Do not redirect or send provider credentials, storage
+        URLs or publisher private material. The updater verifies the reviewed digest and trusted
+        native publisher locally, and retains both verified packages before starting a native write.
+        Retrying the fetch requires a fresh request proof and grants no ability to start or approve work.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: assignmentId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - name: digest
+          in: path
+          required: true
+          description: Digest of the authorized native package, including when requesting its signature.
+          schema: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        - { name: part, in: path, required: true, schema: { type: string, enum: [package, signature] } }
+      responses:
+        "200":
+          description: Exact immutable bytes. The configured native publisher signature is 64 bytes. Package bytes are limited to 134217728 bytes.
+          headers:
+            Cache-Control: { schema: { const: 'private, no-store' } }
+            Content-Length: { schema: { type: integer, minimum: 1, maximum: 134217728 } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims:
     post:
       operationId: claimSharedServerFleetWork
@@ -8203,6 +8466,9 @@ paths:
         Marketplace publication also requires interactive team-owner execution on the spoke.
         Integration activation and disable require interactive approval and execution by the owner of the
         scoped team or platform, or by the installation administrator for workspace defaults.
+        Staging candidate changes require interactive execution by the eligible staging hub team owner. Recheck
+        the manifest, admission of the selected target, active and predecessor pins, fleet revision and
+        compatibility before assignment.
         A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local
         review mediates the signed Hub application and retains the same journaled operation on replay.
         A Railway spoke update uses the exact project, environment and installer recorded in its review. Recheck
@@ -13178,6 +13444,82 @@ components:
           $ref: "#/components/schemas/Cursor"
       required:
         - items
+    StagingIntegrationCandidateImport:
+      type: object
+      additionalProperties: false
+      required: [ receiptId, expectedManifestDigest ]
+      properties:
+        receiptId:
+          $ref: "#/components/schemas/Id"
+          description: Opaque receipt from the configured candidate workflow. It binds the intended installation and team.
+        expectedManifestDigest: { $ref: "#/components/schemas/Digest" }
+    StagingIntegrationCandidateDecision:
+      type: object
+      additionalProperties: false
+      required: [ action, expectedStatus, expectedManifestDigest, reason ]
+      properties:
+        action: { type: string, enum: [ request_changes, approve_for_staging, withdraw ] }
+        expectedStatus: { type: string, enum: [ in_review, admitted ] }
+        expectedManifestDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Binds the verified manifest and all exact reviewed artifact digests.
+        reason: { type: string, minLength: 1, maxLength: 4000 }
+      allOf:
+        - if: { properties: { action: { const: withdraw } } }
+          then: { properties: { expectedStatus: { const: admitted } } }
+          else: { properties: { expectedStatus: { const: in_review } } }
+    StagingIntegrationCandidateEvidence:
+      type: object
+      additionalProperties: false
+      required: [ channel, receiptId, installationId, teamId, commit, validationRunId, validationAttempt, buildRunId, buildAttempt, manifestDigest, tarballDigest ]
+      properties:
+        channel: { type: string, const: staging_candidate }
+        receiptId: { $ref: "#/components/schemas/Id" }
+        installationId: { $ref: "#/components/schemas/Id" }
+        teamId: { $ref: "#/components/schemas/Id" }
+        commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+        validationRunId: { $ref: "#/components/schemas/Id" }
+        validationAttempt: { type: integer, minimum: 1 }
+        buildRunId: { $ref: "#/components/schemas/Id" }
+        buildAttempt: { type: integer, minimum: 1 }
+        manifestDigest: { $ref: "#/components/schemas/Digest" }
+        tarballDigest: { $ref: "#/components/schemas/Digest" }
+      description: Verified staging scope and build facts. Exclude storage locators and access material.
+    StagingIntegrationCandidateCompatibility:
+      type: object
+      additionalProperties: false
+      required: [ sdk, capabilities, permissions ]
+      properties:
+        sdk: { type: string, minLength: 1, maxLength: 32 }
+        capabilities:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 80 }
+        permissions:
+          type: array
+          items: { type: string, minLength: 1, maxLength: 160 }
+      description: Verified declaration projected from the artifact. Access to provider resources remains separately authorized.
+    StagingIntegrationCandidateRelease:
+      type: object
+      additionalProperties: false
+      required: [ releaseId, package, version, bundleDigest, candidate, candidateCompatibility ]
+      properties:
+        releaseId: { $ref: "#/components/schemas/Id" }
+        package: *a1
+        version: *a2
+        bundleDigest: *a4
+        candidate: { $ref: "#/components/schemas/StagingIntegrationCandidateEvidence" }
+        candidateCompatibility: { $ref: "#/components/schemas/StagingIntegrationCandidateCompatibility" }
+        nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
+        productContribution: { $ref: "#/components/schemas/RuntimeProductContribution" }
+    StagingIntegrationCandidatePage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          items: { $ref: "#/components/schemas/StagingIntegrationCandidateRelease" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     IntegrationActivation:
       type: object
       additionalProperties: false
@@ -13210,6 +13552,7 @@ components:
           minLength: 1
           maxLength: 300
         rollbackReleaseId: *a3
+        candidate: { $ref: "#/components/schemas/StagingIntegrationCandidateEvidence" }
         observedAt: *a5
       required:
         - id
@@ -13332,6 +13675,7 @@ components:
             - in_review
             - changes_requested
             - published
+            - admitted
             - withdrawn
         proofStatus:
           type: string
@@ -13348,7 +13692,11 @@ components:
           maxLength: 4000
         submittedAt: *a5
         releaseId: *a3
+        candidate: { $ref: "#/components/schemas/StagingIntegrationCandidateEvidence" }
+        candidateCompatibility: { $ref: "#/components/schemas/StagingIntegrationCandidateCompatibility" }
         nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
+      dependentRequired:
+        candidate: [ candidateCompatibility ]
       required:
         - id
         - package
@@ -14690,6 +15038,16 @@ components:
         artifactDigest: { $ref: "#/components/schemas/Digest" }
         installedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         deployment: { $ref: "#/components/schemas/ServerFabricPlacementEvent" }
+        workspaceOwnerSetup:
+          type: array
+          maxItems: 100
+          description: >-
+            Fresh readback from local APIs of verified private workspaces owned by this authenticated runner.
+            The signed observation binds the runner, fleet, installation and binding revision. Reject entries for
+            another placement or runner, and discard evidence on reassignment, revocation or expiry. Omit
+            unreachable or unverified workspaces. Report only the state of the managed initial credential.
+          items:
+            $ref: "#/components/schemas/ServerWorkspaceOwnerSetupObservation"
         update:
           type: object
           additionalProperties: false
@@ -14700,6 +15058,16 @@ components:
             sequence: { $ref: "#/components/schemas/ServerRunnerRevision" }
             state: { type: string, enum: [ draining, applying, verified, rolled_back, blocked ] }
             firstBlocker: { $ref: "#/components/schemas/Issue" }
+
+    ServerWorkspaceOwnerSetupObservation:
+      type: object
+      additionalProperties: false
+      required: [ spokeId, placementId, observedAt, state ]
+      properties:
+        spokeId: { $ref: "#/components/schemas/Id" }
+        placementId: { $ref: "#/components/schemas/Id" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ temporary_credential_active, complete ] }
 
     ServerFabricPlacementResources:
       type: object
@@ -15720,7 +16088,26 @@ components:
         placementId: { $ref: "#/components/schemas/Id" }
         firstSignIn:
           const: local_owner_setup
-          description: Bootstrap is created and revealed by the local installation. Hub reveal endpoints are unavailable for this placement.
+          description: The initial credential and replacement password are owned by the private installation.
+        origins: { $ref: "#/components/schemas/ServerSpokeOrigins" }
+        ingress:
+          type: object
+          additionalProperties: false
+          required: [ state ]
+          properties:
+            state: { type: string, enum: [ pending_dns, pending_tls, ready, unavailable ] }
+            dnsRecord:
+              type: object
+              additionalProperties: false
+              required: [ name, type, value ]
+              properties:
+                name: { type: string, maxLength: 253 }
+                type: { type: string, enum: [ A, AAAA ] }
+                value: { type: string, maxLength: 45 }
+        ownerSetup:
+          type: string
+          enum: [ waiting_for_verification, available, complete, unavailable ]
+          description: Present only to the original verified launch owner.
         rollbackRecoveryPointId:
           $ref: "#/components/schemas/Id"
           description: Latest verified compatible recovery point on this placement, when one is eligible.

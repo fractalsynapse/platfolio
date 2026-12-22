@@ -42,3 +42,8 @@ assert result["result"]["runnerVersion"] == sys.argv[1], result
 print("The installed CLI reported the expected diagnostic for an unenrolled guest.")
 PY
 sha256sum ./candidate.deb
+
+dpkg --install ./previous.deb
+test "$(platfolio-server-runner --version)" = "platfolio-server-runner $previous_version"
+test "$(platfolio --version)" = "platfolio $previous_version"
+echo 'The previous native runner and CLI were restored from the retained package.'

@@ -791,7 +791,7 @@ export interface paths {
         };
         /**
          * Read the spoke launch journal, pin, and available workspace link
-         * @description On a Server placement return the placement reference and local first-sign-in mode. Project the eligible rollback recovery point only to an authorized team owner. Preserve the existing Railway view.
+         * @description On a Server placement return the verified service origins and private DNS status from retained placement evidence. Expose owner setup eligibility and any eligible recovery point only to the authorized owner. Preserve the existing Railway view.
          */
         get: operations["getSpoke"];
         put?: never;
@@ -1093,9 +1093,49 @@ export interface paths {
         put?: never;
         /**
          * Reveal the new owner bootstrap secret once in the first-party browser
-         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use local owner setup and are unavailable on this route.
+         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
          */
         post: operations["revealSpokeBootstrap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/spokes/{spokeId}/server-owner-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize the original hub owner to set up the private Server-hosted workspace
+         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that its initial credential is active. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+         */
+        post: operations["beginServerSpokeOwnerSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup/server-owner/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange the browser handoff for private owner setup
+         * @description Accept a same-origin request from the private Site and verify the ticket against the hub issuer trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement, expiry, current placement and exact audience. Require the bootstrap credential to remain active. Redeem atomically into an expiring, private-site setup session able only to set the initial local password. Local verification and password change retire the bootstrap credential. Preserve any current owner password. Never issue a normal session for a hub identity through this exchange.
+         */
+        post: operations["exchangeServerSpokeOwnerSetup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1452,6 +1492,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/integrations/staging-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List admitted integration candidates for the addressed staging hub team
+         * @description Return admissible exact pins and sanitized build evidence in this team's private Marketplace. Omit withdrawn or newly ineligible pins from selection. Existing activation and audit reads retain authorized historical evidence. Resolve scope before loading or paginating records.
+         */
+        get: operations["listStagingIntegrationCandidates"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/integrations/installed": {
         parameters: {
             query?: never;
@@ -1500,7 +1560,7 @@ export interface paths {
         put?: never;
         /**
          * Preview a team or hosted platform integration change
-         * @description Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision, source, capabilities, dependencies and eligibility are bound to interactive approval.
+         * @description Hub plans target the team. Spoke plans require a platform owned by the team. The digest, revision, source, capabilities, dependencies and eligibility are bound to interactive approval. When selecting a staging candidate, require its admitted exact releaseId in the resolved staging hub team. A rollback from a candidate selects the authorized retained predecessor. Disable resolves the current pin. Bind the candidate manifest, current revision, retained predecessor, and relevant native and proxy evidence to the plan. Check scope and eligibility again at apply. Return exact current and proposed pins in expected and proposed, sanitized options and blockers in changes and blockers, and the browser review link. For Server, bind exact fleet membership and per-target artifacts with the integration contribution's scoped details. Block unsafe upgrades or rollback.
          */
         post: operations["planIntegrationActivation"];
         delete?: never;
@@ -1601,6 +1661,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/administration/integration-reviews/staging-candidates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import one attested integration candidate into staging hub review
+         * @description Require an interactive staging hub reviewer. Resolve the receipt only through the configured artifact source. Verify its exact successful staging validation run and candidate build attestation, intended scope, manifest, package and auxiliary artifacts before retaining verified bytes for review. Never execute code during intake. The same receipt and scope resolve to the same review. A receipt reused with different bytes is a conflict. A failed import creates no admissible release.
+         */
+        post: operations["importStagingIntegrationCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/administration/integration-reviews/staging-candidates/{submissionId}/decisions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record an interactive decision for a verified staging candidate
+         * @description Require an interactive staging hub reviewer. Recheck the intended staging team, immutable evidence and expected status. Approval admits only this exact pin and records admitted. Reject public submissions on this path. Withdrawal blocks plans selecting the withdrawn release. Retain the evidence and artifacts for authorized reconciliation, disable or rollback away from it.
+         */
+        post: operations["decideStagingIntegrationCandidate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/administration/integration-reviews/{submissionId}": {
         parameters: {
             query?: never;
@@ -1629,7 +1729,7 @@ export interface paths {
         put?: never;
         /**
          * Record a human hub integration review decision
-         * @description Require an interactive hub administrator. Match reviewed status and digest. Official admission requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes. Withdrawal blocks new hub use. When a release declares a native distribution, bind its descriptor digest and verified artifact evidence to the same review. An npm approval does not grant local native installer trust.
+         * @description Require an interactive hub administrator. Match reviewed status and digest. Official admission requires trusted Platfolio release attestation. A reviewed community package is eligible only on spokes. Withdrawal blocks new hub use. When a release declares a native distribution, bind its descriptor digest and verified artifact evidence to the same review. An npm approval does not grant local native installer trust. Candidate decisions use the separate staging operation. Reject a candidate ID under this operation.
          */
         post: operations["decideIntegrationReview"];
         delete?: never;
@@ -3027,6 +3127,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/updates/{assignmentId}/artifacts/{digest}/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one verified artifact for this enrolled runner's update
+         * @description Require a fresh enrolled-runner proof bound to the issuer and this exact encoded request path. Resolve the owning installation, fleet, registered runner, binding revision, active assignment and rollout generation before accessing storage. Serve only the immutable native package or its detached signature for the exact assigned target or recorded rollback package for this host and platform. Allow issuer-authorized reconciliation of already acknowledged work under its retained assignment. Deny stale, revoked or cross-scope requests even when their digest exists. The installation or its artifact service resolves storage privately and streams the verified bytes over this authenticated endpoint. Do not redirect or send provider credentials, storage URLs or publisher private material. The updater verifies the reviewed digest and trusted native publisher locally, and retains both verified packages before starting a native write. Retrying the fetch requires a fresh request proof and grants no ability to start or approve work.
+         */
+        get: operations["downloadSharedServerFleetUpdateArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims": {
         parameters: {
             query?: never;
@@ -3602,7 +3722,7 @@ export interface paths {
         put?: never;
         /**
          * Apply exactly the approved immutable plan
-         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. A Railway spoke update uses the exact project, environment and installer recorded in its review. Recheck project access and placement before provider writes. Project consent allows the reviewed update only. It conveys no authority for launch, removal, domain changes, or another project or environment. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job. Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and each existing binding before opening a wave. For automatic fabric placement require interactive team-owner execution and recheck the reviewed fabric, workload pin and candidate set before creating an offer.
+         * @description Verify the approved digest, actor, target, current executor authorization for the underlying action, expiry, current state and prerequisites. Execute at most once. A stale or changed plan requires a new preview and approval. App enrollment, app-role revocation and coverage renewal changes require interactive team-owner execution. A delegated executor cannot apply those plans. Marketplace publication also requires interactive team-owner execution on the spoke. Integration activation and disable require interactive approval and execution by the owner of the scoped team or platform, or by the installation administrator for workspace defaults. Staging candidate changes require interactive execution by the eligible staging hub team owner. Recheck the manifest, admission of the selected target, active and predecessor pins, fleet revision and compatibility before assignment. A spoke-initiated workspace update requires interactive local-owner execution on the spoke. The local review mediates the signed Hub application and retains the same journaled operation on replay. A Railway spoke update uses the exact project, environment and installer recorded in its review. Recheck project access and placement before provider writes. Project consent allows the reviewed update only. It conveys no authority for launch, removal, domain changes, or another project or environment. Server runner launch, update and rollback require interactive hub team-owner execution. Recheck the exact runner binding, live eligibility, adapter and installed or recovery pins. Queue only the reviewed typed job. Applying a Server runner rollout requires the original issuer’s interactive team owner. Bind the rollout ID to this operation and fence the reviewed package, fabric, team TLS default, each runner TLS override and each existing binding before opening a wave. For automatic fabric placement require interactive team-owner execution and recheck the reviewed fabric, workload pin and candidate set before creating an offer.
          */
         post: operations["applyPlan"];
         delete?: never;
@@ -5616,6 +5736,55 @@ export interface components {
             items: components["schemas"]["IntegrationPackageRelease"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
+        StagingIntegrationCandidateImport: {
+            /** @description Opaque receipt from the configured candidate workflow. It binds the intended installation and team. */
+            receiptId: components["schemas"]["Id"];
+            expectedManifestDigest: components["schemas"]["Digest"];
+        };
+        StagingIntegrationCandidateDecision: {
+            /** @enum {string} */
+            action: "request_changes" | "approve_for_staging" | "withdraw";
+            /** @enum {string} */
+            expectedStatus: "in_review" | "admitted";
+            /** @description Binds the verified manifest and all exact reviewed artifact digests. */
+            expectedManifestDigest: components["schemas"]["Digest"];
+            reason: string;
+        } & unknown;
+        /** @description Verified staging scope and build facts. Exclude storage locators and access material. */
+        StagingIntegrationCandidateEvidence: {
+            /** @constant */
+            channel: "staging_candidate";
+            receiptId: components["schemas"]["Id"];
+            installationId: components["schemas"]["Id"];
+            teamId: components["schemas"]["Id"];
+            commit: string;
+            validationRunId: components["schemas"]["Id"];
+            validationAttempt: number;
+            buildRunId: components["schemas"]["Id"];
+            buildAttempt: number;
+            manifestDigest: components["schemas"]["Digest"];
+            tarballDigest: components["schemas"]["Digest"];
+        };
+        /** @description Verified declaration projected from the artifact. Access to provider resources remains separately authorized. */
+        StagingIntegrationCandidateCompatibility: {
+            sdk: string;
+            capabilities: string[];
+            permissions: string[];
+        };
+        StagingIntegrationCandidateRelease: {
+            releaseId: components["schemas"]["Id"];
+            package: string;
+            version: string;
+            bundleDigest: string;
+            candidate: components["schemas"]["StagingIntegrationCandidateEvidence"];
+            candidateCompatibility: components["schemas"]["StagingIntegrationCandidateCompatibility"];
+            nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
+            productContribution?: components["schemas"]["RuntimeProductContribution"];
+        };
+        StagingIntegrationCandidatePage: {
+            items: components["schemas"]["StagingIntegrationCandidateRelease"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
         IntegrationActivation: {
             id: components["schemas"]["Id"];
             package: string;
@@ -5630,6 +5799,7 @@ export interface components {
             state: "preparing" | "enabled" | "disabled" | "blocked" | "failed";
             blocker?: string;
             rollbackReleaseId?: components["schemas"]["Id"];
+            candidate?: components["schemas"]["StagingIntegrationCandidateEvidence"];
             /** Format: date-time */
             observedAt?: string;
         };
@@ -5678,7 +5848,7 @@ export interface components {
             version: string;
             bundleDigest: string;
             /** @enum {string} */
-            status: "verification_pending" | "in_review" | "changes_requested" | "published" | "withdrawn";
+            status: "verification_pending" | "in_review" | "changes_requested" | "published" | "admitted" | "withdrawn";
             /** @enum {string} */
             proofStatus: "pending" | "verified";
             ownerInstruction?: string;
@@ -5686,6 +5856,8 @@ export interface components {
             /** Format: date-time */
             submittedAt: string;
             releaseId?: components["schemas"]["Id"];
+            candidate?: components["schemas"]["StagingIntegrationCandidateEvidence"];
+            candidateCompatibility?: components["schemas"]["StagingIntegrationCandidateCompatibility"];
             nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
         };
         IntegrationSubmissionPage: {
@@ -6510,6 +6682,8 @@ export interface components {
             artifactDigest: components["schemas"]["Digest"];
             installedRelease: components["schemas"]["SharedServerFleetRelease"];
             deployment?: components["schemas"]["ServerFabricPlacementEvent"];
+            /** @description Fresh readback from local APIs of verified private workspaces owned by this authenticated runner. The signed observation binds the runner, fleet, installation and binding revision. Reject entries for another placement or runner, and discard evidence on reassignment, revocation or expiry. Omit unreachable or unverified workspaces. Report only the state of the managed initial credential. */
+            workspaceOwnerSetup?: components["schemas"]["ServerWorkspaceOwnerSetupObservation"][];
             update?: {
                 assignmentId: components["schemas"]["Id"];
                 generation: components["schemas"]["ServerRunnerRevision"];
@@ -6518,6 +6692,13 @@ export interface components {
                 state: "draining" | "applying" | "verified" | "rolled_back" | "blocked";
                 firstBlocker?: components["schemas"]["Issue"];
             };
+        };
+        ServerWorkspaceOwnerSetupObservation: {
+            spokeId: components["schemas"]["Id"];
+            placementId: components["schemas"]["Id"];
+            observedAt: components["schemas"]["Timestamp"];
+            /** @enum {string} */
+            state: "temporary_credential_active" | "complete";
         };
         /** @description Hard reservation requirements derived from the approved service plan and any explicit operator input. Reserve compatible devices distinctly. */
         ServerFabricPlacementResources: {
@@ -7187,10 +7368,26 @@ export interface components {
             runnerId: components["schemas"]["Id"];
             placementId: components["schemas"]["Id"];
             /**
-             * @description Bootstrap is created and revealed by the local installation. Hub reveal endpoints are unavailable for this placement.
+             * @description The initial credential and replacement password are owned by the private installation.
              * @constant
              */
             firstSignIn: "local_owner_setup";
+            origins?: components["schemas"]["ServerSpokeOrigins"];
+            ingress?: {
+                /** @enum {string} */
+                state: "pending_dns" | "pending_tls" | "ready" | "unavailable";
+                dnsRecord?: {
+                    name: string;
+                    /** @enum {string} */
+                    type: "A" | "AAAA";
+                    value: string;
+                };
+            };
+            /**
+             * @description Present only to the original verified launch owner.
+             * @enum {string}
+             */
+            ownerSetup?: "waiting_for_verification" | "available" | "complete" | "unavailable";
             /** @description Latest verified compatible recovery point on this placement, when one is eligible. */
             rollbackRecoveryPointId?: components["schemas"]["Id"];
         };
@@ -11894,6 +12091,81 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    beginServerSpokeOwnerSetup: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                spokeId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    browserChallenge: components["schemas"]["Digest"];
+                };
+            };
+        };
+        responses: {
+            /** @description A single-use ticket for opening private owner setup by POST */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupUrl: components["schemas"]["WebUrl"];
+                        ticket: string;
+                        expiresAt: components["schemas"]["Timestamp"];
+                    };
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exchangeServerSpokeOwnerSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ticket: string;
+                    browserVerifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Private owner setup session bound to this Site and browser */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     revealSpokeIdentityAdmin: {
         parameters: {
             query?: never;
@@ -12707,6 +12979,38 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    listStagingIntegrationCandidates: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Admitted candidates */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StagingIntegrationCandidatePage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     listIntegrationActivations: {
         parameters: {
             query?: {
@@ -12996,6 +13300,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["IntegrationSubmissionPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    importStagingIntegrationCandidate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StagingIntegrationCandidateImport"];
+            };
+        };
+        responses: {
+            /** @description Scoped review record for the verified candidate */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    decideStagingIntegrationCandidate: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                submissionId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StagingIntegrationCandidateDecision"];
+            };
+        };
+        responses: {
+            /** @description Recorded decision */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IntegrationSubmission"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -16035,6 +16411,43 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    downloadSharedServerFleetUpdateArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+                assignmentId: components["schemas"]["Id"];
+                /** @description Digest of the authorized native package, including when requesting its signature. */
+                digest: string;
+                part: "package" | "signature";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact immutable bytes. The configured native publisher signature is 64 bytes. Package bytes are limited to 134217728 bytes. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "private, no-store";
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

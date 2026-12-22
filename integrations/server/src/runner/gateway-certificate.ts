@@ -69,8 +69,16 @@ export function gatewayCertificates() {
   let scope = '';
   let serves = false;
 
+  function closeListener() {
+    if (!server) return;
+    const closing = server;
+    server = undefined;
+    closing.closeAllConnections();
+    closing.close();
+  }
+
   return {
-    async update(routes: Routes, workspace: Workspace, identity: Identity) {
+    async update(routes: Routes, workspace: Workspace, identity: Identity, passive = false) {
       const authorized = workspace.floating?.members;
       if (!authorized?.some(member => member.runnerId === routes.runnerId)) return;
       const issuer = authorized[0];
@@ -87,7 +95,8 @@ export function gatewayCertificates() {
       allowed = next;
       const tls = { cert: identity.certificate, key: identity.key, ca: allowed.map(peer => peer.certificate.toString()),
         minVersion: 'TLSv1.2' as const };
-      if (server) server.setSecureContext(tls);
+      if (passive) closeListener();
+      else if (server) server.setSecureContext(tls);
       else {
         const listener = createServer({ ...tls, requestCert: true, rejectUnauthorized: true }, (req, res) => {
           const client = (req.socket as TLSSocket).getPeerCertificate().raw;
@@ -97,11 +106,17 @@ export function gatewayCertificates() {
           res.end(body ? JSON.stringify(encode(body)) : undefined);
         });
         listener.requestTimeout = 2000;
-        await new Promise<void>((resolve, reject) => {
-          listener.once('error', reject);
-          listener.listen(port, identity.address, resolve);
+        const listening = await new Promise<boolean>((resolve, reject) => {
+          const failed = (error: NodeJS.ErrnoException) => {
+            // A running legacy engine can own the relay while its replacement
+            // prewarms. It does not prevent reading the verified local cache.
+            if (error.code === 'EADDRINUSE') resolve(false);
+            else reject(error);
+          };
+          listener.once('error', failed);
+          listener.listen(port, identity.address, () => { listener.off('error', failed); resolve(true); });
         });
-        server = listener;
+        if (listening) server = listener;
       }
       const slot = join('/var/lib/platfolio-server-runner', 'fleet-ingress-' + workspace.revision);
       const directory = join(paths.engine, 'gateway-certificate');
@@ -129,9 +144,7 @@ export function gatewayCertificates() {
       material = undefined;
       scope = '';
       serves = false;
-      server?.closeAllConnections();
-      server?.close();
-      server = undefined;
+      closeListener();
     },
   };
 }

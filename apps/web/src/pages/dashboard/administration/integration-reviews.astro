@@ -24,31 +24,53 @@ const entry = submissionId ? await client.GET('/administration/integration-revie
 if ([403, 404].includes(result?.response.status ?? entry?.response.status ?? 0)) return Astro.rewrite('/404');
 const submission = entry?.data;
 const status = submission?.status;
+const showCandidates = Astro.locals.gateway.stagingIntegrationCandidates;
 let error: string | undefined;
-if (submissionId && submission && (status === 'in_review' || status === 'published') && Astro.request.method === 'POST') {
+if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
-  const action = String(form?.get('action') ?? '') as components['schemas']['IntegrationDecision']['action'];
-  const expectedStatus = String(form?.get('expectedStatus') ?? '') as components['schemas']['IntegrationDecision']['expectedStatus'];
-  const reviewer = action === 'approve_and_publish' && submission.nativeDistribution
-    ? productClient(Astro.request, identity.access, 45_000) : client;
-  const decision = await reviewer.POST('/administration/integration-reviews/{submissionId}/decisions', {
-    params: { path: { submissionId }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
-    body: { action, expectedStatus, expectedDigest: String(form?.get('expectedDigest') ?? ''), reason: String(form?.get('reason') ?? '').trim(),
-      ...(submission.nativeDistribution ? { expectedNativeDescriptorDigest: String(form?.get('expectedNativeDescriptorDigest') ?? '') } : {}) },
-  }).catch(() => undefined);
-  if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
-  error = decision?.error?.detail ?? 'Platfolio couldn’t record the review decision.';
+  const value = (key: string) => String(form?.get(key) ?? '').trim();
+  const reviewingCandidate = showCandidates && (value('action') === 'import_candidate' || Boolean(submission?.candidate));
+  const reviewer = productClient(Astro.request, identity.access, reviewingCandidate ? 155_000 : 110_000);
+  const header = { 'Idempotency-Key': value('requestKey') };
+  const reason = value('reason');
+  if (!submissionId && showCandidates && value('action') === 'import_candidate') {
+    const imported = await reviewer.POST('/administration/integration-reviews/staging-candidates', {
+      params: { header }, body: { receiptId: value('receiptId'), expectedManifestDigest: value('expectedManifestDigest') },
+    }).catch(() => undefined);
+    if (imported?.data) return redirect(base + '?submission=' + encodeURIComponent(imported.data.id));
+    error = imported?.error?.detail ?? imported?.error?.title ?? 'Platfolio couldn’t verify the build receipt.';
+  } else if (submissionId && submission?.candidate && (status === 'in_review' || status === 'admitted')) {
+    const decision = await reviewer.POST('/administration/integration-reviews/staging-candidates/{submissionId}/decisions', {
+      params: { path: { submissionId }, header },
+      body: { action: value('action') as components['schemas']['StagingIntegrationCandidateDecision']['action'],
+        expectedStatus: value('expectedStatus') as components['schemas']['StagingIntegrationCandidateDecision']['expectedStatus'],
+        expectedManifestDigest: value('expectedManifestDigest'), reason },
+    }).catch(() => undefined);
+    if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
+    error = decision?.error?.detail ?? decision?.error?.title ?? 'Platfolio couldn’t record the staging decision.';
+  } else if (submissionId && submission && !submission.candidate && (status === 'in_review' || status === 'published')) {
+    const action = value('action') as components['schemas']['IntegrationDecision']['action'];
+    const expectedStatus = value('expectedStatus') as components['schemas']['IntegrationDecision']['expectedStatus'];
+    const decision = await reviewer.POST('/administration/integration-reviews/{submissionId}/decisions', {
+      params: { path: { submissionId }, header },
+      body: { action, expectedStatus, expectedDigest: value('expectedDigest'), reason,
+        ...(submission.nativeDistribution ? { expectedNativeDescriptorDigest: value('expectedNativeDescriptorDigest') } : {}) },
+    }).catch(() => undefined);
+    if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
+    error = decision?.error?.detail ?? 'Platfolio couldn’t record the review decision.';
+  }
 }
 ---
 <InstallationAdministration title="Integration reviews">
-  <WorkspaceHeading title="Integration reviews" description="Review exact npm releases for the marketplace." />
+  <WorkspaceHeading title="Integration reviews" description={showCandidates ? "Review marketplace releases and staging candidates." : "Review exact npm releases for the marketplace."} />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {submission ? <>
     <a href={base}>Back to review queue</a>
     <SubmissionEvidence {submission}>
-      {(status === 'in_review' || status === 'published') && <form class="workspace-form" method="post">
+      {(status === 'in_review' || status === 'published' || status === 'admitted') && <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <input type="hidden" name="expectedStatus" value={status} />
+        {submission.candidate && <input type="hidden" name="expectedManifestDigest" value={submission.candidate.manifestDigest} />}
         <input type="hidden" name="expectedDigest" value={submission.bundleDigest} />
         {submission.nativeDistribution && <>
           <input type="hidden" name="expectedNativeDescriptorDigest" value={submission.nativeDistribution.descriptorDigest} />
@@ -57,14 +79,23 @@ if (submissionId && submission && (status === 'in_review' || status === 'publish
         </>}
         <label>Reason <textarea name="reason" maxlength="4000" required></textarea></label>
         <div class="workspace-actions">
-          {status === 'published' ? <button class="button secondary" name="action" value="withdraw">Withdraw</button> : <>
+          {(status === 'published' || status === 'admitted') ? <button class="button secondary" name="action" value="withdraw">Withdraw</button> : <>
             <button class="button secondary" name="action" value="request_changes">Request changes</button>
-            <button class="button primary" name="action" value="approve_and_publish">Approve and publish</button>
+            <button class="button primary" name="action" value={submission.candidate ? "approve_for_staging" : "approve_and_publish"}>{submission.candidate ? "Approve for staging" : "Approve and publish"}</button>
           </>}
         </div>
       </form>}
     </SubmissionEvidence>
   </> : result?.data ? <>
+    {showCandidates && <details class="workspace-block panel panel-body">
+      <summary>Import staging candidate</summary>
+      <form class="workspace-form" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <label>Build receipt <input name="receiptId" required maxlength="160" /></label>
+        <label>Manifest digest <input name="expectedManifestDigest" required pattern="sha256:[0-9a-f]{64}" /></label>
+        <div class="workspace-actions"><button class="button primary" name="action" value="import_candidate">Verify candidate</button></div>
+      </form>
+    </details>}
     <SubmissionList items={result.data.items} {base} review />
     {result.data.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(result.data.nextCursor)}>Next page</a>}
   </> : <p class="workspace-error" role="status">The integration review queue is unavailable.</p>}

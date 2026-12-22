@@ -27,6 +27,36 @@ This design places integration packages in **Marketplace → Integrations** alon
 
 **Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
+### Staging integration candidates (draft)
+
+On the configured staging hub, Administration imports and reviews a candidate
+for one team. The eligible team reviews an upgrade or a retained rollback from
+Marketplace → Installed. Use [Review change](#review-plan) and the existing
+Server Fleet update route for decisions and per-host verification. The initial
+rehearsal is Server with three runners and the existing private spoke workload.
+[Workflow](workflows.md#rehearse-a-staging-integration-candidate) ·
+[Configurable rehearsal and acceptance](design/30-integration-journeys.md#staging-integration-candidates-proposal) ·
+[Mockup inventory](design/mockups/README.md#staging-integration-candidates-draft)
+
+The proposed [enrolled runner download workflow](workflows.md#deliver-runner-updates-to-an-enrolled-host)
+keeps the existing owner review and Fleet update pages. The updater fetches
+only the assigned package and signature through the machine bridge. Its
+installer establishes the enrollment and update trust. The storage service
+keeps provider access behind that bridge.
+
+| Draft state | Light, desktop and 360 px | Dark, desktop and 360 px |
+| --- | --- | --- |
+| Administration · Import build receipt | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-dark) |
+| Administration · Verification blocker | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-dark) |
+| Administration · Review exact build | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#review-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#review-dark) |
+| Administration · Team admitted | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-dark) |
+| Team Marketplace · Installed | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-dark) |
+| Review change · Upgrade | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-dark) |
+| Fleet update · Runner blocked | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-dark) |
+| Fleet update · Upgrade verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
+| Review change · Restore exact predecessor | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
+| Fleet update · Rollback verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+
 ### Integration store walkthroughs
 
 Use the [interactive storefront](design/mockups/marketplace/integrations/preview.html#public/catalog) and [publisher preview](design/mockups/marketplace/integrations/preview.html#hub/publishing). These fixtures extend the original provider task designs with a full storefront, installed lifecycle, and publisher and reviewer decisions. [Design and authority](design/30-integration-journeys.md)
@@ -4201,6 +4231,26 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ## Contract review
 
+### Proposed staging candidate admission and rehearsal
+
+**Status.** The maintainer approved revision `99ee1523bc6af5ea4708d5527bffa5ba50151d11`
+for Sitemap `0.1.28`, OpenAPI `0.1.51` and MCP `0.1.39`. Existing browser paths, public release catalog,
+production admission and stable npm publication stay on their approved
+contracts. The new candidate admission action and status are scoped to
+eligible staging reviews. Candidate evidence is retained separately from
+publications, with stable pins eligible as retained rollback targets.
+
+| Operation | Browser surface | MCP |
+| --- | --- | --- |
+| [`importStagingIntegrationCandidate`](openapi.yaml#L3788) | Integration reviews in Administration | Browser only |
+| [`listStagingIntegrationCandidates`](openapi.yaml#L3326) | Installed in Team Marketplace | [`platfolio_list_staging_integration_candidates`](mcp.yaml#L662) |
+| [`decideStagingIntegrationCandidate`](openapi.yaml#L3826) | Exact digest-bound candidate admission in Integration reviews | Browser only |
+| [`planIntegrationActivation`](openapi.yaml#L3453) | Review upgrade or exact rollback | [`platfolio_plan_integration_activation`](mcp.yaml#L701) previews only |
+
+[Draft states and workflow](#staging-integration-candidates-draft) ·
+[Rollout evidence and isolation](design/30-integration-journeys.md#required-evidence-before-declaring-an-upgrade-verified) ·
+[Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
+
 ### Proposed recipe inspection and shared provisioning
 
 **Status.** The maintainer approved exact revision `b2ec572d98f2d84881b3b69d139b908c3649708e` for Sitemap `0.1.7`, OpenAPI `0.1.29`, and MCP `0.1.17`. The common installation topology uses the existing provider contract. [Shared provisioning architecture](architecture.md#shared-installation-provisioning-draft)
@@ -4565,6 +4615,18 @@ console link uses the workspace’s active Identity address.
 The maintainer approved contract revision `7604c40ad9673854181cb84b5e518a6000999eea`
 for Sitemap `0.1.4`, OpenAPI `0.1.24`, and MCP `0.1.13`. The handoff uses the
 reviewed First sign-in dialog pattern on the existing workspace record.
+
+### Browser owner setup for Server-hosted workspaces
+
+The maintainer approved revision `ecf6385e22907c8994b710b97b1dabaa3305ff44`
+for Sitemap 0.1.30, OpenAPI 0.1.53, and MCP 0.1.41. The existing
+[private workspace record](sitemap.yaml#L716) shows service addresses and fleet
+DNS evidence. The original owner starts a browser-bound handoff and sets the
+password on the verified private Site. The password stays on the spoke. The maintainer approved revision
+`1e59f2eab9db8676499c85a7c41826cb286f9ce6` for Sitemap 0.1.31, OpenAPI 0.1.54,
+and MCP 0.1.42. The enrolled runner confirms the local bootstrap state for the
+current verified placement so the hub can offer setup for private-network spokes. Use the existing first-sign-in layout and DNS facts on the workspace
+detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
 
 ### Independently deployed spoke marketplace pairing
 

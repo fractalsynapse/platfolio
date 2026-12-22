@@ -1,20 +1,26 @@
 import { verify } from 'node:crypto';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
-import { effectiveIntegration, type IntegrationScope, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
+import { effectiveIntegration, type IntegrationScope, type IntegrationState, type StagingIntegrationEvidence } from '../../../packages/contracts/src/integration-state.ts';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type runnerNativeTrust, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { nativeAdmissionEvidence, nativeAdmissionFilename, streamedNativeDigest } from '../../../integrations/server/src/fleet/native-admission.ts';
 
 type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
 
 export const runnerIntegrationScope = (scope: Model['ServerRunnerIssuerScope']): IntegrationScope =>
   scope.installationRole === 'hub' ? { kind: 'team', teamId: scope.teamId } : { kind: 'workspace' };
 
-export function serverNativeRelease(state: IntegrationState, publishers: Publishers = []) {
+export function serverNativeRelease(state: IntegrationState, publishers: Publishers = [],
+  acceptsCandidate?: (candidate: StagingIntegrationEvidence) => boolean) {
   return async (scope: Model['ServerRunnerIssuerScope'], releaseId: string, platform: Model['ServerRunnerInstallerPlatform']) => {
     if (!publishers.length) return;
     const release = await state.release(releaseId);
     if (!release) return;
     const { manifest, bundleDigest } = release.evidence;
-    if (scope.installationRole === 'hub' && (!manifest.name.startsWith('@platfolio/') ||
+    if (release.candidate) {
+      if (scope.installationRole !== 'hub' || release.candidate.installationId !== scope.installationId ||
+          release.candidate.teamId !== scope.teamId || !acceptsCandidate?.(release.candidate) ||
+          !await state.candidateAdmission(release.id)) return;
+    } else if (scope.installationRole === 'hub' && (!manifest.name.startsWith('@platfolio/') ||
         (await state.publication(releaseId))?.placement !== 'hub_and_spokes')) return;
     const active = await effectiveIntegration(state, runnerIntegrationScope(scope), manifest.name);
     if (active?.state !== 'enabled' || active.releaseId !== releaseId || active.installationRole !== scope.installationRole ||
@@ -42,7 +48,7 @@ export function publicNativeDistribution(manifest: RuntimeIntegrationManifest): 
 
 type NativeTrust = { origin: string; key: string };
 
-export function verifyNativeDistribution(trust: NativeTrust, request: typeof fetch = fetch) {
+export function verifyNativeDistribution(trust: NativeTrust, request: typeof fetch = fetch, staging = false) {
   const scope = new URL(trust.origin);
   const prefix = scope.pathname.replace(/\/$/, '') + '/';
   const id = 'ed25519-' + runnerFingerprint(trust.key).slice('SHA256:'.length);
@@ -71,9 +77,36 @@ export function verifyNativeDistribution(trust: NativeTrust, request: typeof fet
     const data = await bytes(url, limit);
     return Boolean(data && runnerDigest(data) === digest && verify(null, data, publicKey, signature));
   }
+  async function confirmStaging(distribution: NonNullable<RuntimeIntegrationManifest['platfolioIntegration']['nativeDistribution']>) {
+    const first = distribution.targets[0];
+    if (!first) return false;
+    const directory = new URL('.', first.artifact);
+    const proof = new URL(nativeAdmissionFilename, directory);
+    const [evidence, signature] = await Promise.all([bytes(proof, 8192), bytes(new URL(proof.href + '.sig'), 64)]);
+    if (!evidence || signature?.length !== 64 || !verify(null, evidence, publicKey, signature)) return false;
+    const parsed = nativeAdmissionEvidence.safeParse(JSON.parse(evidence.toString()));
+    if (!parsed.success || parsed.data.descriptorDigest !== runnerDocumentDigest(distribution)) return false;
+    const targets = new Map<string, { digest: string; max: number }>(distribution.targets.flatMap(target => [
+      [target.launcher, { digest: target.launcherDigest, max: 65536 }] as const,
+      [target.artifact, { digest: target.artifactDigest, max: 134217728 }] as const,
+    ]));
+    if (Object.keys(parsed.data.assets).length !== targets.size) return false;
+    const digestOf = async (url: URL, max: number) =>
+      streamedNativeDigest(await fetchNativeRunnerAsset(scope, url, AbortSignal.timeout(30_000), request), max);
+    for (const [source, { digest, max }] of targets) {
+      const url = new URL(source);
+      const name = url.pathname.split('/').at(-1)!;
+      const recorded = parsed.data.assets[name];
+      if (new URL(name, directory).href !== url.href || recorded?.digest !== digest ||
+          await digestOf(new URL(url.href + '.sig'), 64) !== recorded.signatureDigest ||
+          await digestOf(url, max) !== digest) return false;
+    }
+    return true;
+  }
   return async (manifest: RuntimeIntegrationManifest) => {
     const distribution = manifest.platfolioIntegration.nativeDistribution;
     if (!distribution || distribution.publisherKeyId !== id) return false;
+    if (staging) return confirmStaging(distribution).catch(() => false);
     const launchers = new Map<string, string>();
     for (const target of distribution.targets) {
       if (launchers.get(target.launcher) !== target.launcherDigest) {
@@ -86,8 +119,9 @@ export function verifyNativeDistribution(trust: NativeTrust, request: typeof fet
   };
 }
 
-export function verifyRunnerPublishers(publishers: Publishers, request: typeof fetch = fetch) {
-  const configured = publishers.map(publisher => ({ ...publisher, verify: verifyNativeDistribution(publisher, request) }));
+export function verifyRunnerPublishers(publishers: Publishers, request: typeof fetch = fetch, stagingPublisher?: string) {
+  const configured = publishers.map(publisher => ({ ...publisher,
+    verify: verifyNativeDistribution(publisher, request, publisher.id === stagingPublisher) }));
   return async (manifest: RuntimeIntegrationManifest) => {
     const distribution = manifest.platfolioIntegration.nativeDistribution;
     if (!distribution) return false;

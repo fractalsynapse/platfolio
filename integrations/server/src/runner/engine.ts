@@ -6,7 +6,7 @@ import { listRetainedFleetJobs, readActiveFleetApps } from './app-execution.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { runFleetAppWork, selectFleetAppWork } from './fleet-app-work.ts';
 import { localFleetPeer } from './local-fleet-peer.ts';
-import { localGatewayFailover } from './local-gateway-failover.ts';
+import { gatewayMaterial, gatewayStatus } from './gateway-supervisor.ts';
 import { composeServerProxy, verifyFleetAppIngress } from './compose-proxy.ts';
 import { createServer, type IncomingMessage } from 'node:http';
 import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
@@ -23,7 +23,7 @@ import { docker, execute, hostPreflight } from './preflight.ts';
 
 type Job = Model['ServerRunnerJob'];
 type Report = Model['ServerRunnerJobReport'];
-type LocalRecord = { bundle: Bundle; installerDigest: string; profileDigest: string; origins: Model['ServerSpokeOrigins'];
+type LocalRecord = { spokeId?: string; bundle: Bundle; installerDigest: string; profileDigest: string; origins: Model['ServerSpokeOrigins'];
   checkpoint?: Model['ServerRunnerRecoveryPoint'] };
 type Attempt = { jobId: string; stage: 'preparing' | 'writing'; record: LocalRecord };
 type RunnerIdentity = Awaited<ReturnType<typeof readIdentity>>;
@@ -209,7 +209,7 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     phase = 'installer';
     await saveJob('applying');
     const bundle = await fetchSpokeBundle(job.reviewed.installer, settings, contract);
-    const next: LocalRecord = { bundle, installerDigest: job.reviewed.installer.installerDigest,
+    const next: LocalRecord = { spokeId: job.spokeId, bundle, installerDigest: job.reviewed.installer.installerDigest,
       profileDigest: job.reviewed.installer.profileDigest, origins: job.reviewed.origins };
     phase = 'prepare';
     await saveJob('applying');
@@ -285,6 +285,40 @@ async function restoreDestinations() {
   return destinations;
 }
 
+async function observeWorkspaceOwnerSetup() {
+  const entries = (await readdir(paths.engine)).filter(id => /^[a-f0-9-]{36}$/.test(id)).sort().slice(0, 100);
+  const signal = AbortSignal.timeout(8000);
+  const observed = await Promise.all(entries.map(async placementId => {
+    try {
+      const directory = join(paths.engine, placementId);
+      const record = await readRecord<LocalRecord>(join(directory, 'active.json'));
+      if (!record?.spokeId) return;
+      const binding = await composeCommand(directory, projectName(placementId), ['port', 'api', '8080'], signal);
+      if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(binding)) return;
+      const { hostname } = new URL(record.origins.api);
+      const local = 'http://' + binding;
+      const headers = { host: hostname, 'x-forwarded-host': hostname, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443' };
+      const status = await fetch(local + '/api/v1/setup', { headers, redirect: 'error', signal });
+      if (!status.ok) return;
+      const { temporaryPasswordActive, smtpRequired } = await status.json() as {
+        temporaryPasswordActive?: unknown; smtpRequired?: unknown;
+      };
+      if (smtpRequired !== true || typeof temporaryPasswordActive !== 'boolean') return;
+      if (temporaryPasswordActive) {
+        // An older spoke may expose setup status before it supports browser tickets.
+        // An empty exchange has no side effects and proves the route is mounted.
+        const exchange = await fetch(local + '/api/v2/setup/server-owner/exchange', { method: 'POST', body: '{}',
+          headers: { ...headers, Origin: record.origins.site, 'Content-Type': 'application/json' }, redirect: 'error', signal });
+        if (exchange.status !== 400) return;
+        await exchange.body?.cancel();
+      }
+      return { placementId, spokeId: record.spokeId, observedAt: new Date().toISOString(),
+        state: temporaryPasswordActive ? 'temporary_credential_active' : 'complete' } satisfies Model['ServerWorkspaceOwnerSetupObservation'];
+    } catch { return; }
+  }));
+  return observed.filter(evidence => evidence !== undefined);
+}
+
 type SelectedJob = { job: Job; http: ReturnType<typeof runnerHttp> };
 
 async function listenEngine(settings: ServerConfig, contract: SpecDocument, destinations: Destinations,
@@ -312,6 +346,8 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
         await envelope(request);
         await proxy.refresh();
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(proxy.read()));
+      } else if (proxy && request.url === '/workspace-owner-setup' && request.method === 'GET') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(await observeWorkspaceOwnerSetup()));
       } else if (proxy?.peer && request.url === '/peer' && request.method === 'GET') {
         const peer = await proxy.peer();
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(peer));
@@ -416,7 +452,12 @@ export async function startManagedServerEngine(contract: SpecDocument) {
   let current = await peer?.current();
   let applying: Promise<unknown> = Promise.resolve();
   let observation: Model['SharedServerFleetProxyObservation'] | undefined;
-  const failover = localGatewayFailover(() => { void queue(() => refresh()).catch(() => undefined); });
+  let gateway: Awaited<ReturnType<typeof gatewayStatus>>;
+  let projectedGateway: string | undefined;
+  function gatewayPin(workspace = current?.configuration.workspaceIngress) {
+    return workspace?.floating && gateway?.revision === workspace.revision
+      ? runnerDocumentDigest([gateway.revision, gateway.material?.cert]) : undefined;
+  }
   function queue(action: () => Promise<unknown>) {
     const running = applying.then(action);
     applying = running.catch(() => undefined);
@@ -427,34 +468,35 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     const directory = workspace && join('/var/lib/platfolio-server-runner', 'fleet-ingress-' + workspace.revision);
     const tls = workspace?.role === 'gateway' && directory ? { domain: workspace.workspaceDomain,
       certificate: join(directory, 'listener-certificate.pem'), certificateKey: join(directory, 'listener-key.pem') } : undefined;
-    const floating = workspace?.floating && next && workspace.role === 'gateway' ? { workspace, next } : undefined;
-    if (!floating) await failover.withdraw();
-    const material = floating && await failover.configure(floating.next.configuration, floating.workspace, floating.next.material);
-    const virtualAddress = floating && material && failover.address();
+    const floating = workspace?.floating && workspace.role === 'gateway';
+    gateway = await gatewayStatus();
+    const fleetGatewayPin = gatewayPin(workspace);
+    const material = floating ? gatewayMaterial(gateway, workspace) : undefined;
+    // The gateway forwards the fenced VIP to the private listener. Keeping
+    // Caddy's listener stable lets a legacy engine start with the same config.
     const { workspaceHttps, ...healthy } = await composeServerProxy(paths.engine, config.settings,
       Object.entries(destinations).map(([host, port]) => ({ host, port })), undefined, undefined, next?.material,
       workspace ? { domain: workspace.workspaceDomain, role: workspace.role, ...(tls ? { tls } : {}),
-        ...(material ? { material } : {}), ...(virtualAddress ? { virtualAddress } : {}) } : undefined).catch(error => {
+        ...(material ? { material } : {}) } : undefined).catch(error => {
         if (observation) observation = { ...observation, state: 'retained_previous',
           firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
         throw error;
       });
-    const gateway = workspace?.role === 'gateway' ? workspace : undefined;
+    const workspaceGateway = workspace?.role === 'gateway' ? workspace : undefined;
     let dns = false;
-    if (floating) {
-      failover.verified(floating.next.configuration.revision, workspaceHttps ? material || undefined : undefined, virtualAddress || undefined);
-    } else if (gateway) {
+    if (!floating && workspaceGateway) {
       dns = await Promise.race([
-        lookup('platfolio-check.' + gateway.workspaceDomain, { all: true }).then(records =>
+        lookup('platfolio-check.' + workspaceGateway.workspaceDomain, { all: true }).then(records =>
           records.length > 0 && records.every(record => record.address === config.settings.listenAddress), () => false),
         delay(3500, false),
       ]);
     }
-    observation = { ...healthy, ...(gateway ? { workspaceIngress: { revision: gateway.revision,
+    observation = { ...healthy, ...(workspaceGateway ? { workspaceIngress: { revision: workspaceGateway.revision,
       dns: dns ? 'verified' : 'pending', https: workspaceHttps ? 'verified' : 'pending' } } : {}) };
+    projectedGateway = fleetGatewayPin;
   }
   function readProxy() {
-    const verified = failover.observation();
+    const verified = gateway?.observation;
     return observation && verified && observation.workspaceIngress?.revision === verified.revision ?
       { ...observation, workspaceIngress: verified } : observation;
   }
@@ -512,5 +554,17 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     const restore = () => void proxy.refresh().catch(() => undefined);
     restore();
     setInterval(restore, 45_000).unref();
+    // Address ownership may change while the engine is between route updates.
+    // Read the independent gateway without restarting it or touching Caddy if unchanged.
+    let observing = false;
+    setInterval(async () => {
+      if (observing) return;
+      observing = true;
+      try {
+        gateway = await gatewayStatus();
+        if (gatewayPin() !== projectedGateway) await proxy.refresh();
+      } catch { /* The next check will reconcile the current signed routes. */ }
+      finally { observing = false; }
+    }, 500).unref();
   }
 }

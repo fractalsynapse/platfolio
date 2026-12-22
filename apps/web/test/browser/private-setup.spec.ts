@@ -111,21 +111,38 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await recoveryInput.setInputFiles(recovery);
   await page.getByLabel('I saved both the owner key and recovery file').check();
   // Interrupt the browser response after the API has accepted the real Vault operation.
+  let acceptedProgress: string | undefined;
   await page.route(site + '/dashboard/setup', async (route) => {
     const response = await route.fetch({ maxRedirects: 0 });
     expect(response.status()).toBe(202);
+    const { progress } = await response.json() as { progress?: unknown };
+    expect(progress).toMatch(/^\/dashboard\/operations\/[a-f0-9-]{36}\?from=setup$/);
+    acceptedProgress = String(progress);
     await route.abort('connectionreset');
   }, { times: 1 });
   await page.getByRole('button', { name: 'Verify secret storage' }).click();
   await expect(page.getByRole('alert')).toHaveText(/could not confirm the Vault request/);
   await expect(page).toHaveURL(site + '/dashboard/setup');
   await expect(page.getByRole('button', { name: 'Verify secret storage' })).toBeDisabled();
-  await expect.poll(async () => {
-    const setupPage = await page.request.get(site + '/dashboard/setup');
-    return (await setupPage.text()).includes('>Connect services</h1>');
-  }, { timeout: 45_000 }).toBe(true);
-  await page.getByRole('link', { name: 'Check setup status' }).click();
-  await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  expect(acceptedProgress).toBeDefined();
+  let observation = 'unavailable';
+  try {
+    // The setup page polls Vault itself. Wait for the recorded operation before
+    // checking the recovered browser state so those reads do not compete with its write.
+    await expect.poll(async () => {
+      const status = await page.request.get(site + acceptedProgress, {
+        headers: { Accept: 'application/json' }, maxRedirects: 0, timeout: 5000,
+      }).catch(() => undefined);
+      const result = status?.ok() ? await status.json().catch(() => undefined) : undefined;
+      observation = result?.ready === true ? 'verified' : result?.working === true ? 'pending'
+        : result && result.ready === false && result.working === false ? 'blocked' : 'unavailable';
+      return observation;
+    }, { timeout: 45_000, intervals: [500, 1000, 2000] }).toBe('verified');
+    await page.getByRole('link', { name: 'Check setup status' }).click();
+    await expect(page.getByRole('heading', { name: 'Connect services' })).toBeVisible();
+  } finally {
+    info.annotations.push({ type: 'vault-recovery-readback', description: observation });
+  }
   await expect(page.getByText(`The ${external ? 'existing' : 'included'} private registry is configured for this workspace.`)).toBeVisible();
   await expect(page.getByText('Hub team Fixture team')).toBeVisible();
   await page.getByRole('button', { name: 'Finish setup and connect later' }).click();

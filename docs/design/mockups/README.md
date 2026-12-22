@@ -149,6 +149,26 @@ The browser-extension-store model has one public listing per package and one eff
 | Server application rollback · Verified result | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/light.webp) | [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-light.webp) | [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-dark.webp) |
 | Server SSH setup and deployment · Authorize provider access | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/light.webp) | [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/dark.webp) | [Light](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-light.webp) | [Dark](dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-dark.webp) |
 
+## Staging integration candidates (draft)
+
+These responsive previews use the existing Integration reviews and Team
+Marketplace compositions. The activation and fleet status states illustrate the
+existing Review change and Fleet update surfaces. The build and runner names
+are fixture values. [Proposed contract](../../design-index.md#staging-integration-candidates-draft)
+
+| Draft state | Light, desktop and 360 px | Dark, desktop and 360 px |
+| --- | --- | --- |
+| Administration · Import build receipt | [Light](dashboard/administration/integration-reviews/staging-candidate/preview.html#import-light) | [Dark](dashboard/administration/integration-reviews/staging-candidate/preview.html#import-dark) |
+| Administration · Verification blocker | [Light](dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-light) | [Dark](dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-dark) |
+| Administration · Review exact build | [Light](dashboard/administration/integration-reviews/staging-candidate/preview.html#review-light) | [Dark](dashboard/administration/integration-reviews/staging-candidate/preview.html#review-dark) |
+| Administration · Team admitted | [Light](dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-light) | [Dark](dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-dark) |
+| Team Marketplace · Installed | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-dark) |
+| Review change · Upgrade | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-dark) |
+| Fleet update · Runner blocked | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-dark) |
+| Fleet update · Upgrade verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
+| Review change · Restore exact predecessor | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
+| Fleet update · Rollback verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+
 ## Integration publisher and reviewer journeys
 
 Publication approves an immutable npm artifact for the catalog. Owners decide activation separately. Start in the [publisher dashboard](marketplace/integrations/preview.html#hub/publishing) or switch to the [review queue](marketplace/integrations/preview.html#reviewer/queue). A community challenge can be completed in the prototype with its simulated npm step. [Publisher and reviewer design](../../design/30-integration-journeys.md#publish-review-and-withdraw)

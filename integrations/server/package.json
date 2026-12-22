@@ -59,34 +59,34 @@
       "targets": [
         {
           "platform": "debian-x86_64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/platfolio-server-runner-x86_64.deb",
-          "artifactDigest": "sha256:28dfaa0f8e2061a4ddc24a96626e354242b93f4a46755ac982a775c302929874",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-x86_64.deb",
+          "artifactDigest": "sha256:cb290498e9aabd4a12f277842ccec4c9913195a8a315aa9a03a1cf4b8e233303",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "debian-arm64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/platfolio-server-runner-arm64.deb",
-          "artifactDigest": "sha256:ccff8c2bacb3c61189c71fe2becf74a8bdb22cc0c1b442daff1deb4ace1465b4",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-arm64.deb",
+          "artifactDigest": "sha256:57754618abe833c27cfbe5b0803933db6e6d1f31905604b409d5afc4a2910325",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "rhel-x86_64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/platfolio-server-runner-x86_64.rpm",
-          "artifactDigest": "sha256:484e85b2a7098944066cc9eb828bfea8d9337fc2859afbc486b210ab1480dc93",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-x86_64.rpm",
+          "artifactDigest": "sha256:1e7379e2317c83893cbec25a31eacff1f502d29fc27207b876c26c8da14938bf",
           "protocol": "server-runner-discovery-v1"
         },
         {
           "platform": "rhel-arm64",
-          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/configured-installer.sh",
+          "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
-          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.16/platfolio-server-runner-arm64.rpm",
-          "artifactDigest": "sha256:3b300b476e5493711a1cce8064b468135c482f49a9d11f0acaec49cd3dbc8b81",
+          "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-arm64.rpm",
+          "artifactDigest": "sha256:9fefa09fabb8b8de3df6332cb0097040a2c338ebbc1f19071e1162a6ad8e3cd4",
           "protocol": "server-runner-discovery-v1"
         }
       ]

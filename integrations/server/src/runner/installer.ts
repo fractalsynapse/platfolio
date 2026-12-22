@@ -40,7 +40,8 @@ export function renderConfiguredRunnerInstaller(installer: Installer, spec: Spec
 type DiscoveryInstaller = Model['ServerRunnerDiscoveryInstallerBatch']['installers'][number];
 
 export function renderDiscoveryRunnerInstaller(installer: DiscoveryInstaller, spec: SpecDocument, launcher: string,
-  trust: { issuer: string; issuerKey: string; publisherKey: string; ownerEmail?: string }, now = Date.now()) {
+  trust: { issuer: string; issuerKey: string; publisherKey: string; ownerEmail?: string;
+    additionalPublishers?: Array<{ releaseOrigin: string; releaseKey: string }> }, now = Date.now()) {
   const { profile, profileDigest, signature, enrollmentCredential: credential } = installer;
   if (!validateAgainst(spec, { $ref: '#/components/schemas/ServerRunnerDiscoveryInstallerProfile' }, profile).ok ||
       !runnerDiscoveryMatrix(profile.packages) || !verifyRunnerDiscoveryProfile(installer, trust.issuerKey) ||
@@ -62,5 +63,12 @@ export function renderDiscoveryRunnerInstaller(installer: DiscoveryInstaller, sp
       'package_digest_' + pkgKey(pkg.platform) + '=' + quote(pkg.artifactDigest.slice('sha256:'.length)),
     ]),
     launcher,
+    ...(trust.additionalPublishers?.length ? [
+      'if [ ! -e /etc/platfolio-server-runner/native-publishers.json ]; then',
+      '  publisher_file=$(mktemp /etc/platfolio-server-runner/.publishers.XXXXXX)',
+      '  printf "%s\\n" ' + quote(runnerCanonicalJson(trust.additionalPublishers)) + ' > "$publisher_file"',
+      '  mv -f "$publisher_file" /etc/platfolio-server-runner/native-publishers.json',
+      'fi', '',
+    ] : []),
   ].join('\n');
 }

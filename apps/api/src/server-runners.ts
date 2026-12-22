@@ -7,10 +7,12 @@ import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { runnerJobState, runnerWorkspace, revokeRunner, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
 import { missing, presentRunner, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
+import { projectWorkspaceIngress } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import type { Groups } from './public-operations.ts';
+import { bindServerOwnerSetup } from './server-owner-setup.ts';
 import { serverRunnerBridge } from './server-runner-bridge.ts';
 import { activeServerAdapter, bindServerSpokeReviews, runnerInstallers } from './server-spoke-reviews.ts';
 import { workspaceFabricReviews } from './server-fabric-workspace-reviews.ts';
@@ -31,6 +33,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
   clock = Date.now) {
   const state = serverRunnerState(context.store.serverRunners, hubId, api, clock);
   const adapter = activeServerAdapter(runtime);
+  const ownerSetup = bindServerOwnerSetup(contract, context, state, config, site, api, key, clock);
   const installers = runnerInstallers(contract, inventory);
   const reviews = bindServerSpokeReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
   const fabric = workspaceFabricReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
@@ -95,9 +98,25 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       return { status: 200, body: runner } as const;
     }) ?? missing;
   }));
-  function spoke(work: RunnerWork, latest: RunnerWork, isOwner: boolean): Model['Spoke'] {
+  function spoke(work: RunnerWork, latest: RunnerWork, ledger: Awaited<ReturnType<typeof state.read>>, isOwner: boolean, setup?: Model['ServerSpokePlacement']['ownerSetup']): Model['Spoke'] {
     const live = runnerJobState(latest, clock());
-    const placement = { ...work.intent.reviewed.placement };
+    const placement: Model['ServerSpokePlacement'] = { ...work.intent.reviewed.placement };
+    const { origins, installer } = work.intent.reviewed;
+    if (work.state === 'succeeded' && work.report?.observed &&
+        Object.values(work.report.observed.services).every(check => check === 'passed')) {
+      placement.origins = origins;
+    }
+    const fleet = ledger.managed.sharedFleet;
+    if (installer.provenance && fleet) {
+      const ingress = projectWorkspaceIngress(fleet, ledger.managed, clock(), isOwner);
+      const matches = ingress && Object.values(origins).every(origin =>
+        new URL(origin).hostname.endsWith('.' + ingress.workspaceDomain));
+      placement.ingress = matches ? {
+        state: ingress.state === 'degraded' || ingress.state === 'verifying' ? 'unavailable' : ingress.state,
+        ...(ingress.dnsRecord ? { dnsRecord: ingress.dnsRecord } : {}),
+      } : { state: 'unavailable' };
+    }
+    if (setup) placement.ownerSetup = setup;
     const recovery = isOwner ? work.report?.recoveryPoint : undefined;
     if (recovery) placement.rollbackRecoveryPointId = recovery.id;
     const releaseLink = recovery && new URL('/dashboard/operations/' + work.intent.id, site);
@@ -108,7 +127,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       ...(releaseLink ? { evidence: [{ source: 'provider' as const, freshness: 'current' as const, result: 'verified' as const,
         reference: 'Verified recovery point', link: { rel: 'server-rollback', href: releaseLink.href } }] } : {}) };
   }
-  return { ...reviews, adapter, fabric, reads, routes: [...routes, reviews.route, fabric.route], bridge: serverRunnerBridge(contract, state, hubId, api, key, adapter, teamName, clock),
+  return { ...reviews, adapter, fabric, reads, routes: [...routes, reviews.route, fabric.route, ownerSetup.route], bridge: serverRunnerBridge(contract, state, hubId, api, key, adapter, teamName, clock),
     async spokes(teamId: string, person: string, id?: string) {
       const permitted = await access(teamId, person);
       if (permitted === 404) return [];
@@ -118,7 +137,9 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       for (const latest of jobs) {
         if (records.has(latest.intent.spokeId) || id && id !== latest.intent.spokeId) continue;
         const observed = runnerWorkspace(ledger, latest.intent.spokeId) ?? latest;
-        records.set(latest.intent.spokeId, spoke(observed, latest, permitted === 200));
+        const setup = id && permitted === 200 && await ownerSetup.originalOwner(ledger, id, teamId, person)
+          ? ownerSetup.status(ledger, id) : undefined;
+        records.set(latest.intent.spokeId, spoke(observed, latest, ledger, permitted === 200, setup));
       }
       return [...records.values()];
     },

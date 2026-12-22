@@ -101,6 +101,31 @@ browser resumes the submitted action and starts the download on return.
 
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 
+### Proposed browser owner setup for Server-hosted workspaces
+
+From the hub workspace record, the original verified owner sees the verified private
+Site, API, Identity and Registry addresses and the fleet wildcard DNS record. Existing
+fleet ingress maps these names through the shared endpoint. If DNS or TLS is pending,
+show the first blocker with a link to Fleet access. An address is ready only after its
+routing and TLS checks have passed.
+
+**Open owner setup** resumes after fresh hub sign-in in the same browser. The browser
+submits the short-lived ticket to the verified private Site. The local installation checks
+the placement and owner binding, consumes the ticket, and lets the owner set a password.
+The initial password stays on the local installation until it is retired. Confirm access
+using the new local password and return to the ordinary mail and Vault setup.
+
+For a hub outside the private network, the runner reads the current bootstrap state
+from the local spoke and reports it in its signed fleet observation. The hub accepts
+fresh evidence only for the verified placement and current binding. The private
+spoke checks that the credential is still active before redeeming the ticket.
+
+Rehearse from a fresh Server deployment and from an existing deployment that still has
+its bootstrap credential. Check wrong owners, stale placement, another Site origin,
+replay, and a lost response. Verify that setup refuses an installation whose owner
+has already changed the password and that the four addresses remain correct after
+gateway handoff. Keep the ticket and passwords out of URLs, logs, and Marketplace data.
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports
@@ -130,6 +155,48 @@ Browse a central integration catalog by purpose, including **Hosting**, **Source
 In a spoke task, prefer a verified existing connection that covers the team, resource, and action. Offer setup only if a usable one is missing. Infrequent steps guide the owner through consent and verification, then return to the current app and environment. Set up each connection once per required account or permission boundary and reuse it across eligible apps. Different teams or environments can require separate grants. The spoke holds its own connection configuration and secrets through its approved custody path. The hub catalog distributes integration descriptions and compatibility information. **Done when** the action resumes with a verified, appropriately scoped connection and another eligible app can reuse it.
 
 Approved Cordis plugins and adapters implement these integrations. First-party plugins can run in-process and third-party or tenant extensions use the isolated out-of-process contract. Catalog availability reflects reviewed capabilities, supported versions, and operator policy. Extension installation, updates, and removal show the requested scope and affected operations. This gives users a supported extension path alongside unchanged Compose imports. [Cordis extension boundaries](design/10-cordis-kernel-and-extension-seams.md) · [Decision register](design/01-product-and-decisions.md)
+
+### Rehearse a staging integration candidate
+
+This proposed workflow starts with Server. Run the configurable three-runner
+scenario locally with a real private workspace workload. Build from an exact
+green staging commit and validation run. In staging Administration, verify
+and admit the build receipt for the rehearsal team. From **Marketplace →
+Installed**, the team owner reviews and applies the exact Server candidate.
+The build verifies each native publisher signature and signs the file
+digests. Admission checks that evidence and streams the immutable files to
+verify their digests.
+Follow **Fleet update**, probe the spoke through shared DNS and TLS, then
+review and apply rollback to the retained predecessor. **Done when** the
+upgrade and rollback both have verified native and proxy pins on the selected
+runners, and the existing spoke meets the configured HTTPS availability
+budget. [Draft mockups](design-index.md#staging-integration-candidates-draft) ·
+[Rehearsal inputs and evidence](design/30-integration-journeys.md#configurable-three-runner-rehearsal)
+
+### Deliver runner updates to an enrolled host
+
+The owner approves the Server release through the existing Marketplace flow.
+The host updater asks the owning installation for work using its enrolled key.
+For an eligible assignment, it makes a separately signed request for each
+part of the exact native package and its retained predecessor. The artifact
+service resolves private storage internally. The host checks the admitted
+digest and publisher signature, saves the rollback bytes, and starts the
+native update only when the existing fleet and health checks allow it.
+
+Ship the updater and its trust root with the initial installer. Persist the
+updater, enrollment, and trust data independently of the runner package.
+Update the updater and rotate publishers through a release signed by the
+already trusted authority. To transition an existing fleet, first deliver
+the relay-capable updater through a release the installed updater can already
+verify. Use a trusted signing or pre-authorized recovery path for this bridge.
+Once the new updater has verified relay downloads, retire the host's direct
+storage reader and its saved grant. The operator's only action is the normal
+release approval. **Done when** a three-runner test upgrades, restores the
+reviewed predecessor, and downloads a different authorized artifact using
+just the enrolled identity, including with the runner's direct storage
+access blocked. Also exercise a revoked runner, a different assignment or
+platform, mismatched bytes, expired proofs, and independence from the
+workload being hosted. [Staging candidate design](design-index.md#staging-integration-candidates-draft)
 
 ### Inspect, repair, or disconnect an integration
 

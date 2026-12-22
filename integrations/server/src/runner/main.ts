@@ -1,4 +1,5 @@
-import { prepareNativePublisherMigration } from './native-publisher-migration.ts';
+import { prepareNativePublisherMigration, retainEnrolledUpdater } from './native-publisher-migration.ts';
+import { prepareLegacyGatewayService } from './legacy-gateway-handoff.ts';
 import { updateFleetRunner } from './local-fleet-updater.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFile, rename, rm } from 'node:fs/promises';
@@ -8,6 +9,7 @@ import { runnerDocumentDigest, runnerFingerprint, runnerRawKey } from '../fleet/
 import { ServerCertificateError } from './certificates.ts';
 import { atomicFile, jsonFile, loadConfiguration, loadRunnerContract, paths, readIdentity, serverConfig, secureDirectory } from './config.ts';
 import { startManagedServerEngine, startServerEngine } from './engine.ts';
+import { superviseGateway } from './gateway-supervisor.ts';
 import { engineRequest, enrollmentPath, FleetHttpError, runnerHttp, type Model } from './http.ts';
 import { installManagedRunner, managedRunnerPreflight, runManagedRunner } from './managed-install.ts';
 import { installDiscoveredRunner, pollDiscoveredRunner, RunnerDiscoveryError } from './discovery.ts';
@@ -44,6 +46,14 @@ async function main([command, ...args]: string[]) {
   if (command === 'fleet-update') { await updateFleetRunner(await loadRunnerContract()); return; }
   if (command === 'prepare-native-publisher-migration' && args.length === 3) {
     await prepareNativePublisherMigration(args[0]!, args[1]!, args[2]!);
+    return;
+  }
+  if (command === '--updater-transport' && !args.length) { console.log('enrolled-identity-v1'); return; }
+  if (command === 'retain-enrolled-updater' && !args.length) { await retainEnrolledUpdater(true); return; }
+  if (command === 'prepare-legacy-gateway' && !args.length) { await prepareLegacyGatewayService(); return; }
+  if (command === 'gateway' && !args.length) {
+    if (process.getuid?.() !== 0) throw new Error('Use the host’s Server gateway service');
+    await superviseGateway(await loadRunnerContract());
     return;
   }
   if (command === '--version') { console.log('platfolio-server-runner ' + runnerVersion); return; }

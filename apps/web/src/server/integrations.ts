@@ -12,7 +12,7 @@ export async function teamIntegrations(request: Request, teamId: string, owner: 
   const add = owner && role === 'spoke' && url.searchParams.has('add');
   const activeCursor = view === 'installed' ? url.searchParams.get('cursor') ?? undefined : undefined;
   const cursor = view === 'integrations' ? url.searchParams.get('cursor') ?? undefined : undefined;
-  const [installed, catalog, releases, integration, platformList] = await Promise.all([
+  const [installed, catalog, releases, integration, platformList, candidates] = await Promise.all([
     client.GET('/teams/{teamId}/integrations/installed', {
       params: { path: { teamId }, query: { limit: 100, ...(activeCursor ? { cursor: activeCursor } : {}) } },
     }).catch(() => undefined),
@@ -24,6 +24,9 @@ export async function teamIntegrations(request: Request, teamId: string, owner: 
     }).catch(() => undefined) : undefined,
     integrationId ? client.GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => undefined) : undefined,
     role === 'spoke' ? client.GET('/teams/{teamId}/apps', { params: { path: { teamId }, query: { limit: 100 } } }).catch(() => undefined) : undefined,
+    view === 'installed' && role === 'hub' ? client.GET('/teams/{teamId}/integrations/staging-candidates', {
+      params: { path: { teamId }, query: { limit: 100 } },
+    }).catch(() => undefined) : undefined,
   ]);
   let imported: Schemas['IntegrationPackageValidation'] | undefined;
   let error: string | undefined;
@@ -59,6 +62,6 @@ export async function teamIntegrations(request: Request, teamId: string, owner: 
     }
   }
   return { view, add, search, imported, error, next, installed: installed?.data,
-    catalog: catalog?.data, releases: releases?.data, integration: integration?.data, platforms: platformList?.data?.items ?? [],
+    candidates: candidates?.data?.items ?? [], catalog: catalog?.data, releases: releases?.data, integration: integration?.data, platforms: platformList?.data?.items ?? [],
   };
 }

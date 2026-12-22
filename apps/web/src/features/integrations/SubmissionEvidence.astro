@@ -6,10 +6,20 @@ const { submission } = Astro.props;
 ---
 <section class="workspace-block panel panel-body" aria-labelledby="integration-submission">
   <h2 id="integration-submission">{submission.package}@{submission.version}</h2>
-  <StatusChip tone={submission.status === 'published' ? 'success' : 'neutral'}>{submission.status.replaceAll('_', ' ')}</StatusChip>
+  <StatusChip tone={['published', 'admitted'].includes(submission.status) ? 'success' : 'neutral'}>{submission.status.replaceAll('_', ' ')}</StatusChip>
   <dl>
     <dt>Bundle digest</dt><dd><code>{submission.bundleDigest}</code></dd>
     <dt>Publisher evidence</dt><dd>{submission.proofStatus === 'verified' ? 'Verified' : 'Verification pending'}</dd>
+    {submission.candidate && <>
+      <dt>Staging team</dt><dd>{submission.candidate.teamId}</dd>
+      <dt>Source commit</dt><dd><code>{submission.candidate.commit}</code></dd>
+      <dt>Staging validation</dt><dd>{submission.candidate.validationRunId} · Attempt {submission.candidate.validationAttempt}</dd>
+      <dt>Candidate build</dt><dd>{submission.candidate.buildRunId} · Attempt {submission.candidate.buildAttempt}</dd>
+      <dt>Manifest digest</dt><dd><code>{submission.candidate.manifestDigest}</code></dd>
+      <dt>Package digest</dt><dd><code>{submission.candidate.tarballDigest}</code></dd>
+      <dt>SDK</dt><dd>{submission.candidateCompatibility?.sdk}</dd>
+      <dt>Declared access</dt><dd>{submission.candidateCompatibility?.permissions.join(', ')}</dd>
+    </>}
   </dl>
   {submission.ownerInstruction && <p role="status">{submission.ownerInstruction}</p>}
   {submission.reviewNote && <><h3>Reviewer note</h3><p>{submission.reviewNote}</p></>}

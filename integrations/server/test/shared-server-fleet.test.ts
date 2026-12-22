@@ -13,12 +13,15 @@ import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } f
 import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
 import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
+import { stageNativeUpdateArtifact } from '../src/fleet/native-update-artifact.ts';
+import { verifiedRunnerUpdateBytes } from '../src/runner/fleet-update.ts';
+import { enrolledUpdateReader } from '../src/runner/http.ts';
 import {
-  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
-  readFleetRunnerProof, runnerDiscoveryPlatforms, runnerDocumentDigest, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
+  readFleetRunnerProof, runnerDigest, runnerDiscoveryPlatforms, runnerDocumentDigest, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
   writeFleetRunnerProof, type RunnerSchemas as Model,
 } from '../src/fleet/server-runner-wire.ts';
 
@@ -76,6 +79,60 @@ function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   assert.equal(observeFleetRunner(fleet, state, runnerId, observation(), false, now).status, 200);
   return { fleet, state };
 }
+
+test('an enrolled runner can read only the current native assignment and its recorded predecessor', () => {
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const rollout = fleet.rollouts[fleet.desiredRolloutId!]!;
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now)!;
+  const resolve = (id: string, artifact: string, at = now) => fleetUpdateArtifact(fleet, state, runnerId, id, artifact, at);
+  assert.deepEqual(resolve(assignment.id, digest('2')), next.native['debian-x86_64']);
+  assert.deepEqual(resolve(assignment.id, digest('1')), previous.native['debian-x86_64']);
+  assert.equal(resolve(randomUUID(), digest('2')), undefined);
+  assert.equal(resolve(assignment.id, digest('3')), undefined);
+  const platform = state.runners[runnerId]!.target.package.platform;
+  state.runners[runnerId]!.target.package.platform = 'rhel-arm64';
+  assert.equal(resolve(assignment.id, digest('2')), undefined);
+  state.runners[runnerId]!.target.package.platform = platform;
+  const expires = Date.parse(assignment.expiresAt);
+  assert.equal(resolve(assignment.id, digest('2'), expires), undefined);
+  rollout.results[runnerId] = { assignmentId: assignment.id, generation: assignment.generation, sequence: 2, state: 'applying' };
+  assert.deepEqual(resolve(assignment.id, digest('2'), expires), next.native['debian-x86_64']);
+  state.runners[runnerId]!.receipt.state = 'revoked';
+  assert.equal(resolve(assignment.id, digest('2')), undefined);
+});
+
+test('the enrolled artifact reader binds both parts to the assignment and checks the publisher signature', async () => {
+  const runner = generateKeyPairSync('ed25519');
+  const publisher = generateKeyPairSync('ed25519');
+  const bytes = Buffer.from('reviewed native package fixture');
+  const signature = sign(null, bytes, publisher.privateKey);
+  const pkg = { ...next.native['debian-x86_64']!, artifactDigest: runnerDigest(bytes) };
+  const publishers = [{ id: pkg.publisherKeyId, origin: localhost, key: runnerRawKey(publisher.publicKey) }];
+  const binding = { fleetId: 'fleet', runnerId, bindingRevision: 1 };
+  const assignment = randomUUID();
+  const seen: string[] = [];
+  const keys = runnerRawKey(runner.publicKey);
+  const read = enrolledUpdateReader(localhost, binding, runner.privateKey, assignment, async (input, options) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, localhost);
+    assert.equal(options?.redirect, 'error');
+    assert.match(url.pathname, new RegExp('/updates/' + assignment + '/artifacts/sha256%3A[0-9a-f]{64}/'));
+    const token = new Headers(options?.headers).get('authorization')!.slice('Bearer '.length);
+    const proof = readFleetRunnerProof(token, { method: 'GET', path: url.pathname, body: '' },
+      binding.fleetId, binding.runnerId, localhost, Date.now());
+    assert.ok(proof && verifyRunnerProof(proof, keys));
+    const part = url.pathname.split('/').at(-1);
+    seen.push(part!);
+    return new Response(new Uint8Array(part === 'signature' ? signature : bytes));
+  });
+  assert.deepEqual(await verifiedRunnerUpdateBytes(pkg, publishers, read), bytes);
+  assert.deepEqual(seen.sort(), ['package', 'signature']);
+  await assert.rejects(verifiedRunnerUpdateBytes(pkg, publishers, async (_pkg, part) => part === 'signature' ? Buffer.alloc(64) : bytes),
+    /failed verification/);
+  await assert.rejects(stageNativeUpdateArtifact(pkg, 'package', publishers, async () => new Response('different bytes')),
+    /digest does not match/);
+});
 
 test('floating ingress preserves one DNS target across ownership epochs and protects gateway updates', async t => {
   const { fleetPeerName, fleetPeerPort } = await import('../src/fleet/fleet-peer-trust.ts');
@@ -143,7 +200,10 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   assert.equal(backendDirectory.revision, readyDirectory.revision);
   assert.notEqual(projectFleetServer(failedProxyFleet, failedProxyState, first, instant)?.state, 'ready');
   failedProxyState.runners[first]!.receipt.state = 'revoked';
+  failedProxyState.runners[second]!.receipt.state = 'checking';
   const revokedDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, second, instant)!;
+  assert.equal(revokedDirectory.workspaceIngress?.floating?.address, '10.0.0.50');
+  assert.ok(!revokedDirectory.approvedPeers?.some(peer => peer.runnerId === first));
   assert.equal(revokedDirectory.approvedPeers?.length, 2);
   assert.equal(revokedDirectory.revision, readyDirectory.revision + 1);
   const floatingNext = { ...next, workspaceFeatures: rollout.desired.workspaceFeatures };
@@ -221,8 +281,36 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.dnsRecord, undefined);
   report(members[0]!, 'standby_ready');
   assert.ok(activateFleetRelease(fleet, next, fleet.revision));
-  assert.ok(issueFleetUpdate(fleet, state, members[2]!, instant));
   assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
+  const handoffState = structuredClone(state);
+  const handoffFleet = handoffState.sharedFleet!;
+  const formerStandby = issueFleetUpdate(handoffFleet, handoffState, members[0]!, instant);
+  assert.ok(formerStandby);
+  const newOwner = handoffFleet.observations[members[0]!]!;
+  assert.equal(observeFleetRunner(handoffFleet, handoffState, members[0]!, { ...newOwner, proxy: { ...newOwner.proxy,
+    workspaceIngress: { revision, dns: 'verified', https: 'verified', floating: {
+      state: 'active', routesRevision: revision, leafDigest: digest('a'), ownershipEpoch: 7,
+    } },
+  } }, false, instant).status, 200);
+  assert.equal(issueFleetUpdate(handoffFleet, handoffState, members[0]!, instant), undefined);
+  assert.ok(issueFleetUpdate(handoffFleet, handoffState, members[2]!, instant),
+    'An issued download for the new gateway owner must not hold up the standbys');
+
+  const standby = members[2]!;
+  const standbyAssignment = issueFleetUpdate(fleet, state, standby, instant)!;
+  assert.ok(standbyAssignment);
+  assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
+  const sample = fleet.observations[standby]!;
+  const update = { assignmentId: standbyAssignment.id, generation: standbyAssignment.generation, sequence: 1, state: 'draining' } as const;
+  assert.equal(observeFleetRunner(fleet, state, standby, { ...sample, update }, false, instant).status, 200);
+  // Another peer lost its HTTPS evidence while this runner was fetching the
+  // reviewed package. The same grant can still fetch both signed parts.
+  delete fleet.observations[members[0]!]!.proxy.workspaceIngress;
+  assert.equal(issueFleetUpdate(fleet, state, standby, instant), undefined);
+  assert.deepEqual(fleetUpdateArtifact(fleet, state, standby, standbyAssignment.id, standbyAssignment.nativePackage.artifactDigest, instant),
+    standbyAssignment.nativePackage);
+  assert.equal(observeFleetRunner(fleet, state, standby, { ...sample,
+    update: { ...update, sequence: 2, state: 'applying' } }, false, instant).status, 409);
 });
 
 test('certificate batches coalesce across restart and require a verified replacement under the reviewed binding', () => {
@@ -637,8 +725,46 @@ test('updater waits for active writes, restores the previous signed package and 
   lostReply = false;
   assert.equal(await convergeFleetRunner(original, assignment, updater), 'rolled_back');
   assert.equal(original.outcome, undefined);
+  assert.deepEqual(original.lastRollback, { assignmentId: assignment.id, attemptedVersion: next.release.version,
+    restoredVersion: previous.release.version, reason: 'candidate_health_failed' });
   assert.deepEqual(packageWrites, [next.release.bundleDigest, previous.release.bundleDigest]);
   assert.deepEqual(reports, ['draining', 'draining', 'applying', 'rolled_back', 'rolled_back']);
+});
+
+test('a restarted updater finishes the recorded recovery without reinstalling a failed candidate', async () => {
+  const { convergeFleetRunner, fleetUpdateToRun } = await import('../src/runner/fleet-update.ts');
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now);
+  assert.ok(assignment);
+  const installed = { release: previous.release, native: previous.native['debian-x86_64']! };
+  let journal: import('../src/runner/fleet-update.ts').FleetUpdaterState = { generation: assignment.generation - 1, installed };
+  let actual = installed.native.artifactDigest;
+  let interrupt = true;
+  const writes: string[] = [];
+  const updater = {
+    async activeWrites() { return false; },
+    async retain() {},
+    async install(pkg: Model['ServerRunnerNativePackage']) {
+      writes.push(pkg.artifactDigest);
+      actual = pkg.artifactDigest;
+      if (pkg.artifactDigest === assignment.nativePackage.artifactDigest) throw new Error('package manager exited');
+    },
+    async healthy(value: typeof installed) { return value.native.artifactDigest === actual; },
+    async save(value: typeof journal) {
+      if (value.outcome && interrupt) throw new Error('process stopped before saving the result');
+      journal = structuredClone(value);
+    },
+    async report() {},
+  };
+  await assert.rejects(convergeFleetRunner(journal, assignment, updater), /process stopped/);
+  assert.equal(journal.intent?.phase, 'restoring');
+  const retained = await fleetUpdateToRun(journal, async () => { throw new Error('issuer is unavailable'); });
+  assert.equal(retained?.id, assignment.id);
+  interrupt = false;
+  assert.equal(await convergeFleetRunner(journal, retained!, updater), 'rolled_back');
+  assert.deepEqual(writes, [assignment.nativePackage.artifactDigest, installed.native.artifactDigest]);
+  assert.equal(journal.lastRollback?.reason, 'native_install_failed');
 });
 
 test('a prepared update still needs issuer approval, while an acknowledged native write recovers offline', async () => {

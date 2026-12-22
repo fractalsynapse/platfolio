@@ -25,6 +25,14 @@ async function optional(file: string) {
   catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }
 }
 
+/** Reuse only certificate material that previously passed listener verification. */
+export async function retainedRunnerCertificate(directory: string, domain: string, now = Date.now()) {
+  const current = await optional(join(directory, 'active-certificate.json'));
+  if (!current) return;
+  const material = JSON.parse(current) as CertificateMaterial;
+  return { material, leaf: check(material, domain, now) };
+}
+
 export async function prepareRunnerCertificate(target: Target, directory: string, dns: ManagedCertificateDns, now = Date.now(), renewLeaf?: string) {
   if (target.tls.mode === 'existing_certificate') {
     const slot = /^[a-z][a-z0-9_-]{0,62}$/;
