@@ -154,7 +154,7 @@ try {
       for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
         assert.ok(oldGateway, 'The fleet needs a verified gateway before pausing its proxy.');
         paused.add(oldGateway);
-        const takeover = await step(fault, value => value.activeGateway && !paused.has(value.activeGateway));
+        const takeover = await step(fault, value => value.activeGateway !== null && !paused.has(value.activeGateway));
         oldGateway = takeover.activeGateway;
         const until = Date.now() + profile.probe.sustainedMs;
         do {
