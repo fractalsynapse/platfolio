@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staging candidate · Platfolio mockup</title>
+  <link rel="stylesheet" href="../../../../../../../../../packages/ui/src/styles/palette.css">
+  <link rel="stylesheet" href="../../../../../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
+  <link rel="stylesheet" href="../../../../../../marketplace/integrations/preview.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap"><span class="platfolio-wordmark">platfolio</span><span>Rehearsal team</span><span class="pill">Staging</span></div></header>
+  <main id="main" class="workspace public"><div class="wrap stack">
+    <nav class="preview-states" aria-label="Mockup states">
+      <a href="#installed-light" data-state="installed">Installed integrations</a>
+      <a href="#upgrade-light" data-state="upgrade">Review Server upgrade</a>
+      <a href="#blocked-light" data-state="blocked">Server update paused</a>
+      <a href="#verified-light" data-state="verified">Server update verified</a>
+      <a href="#rollback-light" data-state="rollback">Review Server rollback</a>
+      <a href="#restored-light" data-state="restored">Server rollback verified</a>
+      <button type="button" id="theme" class="button">Dark theme</button>
+    </nav>
+    <nav class="breadcrumbs" aria-label="Breadcrumb">Marketplace / Installed</nav>
+    <section class="section" data-view="installed"><h1>Installed integrations</h1>
+  <article class="card stack">
+    <div class="section-heading"><h2>Server</h2><span class="status success">Enabled</span></div>
+    <p>Available staging candidate <code>0.0.0-staging.2</code></p>
+    <div class="actions"><a class="button primary" data-next="upgrade">Review upgrade</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="upgrade" hidden><h1>Review Server upgrade</h1>
+  <article class="card stack"><h2>Release and fleet</h2>
+    <dl><dt>Active</dt><dd><code>0.0.0-staging.1</code></dd><dt>Candidate</dt><dd><code>0.0.0-staging.2</code></dd>
+      <dt>Eligible runners</dt><dd>3 ready</dd><dt>Rollback</dt><dd>Previous packages and proxy retained</dd></dl>
+    <div class="actions"><a class="button primary" data-next="verified">Approve and apply</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="blocked" hidden><h1>Server update paused</h1>
+  <div class="notice attention"><strong>One runner has not verified its new version</strong>
+    <p>Two runner updates are held. The spoke is serving HTTPS. Review the fleet update before choosing recovery.</p></div>
+  <div class="actions"><a class="button" data-next="rollback">Review rollback</a></div>
+    </section>
+    <section class="section" data-view="verified" hidden><h1>Server update verified</h1>
+  <div class="notice success"><strong>All three runners verified</strong>
+    <p>The rehearsal spoke is reachable at its existing HTTPS address.</p></div>
+  <article class="card stack"><h2>Active release</h2><p><code>0.0.0-staging.2</code></p>
+    <div class="actions"><a class="button" data-next="rollback">Review rollback</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="rollback" hidden><h1>Review Server rollback</h1>
+  <article class="card stack"><h2>Restore the retained release</h2>
+    <dl><dt>Restore</dt><dd><code>0.0.0-staging.1</code></dd><dt>Fleet</dt><dd>3 runners</dd>
+    <dt>Workload</dt><dd>Keep the existing private endpoint and data.</dd></dl>
+    <div class="actions"><a class="button primary" data-next="restored">Approve and apply rollback</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="restored" hidden><h1>Server rollback verified</h1>
+  <div class="notice success"><strong>All three runners restored</strong>
+    <p>The rehearsal spoke passes HTTPS at its existing address.</p></div>
+  <article class="card"><h2>Active release</h2><p><code>0.0.0-staging.1</code></p></article>
+    </section>
+  </div></main>
+  <style>
+    [data-view][hidden] { display: none; }
+    .workspace { min-height: calc(100vh - 56px); background: var(--canvas); }
+    .workspace > .wrap { max-inline-size: 64rem; padding-block: 24px; }
+    .stack > * + * { margin-block-start: 16px; }
+    .section { gap: 16px; max-inline-size: 52rem; }
+    .actions, .preview-states { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+    .preview-states { border-block-end: 1px solid var(--line); padding-block-end: 12px; }
+    .preview-states [aria-current="page"], dt { font-weight: 650; }
+    .breadcrumbs, dd { color: var(--muted); }
+    dd { margin: 0 0 8px; }
+    @media (max-width: 480px) { .button { min-height: 44px; } }
+  </style>
+  <script>
+    const views = [...document.querySelectorAll('[data-view]')];
+    const themeButton = document.querySelector('#theme');
+    function render() {
+      const [state, theme] = location.hash.slice(1).split('-');
+      const current = views.some(view => view.dataset.view === state) ? state : 'installed';
+      const dark = theme === 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      themeButton.textContent = dark ? 'Light theme' : 'Dark theme';
+      themeButton.onclick = () => { location.hash = current + (dark ? '-light' : '-dark'); };
+      for (const view of views) view.hidden = view.dataset.view !== current;
+      for (const link of document.querySelectorAll('[data-state], [data-next]')) {
+        const target = link.dataset.state ?? link.dataset.next;
+        link.href = '#' + target + (dark ? '-dark' : '-light');
+        if (link.hasAttribute('data-state')) {
+          if (target === current) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        }
+      }
+    }
+    addEventListener('hashchange', render);
+    render();
+  </script>
+</body>
+</html>

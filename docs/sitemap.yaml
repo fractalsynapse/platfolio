@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.27
+version: 0.1.28
 governance:
   state: locked
   approval:
@@ -369,6 +369,11 @@ routes:
       - listIntegrationReviews
       - getIntegrationReview
       - decideIntegrationReview
+      - importStagingIntegrationCandidate
+      - decideStagingIntegrationCandidate
+    description: On the configured staging hub, a reviewer can import a candidate by its attested build
+      receipt and review the exact evidence for the intended team. Show the first verification blocker
+      or admit the candidate to that team's Marketplace. Keep public publication decisions in the existing flow.
   workspace-integrations:
     label: Workspace integration defaults
     path: /dashboard/administration/integrations
@@ -961,9 +966,12 @@ routes:
     operations:
       [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease, getMarketplaceConnection,
         listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
-        listIntegrationActivations, validateIntegrationPackage, planIntegrationActivation ]
+        listIntegrationActivations, listStagingIntegrationCandidates, validateIntegrationPackage, planIntegrationActivation ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
-      Distinguish public browsing from connected team access.
+      Distinguish public browsing from connected team access. On the eligible staging hub team, Installed
+      shows admitted candidates, the active pin and its retained predecessor. An owner opens the existing
+      Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
+      update to see each host's verified release and the first blocker.
   receipts:
     label: Acquisitions
     path: /dashboard/teams/{teamSlug}/marketplace/acquisitions

@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.38
+version: 0.1.39
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -118,7 +118,17 @@ bindings:
       Reusing an active enrollment grant with an existing owner session applies to the protected browser
       download only. Runner sign-in handoffs, exact submitted actions and resumed results stay in the owner
       browser. MCP tools cannot create, read or redeem those handoffs or satisfy fresh interactive approval.
+  stagingIntegrationCandidates:
+    scope: Return staging candidate reads only on the eligible hub, for the authorized team and installed release.
+      Discovery for the candidate list tool is limited to an eligible installation grant. Tool invocation again checks
+      the addressed installation and team even when the client cached tool discovery.
+    approval: Existing activation plans can preview candidate upgrade or exact rollback. Return the browser review
+      link with the resolved scope. Import, review decisions and approval or application of a candidate change
+      require the interactive browser flow. A tool or API key cannot supply that approval or apply a candidate plan.
   browserOnly:
+    - importStagingIntegrationCandidate
+    - decideStagingIntegrationCandidate
+    - decideIntegrationReview
     - listSharedServerFleetDelegationOffers
     - prepareSharedServerFleetInstaller
     - downloadSharedServerFleetInstaller
@@ -649,8 +659,48 @@ tools:
             - ok
             - problem
     uiRoute: team-marketplace
+  platfolio_list_staging_integration_candidates:
+    description: List admitted exact integration candidates for one eligible staging hub team
+    audience: product
+    operationId: listStagingIntegrationCandidates
+    installation: hub
+    policy:
+      actor: member
+      scope: team
+      capability: integration:read
+      effect: read
+    annotations:
+      readOnlyHint: true
+      destructiveHint: false
+      idempotentHint: true
+      openWorldHint: false
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        teamId: { $ref: 'openapi.yaml#/components/schemas/Id' }
+        cursor: { $ref: 'openapi.yaml#/components/schemas/Cursor' }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+      required: [ teamId ]
+    argumentBindings: { teamId: 'path:teamId', cursor: 'query:cursor', limit: 'query:limit' }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          properties:
+            ok: { const: true }
+            result: { $ref: 'openapi.yaml#/components/schemas/StagingIntegrationCandidatePage' }
+          required: [ ok, result ]
+        - type: object
+          additionalProperties: false
+          properties:
+            ok: { const: false }
+            problem: { $ref: 'openapi.yaml#/components/schemas/Problem' }
+          required: [ ok, problem ]
+    uiRoute: team-marketplace
   platfolio_plan_integration_activation:
-    description: Preview a team or hosted platform integration change
+    description: Preview a team or hosted platform integration change. On the eligible staging hub, preview
+      an admitted candidate upgrade or exact retained rollback for the authorized team.
     audience: product
     operationId: planIntegrationActivation
     installation: both

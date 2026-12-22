@@ -27,6 +27,30 @@ This design places integration packages in **Marketplace → Integrations** alon
 
 **Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
+### Staging integration candidates (draft)
+
+On the configured staging hub, Administration imports and reviews a candidate
+for one team. The eligible team reviews an upgrade or a retained rollback from
+Marketplace → Installed. Use [Review change](#review-plan) and the existing
+Server Fleet update route for decisions and per-host verification. The initial
+rehearsal is Server with three runners and the existing private spoke workload.
+[Workflow](workflows.md#rehearse-a-staging-integration-candidate) ·
+[Configurable rehearsal and acceptance](design/30-integration-journeys.md#staging-integration-candidates-proposal) ·
+[Mockup inventory](design/mockups/README.md#staging-integration-candidates-draft)
+
+| Draft state | Light, desktop and 360 px | Dark, desktop and 360 px |
+| --- | --- | --- |
+| Administration · Import build receipt | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-dark) |
+| Administration · Verification blocker | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#blocked-dark) |
+| Administration · Review exact build | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#review-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#review-dark) |
+| Administration · Team admitted | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#admitted-dark) |
+| Team Marketplace · Installed | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#installed-dark) |
+| Review change · Upgrade | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#upgrade-dark) |
+| Fleet update · Runner blocked | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#blocked-dark) |
+| Fleet update · Upgrade verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
+| Review change · Restore exact predecessor | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
+| Fleet update · Rollback verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+
 ### Integration store walkthroughs
 
 Use the [interactive storefront](design/mockups/marketplace/integrations/preview.html#public/catalog) and [publisher preview](design/mockups/marketplace/integrations/preview.html#hub/publishing). These fixtures extend the original provider task designs with a full storefront, installed lifecycle, and publisher and reviewer decisions. [Design and authority](design/30-integration-journeys.md)
@@ -4200,6 +4224,27 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`trackProposalDelivery`](openapi.yaml#L8514) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
 
 ## Contract review
+
+### Proposed staging candidate admission and rehearsal
+
+**Status.** Pending exact maintainer approval for Sitemap `0.1.28`, OpenAPI
+`0.1.51` and MCP `0.1.39`. Existing browser paths, public release catalog,
+production admission and stable npm publication stay on their approved
+contracts. The new candidate admission action and status are scoped to
+eligible staging reviews. No schema migration or service change is part of
+this proposal. An implementation needs isolated candidate storage and
+preservation of retained stable pins as rollback targets.
+
+| Operation | Browser surface | MCP |
+| --- | --- | --- |
+| [`importStagingIntegrationCandidate`](openapi.yaml#L3788) | Integration reviews in Administration | Browser only |
+| [`listStagingIntegrationCandidates`](openapi.yaml#L3326) | Installed in Team Marketplace | [`platfolio_list_staging_integration_candidates`](mcp.yaml#L662) |
+| [`decideStagingIntegrationCandidate`](openapi.yaml#L3826) | Exact digest-bound candidate admission in Integration reviews | Browser only |
+| [`planIntegrationActivation`](openapi.yaml#L3453) | Review upgrade or exact rollback | [`platfolio_plan_integration_activation`](mcp.yaml#L701) previews only |
+
+[Draft states and workflow](#staging-integration-candidates-draft) ·
+[Rollout evidence and isolation](design/30-integration-journeys.md#required-evidence-before-declaring-an-upgrade-verified) ·
+[Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml)
 
 ### Proposed recipe inspection and shared provisioning
 

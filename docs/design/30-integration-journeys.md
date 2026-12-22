@@ -127,3 +127,126 @@ Open **Connections → Server → SSH keys** from the blocked placement or direc
 - Prove the actual provider result for each capability separately. Use the real Starter Web, Starter Worker, Shared Identity, or Platfolio projects under the test policy. An approved release, a saved grant, and a healthy workload are separate observations.
 - **Available staging evidence.** Starter Web has deployed through the spoke's project-only Railway authorization and passed an app-level R2 round trip. Server is enabled for Starter Worker with retained image pins. Live Server SSH and rollback, Cloudflare managed DNS, and GitHub and Codex hosted acceptance remain separate checks. GitHub and Codex were awaiting staging hub review when this design was reconciled.
 - **Implementation decisions that may require a matched contract revision.** Use existing routes, plan previews, operation reads, and provider continuations where supported. Propose the matched browser, OpenAPI, and MCP revision for installation-level GitHub SSO, DNS provider selection and switching, and SSH key lifecycle where the existing contracts are insufficient. The spoke catalog query must use installation eligibility before paging. The sketches illustrate outcomes and do not authorize writes, approvals, or broader provider access. [Contract approval rule](../sitemap.yaml) · [Roles and seams](10-cordis-kernel-and-extension-seams.md)
+
+## Staging integration candidates (proposal)
+
+A candidate is an exact first-party integration build available only to a configured
+staging hub team. Start with Server and its fleet. The same Marketplace intake,
+review, Cordis activation and change journal apply to future integrations.
+Native runners and proxy delivery belong to Server. A rehearsal spoke is a
+workload of the fleet, with its own installation and Vault.
+
+### Build, review and activate on staging
+
+1. Select a package and an exact successful staging validation run. A protected
+   staging build workflow verifies the source commit and allowed source ref,
+   checks compatibility and packs only the selected integration using the stable
+   packer. Test installation of the exact tarball in a clean workspace. For
+   Server, build, sign and test the required native package targets and pin the
+   matching proxy image and configuration protocol. The build runs without a
+   main promotion, Production run, npm publish or Git tag. Reuse the running
+   staging hub if compatible. When a change needs new contracts or host code,
+   deploy the matching staging build first through the ordinary staging workflow.
+2. The workflow writes immutable artifacts to a configured staging-only origin.
+   Its attested manifest binds the target installation and team, repository and
+   source ref, exact commit, validation run and attempt, build workflow, run and
+   attempt, package name and prerelease version, SDK and declared access, and
+   the tarball, executable bundle and auxiliary artifact digests. Server binds
+   the signed descriptor, package target matrix, proxy digest and protocol.
+   Use a distinct run-specific identity and prerelease version. Each build that
+   can produce new bytes gets a new receipt. Keep the native DEB and RPM version
+   encoding orderable within the staging sequence, with explicit upgrade and
+   downgrade checks against the installed baseline. Host activation always uses
+   exact artifact digests regardless of version ordering.
+3. A reviewer opens **Administration → Integration reviews → Import staging
+   candidate** and enters the build receipt and expected manifest digest. The
+   installation resolves the receipt through trusted configuration and verifies
+   the attestation and immutable artifacts. The request has no URL or trust
+   override. Reuse intake's archive limits, package identity, compatibility and
+   entry-point checks. Retain verified package bytes and the native and proxy
+   artifacts needed for rollout and recovery before they can be selected. The
+   reviewer sees the commit, run, target team, access requirements and digests.
+   **Approve for staging** admits that exact artifact. Request changes and
+   withdrawal retain the decision record. A different build requires its own
+   review even when it comes from the same commit.
+4. On **Team Marketplace → Installed**, an eligible owner selects the admitted
+   candidate for Server and opens **Review upgrade**. The review pins the
+   candidate and activation revision, fleet revision, target set, desired
+   native and proxy digests, and retained predecessor. The interactive owner
+   applies the change and follows **Fleet update**. The fleet uses its existing
+   signed assignment, drain and rollout mechanism. A delegate installation's
+   activation confers no host update authority.
+5. **Review rollback** selects the authorized retained predecessor from the
+   same scope. Check actual host pins in mixed-version fleets, local publisher
+   trust for both directions, gateway quorum, artifact availability and protocol
+   and state compatibility. Block unsafe rollback before applying. Apply a new
+   journaled revision, fence superseded assignments, restore exact retained
+   adapter, native and proxy pins as applicable, and verify convergence per
+   host. Existing in-flight work follows its recorded digest. A failed wave
+   pauses later waves and records host-level recovery separately from a
+   fleet-wide rollback. Keep enrollment, Vault references, routes, DNS names,
+   certificates and workload volumes through upgrade and rollback.
+
+The receiver checks the configured installation identity, team, allowed package,
+source workflow issuer and artifact scope at intake, review, preview and apply.
+A staging publisher trust grant on runners is installation- and artifact-origin
+scoped. A production runner rejects it. Provision staging native trust once
+through the existing operator-controlled trust path, before changing enrolled
+runners. Stable predecessor artifacts remain eligible on staging under their
+own verified trust. Configure signing identities and artifact delivery as
+operator inputs. Use isolated local test trust for rehearsal. Public release
+and catalog reads, other teams, spoke imports and production runtimes cannot
+resolve a candidate by its release ID, including through MCP or federation.
+
+Status distinguishes **Admitted**, **Updating**, **Needs attention** and
+**Verified**, and links to the operation and first affected runner. Report the
+active and rollback pins, actual per-host native and proxy digests, readiness,
+and the last external HTTPS observation. **Verified** requires convergence on
+the selected target set and fresh external evidence for the rehearsal workload.
+Receipt import, reviewer decisions and activation execution stay in the browser.
+MCP can list admitted candidate pins, preview an exact change and read
+authorized operation or fleet rollout status through existing tools.
+
+### Configurable three-runner rehearsal
+
+Keep the focused unit, route and single-host native checks. Add a full local
+scenario that uses the same candidate admission and activation policies on a
+disposable hub configured in staging mode, with isolated trust and storage.
+The installed runner, proxy, workload deployment and gateway election are real.
+Allow local provider doubles for infrastructure services such as artifact storage
+and DNS, and record which are in use. The full scenario requires the existing
+private-workspace workload from the Platfolio project under D49. A mock HTTPS
+backend belongs in the fast route check.
+
+The rehearsal takes a validated scenario profile. Scenario logic consumes
+resolved resources and observations rather than naming hosts or probing ambient
+system configuration.
+
+| Profile input | Responsibilities |
+| --- | --- |
+| Environment driver and isolation | Provision or attach only explicitly marked disposable targets. Resolve the control plane and runner interfaces, local command execution, fault injection, cleanup, and diagnostic collection. A driver supplies supported host capabilities and can reuse declared caches and base images. |
+| Runner inventory | Supply the requested node count and per-node base image or disposable target reference, architecture, CPU profile, OS or package family, capacity and network binding. The three-runner profile exercises active gateway plus two takeover candidates. The driver validates that the scenario can run on the requested topology. Include a no-AVX2 target when verifying x86-64 backward compatibility. |
+| Network and trust | Supply an isolated network or driver-managed address allocation, private DNS strategy, shared endpoint configuration or allocation, TLS authority and probe vantage points. The gateway scenario requires a network that supports the configured election and floating address. Verify the peer protocol, private endpoint and TLS trust before testing failover. |
+| Artifacts and workload | Supply exact baseline and candidate pins or declared build inputs, compatible proxy pins, the approved private workspace bundle, registry and artifact source, and test trust references. Supply the scoped team and enrollment configuration through the driver. Reference credentials through a local secret provider and keep them out of profiles and reports. |
+| Assertions and lifecycle | Supply readiness deadlines, probe cadence, availability budget, failover deadline, minimum sustained observation, faults to exercise, cleanup policy and evidence directory. Record effective inputs and thresholds before the run. An unmet prerequisite blocks the full scenario and names the missing capability. |
+
+Support running the same assertions with different driver profiles. On staging,
+select the approved existing fleet and rehearsal spoke and use readback and
+probes. Fault injection on a live runner requires an explicitly authorized
+operator action. Local faults use disposable targets. Baseline artifact and
+driver selection do not assume a hypervisor, OS, CPU, hostname, address, domain,
+credentials, cloud provider or fixed ports. No provisioning or impact on
+undeclared targets is allowed.
+
+### Required evidence before declaring an upgrade verified
+
+| Scenario | Evidence |
+| --- | --- |
+| Local clean start | Enroll and approve three clean runners with verified native packages. Verify the actual proxy, private DNS and trusted TLS, real shared gateway election, and rehearsal spoke launch. Record exact baseline state, workload placement and the inactive gateway candidates. |
+| Local update and failure | Activate the candidate through Marketplace and exercise real signed assignments. Observe HTTPS throughout an approved workload host's readiness transition. Verify a revoked binding withdraws its route. Fault the active proxy and observe actual takeover and sustained HTTPS with the same endpoint and certificate. Exercise a failed assignment that pauses later waves and preserves the existing workload. |
+| Local rollback | Apply the reviewed prior release, including when a wave stopped partway. Verify every host pin and readiness, lease reconciliation and continuity of the existing spoke. Prove that rollback can use retained bytes with the original candidate source unavailable. Preserve failure evidence and report any recovery needed. |
+| Staging upgrade and rollback | Capture authorized run and review IDs, exact before/after pins, per-runner update and proxy evidence, and external DNS/TLS and workload probes before, during and after both directions. Report longest failure interval against the configured budget and any unexpected HTTP 404. Keep the rehearsal spoke URL and state. Verify serving a known route and a revoked route separately in the appropriate authorized fixture or workload. |
+| Artifact and scope failures | Reject modified, wrong-run and wrong-issuer artifacts, receipt reuse with different bytes, a stale review or activation revision, incompatible protocol or missing native target, and an untrusted signer before any assignment. Check production, unauthorized teams, public catalog and spoke isolation through HTTP, browser and applicable MCP reads and previews. |
+
+Report local, staging and negative tests separately. A mock provider result or
+an update with incomplete host readback cannot certify a staging rollout.

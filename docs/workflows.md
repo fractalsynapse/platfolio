@@ -131,6 +131,20 @@ In a spoke task, prefer a verified existing connection that covers the team, res
 
 Approved Cordis plugins and adapters implement these integrations. First-party plugins can run in-process and third-party or tenant extensions use the isolated out-of-process contract. Catalog availability reflects reviewed capabilities, supported versions, and operator policy. Extension installation, updates, and removal show the requested scope and affected operations. This gives users a supported extension path alongside unchanged Compose imports. [Cordis extension boundaries](design/10-cordis-kernel-and-extension-seams.md) · [Decision register](design/01-product-and-decisions.md)
 
+### Rehearse a staging integration candidate
+
+This proposed workflow starts with Server. Run the configurable three-runner
+scenario locally with a real private workspace workload. Build from an exact
+green staging commit and validation run. In staging Administration, verify
+and admit the build receipt for the rehearsal team. From **Marketplace →
+Installed**, the team owner reviews and applies the exact Server candidate.
+Follow **Fleet update**, probe the spoke through shared DNS and TLS, then
+review and apply rollback to the retained predecessor. **Done when** the
+upgrade and rollback both have verified native and proxy pins on the selected
+runners, and the existing spoke meets the configured HTTPS availability
+budget. [Draft mockups](design-index.md#staging-integration-candidates-draft) ·
+[Rehearsal inputs and evidence](design/30-integration-journeys.md#configurable-three-runner-rehearsal)
+
 ### Inspect, repair, or disconnect an integration
 
 A team owner opens the existing GitHub, hosting, registry, or marketplace connection to see its authorized target, the last verified contact, and which operations use it. If access has expired, put the Railway reconnect action beside the message on the affected workspace. Reauthorize the original scope and return to the same record to resume the blocked work. If the owner chooses to disconnect, preview the jobs, reads, or future deployments that will lose access. Revoke at the system that holds the authorization where applicable and verify the resulting connection state. Preserve deployment records and record any job that still needs reconciliation. **Done when** the blocked action can continue using the intended grant, or the owner can verify revoked access and understand which work is affected. [Connection and grant custody](design/18-hub-and-private-installations.md#where-data-and-authority-live) · [GitHub execution](design/04-execution-plane-github-workflows.md)

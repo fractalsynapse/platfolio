@@ -5,6 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Design — Staging integration candidates
+
+Proposes staging-only Marketplace admission and exact rollback from attested
+builds, starting with a configurable three-runner Server rehearsal.
+
 ### Fixed — Server fleet routing during upgrades
 
 Verified workspace and app routes stay active while an approved runner checks
