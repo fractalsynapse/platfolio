@@ -1,4 +1,4 @@
-import { readFile, stat } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { paths, type ManagedEngineConfig } from './config.ts';
@@ -7,7 +7,7 @@ import { releaseLegacyGatewayEpoch } from './gateway-lease.ts';
 import { gatewayQuorumRequest, type GatewayIdentity } from './gateway-quorum.ts';
 import { verifyGatewayAddressAbsent } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
-import { execute, runnerVersion } from './preflight.ts';
+import { runnerVersion, runsInstalledRunner } from './preflight.ts';
 
 type Workspace = NonNullable<Model['SharedServerFleetRouteConfiguration']['workspaceIngress']>;
 type ApplyingSample = { assignmentId: string; observation: Model['SharedServerFleetObservation'] };
@@ -37,12 +37,7 @@ export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
     if (!target || workspace.revision !== ingress.revision || Date.now() - Date.parse(observedAt) > 30_000) return true;
     // The old engine must have exited. An unchanged package path alone is
     // not enough because dpkg has already replaced the executable inode.
-    const result = await execute('/usr/bin/systemctl', ['show', '--property=MainPID', '--value', 'platfolio-server-engine.service'],
-      { timeout: 2000 });
-    const pid = result.stdout.trim();
-    if (!/^[1-9][0-9]*$/.test(pid)) return false;
-    const [engine, native] = await Promise.all([stat('/proc/' + pid + '/exe'), stat('/usr/bin/platfolio-server-runner')]);
-    if (engine.dev !== native.dev || engine.ino !== native.ino) return false;
+    if (!await runsInstalledRunner('platfolio-server-engine.service')) return false;
     const network = ingressInterface(identity.address);
     if (!network || network.prefixLength !== target.prefixLength || !await verifyGatewayAddressAbsent(network, target.address)) return false;
     const released = await releaseLegacyGatewayEpoch((path, body) => gatewayQuorumRequest(identity, path, body), epoch);

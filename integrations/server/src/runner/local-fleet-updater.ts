@@ -10,13 +10,12 @@ import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContrac
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
 import { finishNativePublisherMigration, localNativePublishers, localStagingArtifactReader } from './native-publisher-migration.ts';
 import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
-import { execute, runnerVersion } from './preflight.ts';
+import { execute, installedRunner, runnerVersion, runsInstalledRunner } from './preflight.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Update = NonNullable<Model['SharedServerFleetObservation']['update']>;
 type Native = Model['ServerRunnerNativePackage'];
 const systemctl = '/usr/bin/systemctl';
-const installedRunner = '/usr/bin/platfolio-server-runner';
 const services = ['platfolio-server-engine.service', 'platfolio-server-runner-enrollment.service'];
 const gatewayService = 'platfolio-server-gateway.service';
 const data = paths.updater;
@@ -160,7 +159,7 @@ export async function updateFleetRunner(spec: SpecDocument) {
         const observation = await engineRequest('/proxy')
           .then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
         if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest &&
-            await execute(systemctl, ['is-active', ...services], { timeout: 5000 }).then(() => true, () => false)) return true;
+            (await Promise.all(services.map(runsInstalledRunner))).every(Boolean)) return true;
         await wait(1000);
       } while (Date.now() < deadline);
       return false;
