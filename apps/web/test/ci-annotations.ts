@@ -21,6 +21,10 @@ export default class CiAnnotations implements Reporter {
   onTestEnd(test: TestCase, result: TestResult) {
     if (result.status === test.expectedStatus) return;
     const source = browserSource(result.error?.location) ?? failedStepSource(result.steps) ?? browserSource(test.location) ?? '';
+    const vault = test.annotations.find(annotation => annotation.type === 'vault-recovery-readback')?.description;
+    if (vault && ['verified', 'pending', 'blocked', 'unavailable'].includes(vault)) {
+      console.log(`::notice ${source}title=Vault recovery operation readback::${vault}`);
+    }
     // Assertion text and attachments may contain form values or credential handoffs.
     console.log(`::error ${source}title=Private workspace browser rehearsal::${result.status} after ${Math.round(result.duration / 1000)} seconds`);
   }
