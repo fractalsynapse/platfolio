@@ -1,4 +1,3 @@
-import { createHash, createHmac } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import {
   appBucketInputs, appProviderScope, r2Input, verifiedR2Bucket, type AppProviderScope, type R2Input,
@@ -8,8 +7,8 @@ import type { InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import type { customerOpenBao } from '../../../packages/deployments/src/hosting/customer-openbao.ts';
 import { publicHttpsRequest } from '../../../packages/deployments/src/hosting/public-https.ts';
 
-const sha = (value: string) => createHash('sha256').update(value).digest('hex');
-const hmac = (key: string | Buffer, value: string) => createHmac('sha256', key).update(value).digest();
+import { signR2Read } from '../../../packages/deployments/src/artifacts/r2-read.ts';
+
 type Vault = ReturnType<typeof customerOpenBao>;
 type AppWorker<K extends keyof Vault> = { team: string; bao: Pick<Vault, K> };
 type R2Grant = NonNullable<Awaited<ReturnType<Vault['readR2Grant']>>>['grant'];
@@ -29,19 +28,9 @@ function address(teamId: string, target: HostingTarget, plan: InfraPlan) {
 async function headBucket(grant: R2Grant, endpoint: string, bucket: string, request: typeof fetch, at = new Date()) {
   const host = grant.accountId + '.r2.cloudflarestorage.com';
   if (endpoint !== 'https://' + host || bucket !== grant.bucket) return false;
-  const path = '/' + bucket;
-  const timestamp = at.toISOString().replace(/[:-]|\.\d{3}/g, '');
-  const day = timestamp.slice(0, 8);
-  const scope = day + '/auto/s3/aws4_request';
-  const headers = 'host;x-amz-content-sha256;x-amz-date';
-  const body = sha('');
-  const canonical = ['HEAD', path, '', 'host:' + host + '\nx-amz-content-sha256:' + body + '\nx-amz-date:' + timestamp + '\n',
-    headers, body].join('\n');
-  const key = hmac(hmac(hmac(hmac('AWS4' + grant.secretAccessKey, day), 'auto'), 's3'), 'aws4_request');
-  const signature = hmac(key, ['AWS4-HMAC-SHA256', timestamp, scope, sha(canonical)].join('\n')).toString('hex');
-  const response = await request(endpoint + path, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(8_000),
-    headers: { 'x-amz-date': timestamp, 'x-amz-content-sha256': body, authorization:
-      'AWS4-HMAC-SHA256 Credential=' + grant.accessKeyId + '/' + scope + ', SignedHeaders=' + headers + ', Signature=' + signature } });
+  const url = new URL('/' + bucket, endpoint);
+  const response = await request(url.href, { method: 'HEAD', redirect: 'error', signal: AbortSignal.timeout(8_000),
+    headers: signR2Read(url, 'HEAD', grant, at) });
   return response.ok;
 }
 

@@ -29,6 +29,7 @@ import { bindGithubMarketplaceRuntime } from '../../control-plane/src/github-mar
 import { sandboxIntegrationDriver } from '../../../packages/kernel/src/integration-sandbox.ts';
 import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { stagingArtifactReader } from '../../../packages/integration-marketplace/src/staging-artifact-read.ts';
 import { configuredStagingCandidates, stagingCandidatePolicy } from '../../../packages/integration-marketplace/src/staging-candidate.ts';
 import { githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
 import { productCapabilities } from './gateway-capabilities.ts';
@@ -232,6 +233,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The runtime integration runner configuration is invalid.');
         }
       }
+      let nativeArtifactRequest = fetchKeys;
       const stagingCandidates = (() => {
         const input = env.PLATFOLIO_STAGING_INTEGRATION_POLICY;
         if (installation.role !== 'hub' || !input) return;
@@ -245,7 +247,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             context.logger.warn('The staging candidate requires a dedicated native publisher for its artifact origin.');
             return;
           }
-          return configuredStagingCandidates(policy, fetchKeys);
+          nativeArtifactRequest = stagingArtifactReader(policy.artifactBase,
+            env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY, env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY, fetchKeys);
+          return configuredStagingCandidates(policy, nativeArtifactRequest);
         } catch {
           context.logger.warn('The staging integration candidate policy is invalid.');
         }
@@ -444,7 +448,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const nativeRunnerTrust = (() => {
         try {
           const trust = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
-          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, fetchKeys) };
+          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, nativeArtifactRequest) };
         } catch {
           context.logger.warn('The native Server release trust configuration is invalid.');
         }
@@ -530,7 +534,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (!runnerSigningKey || !integrationRuntime || !nativeRunnerTrust) return [];
         try {
           return sharedServerInstallerRoutes(contract, context, integrationRuntime, { installationId: id, installationRole: installation.role },
-            siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), nativeRunnerTrust.publishers, fetchKeys);
+            siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey), nativeRunnerTrust.publishers, nativeArtifactRequest);
         } catch {
           context.logger.warn('Shared Server fleet installer routes are unavailable.');
           return [];

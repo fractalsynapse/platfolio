@@ -13,6 +13,8 @@ import { checkoutReleaseTags, resolveCheckoutCandidate } from '../packages/manif
 import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway-hub-provisioning.ts';
 import { managedInstallerDatabase, renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
 import { resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
+import { stagingArtifactReader } from '../packages/integration-marketplace/src/staging-artifact-read.ts';
+import { stagingCandidatePolicy } from '../packages/integration-marketplace/src/staging-candidate.ts';
 import { artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
@@ -139,6 +141,11 @@ async function main() {
   const runnerBootstrap = process.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP;
   const dnsOAuth = process.env.PLATFOLIO_SERVER_RUNNER_DNS_OAUTH;
   const stagingIntegrationPolicy = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_STAGING_INTEGRATION_POLICY : undefined;
+  if (stagingIntegrationPolicy) {
+    const policy = stagingCandidatePolicy.parse(JSON.parse(stagingIntegrationPolicy));
+    stagingArtifactReader(policy.artifactBase, process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY,
+      process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY);
+  }
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
@@ -237,6 +244,10 @@ async function main() {
       : name === 'PLATFOLIO_WEB_SESSION_KEY' && service === 'site' ? webSessionKey
       : service === 'artifact-backend' && name === 'REGISTRY_STORAGE_S3_ACCESSKEY' ? registry.accessKey
       : service === 'artifact-backend' && name === 'REGISTRY_STORAGE_S3_SECRETKEY' ? registry.secretKey
+      : target === 'staging' && service === 'api' && name === 'PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY'
+        ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY
+      : target === 'staging' && service === 'api' && name === 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY'
+        ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
@@ -285,6 +296,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const secret of [process.env.RAILWAY_TOKEN, process.env.PLATFOLIO_INSTALL_OWNER_PASSWORD,
       process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD,
       process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY,
+      process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY, process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY,
       process.env.GH_TOKEN]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }

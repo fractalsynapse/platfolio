@@ -1373,6 +1373,18 @@ variables:
     environments: [staging]
     deployedTo: github:environment-secret
     note: "Bucket-scoped secret for the staging candidate artifact store."
+  - name: PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Read-only access key for the staging API to verify private candidate bytes."
+  - name: PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Read-only secret provided by the protected staging deployment workflow."
   - name: PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT
     kind: value
     secret: false

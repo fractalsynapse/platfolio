@@ -8,7 +8,7 @@ import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
-import { finishNativePublisherMigration, localNativePublishers } from './native-publisher-migration.ts';
+import { finishNativePublisherMigration, localNativePublishers, localStagingArtifactReader } from './native-publisher-migration.ts';
 import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, runnerVersion } from './preflight.ts';
 
@@ -132,7 +132,7 @@ export async function updateFleetRunner(spec: SpecDocument) {
         if (error.code !== 'ENOENT') throw error;
       });
       if (cached && runnerDigest(cached) === pkg.artifactDigest) return;
-      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers));
+      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers, await localStagingArtifactReader()));
     },
     install,
     healthy: async installed => {

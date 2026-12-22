@@ -92,6 +92,12 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
         manifest.spec.services.site!.env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP = serverRunner.bootstrap;
         manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_SERVER_RUNNER_SIGNING_KEY', source: 'preserve' });
       }
+      if (stagingIntegrationPolicy) {
+        manifest.spec.services.api!.secrets.push(
+          { name: 'PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY', source: 'preserve' },
+          { name: 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY', source: 'preserve' },
+        );
+      }
       const vault = manifest.spec.services.openbao!;
       const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
       vault.env.BAO_LOCAL_CONFIG = openBaoConfig(vaultHost, 'hub-' + environment);

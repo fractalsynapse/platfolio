@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { packIntegration } from '../../../scripts/integration-release.ts';
+import { stagingArtifactReader, stagingR2Base } from '../src/staging-artifact-read.ts';
 import { candidateDigest, configuredStagingCandidates, type CandidateManifest, type StagingCandidatePolicy } from '../src/staging-candidate.ts';
 
 test('candidate intake binds the receipt, attestation, validation run and exact integration bytes', async t => {
@@ -55,4 +56,30 @@ test('candidate intake binds the receipt, attestation, validation run and exact 
   await assert.rejects(intake, /tarball digest does not match/);
   bytes = Buffer.from(JSON.stringify({ ...manifest, teamId: 'other-team' }));
   await assert.rejects(intake, /outside the configured/);
+});
+
+test('the staging read grant signs only a GET for an object under its exact private directory', async () => {
+  const endpointUrl = 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com';
+  const base = stagingR2Base({ endpointUrl, bucket: 'candidate-bucket', prefix: 'artifacts/' });
+  const calls: { url: string; headers: Headers; redirect?: RequestRedirect }[] = [];
+  const request: typeof fetch = async (input, init) => {
+    calls.push({ url: String(input), headers: new Headers(init?.headers), ...(init?.redirect ? { redirect: init.redirect } : {}) });
+    return new Response('artifact');
+  };
+  const read = stagingArtifactReader(base, 'b'.repeat(32), 'c'.repeat(64), request);
+  const candidate = new URL('server-42-1/platfolio-server-runner-x86_64.deb.sig', base);
+  assert.equal(await (await read(candidate)).text(), 'artifact');
+  assert.equal(calls[0]?.redirect, 'error');
+  assert.match(calls[0]?.headers.get('authorization') ?? '', /^AWS4-HMAC-SHA256 Credential=b{32}\/\d{8}\/auto\/s3\/aws4_request,/);
+  assert.match(calls[0]?.headers.get('x-amz-date') ?? '', /^\d{8}T\d{6}Z$/);
+  for (const outside of [endpointUrl + '/neighbor-bucket/artifacts/server-42-1/candidate.json',
+    endpointUrl + '/candidate-bucket/artifacts-other/server-42-1/candidate.json', 'https://api.github.com/repos/fixture']) {
+    await read(outside);
+    assert.equal(calls.at(-1)?.headers.has('authorization'), false);
+  }
+  assert.throws(() => read(candidate, { method: 'PUT' }), /exact staging candidate artifact/);
+  assert.throws(() => read(new URL(candidate.href + '?redirect=other')), /exact R2 S3 object/);
+  assert.throws(() => read(new URL('server-42-1/nested/package.tgz', base)), /exact staging candidate artifact/);
+  assert.throws(() => stagingArtifactReader(base, 'b'.repeat(32), undefined, request), /read-only grant/);
+  assert.equal(calls.length, 4);
 });

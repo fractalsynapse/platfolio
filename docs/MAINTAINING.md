@@ -1087,24 +1087,31 @@ the staging environment's policy, dedicated storage write grant and native
 signer listed in [environment.yaml](../environment.yaml). The build verifies
 its own source policy, signs the native artifacts and attests the build
 receipt. Intake also verifies the successful conclusion of that exact workflow
-attempt. The write endpoint must implement conditional creation. Use an
-HTTPS read origin reachable by the protected builder, staging hub and
-eligible fleet with access restricted to that deployment. Keep the candidate
-and rollback bytes available throughout the rehearsal. The rollout requires
-the ordinary interactive staging reviewer and team-owner decisions.
+attempt. The private R2 bucket requires conditional creation. Set the policy's
+`artifactBase` to the exact S3 endpoint followed by the bucket and object prefix,
+with a trailing slash. The builder reads objects back with its scoped upload
+grant. The staging API verifies candidate manifests and native distributions
+with separate bucket-scoped read-only credentials in the protected staging
+deployment environment. Stable artifact downloads continue to use their
+publisher origin.
 
 Configure `PLATFOLIO_STAGING_INTEGRATION_POLICY` with the exact installation
 and API origins, allowed teams, repository identity and ref, validation and
 build workflow paths, artifact base, and the public native publisher ID.
 The staging hub bootstrap policy must include a dedicated additional
-publisher for that base. `trustedFleets` lists fleets whose local operators
-have checked scoped candidate publisher trust on every enrolled host. Keep
-the list empty until that prerequisite is verified. A runner with the updated
-updater can read extra `releaseOrigin` and `releaseKey` pairs from its root-owned
-`/etc/platfolio-server-runner/native-publishers.json` at mode 0600. Older
-updaters only understand their original package scope. Those hosts require a
-local operator-controlled transition before their first candidate assignment.
-The hub cannot install a trust grant on a host.
+publisher for that base. The rollout requires the ordinary interactive
+staging reviewer and team-owner decisions. Keep the candidate and rollback
+bytes available throughout the rehearsal.
+
+On each enrolled staging runner, run
+`sudo sh integrations/server/runner/packaging/staging-candidate-reader.sh STAGING_API ARTIFACT_BASE RECEIPT PUBLISHER_PUBLIC_KEY`
+locally after the protected build succeeds. Supply a dedicated bucket-scoped,
+read-only R2 grant at the terminal prompt. The script authenticates the
+package download, verifies the detached publisher signature and native
+version, and prepares the updater for the approved assignment. It keeps
+credentials in a root-only file on that host. Verify each enrolled host
+before listing its fleet in `trustedFleets`. The hub cannot install this
+trust on a runner. This setup is for upgrades on an existing staging fleet.
 
 Use `pnpm run runner:rehearse:three /path/to/local-profile.json` for the full
 scenario. Add `--revocation-only` to install the signed baseline on a fresh

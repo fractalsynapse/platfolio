@@ -16,6 +16,8 @@ workload routes are withdrawn.
 The staging hub can review attested Server builds for a scoped team and stage
 an upgrade or exact rollback without an npm publication or stable release.
 Adds a configurable orchestrator for three-runner fleet and workload rehearsals.
+Candidate builders, the staging API and enrolled runners read private R2
+artifacts with scoped credentials.
 
 ### Fixed — Server fleet routing during upgrades
 
