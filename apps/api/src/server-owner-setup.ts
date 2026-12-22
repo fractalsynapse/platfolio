@@ -11,7 +11,7 @@ import { projectWorkspaceIngress } from '../../../integrations/server/src/fleet/
 import { runnerWorkspace } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
 import {
   ownerSetupTrustSchema, runnerDigest, runnerDocumentDigest, serverOwnerFingerprint, signServerOwnerSetup,
-  verifyServerOwnerSetup, type ServerOwnerSetupScope,
+  verifyServerOwnerSetup, type RunnerSchemas, type ServerOwnerSetupScope,
 } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { operationPath } from './public-operations.ts';
@@ -40,8 +40,29 @@ function currentPlacement(ledger: RunnerLedger, id: string, now: number) {
   return work;
 }
 
+type SetupEvidence = RunnerSchemas['ServerWorkspaceOwnerSetupObservation'];
+
+export function matchesWorkspaceOwnerSetup(ledger: RunnerLedger, runnerId: string, bindingRevision: number,
+    evidence: SetupEvidence, now: number) {
+  const age = now - Date.parse(evidence.observedAt);
+  if (!(age >= -5000 && age < 90_000)) return false;
+  const work = currentPlacement(ledger, evidence.spokeId, now);
+  return work?.intent.runnerId === runnerId && work.intent.reviewed.bindingRevision === bindingRevision &&
+    work.intent.reviewed.placement.placementId === evidence.placementId;
+}
+
+function setupEvidence(ledger: RunnerLedger, work: NonNullable<ReturnType<typeof currentPlacement>>, now: number) {
+  const { runnerId, spokeId, reviewed } = work.intent;
+  const observation = ledger.managed.sharedFleet?.observations[runnerId];
+  if (!observation || observation.bindingRevision !== reviewed.bindingRevision) return;
+  const age = now - Date.parse(observation.observedAt);
+  if (!(age >= -5000 && age < 90_000)) return;
+  return observation.workspaceOwnerSetup?.find(evidence => evidence.spokeId === spokeId &&
+    matchesWorkspaceOwnerSetup(ledger, runnerId, observation.bindingRevision, evidence, now))?.state;
+}
+
 export function bindServerOwnerSetup(contract: ProductContract, context: KernelContext, state: ReturnType<typeof serverRunnerState>,
-    config: BootConfig, hubSite: string, hubApi: string, key: KeyObject, request: typeof fetch, clock: () => number) {
+    config: BootConfig, hubSite: string, hubApi: string, key: KeyObject, clock: () => number) {
   async function originalOwner(ledger: RunnerLedger, spokeId: string, teamId: string, person: string) {
     const original = Object.values(ledger.jobs).find(({ intent }) =>
       intent.spokeId === spokeId && intent.reviewed.action === 'launch');
@@ -49,20 +70,12 @@ export function bindServerOwnerSetup(contract: ProductContract, context: KernelC
     const review = await context.store.readWorkspaceReview(original.intent.operationId, person);
     return review?.teamId === teamId && review.approvalId === original.intent.approvalId;
   }
-  async function bootstrapActive(api: string) {
-    return request(api + '/api/v1/setup', { redirect: 'error', signal: AbortSignal.timeout(4000) })
-      .then(async result => {
-        if (!result.ok) return;
-        const status = await result.json() as { temporaryPasswordActive?: unknown };
-        if (typeof status?.temporaryPasswordActive === 'boolean') return status.temporaryPasswordActive;
-      }).catch(() => undefined);
-  }
-
-  async function status(ledger: RunnerLedger, spokeId: string) {
-    const work = currentPlacement(ledger, spokeId, clock());
+  function status(ledger: RunnerLedger, spokeId: string) {
+    const now = clock();
+    const work = currentPlacement(ledger, spokeId, now);
     if (!work) return 'waiting_for_verification' as const;
-    const active = await bootstrapActive(work.intent.reviewed.origins.api);
-    return active === undefined ? 'unavailable' as const : active ? 'available' as const : 'complete' as const;
+    const evidence = setupEvidence(ledger, work, now);
+    return evidence === 'temporary_credential_active' ? 'available' as const : evidence ?? 'unavailable' as const;
   }
 
   const route = bindProtectedOperation(contract, context, 'beginServerSpokeOwnerSetup', async ({ operator, path, body, headers }) => {
@@ -81,16 +94,18 @@ export function bindServerOwnerSetup(contract: ProductContract, context: KernelC
     if (!work) return { status: 409, reason: 'Verify the private workspace and fleet gateway before opening owner setup.' };
     const { browserChallenge } = body as { browserChallenge: string };
     const { origins, placement, bindingRevision } = work.intent.reviewed;
-    const active = await bootstrapActive(origins.api);
-    if (active === undefined) return { status: 503, reason: 'The hub could not verify owner setup on the private workspace. Check the fleet’s private connectivity.' };
-    if (!active) return { status: 409, reason: 'The workspace owner password is already set.' };
+    const evidence = setupEvidence(ledger, work, now);
+    if (!evidence) return { status: 503, reason: 'The runner has yet to verify owner setup on the private workspace.' };
+    if (evidence === 'complete') return { status: 409, reason: 'The workspace owner password is already set.' };
     const scope: ServerOwnerSetupScope = { hubSite, hubApi, teamId, spokeId, runnerId: work.intent.runnerId,
       bindingRevision, placementId: placement.placementId, site: origins.site, api: origins.api, identity: origins.identity,
       owner: serverOwnerFingerprint(claims.email) };
     const requestKey = runnerDocumentDigest(['server-owner-setup', spokeId, person.id, headers.get('Idempotency-Key')]);
     const digest = runnerDocumentDigest([scope, browserChallenge]);
     const reservation = await state.change(teamId, person.id, (rows, at) => {
-      if (currentPlacement(rows, spokeId, at)?.intent.id !== work.intent.id || Date.parse(fresh) <= at) return;
+      const current = currentPlacement(rows, spokeId, at);
+      if (current?.intent.id !== work.intent.id || Date.parse(fresh) <= at ||
+          setupEvidence(rows, current, at) !== 'temporary_credential_active') return;
       const previous = rows.requests[requestKey];
       if (previous) return previous.digest === digest ? previous.reply as { id: string; issuedAt: number; expiresAt: number } : undefined;
       const claim = { id: randomUUID(), issuedAt: at, expiresAt: Math.min(at + lifetime, Date.parse(fresh)) };

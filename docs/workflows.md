@@ -115,6 +115,11 @@ the placement and owner binding, consumes the ticket, and lets the owner set a p
 The initial password stays on the local installation until it is retired. Confirm access
 using the new local password and return to the ordinary mail and Vault setup.
 
+For a hub outside the private network, the runner reads the current bootstrap state
+from the local spoke and reports it in its signed fleet observation. The hub accepts
+fresh evidence only for the verified placement and current binding. The private
+spoke checks that the credential is still active before redeeming the ticket.
+
 Rehearse from a fresh Server deployment and from an existing deployment that still has
 its bootstrap credential. Check wrong owners, stale placement, another Site origin,
 replay, and a lost response. Verify that setup refuses an installation whose owner

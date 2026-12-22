@@ -1113,7 +1113,7 @@ export interface paths {
         put?: never;
         /**
          * Authorize the original hub owner to set up the private Server-hosted workspace
-         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and fresh local evidence that the initial owner credential is still active. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that its initial credential is active. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
          */
         post: operations["beginServerSpokeOwnerSetup"];
         delete?: never;
@@ -6682,6 +6682,8 @@ export interface components {
             artifactDigest: components["schemas"]["Digest"];
             installedRelease: components["schemas"]["SharedServerFleetRelease"];
             deployment?: components["schemas"]["ServerFabricPlacementEvent"];
+            /** @description Fresh readback from local APIs of verified private workspaces owned by this authenticated runner. The signed observation binds the runner, fleet, installation and binding revision. Reject entries for another placement or runner, and discard evidence on reassignment, revocation or expiry. Omit unreachable or unverified workspaces. Report only the state of the managed initial credential. */
+            workspaceOwnerSetup?: components["schemas"]["ServerWorkspaceOwnerSetupObservation"][];
             update?: {
                 assignmentId: components["schemas"]["Id"];
                 generation: components["schemas"]["ServerRunnerRevision"];
@@ -6690,6 +6692,13 @@ export interface components {
                 state: "draining" | "applying" | "verified" | "rolled_back" | "blocked";
                 firstBlocker?: components["schemas"]["Issue"];
             };
+        };
+        ServerWorkspaceOwnerSetupObservation: {
+            spokeId: components["schemas"]["Id"];
+            placementId: components["schemas"]["Id"];
+            observedAt: components["schemas"]["Timestamp"];
+            /** @enum {string} */
+            state: "temporary_credential_active" | "complete";
         };
         /** @description Hard reservation requirements derived from the approved service plan and any explicit operator input. Reserve compatible devices distinctly. */
         ServerFabricPlacementResources: {

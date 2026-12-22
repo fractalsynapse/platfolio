@@ -487,7 +487,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
         try {
           return bindServerRunners(contract, context, config, id, siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS, Date.now, fetchKeys);
+            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
         } catch {
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }

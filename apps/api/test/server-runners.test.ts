@@ -20,6 +20,7 @@ import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-t
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 import { fleetAppWorkloadId } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import { nativeAdmissionFilename } from '../../../integrations/server/src/fleet/native-admission.ts';
+import { newSharedServerFleet } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyFleetUpdate, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
@@ -88,12 +89,10 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {
     clientId: 'fixture', callback: apiOrigin + '/callback', templateCode: 'fixture', installer, revision, templateDigest,
   } };
-  let setupStatusAddress: string | undefined;
-  let temporaryOwnerPassword = true;
-  const request: typeof fetch = async input => String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI
-    ? Response.json({ keys: [identity.jwk] }) : setupStatusAddress && String(input) === setupStatusAddress
-      ? Response.json({ smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: temporaryOwnerPassword })
-      : new Response(null, { status: 404 });
+  const request: typeof fetch = async input => {
+    assert.equal(String(input), env.PLATFOLIO_IDENTITY_JWKS_URI);
+    return Response.json({ keys: [identity.jwk] });
+  };
   const database = process.env.PLATFOLIO_DB_URL;
   const schema = 'server_runner_' + randomUUID().replaceAll('-', '');
   if (database) {
@@ -338,19 +337,44 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal(spoke.data?.state, 'succeeded');
   assert.equal(spoke.data?.serverRunner?.firstSignIn, 'local_owner_setup');
   assert.deepEqual(spoke.data?.serverRunner?.origins, job.reviewed.origins);
-  setupStatusAddress = job.reviewed.origins.api + '/api/v1/setup';
+  const state = serverRunnerState(runnerStore!, env.PLATFOLIO_INSTALLATION_ID, apiOrigin);
+  async function reportSetup(changes: Partial<Model['ServerWorkspaceOwnerSetupObservation']> = {}, bindingRevision = 1) {
+    await state.change(path.teamId, undefined, ({ managed }, now) => {
+      const fleet = managed.sharedFleet ??= newSharedServerFleet({ installationId: pending.scope.hubId, installationRole: 'hub', teamId: path.teamId });
+      const time = new Date(now).toISOString();
+      fleet.observations[pending.runnerId] = {
+        observedAt: time, bindingRevision,
+        capacity: { observedAt: time, sampleWindowSeconds: 30, cpuCores: 2, cpuUsedMillis: 500,
+          memoryBytes: 2 ** 32, memoryUsedBytes: 2 ** 30, storageBytes: 2 ** 36, storageUsedBytes: 2 ** 32,
+          availableStorageBytes: 2 ** 35 },
+        proxy: { state: 'verified', observedAt: time, imageDigest: digest, configurationDigest: digest },
+        artifactDigest: digest, installedRelease: { integrationReleaseId: 'test-release', version: '1.0.0',
+          nativeDescriptorDigest: digest, bundleDigest: digest, proxyDigest: digest, protocol: runnerDiscoveryProtocol },
+        workspaceOwnerSetup: [{ spokeId: job.spokeId, placementId: job.reviewed.placement.placementId, observedAt: time,
+          state: 'temporary_credential_active', ...changes }],
+      };
+    });
+  }
   const handoffPath = { ...path, spokeId: job.spokeId };
   const startHandoff = (headers: ReturnType<typeof auth>, key = header()) => rest.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
     headers, params: { path: handoffPath, header: key }, body: { browserChallenge: runnerDigest('browser-fixture') },
   });
   assert.equal((await startHandoff(auth('owner', false))).error?.code, 'verification_required');
   assert.equal((await startHandoff(auth('another-owner'))).response.status, 404);
+  assert.equal((await startHandoff(owner)).response.status, 503);
+  await reportSetup({ placementId: randomUUID() });
+  assert.equal((await startHandoff(owner)).response.status, 503);
+  await reportSetup({ observedAt: new Date(Date.now() - 91_000).toISOString() });
+  assert.equal((await startHandoff(owner)).response.status, 503);
+  await reportSetup({}, 2);
+  assert.equal((await startHandoff(owner)).response.status, 503);
+  await reportSetup();
   const handoffKey = header();
   const handoff = await startHandoff(owner, handoffKey);
   assert.equal(handoff.response.status, 200, JSON.stringify(handoff.error));
   assert.equal(handoff.data?.setupUrl, job.reviewed.origins.site + '/setup/server-owner');
   assert.equal((await startHandoff(owner, handoffKey)).data?.ticket, handoff.data?.ticket);
-  temporaryOwnerPassword = false;
+  await reportSetup({ state: 'complete' });
   assert.equal((await startHandoff(owner)).response.status, 409);
 
   const revoked = await rest.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', { headers: owner, params: { path: target, header: header() },
