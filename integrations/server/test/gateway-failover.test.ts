@@ -73,9 +73,11 @@ test('a rival cannot enter the gateway epoch before the preceding lease expires'
   reachable = false;
   await assert.rejects(first(), /quorum unavailable/);
   reachable = true;
-  clock = 15_999;
+  clock = 2000;
+  assert.equal((await first())?.epoch, firstGrant.epoch);
+  clock = 16_999;
   assert.equal(await second(), undefined);
-  clock = 16_000;
+  clock = 17_000;
   const moved = await second();
   assert.ok(moved && moved.epoch > firstGrant.epoch);
   assert.equal(await first(), undefined);

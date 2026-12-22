@@ -58,7 +58,7 @@ export async function openGatewayVrrp(settings: Election) {
   const heartbeat = join(directory, 'heartbeat');
   const config = join(directory, 'keepalived.conf');
   await secureDirectory(directory);
-  const rendered = renderGatewayVrrp(settings);
+  let rendered = renderGatewayVrrp(settings);
   const tools = await gatewayTools(address);
   if (!tools) throw new Error('The local Keepalived and address announcement tools are unavailable.');
   const { ip, keepalived, neighbor } = tools;
@@ -86,6 +86,7 @@ export async function openGatewayVrrp(settings: Election) {
   let child: ChildProcess | undefined;
   let closed = false;
   let installed = false;
+  let addressExpires = 0;
 
   async function start() {
     if (child || closed) return;
@@ -102,10 +103,26 @@ export async function openGatewayVrrp(settings: Election) {
   async function remove() {
     if (!installed) return;
     installed = false;
+    addressExpires = 0;
     await execute(ip, ['address', 'del', addr, 'dev', network.name], { timeout: 800 }).catch(() => {});
   }
 
   return {
+    async reconfigure(next: Election) {
+      const candidate = renderGatewayVrrp(next);
+      if (closed || candidate === rendered) return;
+      const preview = join(directory, 'keepalived.next.conf');
+      try {
+        await atomicFile(preview, candidate);
+        await execute(keepalived, ['--config-test', '--use-file', preview], { timeout: 4000 });
+        if (closed) return;
+        await atomicFile(config, candidate);
+        rendered = candidate;
+        child?.kill('SIGHUP');
+      } finally {
+        await rm(preview, { force: true });
+      }
+    },
     async eligible(ready: boolean) {
       if (closed) return;
       if (!ready) {
@@ -126,6 +143,7 @@ export async function openGatewayVrrp(settings: Election) {
       }
       const lifetime = remainingAddressLifetime(grant);
       if (closed || !child || lifetime < 1) return false;
+      const issuedAt = performance.now();
       await execute(ip, ['address', 'replace', addr, 'dev', network.name, 'noprefixroute',
         'valid_lft', String(lifetime), 'preferred_lft', String(lifetime)], { timeout: 800 });
       if (closed) {
@@ -133,6 +151,7 @@ export async function openGatewayVrrp(settings: Election) {
         await remove();
         return false;
       }
+      addressExpires = issuedAt + lifetime * 1000;
       if (!installed) {
         installed = true;
         const args = isIP(address) === 4 ? ['-U', '-c', '1', '-I', network.name, address] : [address, network.name];
@@ -140,6 +159,7 @@ export async function openGatewayVrrp(settings: Election) {
       }
       return true;
     },
+    holdsAddress: () => installed && performance.now() < addressExpires,
     remove,
     async close() {
       closed = true;

@@ -17,12 +17,14 @@ type Floating = NonNullable<Workspace['floating']>;
 type Evidence = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
 type Material = NonNullable<Awaited<ReturnType<ReturnType<typeof gatewayCertificates>['update']>>>;
 type Vrrp = Awaited<ReturnType<typeof openGatewayVrrp>>;
+type Election = { key: string; quorumFingerprint: string; identity: GatewayIdentity; vrrp: Vrrp;
+  lease: ReturnType<typeof gatewayLease>; epoch?: number };
 
 /** Keep VRRP and lease renewal running independently from API polling and proxy reloads. */
 export function localGatewayFailover(onAddressChange: () => void) {
   const certificates = gatewayCertificates();
   let target: { routes: Routes; workspace: Workspace; floating: Floating; identity: GatewayIdentity; material?: Material } | undefined;
-  let election: { fingerprint: string; vrrp: Vrrp; lease: ReturnType<typeof gatewayLease> } | undefined;
+  let election: Election | undefined;
   let inFlight = false, generation = 0;
   let starting: Promise<void> | undefined;
   let address: string | undefined;
@@ -52,45 +54,59 @@ export function localGatewayFailover(onAddressChange: () => void) {
       await stopGatewayQuorum();
       return;
     }
-    const key = runnerDocumentDigest([workspace.revision, network.name, quorum.fingerprint]).slice(7);
-    if (election?.fingerprint === key) return;
+    const key = runnerDocumentDigest([workspace.revision, network, quorum.token, routes.runnerId]).slice(7);
+    if (election?.key === key && election.quorumFingerprint === quorum.fingerprint) return;
+    const index = quorum.members.findIndex(member => member.runnerId === routes.runnerId);
+    const settings = { directory: join(paths.engine, 'vrrp-' + key), network, address: floating.address,
+      peers: quorum.trusted.filter(member => member.runnerId !== routes.runnerId).map(member => member.address),
+      router: Number.parseInt(runnerDocumentDigest([routes.fleetId, floating.address]).slice(7, 9), 16) % 255 + 1,
+      priority: 150 - 10 * index };
+    if (election?.key === key) {
+      const existing = election;
+      // A peer revocation changes the trust set inside the same Raft group.
+      // Keep the existing VRRP process and its exclusive lease identity.
+      await existing.vrrp.reconfigure(settings);
+      if (expected !== generation) return;
+      await convergeGatewayQuorum(quorum, routes.runnerId, identity);
+      if (expected === generation && existing === election) {
+        existing.quorumFingerprint = quorum.fingerprint;
+        existing.identity = identity;
+      }
+      return;
+    }
     if (election) await election.vrrp.close();
     election = undefined;
     setAddress(undefined);
-    const directory = join(paths.engine, 'vrrp-' + key);
-    const index = quorum.members.findIndex(member => member.runnerId === routes.runnerId);
     await convergeGatewayQuorum(quorum, routes.runnerId, identity);
-    if (expected !== generation) { await stopGatewayQuorum(); return; }
+    if (expected !== generation) return;
     if (!await gatewayTools(floating.address)) {
       if (Date.now() < nextToolSetup) return;
       nextToolSetup = Date.now() + 300_000;
       await execute('/usr/bin/systemctl', ['start', 'platfolio-server-vrrp-dependencies.service'], { timeout: 250_000 });
       if (expected !== generation) return;
     }
-    const vrrp = await openGatewayVrrp({ directory, network, address: floating.address,
-      peers: quorum.trusted.filter(member => member.runnerId !== routes.runnerId).map(member => member.address),
-      router: Number.parseInt(runnerDocumentDigest([routes.fleetId, floating.address]).slice(7, 9), 16) % 255 + 1,
-      priority: 150 - 10 * index });
-    if (expected !== generation) { await vrrp.close(); await stopGatewayQuorum(); return; }
-    election = { fingerprint: key, vrrp, lease: gatewayLease((path, body) => gatewayQuorumRequest(identity, path, body)) };
+    const vrrp = await openGatewayVrrp(settings);
+    if (expected !== generation) { await vrrp.close(); return; }
+    const next: Election = { key, quorumFingerprint: quorum.fingerprint, identity, vrrp,
+      lease: gatewayLease((path, body) => gatewayQuorumRequest(next.identity, path, body)) };
+    election = next;
   }
 
   async function tick() {
     if (inFlight || !target) return;
     inFlight = true;
     const current = target, currentElection = election, version = generation;
+    const isCurrent = () => version === generation && current === target && currentElection === election;
     const { workspace, floating, routes, identity, material } = current;
     const leafDigest = material ? runnerDigest(new X509Certificate(material.cert).raw) : undefined;
     let sample: Evidence = { revision: workspace.revision, dns: 'pending', https: 'pending',
       floating: { state: 'blocked', routesRevision: routes.revision } };
     try {
       if (!currentElection || !material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) return;
-      await Promise.all([
-        verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000),
-        gatewayQuorumRequest(identity, '/v3/kv/range', { key: Buffer.from('/platfolio/gateway/member').toString('base64') }),
-      ]);
-      if (version !== generation || current !== target || currentElection !== election) return;
+      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000);
+      if (!isCurrent()) return;
       const role = await currentElection.vrrp.eligible(true);
+      if (!isCurrent()) return;
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: role === 'BACKUP' ? 'standby_ready' : 'blocked', routesRevision: routes.revision, leafDigest } };
       if (role !== 'MASTER') {
@@ -98,23 +114,32 @@ export function localGatewayFailover(onAddressChange: () => void) {
         setAddress(undefined);
         return;
       }
-      const grant = await currentElection.lease();
-      if (!grant || version !== generation || current !== target || currentElection !== election || !await currentElection.vrrp.claim(grant)) {
+      const grant = await currentElection.lease().then(value => ({ value }), () => undefined);
+      if (!isCurrent()) return;
+      if (grant?.value && await currentElection.vrrp.claim(grant.value)) {
+        currentElection.epoch = grant.value.epoch;
+        if (isCurrent()) setAddress(floating.address);
+      } else if (grant || !currentElection.vrrp.holdsAddress()) {
+        // Transient quorum failure cannot renew the address. The previously
+        // granted kernel lifetime remains the limit until quorum recovers.
+        if (!isCurrent()) return;
         await currentElection.vrrp.remove();
         setAddress(undefined);
         return;
       }
-      setAddress(floating.address);
       // Early readback can happen before the first Caddy reload. Keep the lease
       // loop independent of that reload and verify the VIP on subsequent ticks.
-      if (address === floating.address && vipProxyReady) {
-        const dns = await resolves(floating.address, workspace.workspaceDomain);
-        const serving = await verifyWorkspaceGateway(floating.address, workspace.workspaceDomain, material.cert, 750)
-          .then(() => true, () => false);
-        if (serving) {
+      const epoch = currentElection.epoch;
+      if (isCurrent() && address === floating.address && vipProxyReady && epoch !== undefined) {
+        const [dns, serving] = await Promise.all([
+          resolves(floating.address, workspace.workspaceDomain),
+          verifyWorkspaceGateway(floating.address, workspace.workspaceDomain, material.cert, 750).then(() => true, () => false),
+        ]);
+        if (!isCurrent()) return;
+        if (serving && currentElection.vrrp.holdsAddress()) {
           vipUnverifiedSince = undefined;
           sample = { revision: workspace.revision, dns: dns ? 'verified' : 'pending', https: 'verified',
-            floating: { state: 'active', routesRevision: routes.revision, leafDigest, ownershipEpoch: grant.epoch } };
+            floating: { state: 'active', routesRevision: routes.revision, leafDigest, ownershipEpoch: epoch } };
         } else {
           vipUnverifiedSince ??= Date.now();
           if (Date.now() - vipUnverifiedSince >= 5000) throw new Error('The floating proxy listener did not verify');
@@ -125,11 +150,13 @@ export function localGatewayFailover(onAddressChange: () => void) {
         floating: { state: 'blocked', routesRevision: routes.revision } };
     }
     finally {
-      if (currentElection && sample.https !== 'verified') {
-        await currentElection.vrrp.eligible(false).catch(() => undefined);
+      if (isCurrent()) {
+        if (sample.https !== 'verified') {
+          await currentElection?.vrrp.eligible(false).catch(() => undefined);
+          if (isCurrent()) setAddress(undefined);
+        }
       }
-      if (version === generation) {
-        if (sample.https !== 'verified') setAddress(undefined);
+      if (isCurrent()) {
         latest = sample;
         lastSample = Date.now();
       }
@@ -145,8 +172,9 @@ export function localGatewayFailover(onAddressChange: () => void) {
   return {
     async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity) {
       if (!workspace.floating) return;
-      if (!target || target.routes.revision !== routes.revision) generation++;
       if (!target || target.workspace.revision !== workspace.revision) {
+        generation++;
+        target = undefined;
         await election?.vrrp.close();
         election = undefined;
         latest = undefined;
@@ -155,6 +183,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
       const material = await certificates.update(routes, workspace, identity).catch(() => undefined);
       if (!target || routes.revision !== target.routes.revision || !identity.certificate.equals(target.identity.certificate) ||
           (material && target.material ? !material.cert.equals(target.material.cert) : material !== target.material)) {
+        generation++;
         target = { routes, workspace, identity, floating: workspace.floating, ...(material ? { material } : {}) };
       }
       if (!starting) {
