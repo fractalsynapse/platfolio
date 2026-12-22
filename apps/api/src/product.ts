@@ -41,6 +41,7 @@ import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
+import { withStagingArtifactTimeout } from './staging-artifact-http.ts';
 import { validateAgainst, validateResponse } from '@platfolio/api-contract';
 import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
@@ -747,7 +748,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
-      const listener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+      const productListener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
+      const listener = stagingCandidates
+        ? withStagingArtifactTimeout(contract, productListener)
+        : productListener;
       const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);

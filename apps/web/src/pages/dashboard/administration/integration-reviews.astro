@@ -29,7 +29,8 @@ let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const value = (key: string) => String(form?.get(key) ?? '').trim();
-  const reviewer = productClient(Astro.request, identity.access, 110_000);
+  const reviewingCandidate = showCandidates && (value('action') === 'import_candidate' || Boolean(submission?.candidate));
+  const reviewer = productClient(Astro.request, identity.access, reviewingCandidate ? 155_000 : 110_000);
   const header = { 'Idempotency-Key': value('requestKey') };
   const reason = value('reason');
   if (!submissionId && showCandidates && value('action') === 'import_candidate') {
