@@ -16,7 +16,8 @@ type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Update = NonNullable<Model['SharedServerFleetObservation']['update']>;
 type Native = Model['ServerRunnerNativePackage'];
 const systemctl = '/usr/bin/systemctl';
-const services = ['platfolio-server-engine.service', 'platfolio-server-runner-enrollment.service'];
+const engineService = 'platfolio-server-engine.service';
+const enrollmentService = 'platfolio-server-runner-enrollment.service';
 const gatewayService = 'platfolio-server-gateway.service';
 const data = paths.updater;
 
@@ -124,12 +125,34 @@ export async function updateFleetRunner(spec: SpecDocument) {
       if (error.code !== 'ENOENT') throw error;
       return false;
     });
-    if (!independentGateway && await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
-      .then(() => true, () => false)) {
-      // A predecessor with an in-process gateway must be its sole controller.
-      await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });
+    if (!independentGateway) {
+      if (await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
+        .then(() => true, () => false)) {
+        // A predecessor with an in-process gateway must be its sole controller.
+        await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });
+      }
+      await execute(systemctl, ['restart', engineService], { timeout: 45_000 });
+      // Legacy enrollment can cache a failed certificate check for five
+      // minutes if it starts before the new engine has verified the proxy.
+      if (!await waitForHealth(async () => (await proxyObservation())?.state === 'verified' &&
+        await runsInstalledRunner(engineService))) throw new Error('The legacy Server engine did not verify its proxy');
+      await execute(systemctl, ['restart', enrollmentService], { timeout: 45_000 });
+    } else {
+      await execute(systemctl, ['restart', engineService, enrollmentService], { timeout: 45_000 });
     }
-    await execute(systemctl, ['restart', ...services], { timeout: 45_000 });
+  }
+
+  function proxyObservation() {
+    return engineRequest('/proxy').then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
+  }
+
+  async function waitForHealth(check: () => Promise<boolean>) {
+    const deadline = Date.now() + 90_000;
+    do {
+      if (await check()) return true;
+      await wait(1000);
+    } while (Date.now() < deadline);
+    return false;
   }
 
   const result = await convergeFleetRunner(state, assignment, {
@@ -154,15 +177,11 @@ export async function updateFleetRunner(spec: SpecDocument) {
       }
       // Restart and proxy readback converge independently. Give the candidate
       // the existing readiness window if a service is still starting.
-      const deadline = Date.now() + 90_000;
-      do {
-        const observation = await engineRequest('/proxy')
-          .then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
-        if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest &&
-            (await Promise.all(services.map(runsInstalledRunner))).every(Boolean)) return true;
-        await wait(1000);
-      } while (Date.now() < deadline);
-      return false;
+      return waitForHealth(async () => {
+        const observation = await proxyObservation();
+        return observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest &&
+          (await Promise.all([engineService, enrollmentService].map(runsInstalledRunner))).every(Boolean);
+      });
     },
     report,
   });
