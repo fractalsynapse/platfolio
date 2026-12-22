@@ -1,4 +1,5 @@
-import { prepareNativePublisherMigration, prepareStagingCandidateReader, retainStagingUpdater } from './native-publisher-migration.ts';
+import { prepareNativePublisherMigration, retainEnrolledUpdater } from './native-publisher-migration.ts';
+import { prepareLegacyGatewayService } from './legacy-gateway-handoff.ts';
 import { updateFleetRunner } from './local-fleet-updater.ts';
 import { createPrivateKey, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { readFile, rename, rm } from 'node:fs/promises';
@@ -47,11 +48,9 @@ async function main([command, ...args]: string[]) {
     await prepareNativePublisherMigration(args[0]!, args[1]!, args[2]!);
     return;
   }
-  if (command === 'prepare-staging-candidate-reader' && args.length === 3) {
-    await prepareStagingCandidateReader(args[0]!, args[1]!, args[2]!);
-    return;
-  }
-  if (command === 'retain-staging-updater' && !args.length) { await retainStagingUpdater(true); return; }
+  if (command === '--updater-transport' && !args.length) { console.log('enrolled-identity-v1'); return; }
+  if (command === 'retain-enrolled-updater' && !args.length) { await retainEnrolledUpdater(true); return; }
+  if (command === 'prepare-legacy-gateway' && !args.length) { await prepareLegacyGatewayService(); return; }
   if (command === 'gateway' && !args.length) {
     if (process.getuid?.() !== 0) throw new Error('Use the host’s Server gateway service');
     await superviseGateway(await loadRunnerContract());

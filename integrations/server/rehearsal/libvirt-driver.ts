@@ -99,11 +99,6 @@ if (action === 'provision') {
     const folder = '/etc/systemd/system/';
     await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
       'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-api', host]);
-    if (fixture.privateCandidateBase) {
-      const storageHost = new URL(fixture.privateCandidateBase).hostname;
-      await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
-        'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-artifacts', storageHost]);
-    }
     for (const extension of ['socket', 'service']) {
       const name = artifactProxyUnit + '.' + extension;
       await guests.copy(node, join(data, name), folder + name, '0644');
@@ -120,12 +115,19 @@ if (action === 'provision') {
     await guests.requireCommand(node, '/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
   }
 
+  let lastRollout = '';
   async function observe(): Promise<ThreeRunnerStatus> {
     const fleet = await hub.fleet();
     const activeId = fleet.workspaceIngress?.failover?.activeRunnerId;
     const active = fleet.servers.find(server => server.id === activeId);
     gateway = active?.hostname ?? null;
     const servers = fleet.servers;
+    const currentRollout = JSON.stringify([fleet.desiredRelease?.version, gateway,
+      servers.map(server => [server.hostname, server.state, server.observedRelease?.version, server.firstBlocker?.code])]);
+    if (lastRollout !== currentRollout) {
+      console.log('Native rollout state', currentRollout);
+      lastRollout = currentRollout;
+    }
     if (servers.some(server => server.state === 'blocked')) phase = 'blocked';
     else if (servers.some(server => server.state === 'rolled_back')) phase = 'rolled_back';
     else if (servers.every(server => server.state === 'ready' && server.observedRelease?.integrationReleaseId === desired)) phase = 'ready';
@@ -138,7 +140,7 @@ if (action === 'provision') {
         const releaseId = server.observedRelease?.integrationReleaseId;
         if (server.state === 'ready' && native && proxy && releaseId) return { id, ready: true, native, proxy, releaseId };
         return { id, ready: false, ...(native ? { native } : {}), ...(proxy ? { proxy } : {}), ...(releaseId ? { releaseId } : {}) };
-      }), ...(fixture.privateCandidateBase ? { privatePackageReads: hub.candidateReads() } : {}) };
+      }), privatePackageReads: hub.candidateReads() };
   }
 
   async function moveCachedCandidate() {
@@ -188,14 +190,6 @@ if (action === 'provision') {
           if (next !== fingerprint) { console.log('Baseline runner states', next); fingerprint = next; }
           return state;
         }, state => state.servers.length === nodes.length && state.servers.every(runner => runner.state === 'ready'), 'three verified native runners');
-        if (fixture.privateCandidateBase) {
-          const artifactBase = fixture.privateCandidateBase;
-          await Promise.all(nodes.map(async node => {
-            await guests.copy(node, join(data, 'artifact-grant.json'), '/etc/platfolio-server-runner/staging-artifact-reader.json', '0600');
-            await guests.requireCommand(node, '/usr/bin/platfolio-server-runner',
-              ['prepare-staging-candidate-reader', inventory.api, artifactBase, inventory.candidate.publisher]);
-          }));
-        }
         console.log('All baseline runner observations verified. Applying shared ingress.');
         await hub.configureIngress(ready.revision);
         const receiving = await until(hub.fleet, state => state.servers.some(runner =>
@@ -234,6 +228,7 @@ if (action === 'provision') {
       case 'repeat_upgrade':
         await moveCachedCandidate();
         hub.blockCandidate(false);
+        hub.requireEnrolledCandidateReads();
         desired = candidate.releaseId;
         await hub.activate(desired, 'update');
         break;

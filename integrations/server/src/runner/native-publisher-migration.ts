@@ -4,8 +4,6 @@ import { join } from 'node:path';
 import { runnerFingerprint, runnerNativeTrust, runnerPublicKey } from '../fleet/server-runner-wire.ts';
 import { atomicFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
 import { execute, runnerVersion } from './preflight.ts';
-import { r2Origin } from '../../../../packages/deployments/src/artifacts/r2-read.ts';
-import { stagingArtifactReader } from '../../../../packages/integration-marketplace/src/staging-artifact-read.ts';
 
 const trustFile = '/etc/platfolio-server-runner/native-publisher.pub';
 const additionalTrustFile = '/etc/platfolio-server-runner/native-publishers.json';
@@ -50,74 +48,60 @@ export async function localNativePublishers(releaseKey: string, origin: string) 
   return [...legacy, ...scoped?.publishers.slice(1) ?? []];
 }
 
-export async function localStagingArtifactReader() {
-  const raw = await readOwnerFile(stagingReadFile, 4096);
-  if (!raw) return fetch;
-  const { origin, accessKeyId, secretAccessKey } = JSON.parse(raw);
-  if (typeof origin !== 'string' || !r2Origin.test(new URL(origin).origin) ||
-      !/^[a-f0-9]{32}$/i.test(accessKeyId) || !/^[a-f0-9]{64}$/i.test(secretAccessKey)) {
-    throw new Error('Use a root-owned staging artifact reader with a bucket-scoped R2 grant.');
-  }
-  return stagingArtifactReader(origin, accessKeyId, secretAccessKey);
+export async function retireDirectArtifactGrant() {
+  await unlink(stagingReadFile).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
 }
 
-/** Prepare the updater for an operator-verified staging package before assigning it. */
-export async function prepareStagingCandidateReader(api: string, origin: string, publisher: string) {
-  if (process.getuid?.() !== 0) throw new Error('Configure the staging reader as root');
-  const config = await loadManagedEngineConfiguration();
-  if (!config.fleetId || !config.runnerId || !config.bindingRevision || config.scopeRole !== 'hub' || config.settings.api !== api) {
-    throw new Error('Use the reviewed staging issuer and its enrolled fleet');
-  }
-  const raw = await readOwnerFile(stagingReadFile, 4096);
-  if (!raw || JSON.parse(raw).origin !== origin) throw new Error('Provide the read grant for the reviewed artifact origin');
-  await localStagingArtifactReader();
-  runnerPublicKey(publisher);
-  if (publisher === config.settings.releaseKey) throw new Error('Use a separate staging-only native publisher');
-  const previous = await readOwnerFile(overrideFile, 1024, false);
-  if (previous) {
-    if (previous !== override || !await execute('/usr/bin/cmp', ['-s', process.execPath, bootstrap], { timeout: 5000 })
-      .then(() => true, () => false)) throw new Error('Finish the existing native publisher transition first');
-  }
-
-  const extra = await readOwnerFile(additionalTrustFile, 8192);
-  const publishers: Array<{ releaseOrigin: string; releaseKey: string }> = extra ? JSON.parse(extra) : [];
-  if (publishers.some(entry => entry.releaseOrigin === origin && entry.releaseKey !== publisher)) {
-    throw new Error('The staging artifact scope is already assigned to a different publisher');
-  }
-  if (!publishers.some(entry => entry.releaseOrigin === origin && entry.releaseKey === publisher)) {
-    publishers.push({ releaseOrigin: origin, releaseKey: publisher });
-  }
-  runnerNativeTrust(JSON.stringify({ releaseOrigin: config.settings.api, releaseKey: config.settings.releaseKey,
-    additionalPublishers: publishers }));
-  await atomicFile(additionalTrustFile, JSON.stringify(publishers) + '\n');
-  await retainStagingUpdater();
+const enrolledTransport = 'enrolled-identity-v1';
+async function usesEnrolledTransport(binary: string) {
+  return execute(binary, ['--updater-transport'], { timeout: 5000 })
+    .then(result => result.stdout.trim() === enrolledTransport, () => false);
 }
 
-/** Keep a verified private-artifact updater outside the replaceable runner package. */
-export async function retainStagingUpdater(preserveExisting = false) {
-  const raw = await readOwnerFile(stagingReadFile, 4096);
-  if (!raw) return;
-  if (process.getuid?.() !== 0) throw new Error('Configure the staging updater as root');
-  const config = await loadManagedEngineConfiguration();
-  const { origin } = JSON.parse(raw);
-  await localStagingArtifactReader();
-  const publishers = await localNativePublishers(config.settings.releaseKey, config.settings.api);
-  if (!config.fleetId || config.scopeRole !== 'hub' || !publishers.some(publisher => publisher.origin === origin &&
-      publisher.key !== config.settings.releaseKey)) throw new Error('Use the operator-trusted staging publisher and artifact directory');
+/** Keep the enrolled updater available even when a native rollback replaces the runner. */
+export async function retainEnrolledUpdater(preserveExisting = false) {
+  if (process.getuid?.() !== 0) throw new Error('Configure the Server updater as root');
   const configured = await readOwnerFile(stagingOverrideFile, 1024, false);
-  if (configured && configured !== stagingOverride) throw new Error('Use the reviewed staging updater service override');
-  if (configured && preserveExisting) {
-    const prior = await lstat(stagingUpdater);
-    if (!prior.isFile() || prior.uid !== 0 || (prior.mode & 0o777) !== 0o700) throw new Error('Restore the reviewed staging updater executable');
-    return;
+  if (configured && configured !== stagingOverride) throw new Error('Use the reviewed Server updater service override');
+  if (!await usesEnrolledTransport(installed)) return;
+  if (configured) {
+    const prior = await lstat(stagingUpdater).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    if (prior && (!prior.isFile() || prior.uid !== 0 || (prior.mode & 0o777) !== 0o700)) {
+      throw new Error('Restore the root-owned Server updater executable');
+    }
+    if (prior && (preserveExisting && await usesEnrolledTransport(stagingUpdater) ||
+        await execute('/usr/bin/cmp', ['-s', installed, stagingUpdater], { timeout: 10000 }).then(() => true, () => false))) return;
   }
-  // This executable is outside the package so a verified rollback can replace
-  // the runner without also reverting its private-artifact transport.
+
   await secureDirectory(paths.updater);
   await mkdir(overrideDirectory, { mode: 0o755, recursive: true });
-  await atomicFile(stagingUpdater, await readFile(process.execPath), 0o700);
+  await atomicFile(stagingUpdater, await readFile(installed), 0o700);
   await atomicFile(stagingOverrideFile, stagingOverride, 0o644);
   await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
+}
+
+/** Preserve the independently running data plane when the old package has no gateway unit. */
+export async function retainGatewayForLegacy() {
+  const name = 'platfolio-server-gateway.service';
+  const source = '/usr/lib/systemd/system/' + name;
+  const unit = '/etc/systemd/system/' + name;
+  const packaged = await readOwnerFile(source, 4096, false);
+  if (!packaged || !await usesEnrolledTransport(stagingUpdater)) return false;
+  const start = 'ExecStart=' + installed + ' gateway';
+  if (!packaged.split('\n').includes(start)) throw new Error('The retained Server gateway unit has an unexpected entry point');
+  const retained = packaged.replace(start, 'ExecStart=' + stagingUpdater + ' gateway') +
+    '\n[Install]\nWantedBy=multi-user.target\n';
+  const previous = await readOwnerFile(unit, 4096, false);
+  if (previous && previous !== retained) throw new Error('An operator-managed Server gateway service is already present');
+  if (!previous) {
+    await atomicFile(unit, retained, 0o644);
+    await execute(systemctl, ['enable', name], { timeout: 15_000 });
+  }
+  return true;
 }
 
 /** Invoke from the owner-verified native package before the fleet assigns its first update with the new key. */

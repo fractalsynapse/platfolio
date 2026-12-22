@@ -524,7 +524,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const broker = customer && delegatedApps && seal
             ? bindDelegatedFleetInputs(contract, context, integrationRuntime, id, customer.teamId, apiOrigin, delegatedApps, seal) : undefined;
           return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            seal, Date.now, broker);
+            seal, Date.now, broker, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];

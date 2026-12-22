@@ -1,9 +1,10 @@
 import { verify } from 'node:crypto';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import {
-  fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDocumentDigest, runnerPublicKey,
+  nativePublisherForAsset, runnerDigest, runnerDocumentDigest, runnerPublicKey,
   verifyFleetUpdate, type RunnerSchemas as Model, type runnerNativeTrust,
 } from '../fleet/server-runner-wire.ts';
+import type { NativeUpdatePart } from '../fleet/native-update-artifact.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type NativePackage = Model['ServerRunnerNativePackage'];
@@ -11,9 +12,13 @@ type Release = Model['SharedServerFleetRelease'];
 type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
 
 type Installed = { release: Release; native: NativePackage };
-type UpdateIntent = { assignment: Assignment; previous: Installed; phase: 'prepared' | 'requesting_apply' | 'installing' };
+type RollbackReason = 'native_install_failed' | 'candidate_health_failed' | 'candidate_health_unavailable';
+type UpdateIntent = { assignment: Assignment; previous: Installed } & (
+  { phase: 'prepared' | 'requesting_apply' | 'installing' } | { phase: 'restoring'; reason: RollbackReason });
 type UpdateOutcome = { assignment: Assignment; status: 'verified' | 'rolled_back' };
-export type FleetUpdaterState = { generation: number; installed: Installed; intent?: UpdateIntent; outcome?: UpdateOutcome };
+type RecordedRollback = { assignmentId: string; attemptedVersion: string; restoredVersion: string; reason: RollbackReason };
+export type FleetUpdaterState = { generation: number; installed: Installed; intent?: UpdateIntent; outcome?: UpdateOutcome;
+  lastRollback?: RecordedRollback };
 type LocalUpdater = {
   save(state: FleetUpdaterState): Promise<void>;
   /** Fetch and retain the exact verified package before any package manager writes. */
@@ -45,36 +50,11 @@ export function acceptedFleetUpdate(spec: SpecDocument, envelope: string, local:
   return assignment;
 }
 
-async function boundedAsset(source: string, origin: string, limit: number, request: typeof fetch) {
-  const response = await fetchNativeRunnerAsset(new URL(origin), new URL(source), AbortSignal.timeout(120_000), request);
-  if (!response.ok || !response.body || Number(response.headers.get('Content-Length') ?? 0) > limit) {
-    await response.body?.cancel();
-    throw new Error('The retained Server release artifact is unavailable');
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > limit) throw new Error('The Server release artifact is too large');
-      chunks.push(part.value);
-    }
-  } finally {
-    await reader.cancel();
-  }
-  return Buffer.concat(chunks);
-}
-
-export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: Publishers, request: typeof fetch = fetch) {
+export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: Publishers,
+  read: (pkg: NativePackage, part: NativeUpdatePart) => Promise<Buffer>) {
   const publisher = nativePublisherForAsset(publishers, pkg.publisherKeyId, pkg.artifact);
   if (!publisher) throw new Error('The installation does not trust the native Server publisher');
-  const [bytes, signature] = await Promise.all([
-    boundedAsset(pkg.artifact, publisher.origin, 134217728, request),
-    boundedAsset(pkg.artifact + '.sig', publisher.origin, 64, request),
-  ]);
+  const [bytes, signature] = await Promise.all([read(pkg, 'package'), read(pkg, 'signature')]);
   if (signature.length !== 64 || runnerDigest(bytes) !== pkg.artifactDigest ||
       !verify(null, bytes, runnerPublicKey(publisher.key), signature)) throw new Error('The native Server package failed verification');
   return bytes;
@@ -82,14 +62,17 @@ export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: 
 
 /** An intent can enter installing only after the issuer accepts draining and applying. */
 export async function fleetUpdateToRun(state: FleetUpdaterState, current: () => Promise<Assignment | undefined>) {
-  return state.outcome?.assignment ?? (state.intent?.phase === 'installing' ? state.intent.assignment : await current());
+  const intent = state.intent;
+  return state.outcome?.assignment ??
+    (intent?.phase === 'installing' || intent?.phase === 'restoring' ? intent.assignment : await current());
 }
 
 /** The host-local service serializes this operation. Durable phase precedes every package-manager write. */
 export async function convergeFleetRunner(state: FleetUpdaterState, assignment: Assignment, updater: LocalUpdater) {
   if (state.outcome) {
     await updater.report(state.outcome.assignment, state.outcome.status);
-    await updater.save({ generation: state.generation, installed: state.installed });
+    const { outcome, ...terminal } = state;
+    await updater.save(terminal);
     return state.outcome.status;
   }
   const desired = { release: assignment.desiredRelease, native: assignment.nativePackage };
@@ -115,31 +98,46 @@ export async function convergeFleetRunner(state: FleetUpdaterState, assignment: 
   }
 
   const previous = state.intent?.previous ?? state.installed;
-  const alreadyHealthy = state.intent?.phase === 'installing' && await updater.healthy(desired).catch(() => false);
-  let healthy = alreadyHealthy;
-  if (!healthy) {
-    try {
-      await updater.install(desired.native);
-      healthy = await updater.healthy(desired);
-    } catch { /* Restore the retained package when candidate installation or readback fails. */ }
-  }
-  if (healthy) {
+  const restoring = state.intent?.phase === 'restoring' ? state.intent : undefined;
+  const reason = restoring?.reason ?? await applyCandidate();
+  if (!reason) {
     await complete(desired, 'verified');
     return 'verified';
   }
+  if (!restoring) {
+    await updater.save({ ...state, intent: { assignment, previous, phase: 'restoring', reason } });
+  }
 
   try {
-    await updater.install(previous.native);
-    if (!await updater.healthy(previous)) throw new Error('The previous runner failed readback');
+    const alreadyRestored = restoring && await updater.healthy(previous).catch(() => false);
+    if (!alreadyRestored) {
+      await updater.install(previous.native);
+      if (!await updater.healthy(previous)) throw new Error('The previous runner failed readback');
+    }
   } catch {
     await updater.report(assignment, 'blocked');
     return 'blocked';
   }
-  await complete(previous, 'rolled_back');
+  await complete(previous, 'rolled_back', { assignmentId: assignment.id, attemptedVersion: desired.release.version,
+    restoredVersion: previous.release.version, reason });
   return 'rolled_back';
 
-  async function complete(installed: Installed, status: UpdateOutcome['status']) {
-    const terminal = { generation: assignment.generation, installed };
+  async function applyCandidate(): Promise<RollbackReason | undefined> {
+    if (state.intent?.phase === 'installing' && await updater.healthy(desired).catch(() => false)) return;
+    try {
+      await updater.install(desired.native);
+    } catch {
+      return 'native_install_failed';
+    }
+    try {
+      return await updater.healthy(desired) ? undefined : 'candidate_health_failed';
+    } catch {
+      return 'candidate_health_unavailable';
+    }
+  }
+
+  async function complete(installed: Installed, status: UpdateOutcome['status'], lastRollback = state.lastRollback) {
+    const terminal = { generation: assignment.generation, installed, ...(lastRollback ? { lastRollback } : {}) };
     await updater.save({ ...terminal, outcome: { assignment, status } });
     await updater.report(assignment, status);
     await updater.save(terminal);

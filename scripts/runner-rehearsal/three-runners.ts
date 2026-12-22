@@ -77,7 +77,7 @@ async function probe() {
         leaf: peer.fingerprint256, matches: body.includes(profile.probe.bodyContains) }));
       response.once('error', reject);
     });
-    req.once('timeout', () => req.destroy(new Error('Probe timed out')));
+    req.once('timeout', () => req.destroy(Object.assign(new Error('HTTPS probe timed out'), { code: 'ETIMEDOUT' })));
     req.once('error', reject);
     req.end();
   });
@@ -115,6 +115,7 @@ try {
   let lastSuccess = Date.now();
   let lastProbePassed = true;
   let failure: unknown;
+  let plannedInterruption: Error | undefined;
   let observedOutage = false;
   let revokedRouteVerified = false;
   let measuring = true;
@@ -122,15 +123,22 @@ try {
     while (measuring) {
       const phase = action;
       const expected = phase === 'revoke_workload_route' ? 404 : profile.probe.expectStatus;
-      const result = await probe().catch(() => undefined);
+      let probeError: string | undefined;
+      const result = await probe().catch((error: NodeJS.ErrnoException) => {
+        probeError = error.code ?? error.name;
+        return undefined;
+      });
       if (phase !== action) continue;
       const now = Date.now();
       lastProbePassed = result?.status === expected && (expected === 404 || result.matches);
       const awaitingWithdrawal = expected === 404 && !revokedRouteVerified &&
         result?.status === profile.probe.expectStatus && result.matches;
       if (rolloutOnly && !lastProbePassed) {
-        await record(phase, { status: result?.status ?? 0, matched: result?.matches ?? false });
-        throw new Error('A planned release change interrupted workspace HTTPS during ' + phase);
+        plannedInterruption ??= new Error('A planned release change interrupted workspace HTTPS during ' + phase);
+        await record(phase, { status: result?.status ?? 0, matched: result?.matches ?? false, ...(probeError ? { error: probeError } : {}) });
+        assert.ok(now - lastSuccess <= profile.probe.maxOutageMs, 'The shared endpoint exceeded the configured outage budget.');
+        if (measuring) await wait(profile.probe.intervalMs);
+        continue;
       }
       if (lastProbePassed || awaitingWithdrawal) {
         assert.equal(result?.leaf, first.leaf, 'The workspace certificate changed during the rehearsal.');
@@ -172,12 +180,16 @@ try {
     if (rolloutOnly) {
       await step('upgrade', value => pins(value, profile.candidate));
       const rolledBack = await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
+      // Restore the baseline and capture both directions even if the first
+      // transition missed a probe. Do not start the repeat cycle after a failure.
+      if (plannedInterruption) throw plannedInterruption;
       const repeated = await step('repeat_upgrade', value => pins(value, profile.candidate));
       if (rolledBack.privatePackageReads !== undefined) assert.ok(repeated.privatePackageReads !== undefined &&
         repeated.privatePackageReads - rolledBack.privatePackageReads >= profile.nodes.length,
       'The rolled-back fleet must fetch the signed candidate again without another bootstrap.');
       await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
       assertTraffic();
+      if (plannedInterruption) throw plannedInterruption;
       successful = true;
       console.log('Three-runner upgrade, rollback, repeat upgrade and final rollback preserved workspace HTTPS.');
     } else {

@@ -3,13 +3,12 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { request } from 'node:http';
-import { createServer, request as httpsRequest, type Server } from 'node:https';
+import { createServer, type Server } from 'node:https';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import { createIdentityFixture, signToken } from '../../../packages/contracts/src/index.ts';
 import { boot, configFromEnv } from '../../../apps/control-plane/src/index.ts';
 import { createProductClient } from '../../../packages/ui/src/sdk/client.ts';
-import { signR2Read } from '../../../packages/deployments/src/artifacts/r2-read.ts';
 import { productGateway } from '../../../apps/api/src/product.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 import { newSharedServerFleet, submitFleetOffer } from '../src/fleet/shared-server-fleet.ts';
@@ -38,24 +37,23 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
   const data = join(fixture.directory, 'data');
   const baselineOrigin = inventory.assets + '/native/baseline/';
   const privateBase = fixture.privateCandidateBase ? new URL(fixture.privateCandidateBase) : undefined;
-  const grant = privateBase ? JSON.parse(await readFile(join(data, 'artifact-grant.json'), 'utf8')) : undefined;
   const candidateOrigin = privateBase ? new URL('candidate/', privateBase).href : inventory.assets + '/native/candidate/';
-  const ca = await readFile(join(data, 'ca.crt'));
+  const receipts = new Map<string, number>();
+  const blocked = new Set<string>();
+  let denyDirectCandidate = Boolean(privateBase);
   const requestKeys: typeof fetch = async (input, options) => {
     if (String(input) === identity.issuer + '/certs') return Response.json({ keys: [identity.jwk] });
     const url = new URL(input instanceof Request ? input.url : input);
-    if (!privateBase || url.origin !== privateBase.origin || !url.pathname.startsWith(privateBase.pathname)) return fetch(input, options);
-    const header = Object.fromEntries(new Headers(options?.headers));
-    return new Promise<Response>((resolve, reject) => {
-      const operation = httpsRequest({ hostname: fixture.address, port: fixture.apiPort, servername: url.hostname, ca,
-        method: options?.method ?? 'GET', path: url.pathname + url.search, signal: options?.signal ?? undefined,
-        headers: { ...header, host: url.host }, agent: false }, reply => {
-        const headers = new Headers(reply.headers['content-length'] ? { 'content-length': reply.headers['content-length'] } : {});
-        resolve(new Response(Readable.toWeb(reply) as ReadableStream<Uint8Array>, { status: reply.statusCode ?? 502, headers }));
-      });
-      operation.on('error', reject);
-      operation.end();
-    });
+    const scope = privateBase && url.origin === privateBase.origin && url.pathname.startsWith(privateBase.pathname)
+      ? '/native/' + url.pathname.slice(privateBase.pathname.length)
+      : url.origin === inventory.assets ? url.pathname : undefined;
+    if (!scope || !/^\/native\/(?:baseline|candidate)\/[a-z0-9_.-]+$/.test(scope)) return fetch(input, options);
+    if (blocked.has(scope)) return new Response(null, { status: 503 });
+    const file = join(data, scope);
+    const item = await stat(file);
+    receipts.set(scope, (receipts.get(scope) ?? 0) + 1);
+    return new Response(Readable.toWeb(createReadStream(file)) as ReadableStream<Uint8Array>,
+      { headers: { 'content-length': String(item.size) } });
   };
   const env = {
     PLATFOLIO_API_ORIGIN: inventory.api, PLATFOLIO_SITE_ORIGIN: inventory.api, PLATFOLIO_DEPLOY_PROFILE: 'hub',
@@ -71,14 +69,10 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
       sourceRef: 'refs/heads/staging', validationWorkflow: '.github/workflows/integration.yml', buildWorkflow: '.github/workflows/integration.yml',
       installationId, teams: [teamId], trustedFleets: [newSharedServerFleet(ownerScope).id],
       apiOrigin: inventory.api, artifactBase: privateBase?.href ?? candidateOrigin, nativePublisherKeyId: inventory.candidate.publisherKeyId }),
-    ...(grant ? { PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY: grant.accessKeyId,
-      PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY: grant.secretAccessKey } : {}),
     HOST: '127.0.0.1', PORT: '0',
   };
   const config = configFromEnv(env);
   let actorId: string;
-  const receipts = new Map<string, number>();
-  const blocked = new Set<string>();
   let proxy: Server | undefined;
   const gateway = await boot(config, requestKeys, [{
     id: 'local-rehearsal-fixture', requires: ['store'],
@@ -109,18 +103,8 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
   try {
     proxy = createServer({ key: await readFile(join(data, 'hub.key')), cert: await readFile(join(data, 'hub.crt')) },
       (incoming, response) => void (async () => {
-        let path = new URL(incoming.url ?? '/', inventory.assets).pathname;
-        if (privateBase && incoming.headers.host === privateBase.host && path.startsWith(privateBase.pathname + 'candidate/')) {
-          const time = String(incoming.headers['x-amz-date'] ?? '');
-          const fields = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(time);
-          if (incoming.method !== 'GET' || !fields) { response.writeHead(403).end(); return; }
-          const [, year, month, day, hour, minute, second] = fields;
-          const at = new Date(year + '-' + month + '-' + day + 'T' + hour + ':' + minute + ':' + second + 'Z');
-          const signed = signR2Read(new URL(path, privateBase), 'GET', grant, at);
-          if (Math.abs(Date.now() - at.getTime()) > 60_000 || incoming.headers.authorization !== signed.authorization ||
-              incoming.headers['x-amz-content-sha256'] !== signed['x-amz-content-sha256']) { response.writeHead(403).end(); return; }
-          path = '/native/' + path.slice(privateBase.pathname.length);
-        } else if (privateBase && path.startsWith('/native/candidate/')) {
+        const path = new URL(incoming.url ?? '/', inventory.assets).pathname;
+        if (denyDirectCandidate && path.startsWith('/native/candidate/')) {
           response.writeHead(403).end();
           return;
         }
@@ -181,11 +165,19 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
       releaseId, action, package: '@platfolio/server', expectedRevision: current?.revision ?? 0,
     } });
     assert.equal(result.response.status, 201, JSON.stringify(result.error));
-    return apply(result.data);
+    const operation = await apply(result.data);
+    const { managed } = await ledger.read(teamId);
+    const fleet = managed.sharedFleet;
+    const assignment = fleet?.rollouts[fleet.desiredRolloutId!];
+    assert.equal(assignment?.desired.release.integrationReleaseId, releaseId,
+      'The approved integration operation did not select the requested native release');
+    console.log('Native release selected', assignment?.desired.release.version, 'fleet revision', fleet?.revision);
+    return operation;
   }
 
   return {
     activate,
+    requireEnrolledCandidateReads() { denyDirectCandidate = true; },
     candidateReads() {
       return [...receipts.entries()].filter(([path]) => path.startsWith('/native/candidate/') && /\.(?:deb|rpm)$/.test(path))
         .reduce((total, [, count]) => total + count, 0);

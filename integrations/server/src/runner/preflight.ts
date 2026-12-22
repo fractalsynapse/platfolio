@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { statfs, readFile } from 'node:fs/promises';
+import { stat, statfs, readFile } from 'node:fs/promises';
 import { X509Certificate } from 'node:crypto';
 import { hostname } from 'node:os';
 import { promisify } from 'node:util';
@@ -12,6 +12,20 @@ export const runnerVersion = typeof PLATFOLIO_RUNNER_BUILD_VERSION === 'undefine
 
 export const execute = promisify(execFile);
 export const docker = '/usr/bin/docker';
+export const installedRunner = '/usr/bin/platfolio-server-runner';
+
+/** Package installation alone does not replace processes already executing the old inode. */
+export async function runsInstalledRunner(unit: string) {
+  try {
+    const result = await execute('/usr/bin/systemctl', ['show', '--property=MainPID', '--value', unit], { timeout: 3000 });
+    const pid = result.stdout.trim();
+    if (!/^[1-9][0-9]*$/.test(pid)) return false;
+    const [processFile, nativeFile] = await Promise.all([stat('/proc/' + pid + '/exe'), stat(installedRunner)]);
+    return processFile.dev === nativeFile.dev && processFile.ino === nativeFile.ino;
+  } catch {
+    return false;
+  }
+}
 
 export async function hostSnapshot(settings: Pick<ServerConfig, 'domain'>): Promise<Model['ServerRunnerHost']> {
   const osRelease = await readFile('/etc/os-release', 'utf8').catch(() => readFile('/usr/lib/os-release', 'utf8')).catch(() => '');

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync, randomBytes } from 'node:crypto';
+import { generateKeyPairSync } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { integrationReleaseId } from '../../../packages/contracts/src/integration-state.ts';
@@ -41,10 +41,7 @@ async function issue(name: string, sans: string[]) {
     '-extfile', from(name + '.ext'), '-days', '2', '-out', from(name + '.crt')]);
 }
 const privateBase = fixture.privateCandidateBase;
-await issue('hub', ['IP:' + address, 'DNS:' + api.hostname,
-  ...(privateBase ? ['DNS:' + new URL(privateBase).hostname] : [])]);
-if (privateBase) await writeFile(from('artifact-grant.json'), JSON.stringify({ origin: privateBase,
-  accessKeyId: randomBytes(16).toString('hex'), secretAccessKey: randomBytes(32).toString('hex') }), { mode: 0o600, flag: 'wx' });
+await issue('hub', ['IP:' + address, 'DNS:' + api.hostname]);
 await issue('fleet', ['DNS:*.' + zone, 'DNS:' + zone,
   ...nodes.flatMap(node => ['DNS:' + node.hostname, 'DNS:*.' + node.hostname])]);
 

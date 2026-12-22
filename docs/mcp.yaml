@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.39
+version: 0.1.40
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -104,6 +104,9 @@ bindings:
     authorization: Exact fleet runner proof for work, placement and observations. Verified installation delegation for workload submission and readback.
     contributions: Only tools in the approved product manifest can be advertised. Resolve the active package and scoped role for each tool invocation. Bootstrap installers, runner state changes, consent, update assignments and fleet apply use their own interactive or machine bindings.
     execution: Recipe bytes and sealed application inputs require the exact runner placement lease and stay off MCP. The existing deployment preview and approval workflows keep their existing operator boundaries.
+    updateArtifacts: downloadSharedServerFleetUpdateArtifact is a machine-only HTTP read. The enrolled
+      runner presents proof for its exact assignment and native package. Product tools retain current
+      preview and status access. They cannot fetch bytes, sign runner proofs, or read storage grants.
     peerTrust: Runner observations carry public peer identity and signed per-runner route revisions carry approved peer trust. Neither transport is an MCP tool.
     ingressFailover: An owner can preview the reserved VIP and review the resulting gateway member bindings in the browser. An authorized owner read can see active gateway and protection status. Local lease ownership, VRRP, peer TLS transfer and DNS credentials stay off this surface.
     delegation: Fleet access lists inbound offers in the owner browser. Offer delivery, countersigned acceptance and revocation use verified installation bindings. MCP can preview changes and returns the existing interactive review continuation. It exposes neither the installation inbox nor signed approval proofs.

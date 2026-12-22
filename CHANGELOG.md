@@ -5,6 +5,13 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Server runner downloads and gateway handoff
+
+Enrolled runners use their identity to fetch signed updates through the hub.
+An issued download stays valid as gateway readiness changes, and the updater
+checks gateway safety before installing. The gateway keeps serving the shared
+address and certificate during upgrades and rollback to Server 0.13.16.
+
 ### Fixed — Server fleet gateway after runner revocation
 
 Two authorized gateway runners can keep serving the floating address after
@@ -16,8 +23,8 @@ workload routes are withdrawn.
 The staging hub can review attested Server builds for a scoped team and stage
 an upgrade or exact rollback without an npm publication or stable release.
 Adds a configurable orchestrator for three-runner fleet and workload rehearsals.
-Candidate builders, the staging API and enrolled runners read private R2
-artifacts with scoped credentials.
+The staging workflow and API use the private artifact store. Enrolled runners
+retrieve approved package bytes through the API.
 
 ### Fixed — Server fleet routing during upgrades
 

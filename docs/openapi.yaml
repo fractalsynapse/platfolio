@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.51
+  version: 0.1.52
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -7243,6 +7243,55 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/updates/{assignmentId}/artifacts/{digest}/{part}:
+    get:
+      operationId: downloadSharedServerFleetUpdateArtifact
+      summary: Fetch one verified artifact for this enrolled runner's update
+      description: >-
+        Require a fresh enrolled-runner proof bound to the issuer and this exact encoded request path.
+        Resolve the owning installation, fleet, registered runner, binding revision, active assignment
+        and rollout generation before accessing storage. Serve only the immutable native package or its
+        detached signature for the exact assigned target or recorded rollback package for this host
+        and platform. Allow issuer-authorized reconciliation of already acknowledged work under its
+        retained assignment. Deny stale, revoked or cross-scope requests even when their digest exists.
+        The installation or its artifact service resolves storage privately and streams the verified
+        bytes over this authenticated endpoint. Do not redirect or send provider credentials, storage
+        URLs or publisher private material. The updater verifies the reviewed digest and trusted
+        native publisher locally, and retains both verified packages before starting a native write.
+        Retrying the fetch requires a fresh request proof and grants no ability to start or approve work.
+      tags: [ Server runners ]
+      x-installation: both
+      x-contribution-owner: "@platfolio/server"
+      x-policy: { actor: server_runner, scope: runner_binding, capability: server-runners:operate, effect: read }
+      security:
+        - ServerFleetRunnerProof: []
+      parameters:
+        - { name: fleetId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: runnerId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: assignmentId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - name: digest
+          in: path
+          required: true
+          description: Digest of the authorized native package, including when requesting its signature.
+          schema: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+        - { name: part, in: path, required: true, schema: { type: string, enum: [package, signature] } }
+      responses:
+        "200":
+          description: Exact immutable bytes. The configured native publisher signature is 64 bytes. Package bytes are limited to 134217728 bytes.
+          headers:
+            Cache-Control: { schema: { const: 'private, no-store' } }
+            Content-Length: { schema: { type: integer, minimum: 1, maximum: 134217728 } }
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims:

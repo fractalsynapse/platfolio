@@ -3,6 +3,7 @@ import { request as localRequest } from 'node:http';
 import { validateResponse, type SpecDocument } from '@platfolio/api-contract';
 import { writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { paths } from './config.ts';
+import { readNativeUpdatePart, type NativeUpdatePart } from '../fleet/native-update-artifact.ts';
 
 const channel = '/api/v2/bridge/server-runners/';
 type Identity = {
@@ -59,12 +60,32 @@ export class FleetHttpError extends Error {
   }
 }
 
+function fleetRunnerPath(binding: { fleetId: string; runnerId: string }) {
+  return '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
+    '/runners/' + encodeURIComponent(binding.runnerId) + '/';
+}
+
+export function enrolledUpdateReader(api: string, binding: { fleetId: string; runnerId: string; bindingRevision: number },
+  key: KeyObject, assignmentId: string, request: typeof fetch = fetch) {
+  return async (pkg: Model['ServerRunnerNativePackage'], part: NativeUpdatePart) => {
+    const url = new URL(fleetRunnerPath(binding) + 'updates/' + encodeURIComponent(assignmentId) + '/artifacts/' +
+      encodeURIComponent(pkg.artifactDigest) + '/' + part, api);
+    const proof = writeFleetRunnerProof({ method: 'GET', path: url.pathname, body: '' }, binding, api, key, Date.now());
+    const response = await request(url, { redirect: 'error', signal: AbortSignal.timeout(125_000),
+      headers: { Authorization: 'Bearer ' + proof } });
+    if (!response.ok) {
+      await response.body?.cancel();
+      throw new FleetHttpError(response.status);
+    }
+    return readNativeUpdatePart(response, part);
+  };
+}
+
 export function fleetRunnerHttp(api: string, contract: SpecDocument,
   binding: { fleetId: string; runnerId: string; bindingRevision: number }, key: KeyObject) {
   return async (name: string, endpoint: 'work' | 'claims' | 'observations' | 'plan' | 'recipe' | 'inputs',
     input?: object, requestKey?: string, review?: { placementId: string; signedAssignment: string; link?: string; authority?: string }) => {
-    const prefix = '/api/v2/bridge/extensions/server/fleets/' + encodeURIComponent(binding.fleetId) +
-      '/runners/' + encodeURIComponent(binding.runnerId) + '/' + endpoint;
+    const prefix = fleetRunnerPath(binding) + endpoint;
     const url = new URL(prefix, api);
     if (review) url.searchParams.set('placementId', review.placementId);
     if (review?.link && new URL(review.link).href !== url.href) throw new Error('The approved recipe link does not address this runner and lease');

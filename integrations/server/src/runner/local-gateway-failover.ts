@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { runnerDigest, runnerDocumentDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { gatewayCertificates } from './gateway-certificate.ts';
 import { gatewayLease } from './gateway-lease.ts';
+import { prepareGatewayListener, removeGatewayListener } from './gateway-listener.ts';
 import { convergeGatewayQuorum, gatewayQuorumPlan, gatewayQuorumRequest, stopGatewayQuorum, type GatewayIdentity } from './gateway-quorum.ts';
 import { gatewayTools, openGatewayVrrp } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
@@ -16,16 +17,18 @@ type Workspace = NonNullable<Routes['workspaceIngress']>;
 type Floating = NonNullable<Workspace['floating']>;
 type Evidence = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
 type Material = NonNullable<Awaited<ReturnType<ReturnType<typeof gatewayCertificates>['update']>>>;
+type LegacyHandoff = (workspace: Workspace, identity: GatewayIdentity, material?: Material) => Promise<{ epoch: number } | 'done' | undefined>;
 type Vrrp = Awaited<ReturnType<typeof openGatewayVrrp>>;
 type Election = { key: string; quorumFingerprint: string; identity: GatewayIdentity; vrrp: Vrrp;
   lease: ReturnType<typeof gatewayLease>; epoch?: number };
 
 /** Keep VRRP and lease renewal running independently from API polling and proxy reloads. */
-export function localGatewayFailover(onAddressChange: () => void) {
+export function localGatewayFailover(onAddressChange: () => void, pendingHandoff?: LegacyHandoff) {
   const certificates = gatewayCertificates();
   let target: { routes: Routes; workspace: Workspace; floating: Floating; identity: GatewayIdentity; material?: Material } | undefined;
   let election: Election | undefined;
-  let inFlight = false, generation = 0;
+  let inFlight: Promise<void> | undefined;
+  let generation = 0;
   let starting: Promise<void> | undefined;
   let address: string | undefined;
   let latest: Evidence | undefined;
@@ -49,6 +52,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
     if (expected !== generation) return;
     if (!network || !quorum) {
       await election?.vrrp.close();
+      await removeGatewayListener();
       election = undefined;
       setAddress(undefined);
       await stopGatewayQuorum();
@@ -85,6 +89,8 @@ export function localGatewayFailover(onAddressChange: () => void) {
       await execute('/usr/bin/systemctl', ['start', 'platfolio-server-vrrp-dependencies.service'], { timeout: 250_000 });
       if (expected !== generation) return;
     }
+    await prepareGatewayListener(network, floating.address);
+    if (expected !== generation) return;
     const vrrp = await openGatewayVrrp(settings);
     if (expected !== generation) { await vrrp.close(); return; }
     const next: Election = { key, quorumFingerprint: quorum.fingerprint, identity, vrrp,
@@ -92,17 +98,40 @@ export function localGatewayFailover(onAddressChange: () => void) {
     election = next;
   }
 
-  async function tick() {
-    if (inFlight || !target) return;
-    inFlight = true;
-    const current = target, currentElection = election, version = generation;
+  async function tick(current: NonNullable<typeof target>) {
+    const currentElection = election, version = generation;
     const isCurrent = () => version === generation && current === target && currentElection === election;
     const { workspace, floating, routes, identity, material } = current;
     const leafDigest = material ? runnerDigest(new X509Certificate(material.cert).raw) : undefined;
     let sample: Evidence = { revision: workspace.revision, dns: 'pending', https: 'pending',
       floating: { state: 'blocked', routesRevision: routes.revision } };
     try {
-      if (!currentElection || !material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) return;
+      if (!currentElection) return;
+      if (pendingHandoff) {
+        const handoff = await pendingHandoff(workspace, identity, material).catch(() => undefined);
+        if (handoff === 'done') pendingHandoff = undefined;
+        else if (handoff && isCurrent()) {
+          const grant = await currentElection.lease.acquire(handoff.epoch);
+          if (grant && isCurrent()) await currentElection.vrrp.eligible(true);
+          if (grant && isCurrent() && await currentElection.vrrp.claim(grant, true)) {
+            currentElection.epoch = grant.epoch;
+            setAddress(floating.address);
+            pendingHandoff = undefined;
+            console.info('Retained the private gateway address across the legacy engine replacement.');
+            // Keep the adopted address while certificate replication has its
+            // first opportunity to feed the ordinary gateway loop.
+            if (!material) {
+              sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
+                floating: { state: 'blocked', routesRevision: routes.revision } };
+              return;
+            }
+          }
+        }
+      }
+      if (!material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) {
+        if (currentElection.vrrp.holdsAddress()) sample = { ...sample, https: 'verified' };
+        return;
+      }
       await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000);
       if (!isCurrent()) return;
       const role = await currentElection.vrrp.eligible(true);
@@ -120,7 +149,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
         }
         return;
       }
-      const grant = await currentElection.lease().then(value => ({ value }), () => undefined);
+      const grant = await currentElection.lease.acquire().then(value => ({ value }), () => undefined);
       if (!isCurrent()) return;
       if (grant?.value && await currentElection.vrrp.claim(grant.value)) {
         currentElection.epoch = grant.value.epoch;
@@ -166,17 +195,45 @@ export function localGatewayFailover(onAddressChange: () => void) {
         latest = sample;
         lastSample = Date.now();
       }
-      inFlight = false;
     }
   }
 
   // The engine sets this only after a VIP listener has passed local HTTPS.
   let vipProxyReady = false;
-  const timer = setInterval(() => void tick(), 1000);
+  const timer = setInterval(() => {
+    if (inFlight || !target) return;
+    inFlight = tick(target).finally(() => { inFlight = undefined; });
+  }, 1000);
   timer.unref();
 
+  async function withdraw(stopQuorum = true) {
+    if (!target) return;
+    generation++;
+    target = undefined;
+    latest = undefined;
+    proxyVersion = undefined;
+    vipProxyReady = false;
+    const retiring = election;
+    election = undefined;
+    certificates.close();
+    await retiring?.vrrp.close();
+    setAddress(undefined);
+    await starting;
+    await inFlight;
+    // A successor can claim immediately after confirmed removal. If any
+    // readback fails, the existing lease expiration still fences the address.
+    if (retiring && await retiring.vrrp.verifyAddressAbsent().catch(() => false)) {
+      const released = await retiring.lease.release().catch(() => false);
+      if (released) console.info('Released the Server gateway lease after verifying that the local address was absent.');
+    }
+    if (stopQuorum) {
+      await removeGatewayListener();
+      await stopGatewayQuorum().catch(() => undefined);
+    }
+  }
+
   return {
-    async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity) {
+    async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity, passiveCertificateRelay = false) {
       if (!workspace.floating) return;
       if (!target || target.workspace.revision !== workspace.revision) {
         generation++;
@@ -186,7 +243,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
         latest = undefined;
         setAddress(undefined);
       }
-      const material = await certificates.update(routes, workspace, identity).catch(() => undefined);
+      const material = await certificates.update(routes, workspace, identity, passiveCertificateRelay).catch(() => undefined);
       if (!target || routes.revision !== target.routes.revision || !identity.certificate.equals(target.identity.certificate) ||
           (material && target.material ? !material.cert.equals(target.material.cert) : material !== target.material)) {
         generation++;
@@ -203,20 +260,13 @@ export function localGatewayFailover(onAddressChange: () => void) {
       vipProxyReady = Boolean(verifiedAddress && verifiedAddress === address);
     },
     address: () => address,
+    prepared: () => Boolean(election),
     observation: () => Date.now() - lastSample < 5000 ? latest : undefined,
-    async withdraw() {
-      if (!target) return;
-      generation++;
-      target = undefined;
-      latest = undefined;
-      proxyVersion = undefined;
-      vipProxyReady = false;
-      certificates.close();
-      await election?.vrrp.close();
-      election = undefined;
-      setAddress(undefined);
-      await starting;
-      await stopGatewayQuorum().catch(() => undefined);
+    withdraw,
+    async shutdown() {
+      clearInterval(timer);
+      // A planned service replacement keeps this host's Raft voter available.
+      await withdraw(false);
     },
   };
 }

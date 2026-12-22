@@ -420,7 +420,7 @@ export async function startManagedServerEngine(contract: SpecDocument) {
   let projectedGateway: string | undefined;
   function gatewayPin(workspace = current?.configuration.workspaceIngress) {
     return workspace?.floating && gateway?.revision === workspace.revision
-      ? runnerDocumentDigest([gateway.revision, gateway.address, gateway.material?.cert]) : undefined;
+      ? runnerDocumentDigest([gateway.revision, gateway.material?.cert]) : undefined;
   }
   function queue(action: () => Promise<unknown>) {
     const running = applying.then(action);
@@ -436,11 +436,12 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     gateway = await gatewayStatus();
     const fleetGatewayPin = gatewayPin(workspace);
     const material = floating ? gatewayMaterial(gateway, workspace) : undefined;
-    const virtualAddress = material ? gateway?.address : undefined;
+    // The gateway forwards the fenced VIP to the private listener. Keeping
+    // Caddy's listener stable lets a legacy engine start with the same config.
     const { workspaceHttps, ...healthy } = await composeServerProxy(paths.engine, config.settings,
       Object.entries(destinations).map(([host, port]) => ({ host, port })), undefined, undefined, next?.material,
       workspace ? { domain: workspace.workspaceDomain, role: workspace.role, ...(tls ? { tls } : {}),
-        ...(material ? { material } : {}), ...(virtualAddress ? { virtualAddress } : {}) } : undefined).catch(error => {
+        ...(material ? { material } : {}) } : undefined).catch(error => {
         if (observation) observation = { ...observation, state: 'retained_previous',
           firstBlocker: { code: 'verification_required', message: 'The current proxy failed configuration or HTTPS readback.' } };
         throw error;

@@ -145,6 +145,31 @@ runners, and the existing spoke meets the configured HTTPS availability
 budget. [Draft mockups](design-index.md#staging-integration-candidates-draft) ·
 [Rehearsal inputs and evidence](design/30-integration-journeys.md#configurable-three-runner-rehearsal)
 
+### Deliver runner updates to an enrolled host
+
+The owner approves the Server release through the existing Marketplace flow.
+The host updater asks the owning installation for work using its enrolled key.
+For an eligible assignment, it makes a separately signed request for each
+part of the exact native package and its retained predecessor. The artifact
+service resolves private storage internally. The host checks the admitted
+digest and publisher signature, saves the rollback bytes, and starts the
+native update only when the existing fleet and health checks allow it.
+
+Ship the updater and its trust root with the initial installer. Persist the
+updater, enrollment, and trust data independently of the runner package.
+Update the updater and rotate publishers through a release signed by the
+already trusted authority. To transition an existing fleet, first deliver
+the relay-capable updater through a release the installed updater can already
+verify. Use a trusted signing or pre-authorized recovery path for this bridge.
+Once the new updater has verified relay downloads, retire the host's direct
+storage reader and its saved grant. The operator's only action is the normal
+release approval. **Done when** a three-runner test upgrades, restores the
+reviewed predecessor, and downloads a different authorized artifact using
+just the enrolled identity, including with the runner's direct storage
+access blocked. Also exercise a revoked runner, a different assignment or
+platform, mismatched bytes, expired proofs, and independence from the
+workload being hosted. [Staging candidate design](design-index.md#staging-integration-candidates-draft)
+
 ### Inspect, repair, or disconnect an integration
 
 A team owner opens the existing GitHub, hosting, registry, or marketplace connection to see its authorized target, the last verified contact, and which operations use it. If access has expired, put the Railway reconnect action beside the message on the affected workspace. Reauthorize the original scope and return to the same record to resume the blocked work. If the owner chooses to disconnect, preview the jobs, reads, or future deployments that will lose access. Revoke at the system that holds the authorization where applicable and verify the resulting connection state. Preserve deployment records and record any job that still needs reconciliation. **Done when** the blocked action can continue using the intended grant, or the owner can verify revoked access and understand which work is affected. [Connection and grant custody](design/18-hub-and-private-installations.md#where-data-and-authority-live) · [GitHub execution](design/04-execution-plane-github-workflows.md)

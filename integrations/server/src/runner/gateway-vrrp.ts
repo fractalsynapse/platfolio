@@ -20,8 +20,8 @@ async function executable(name: string) {
 }
 
 export async function gatewayTools(address: string) {
-  const [ip, keepalived, neighbor] = await Promise.all(['ip', 'keepalived', isIP(address) === 4 ? 'arping' : 'ndsend'].map(executable));
-  return ip && keepalived && neighbor ? { ip, keepalived, neighbor } : undefined;
+  const [ip, keepalived, neighbor, nft] = await Promise.all(['ip', 'keepalived', isIP(address) === 4 ? 'arping' : 'ndsend', 'nft'].map(executable));
+  return ip && keepalived && neighbor && nft ? { ip, keepalived, neighbor } : undefined;
 }
 
 export function renderGatewayVrrp({ directory, network, peers, router, priority, address }: Election) {
@@ -49,6 +49,19 @@ export function renderGatewayVrrp({ directory, network, peers, router, priority,
 
 function remainingAddressLifetime(grant: Grant, now = performance.now()) {
   return Math.min(maximumAddressLifetime, Math.floor((grant.deadline - now - 1000) / 1000));
+}
+
+export async function verifyGatewayAddressAbsent(network: Network, address: string) {
+  return await gatewayAddressPresent(network, address) === false;
+}
+
+export async function gatewayAddressPresent(network: Network, address: string) {
+  const ip = await executable('ip');
+  if (!ip) return;
+  const result = await execute(ip, ['-j', 'address', 'show', 'dev', network.name], { timeout: 800 });
+  const entries: unknown = JSON.parse(result.stdout);
+  if (!Array.isArray(entries) || entries.length !== 1 || !Array.isArray(entries[0]?.addr_info)) return;
+  return entries[0].addr_info.some((record: { local?: string }) => record.local === address);
 }
 
 export async function openGatewayVrrp(settings: Election) {
@@ -135,11 +148,11 @@ export async function openGatewayVrrp(settings: Election) {
       const role = (await readFile(roleFile, 'utf8').catch(() => '')).trim();
       if (child && (role === 'MASTER' || role === 'BACKUP')) return role;
     },
-    async claim(grant: Grant) {
+    async claim(grant: Grant, transfer = false) {
       if (closed || !child) return false;
       if (installed && performance.now() >= addressExpires) await remove();
-      if (!installed && (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
-      if (!installed && isIP(address) === 4) {
+      if (!installed && !transfer && (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
+      if (!installed && !transfer && isIP(address) === 4) {
         // Duplicate address detection must succeed before taking the initially reserved IP.
         await execute(neighbor, ['-D', '-w', '1', '-c', '1', '-I', network.name, address], { timeout: 1500 });
       }
@@ -162,6 +175,7 @@ export async function openGatewayVrrp(settings: Election) {
       return true;
     },
     holdsAddress: () => installed && performance.now() < addressExpires,
+    verifyAddressAbsent: () => verifyGatewayAddressAbsent(network, address),
     remove,
     async close() {
       closed = true;

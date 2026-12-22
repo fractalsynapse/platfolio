@@ -37,7 +37,8 @@ export type RunnerDiagnostics = {
   runnerVersion: string;
   observed?: LocalObservation;
   proxy?: { state: Model['SharedServerFleetProxyObservation']['state']; observedAt: string; imageDigest: string };
-  update?: { installedVersion: string; artifactDigest: string; state: string; desiredVersion?: string; assignmentId?: string };
+  update?: { installedVersion: string; artifactDigest: string; state: string; desiredVersion?: string; assignmentId?: string;
+    lastRollback?: FleetUpdaterState['lastRollback'] };
   jobs: (LocalJob | WorkspaceJob)[];
   events: DiagnosticEvent[];
 };
@@ -96,7 +97,8 @@ function updateSummary(state?: FleetUpdaterState): RunnerDiagnostics['update'] {
   const target = state.intent?.assignment ?? state.outcome?.assignment;
   return { installedVersion: state.installed.release.version, artifactDigest: state.installed.native.artifactDigest,
     state: state.intent?.phase ?? state.outcome?.status ?? 'idle', ...(target ? { assignmentId: target.id,
-      desiredVersion: target.desiredRelease.version } : {}) };
+      desiredVersion: target.desiredRelease.version } : {}),
+    ...(state.lastRollback ? { lastRollback: state.lastRollback } : {}) };
 }
 
 export async function listenRunnerDiagnostics(owner: LocalOwner, readProxy: () => Model['SharedServerFleetProxyObservation'] | undefined,
