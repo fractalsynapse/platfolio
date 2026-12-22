@@ -6,6 +6,7 @@ import { basename, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { z } from 'zod';
+import { r2Origin } from '../../../packages/deployments/src/artifacts/r2-read.ts';
 
 const exec = promisify(execFile);
 const host = z.string().regex(/^[a-z0-9][a-z0-9.-]{0,62}$/);
@@ -21,6 +22,10 @@ export const libvirtFixture = z.strictObject({
   workspaceName: z.string().regex(/^[a-z][a-z0-9-]{0,37}[a-z0-9]$/),
   workspaceRunner: host,
   inventory: z.string(),
+  privateCandidateBase: z.url().refine(value => {
+    const url = new URL(value);
+    return r2Origin.test(url.origin) && url.pathname.endsWith('/') && url.href === url.origin + url.pathname;
+  }).optional(),
 });
 export const libvirtNode = z.strictObject({
   domain: libvirtName, hostname: host, disk: z.string(),

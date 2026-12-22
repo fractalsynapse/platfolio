@@ -1,5 +1,5 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
@@ -18,6 +18,7 @@ type Native = Model['ServerRunnerNativePackage'];
 const systemctl = '/usr/bin/systemctl';
 const installedRunner = '/usr/bin/platfolio-server-runner';
 const services = ['platfolio-server-engine.service', 'platfolio-server-runner-enrollment.service'];
+const gatewayService = 'platfolio-server-gateway.service';
 const data = paths.updater;
 
 async function initialInstalledRelease(spec: SpecDocument, native: Native): Promise<FleetUpdaterState['installed']> {
@@ -120,6 +121,15 @@ export async function updateFleetRunner(spec: SpecDocument) {
     if (runnerDigest(contents) !== pkg.artifactDigest) throw new Error('The retained native runner artifact was modified');
     if (pkg.platform.startsWith('debian-')) await execute('/usr/bin/dpkg', ['--install', file], { timeout: 120_000 });
     else await execute('/usr/bin/rpm', ['--upgrade', '--replacepkgs', '--oldpackage', file], { timeout: 120_000 });
+    const independentGateway = await access('/usr/lib/systemd/system/' + gatewayService).then(() => true, (error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return false;
+    });
+    if (!independentGateway && await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
+      .then(() => true, () => false)) {
+      // A predecessor with an in-process gateway must be its sole controller.
+      await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });
+    }
     await execute(systemctl, ['restart', ...services], { timeout: 45_000 });
   }
 

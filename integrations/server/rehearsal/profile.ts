@@ -21,6 +21,7 @@ export const threeRunnerStatus = z.strictObject({
   operationId: z.string().min(1),
   activeGateway: z.string().min(1).nullable(),
   phase: z.enum(['ready', 'applying', 'checking', 'blocked', 'rolled_back', 'queued']),
+  privatePackageReads: z.number().int().nonnegative().optional(),
   runners: z.array(z.discriminatedUnion('ready', [
     z.strictObject({ id: z.string().min(1), ready: z.literal(true), native: digest, proxy: digest, releaseId: z.string().min(1) }),
     z.strictObject({ id: z.string().min(1), ready: z.literal(false), native: digest.optional(), proxy: digest.optional(),

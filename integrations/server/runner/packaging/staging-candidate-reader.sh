@@ -56,25 +56,48 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-printf 'Bucket-scoped R2 read access key: ' >/dev/tty
-IFS= read -r access </dev/tty
-printf 'Bucket-scoped R2 read secret: ' >/dev/tty
-reading_secret=yes
-stty -echo </dev/tty
-IFS= read -r secret </dev/tty
-stty echo </dev/tty
-reading_secret=no
-printf '\n' >/dev/tty
-printf '%s\n' "$access" | grep -Eq '^[0-9a-fA-F]{32}$' || fail 'Use the S3 access key ID.'
-printf '%s\n' "$secret" | grep -Eq '^[0-9a-fA-F]{64}$' || fail 'Use the S3 secret access key.'
+read_grant() {
+  printf 'Bucket-scoped R2 read access key: ' >/dev/tty
+  IFS= read -r access </dev/tty
+  printf 'Bucket-scoped R2 read secret: ' >/dev/tty
+  reading_secret=yes
+  stty -echo </dev/tty
+  IFS= read -r secret </dev/tty
+  stty echo </dev/tty
+  reading_secret=no
+  printf '\n' >/dev/tty
+}
+saved_grant=no
+if [ -e "$grant" ] || [ -L "$grant" ]; then
+  [ ! -L "$grant" ] && [ "$(stat -c '%u:%a' "$grant")" = '0:600' ] || fail 'Use a root-owned private staging grant file.'
+  # Both versions of this setup script write the same private one-line document.
+  saved_origin=$(sed -n 's/^{"origin":"\([^"]*\)","accessKeyId":.*$/\1/p' "$grant")
+  [ "$saved_origin" = "$origin" ] || fail 'Use the configured staging artifact directory.'
+  access=$(sed -n 's/^{"origin":"[^"]*","accessKeyId":"\([0-9a-fA-F]*\)","secretAccessKey":.*$/\1/p' "$grant")
+  secret=$(sed -n 's/^{"origin":"[^"]*","accessKeyId":"[^"]*","secretAccessKey":"\([0-9a-fA-F]*\)"}$/\1/p' "$grant")
+  saved_grant=yes
+  printf '%s\n' 'Using the existing bucket-scoped read grant.'
+else
+  read_grant
+fi
 download() {
   printf 'user = "%s:%s"\n' "$access" "$secret" |
     curl -q --config - --aws-sigv4 'aws:amz:auto:s3' --fail --silent --show-error \
       --proto '=https' --max-time 120 --max-filesize "$3" --output "$2" "$1"
 }
 package="${origin}${receipt}/platfolio-server-runner-$arch.$format"
-download "$package" "$work/package" 134217728
-download "$package.sig" "$work/signature" 64
+fetch_package() {
+  printf '%s\n' "$access" | grep -Eq '^[0-9a-fA-F]{32}$' &&
+    printf '%s\n' "$secret" | grep -Eq '^[0-9a-fA-F]{64}$' &&
+    download "$package" "$work/package" 134217728 &&
+    download "$package.sig" "$work/signature" 64
+}
+if ! fetch_package; then
+  [ "$saved_grant" = yes ] || fail 'Check the R2 read grant and candidate availability.'
+  printf '%s\n' 'The saved grant could not read the candidate. Enter a current bucket-scoped grant.'
+  read_grant
+  fetch_package || fail 'Check the R2 read grant and candidate availability.'
+fi
 printf '\060\052\060\005\006\003\053\145\160\003\041\000' > "$work/publisher.der"
 printf '%s=' "$publisher" | tr '_-' '/+' | base64 --decode >> "$work/publisher.der"
 openssl pkeyutl -verify -pubin -keyform DER -inkey "$work/publisher.der" -rawin \

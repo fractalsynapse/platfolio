@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { mkdir, open, readFile, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { runnerFingerprint, runnerNativeTrust, runnerPublicKey } from '../fleet/server-runner-wire.ts';
 import { atomicFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
@@ -14,6 +14,9 @@ const overrideDirectory = '/etc/systemd/system/platfolio-server-updater.service.
 const overrideFile = join(overrideDirectory, '90-platfolio-publisher-migration.conf');
 const bootstrap = join(paths.updater, 'publisher-bootstrap');
 const override = '[Service]\nExecStart=\nExecStart=' + bootstrap + ' fleet-update\n';
+const stagingUpdater = join(paths.updater, 'staging-updater');
+const stagingOverrideFile = join(overrideDirectory, '95-platfolio-staging-updater.conf');
+const stagingOverride = '[Service]\nExecStart=\nExecStart=' + stagingUpdater + ' fleet-update\n';
 const installed = '/usr/bin/platfolio-server-runner';
 const systemctl = '/usr/bin/systemctl';
 
@@ -74,8 +77,6 @@ export async function prepareStagingCandidateReader(api: string, origin: string,
   if (previous) {
     if (previous !== override || !await execute('/usr/bin/cmp', ['-s', process.execPath, bootstrap], { timeout: 5000 })
       .then(() => true, () => false)) throw new Error('Finish the existing native publisher transition first');
-    await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
-    return;
   }
 
   const extra = await readOwnerFile(additionalTrustFile, 8192);
@@ -89,17 +90,33 @@ export async function prepareStagingCandidateReader(api: string, origin: string,
   runnerNativeTrust(JSON.stringify({ releaseOrigin: config.settings.api, releaseKey: config.settings.releaseKey,
     additionalPublishers: publishers }));
   await atomicFile(additionalTrustFile, JSON.stringify(publishers) + '\n');
-
-  if ((await execute(installed, ['--version'], { timeout: 5000 })).stdout.trim() !== 'platfolio-server-runner ' + runnerVersion) {
-    await prepareUpdaterBootstrap();
-  }
+  await retainStagingUpdater();
 }
 
-async function prepareUpdaterBootstrap() {
+/** Keep a verified private-artifact updater outside the replaceable runner package. */
+export async function retainStagingUpdater(preserveExisting = false) {
+  const raw = await readOwnerFile(stagingReadFile, 4096);
+  if (!raw) return;
+  if (process.getuid?.() !== 0) throw new Error('Configure the staging updater as root');
+  const config = await loadManagedEngineConfiguration();
+  const { origin } = JSON.parse(raw);
+  await localStagingArtifactReader();
+  const publishers = await localNativePublishers(config.settings.releaseKey, config.settings.api);
+  if (!config.fleetId || config.scopeRole !== 'hub' || !publishers.some(publisher => publisher.origin === origin &&
+      publisher.key !== config.settings.releaseKey)) throw new Error('Use the operator-trusted staging publisher and artifact directory');
+  const configured = await readOwnerFile(stagingOverrideFile, 1024, false);
+  if (configured && configured !== stagingOverride) throw new Error('Use the reviewed staging updater service override');
+  if (configured && preserveExisting) {
+    const prior = await lstat(stagingUpdater);
+    if (!prior.isFile() || prior.uid !== 0 || (prior.mode & 0o777) !== 0o700) throw new Error('Restore the reviewed staging updater executable');
+    return;
+  }
+  // This executable is outside the package so a verified rollback can replace
+  // the runner without also reverting its private-artifact transport.
   await secureDirectory(paths.updater);
   await mkdir(overrideDirectory, { mode: 0o755, recursive: true });
-  await atomicFile(bootstrap, await readFile(process.execPath), 0o700);
-  await atomicFile(overrideFile, override, 0o644);
+  await atomicFile(stagingUpdater, await readFile(process.execPath), 0o700);
+  await atomicFile(stagingOverrideFile, stagingOverride, 0o644);
   await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
 }
 
@@ -123,7 +140,11 @@ export async function prepareNativePublisherMigration(api: string, previousKey: 
   }
 
   await atomicFile(trustFile, replacementKey + '\n');
-  await prepareUpdaterBootstrap();
+  await secureDirectory(paths.updater);
+  await mkdir(overrideDirectory, { mode: 0o755, recursive: true });
+  await atomicFile(bootstrap, await readFile(process.execPath), 0o700);
+  await atomicFile(overrideFile, override, 0o644);
+  await execute(systemctl, ['daemon-reload'], { timeout: 15_000 });
 }
 
 /** Restore the normal unit after the authenticated update has completed and committed its journal. */

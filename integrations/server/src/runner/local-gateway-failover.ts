@@ -31,10 +31,12 @@ export function localGatewayFailover(onAddressChange: () => void) {
   let proxyLeaf: string | undefined;
   let lastSample = 0;
   let nextToolSetup = 0;
+  let vipUnverifiedSince: number | undefined;
 
   function setAddress(next: string | undefined) {
     if (address === next) return;
     address = next;
+    vipUnverifiedSince = undefined;
     onAddressChange();
   }
 
@@ -84,7 +86,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
     try {
       if (!currentElection || !material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) return;
       await Promise.all([
-        verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert),
+        verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000),
         gatewayQuorumRequest(identity, '/v3/kv/range', { key: Buffer.from('/platfolio/gateway/member').toString('base64') }),
       ]);
       if (version !== generation || current !== target || currentElection !== election) return;
@@ -107,9 +109,16 @@ export function localGatewayFailover(onAddressChange: () => void) {
       // loop independent of that reload and verify the VIP on subsequent ticks.
       if (address === floating.address && vipProxyReady) {
         const dns = await resolves(floating.address, workspace.workspaceDomain);
-        await verifyWorkspaceGateway(floating.address, workspace.workspaceDomain, material.cert);
-        sample = { revision: workspace.revision, dns: dns ? 'verified' : 'pending', https: 'verified',
-          floating: { state: 'active', routesRevision: routes.revision, leafDigest, ownershipEpoch: grant.epoch } };
+        const serving = await verifyWorkspaceGateway(floating.address, workspace.workspaceDomain, material.cert, 750)
+          .then(() => true, () => false);
+        if (serving) {
+          vipUnverifiedSince = undefined;
+          sample = { revision: workspace.revision, dns: dns ? 'verified' : 'pending', https: 'verified',
+            floating: { state: 'active', routesRevision: routes.revision, leafDigest, ownershipEpoch: grant.epoch } };
+        } else {
+          vipUnverifiedSince ??= Date.now();
+          if (Date.now() - vipUnverifiedSince >= 5000) throw new Error('The floating proxy listener did not verify');
+        }
       }
     } catch {
       sample = { revision: workspace.revision, dns: 'pending', https: 'pending',
