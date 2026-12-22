@@ -25,8 +25,8 @@ export async function prepareLegacyGatewayService() {
   const deadline = Date.now() + 12_000;
   do {
     const readiness = await readFile('/run/platfolio-server-gateway/status.json', 'utf8')
-      .then(value => JSON.parse(value) as { prepared?: boolean; observedAt: number }, () => undefined);
-    if (readiness?.prepared && Date.now() - readiness.observedAt < 2000) return;
+      .then(value => JSON.parse(value) as { prepared?: boolean; material?: { cert: string }; observedAt: number }, () => undefined);
+    if (readiness?.prepared && readiness.material?.cert && Date.now() - readiness.observedAt < 2000) return;
     await wait(200);
   } while (Date.now() < deadline);
   throw new Error('The replacement gateway was not ready to receive the active address');
@@ -52,7 +52,7 @@ export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
       ingress?.https !== 'verified' || floating?.state !== 'active' || !floating.ownershipEpoch) return;
 
   const epoch = floating.ownershipEpoch;
-  return async (workspace: Workspace, identity: GatewayIdentity) => {
+  return async (workspace: Workspace, identity: GatewayIdentity, material?: { cert: Buffer }) => {
     const target = workspace.floating;
     if (!target || workspace.revision !== ingress.revision || Date.now() - Date.parse(observedAt) > 30_000) return 'done' as const;
     // The old engine must have exited. An unchanged package path alone is
@@ -63,10 +63,12 @@ export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
     const present = await gatewayAddressPresent(network, target.address);
     if (present === undefined) return;
     if (present) {
-      const saved = JSON.parse(await readFile(join(paths.engine, 'gateway-certificate', workspace.revision + '.json'), 'utf8')) as { cert: string };
-      const certificate = new X509Certificate(saved.cert);
+      // The issuing gateway uses its local certificate slot. Only
+      // other gateways use the peer certificate cache.
+      if (!material) return;
+      const certificate = new X509Certificate(material.cert);
       if (runnerDigest(certificate.raw) !== floating.leafDigest) return;
-      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, Buffer.from(saved.cert), 400);
+      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 400);
       return { epoch };
     }
     const released = await releaseLegacyGatewayEpoch((path, body) => gatewayQuorumRequest(identity, path, body), epoch);

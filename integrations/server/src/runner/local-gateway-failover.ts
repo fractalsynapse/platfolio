@@ -15,9 +15,9 @@ import { execute } from './preflight.ts';
 type Routes = Model['SharedServerFleetRouteConfiguration'];
 type Workspace = NonNullable<Routes['workspaceIngress']>;
 type Floating = NonNullable<Workspace['floating']>;
-type LegacyHandoff = (workspace: Workspace, identity: GatewayIdentity) => Promise<{ epoch: number } | 'done' | undefined>;
 type Evidence = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
 type Material = NonNullable<Awaited<ReturnType<ReturnType<typeof gatewayCertificates>['update']>>>;
+type LegacyHandoff = (workspace: Workspace, identity: GatewayIdentity, material?: Material) => Promise<{ epoch: number } | 'done' | undefined>;
 type Vrrp = Awaited<ReturnType<typeof openGatewayVrrp>>;
 type Election = { key: string; quorumFingerprint: string; identity: GatewayIdentity; vrrp: Vrrp;
   lease: ReturnType<typeof gatewayLease>; epoch?: number };
@@ -108,7 +108,7 @@ export function localGatewayFailover(onAddressChange: () => void, pendingHandoff
     try {
       if (!currentElection) return;
       if (pendingHandoff) {
-        const handoff = await pendingHandoff(workspace, identity).catch(() => undefined);
+        const handoff = await pendingHandoff(workspace, identity, material).catch(() => undefined);
         if (handoff === 'done') pendingHandoff = undefined;
         else if (handoff && isCurrent()) {
           const grant = await currentElection.lease.acquire(handoff.epoch);
