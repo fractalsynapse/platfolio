@@ -24,6 +24,7 @@ import type { Groups } from './public-operations.ts';
 
 type Issuer = Omit<Model['ServerRunnerIssuerScope'], 'teamId'>;
 type Dependencies = Omit<Parameters<typeof managedRunnerBridge>[5], 'teamForCredential'> & { nativePublishers?: NonNullable<Parameters<typeof serverNativeRelease>[1]>;
+    candidatePolicy?: NonNullable<Parameters<typeof serverNativeRelease>[2]>;
     dnsChoices?: (scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>;
     useDns?: ReturnType<typeof runnerDnsRuntime>;
     oauth?: ReturnType<typeof cloudflareRunnerOAuth>;
@@ -181,7 +182,7 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     return outcome;
   }));
 
-  const native = serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublishers);
+  const native = serverNativeRelease(context.store.runtimeIntegrations, dependencies.nativePublishers, dependencies.candidatePolicy);
   const prepareDiscovery = bindProtectedOperation(contract, context, 'prepareServerRunnerDiscoveryInstallers', async ({ operator, path, body, headers }) => {
     const team = String(path.teamId);
     const actor = operator.person.id;

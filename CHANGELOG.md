@@ -5,6 +5,20 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Server fleet gateway after runner revocation
+
+Two authorized gateway runners can keep serving the floating address after
+the third runner is revoked. The revoked runner loses peer access and its
+workload routes are withdrawn.
+
+### Added — Server staging integration candidates
+
+The staging hub can review attested Server builds for a scoped team and stage
+an upgrade or exact rollback without an npm publication or stable release.
+Adds a configurable orchestrator for three-runner fleet and workload rehearsals.
+Candidate builders, the staging API and enrolled runners read private R2
+artifacts with scoped credentials.
+
 ### Fixed — Server fleet routing during upgrades
 
 Verified workspace and app routes stay active while an approved runner checks

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Staging candidate · Platfolio mockup</title>
+  <link rel="stylesheet" href="../../../../../../../packages/ui/src/styles/palette.css">
+  <link rel="stylesheet" href="../../../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
+  <link rel="stylesheet" href="../../../../marketplace/integrations/preview.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="topbar"><div class="wrap"><span class="platfolio-wordmark">platfolio</span><span>Rehearsal team</span><span class="pill">Staging</span></div></header>
+  <main id="main" class="workspace public"><div class="wrap stack">
+    <nav class="preview-states" aria-label="Mockup states">
+      <a href="#import-light" data-state="import">Import staging candidate</a>
+      <a href="#blocked-light" data-state="blocked">Candidate verification blocked</a>
+      <a href="#review-light" data-state="review">Review Server candidate</a>
+      <a href="#admitted-light" data-state="admitted">Server candidate admitted</a>
+      <button type="button" id="theme" class="button">Dark theme</button>
+    </nav>
+    <nav class="breadcrumbs" aria-label="Breadcrumb">Administration / Integration reviews</nav>
+    <section class="section" data-view="import"><h1>Import staging candidate</h1>
+  <article class="card stack">
+    <label class="field">Build receipt<input value="candidate-example-2" readonly></label>
+    <label class="field">Manifest digest<input value="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb" readonly></label>
+    <div class="actions"><a class="button primary" data-next="review">Verify candidate</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="blocked" hidden><h1>Candidate verification blocked</h1>
+  <div class="notice attention"><strong>Manifest digest does not match</strong>
+    <p>Copy the digest from the successful staging candidate build and try again.</p></div>
+  <div class="actions"><a class="button primary" data-next="import">Review build receipt</a></div>
+    </section>
+    <section class="section" data-view="review" hidden><h1>Review Server candidate</h1>
+  <article class="card stack">
+    <div class="section-heading"><h2>Server</h2><span class="status info">Verified build evidence</span></div>
+    <p><code>@platfolio/server@0.0.0-staging.2</code></p>
+    <dl><dt>Eligible team</dt><dd>Rehearsal team</dd><dt>Source</dt><dd>Commit <code>8e920bf</code> · Build run 42, attempt 1</dd>
+      <dt>Access</dt><dd>Workspace deployment and fleet management</dd>
+      <dt>Native distribution</dt><dd>Signed runner packages and pinned proxy verified</dd></dl>
+    <details><summary>Artifact digests</summary><p>Manifest <code>sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb</code></p></details>
+    <div class="actions"><a class="button primary" data-next="admitted">Approve for staging</a></div>
+  </article>
+    </section>
+    <section class="section" data-view="admitted" hidden><h1>Server candidate admitted</h1>
+  <div class="notice success"><strong>Available to Rehearsal team</strong>
+    <p>Team owners can review this exact build in Marketplace → Installed.</p></div>
+    </section>
+  </div></main>
+  <style>
+    [data-view][hidden] { display: none; }
+    .workspace { min-height: calc(100vh - 56px); background: var(--canvas); }
+    .workspace > .wrap { max-inline-size: 64rem; padding-block: 24px; }
+    .stack > * + * { margin-block-start: 16px; }
+    .section { gap: 16px; max-inline-size: 52rem; }
+    .actions, .preview-states { display: flex; gap: 8px 12px; flex-wrap: wrap; align-items: center; }
+    .preview-states { border-block-end: 1px solid var(--line); padding-block-end: 12px; }
+    .preview-states [aria-current="page"], dt { font-weight: 650; }
+    .breadcrumbs, dd { color: var(--muted); }
+    dd { margin: 0 0 8px; }
+    @media (max-width: 480px) { .button { min-height: 44px; } }
+  </style>
+  <script>
+    const views = [...document.querySelectorAll('[data-view]')];
+    const themeButton = document.querySelector('#theme');
+    function render() {
+      const [state, theme] = location.hash.slice(1).split('-');
+      const current = views.some(view => view.dataset.view === state) ? state : 'import';
+      const dark = theme === 'dark';
+      document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      themeButton.textContent = dark ? 'Light theme' : 'Dark theme';
+      themeButton.onclick = () => { location.hash = current + (dark ? '-light' : '-dark'); };
+      for (const view of views) view.hidden = view.dataset.view !== current;
+      for (const link of document.querySelectorAll('[data-state], [data-next]')) {
+        const target = link.dataset.state ?? link.dataset.next;
+        link.href = '#' + target + (dark ? '-dark' : '-light');
+        if (link.hasAttribute('data-state')) {
+          if (target === current) link.setAttribute('aria-current', 'page');
+          else link.removeAttribute('aria-current');
+        }
+      }
+    }
+    addEventListener('hashchange', render);
+    render();
+  </script>
+</body>
+</html>

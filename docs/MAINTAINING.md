@@ -1075,3 +1075,109 @@ On an approved runner, use
 `pnpm exec tsx scripts/integration-sandbox-smoke.ts` with the installation's
 runner origin and token. The probe exercises a disposable guest and checks
 network isolation, credential withholding, and the provider broker.
+
+### Rehearse Server through the staging candidate lane
+
+The candidate build uses the protected Integration workflow after the exact
+staging checks succeed. A push changing only `integrations/server/` can use
+the running staging hub and skip the hub image build and deployment. Mixed
+changes deploy the matching hub build before generating a candidate. Opt in with the
+`PLATFOLIO_STAGING_CANDIDATE_TEAM` repository variable for the intended team and
+the staging environment's policy, dedicated storage write grant and native
+signer listed in [environment.yaml](../environment.yaml). The build verifies
+its own source policy, signs the native artifacts and attests the build
+receipt. Intake also verifies the successful conclusion of that exact workflow
+attempt. The private R2 bucket requires conditional creation. Set the policy's
+`artifactBase` to the exact S3 endpoint followed by the bucket and object prefix,
+with a trailing slash. The builder reads objects back with its scoped upload
+grant. The staging API verifies candidate manifests and native distributions
+with separate bucket-scoped read-only credentials in the protected staging
+deployment environment. Stable artifact downloads continue to use their
+publisher origin.
+
+Configure `PLATFOLIO_STAGING_INTEGRATION_POLICY` with the exact installation
+and API origins, allowed teams, repository identity and ref, validation and
+build workflow paths, artifact base, and the public native publisher ID.
+The staging hub bootstrap policy must include a dedicated additional
+publisher for that base. The rollout requires the ordinary interactive
+staging reviewer and team-owner decisions. Keep the candidate and rollback
+bytes available throughout the rehearsal.
+
+On each enrolled staging runner, run
+`sudo sh integrations/server/runner/packaging/staging-candidate-reader.sh STAGING_API ARTIFACT_BASE RECEIPT PUBLISHER_PUBLIC_KEY`
+locally after the protected build succeeds. Supply a dedicated bucket-scoped,
+read-only R2 grant at the terminal prompt. The script authenticates the
+package download, verifies the detached publisher signature and native
+version, and prepares the updater for the approved assignment. It keeps
+credentials in a root-only file on that host. Verify each enrolled host
+before listing its fleet in `trustedFleets`. The hub cannot install this
+trust on a runner. This setup is for upgrades on an existing staging fleet.
+
+Use `pnpm run runner:rehearse:three /path/to/local-profile.json` for the full
+scenario. Add `--revocation-only` to install the signed baseline on a fresh
+fleet and check that the same TLS endpoint serves a sustained 404 after
+revoking a member. Use `--resume-revocation` for a provisioned fixture
+whose evidence shows that revocation has yet to begin.
+The profile supplies an absolute driver executable and argument
+list, a driver-owned fixture object, three distinct runner IDs and native
+targets, exact baseline and candidate release/native/proxy digests, an HTTPS
+probe URL and trust file, responsiveness thresholds, a new evidence
+directory and cleanup policy. See the validated schema in
+[the Server rehearsal profile](../integrations/server/rehearsal/profile.ts).
+
+The driver takes a fixed action name followed by the profile path and
+returns one JSON status with the disposable scope, persisted workspace pin,
+operation ID, observed active gateway, rollout phase and three runner
+readbacks. **Provision** must create or verify an isolated environment and
+bring up the real rehearsal spoke at the baseline. **Upgrade**,
+**rollback_without_candidate_source**, **fail_next_assignment** and
+**recover_baseline** use the local hub review and signed updater. The
+proxy fault actions pause the current owner while retaining the previous
+fault, **restore_proxies** removes both faults, and **revoke_workload_route**
+removes the approved binding. **Observe** collects fresh evidence without
+changing the environment. **Cleanup** uses only the resources owned by this
+rehearsal. The orchestrator independently checks the TLS certificate, response
+and outage budget while the driver operates. Drivers and local profiles must
+use disposable infrastructure and a real Platfolio spoke workload. Keep
+secrets in the driver's credential store.
+
+The [libvirt driver](../integrations/server/rehearsal/libvirt-driver.ts)
+uses three disposable Linux guests and the QEMU guest agent. Supply a private
+libvirt network with a reserved wildcard IPv4 address, guest agent access,
+one fresh disk per guest, and a resolver on that network that points the
+workspace suffix to the reserved address. Guests need systemd and access to
+their distro's Docker, Compose and Keepalived packages and the pinned Platfolio
+images. The driver checks the declared disk, network and guest address
+before contacting a guest. It uses a local test CA and the real retained,
+attested Platfolio spoke manifest.
+
+Prepare the profile from an operator-owned test directory. The setup JSON
+contains `fixture` with the directory, libvirt network and connection URI,
+bridge address, API port, workspace name, workload runner hostname, DNS suffix,
+floating IP and inventory path. Keep the workload on the standby that will
+retain its proxy during the two gateway pauses. Each `nodes` entry declares the guest domain, disk, hostname, address and
+native target. Set `probe` and `cleanup` as in the profile above. For a private
+resolver supply `probe.dnsServer` and the site's `/status` URL.
+
+```sh
+pnpm exec tsx integrations/server/rehearsal/prepare-libvirt.ts \
+  "$setup" "$attested_workspace" "$baseline_packages" "$candidate_packages" "$candidate_version"
+pnpm run runner:rehearse:three "$rehearsal_dir/profile.json"
+```
+
+The setup signs the four native targets with disposable local keys. The
+fixture supplies the candidate evidence to the local review store so it can
+exercise the real review, activation and native update without a GitHub build.
+Publication and hosted receipt verification have their own acceptance checks.
+The candidate intentionally loses access to its source only after the first
+upgrade verifies. Retain the task directory and driver log on failure. If
+the probe process stops while the first upgrade is in progress, run the same
+profile with `--resume-upgrade` while the original fixture is still running.
+The log marks the observation gap and preserves the earlier samples.
+The driver closes the local hub and restores its proxy faults at cleanup, and
+leaves the disposable guests available for inspecting their journals.
+
+The focused routing test also checks a signed three-runner rollout and
+rollback with a local HTTPS workload fixture. The single-guest native test
+checks an actual package upgrade and downgrade. Use the full rehearsal to
+verify the production control-plane wiring and real network election together.

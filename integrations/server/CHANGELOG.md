@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## Unreleased
+
+- Preserve the reviewed gateway quorum and remove the revoked runner from peer trust so two authorized runners can keep serving the floating address.
+
 ## 0.13.16
 
 - Keep verified workspace and app routes during runner readiness checks after an upgrade. Withdraw routes when the placement is released or its runner binding is revoked.

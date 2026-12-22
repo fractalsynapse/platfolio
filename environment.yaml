@@ -1337,6 +1337,54 @@ variables:
     enum: ["on", "off"]
     deployedTo: railway:variable
     note: "Enables the runtime integration marketplace routes after installation verification."
+  - name: PLATFOLIO_STAGING_INTEGRATION_POLICY
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Staging hub identity, build attestation policy, allowed teams and native publisher for the private candidate lane."
+  - name: PLATFOLIO_STAGING_CANDIDATE_TEAM
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "Staging team receiving candidate Server artifacts from the protected Integration workflow."
+  - name: PLATFOLIO_STAGING_CANDIDATE_S3
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: github:environment-variable
+    note: "Dedicated immutable candidate artifact bucket, S3 endpoint and object prefix as JSON."
+  - name: PLATFOLIO_STAGING_CANDIDATE_SIGNER
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Dedicated staging-only Ed25519 PEM for signing candidate native packages."
+  - name: PLATFOLIO_STAGING_CANDIDATE_ACCESS_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Bucket-scoped write access key for the staging candidate artifact store."
+  - name: PLATFOLIO_STAGING_CANDIDATE_SECRET_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: github:environment-secret
+    note: "Bucket-scoped secret for the staging candidate artifact store."
+  - name: PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Read-only access key for the staging API to verify private candidate bytes."
+  - name: PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Read-only secret provided by the protected staging deployment workflow."
   - name: PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT
     kind: value
     secret: false

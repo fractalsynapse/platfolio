@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { runnerDigest, runnerDocumentDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { gatewayCertificates } from './gateway-certificate.ts';
 import { gatewayLease } from './gateway-lease.ts';
-import { convergeGatewayQuorum, gatewayQuorumPeers, gatewayQuorumRequest, stopGatewayQuorum, type GatewayIdentity } from './gateway-quorum.ts';
+import { convergeGatewayQuorum, gatewayQuorumPlan, gatewayQuorumRequest, stopGatewayQuorum, type GatewayIdentity } from './gateway-quorum.ts';
 import { gatewayTools, openGatewayVrrp } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
 import { verifyWorkspaceGateway } from './compose-proxy.ts';
@@ -41,22 +41,24 @@ export function localGatewayFailover(onAddressChange: () => void) {
   async function prepare(value: NonNullable<typeof target>, expected: number) {
     const { routes, workspace, floating, identity } = value;
     const network = ingressInterface(identity.address);
-    const members = gatewayQuorumPeers(routes, floating);
-    if (!network || network.prefixLength !== floating.prefixLength || !members) {
+    const quorum = network?.prefixLength === floating.prefixLength && await gatewayQuorumPlan(paths.engine, routes, floating, identity);
+    if (expected !== generation) return;
+    if (!network || !quorum) {
       await election?.vrrp.close();
       election = undefined;
       setAddress(undefined);
       await stopGatewayQuorum();
       return;
     }
-    const key = runnerDocumentDigest([workspace.revision, floating, network.name, members]).slice(7);
+    const key = runnerDocumentDigest([workspace.revision, network.name, quorum.fingerprint]).slice(7);
     if (election?.fingerprint === key) return;
     if (election) await election.vrrp.close();
     election = undefined;
     setAddress(undefined);
     const directory = join(paths.engine, 'vrrp-' + key);
-    const index = members.findIndex(member => member.runnerId === routes.runnerId);
-    if (index < 0) return;
+    const index = quorum.members.findIndex(member => member.runnerId === routes.runnerId);
+    await convergeGatewayQuorum(quorum, routes.runnerId, identity);
+    if (expected !== generation) { await stopGatewayQuorum(); return; }
     if (!await gatewayTools(floating.address)) {
       if (Date.now() < nextToolSetup) return;
       nextToolSetup = Date.now() + 300_000;
@@ -64,14 +66,11 @@ export function localGatewayFailover(onAddressChange: () => void) {
       if (expected !== generation) return;
     }
     const vrrp = await openGatewayVrrp({ directory, network, address: floating.address,
-      peers: members.filter(member => member.runnerId !== routes.runnerId).map(member => member.address),
+      peers: quorum.trusted.filter(member => member.runnerId !== routes.runnerId).map(member => member.address),
       router: Number.parseInt(runnerDocumentDigest([routes.fleetId, floating.address]).slice(7, 9), 16) % 255 + 1,
       priority: 150 - 10 * index });
-    try {
-      await convergeGatewayQuorum(paths.engine, routes, floating, identity);
-      if (expected !== generation) { await vrrp.close(); await stopGatewayQuorum(); return; }
-      election = { fingerprint: key, vrrp, lease: gatewayLease((path, body) => gatewayQuorumRequest(identity, path, body)) };
-    } catch (error) { await vrrp.close(); throw error; }
+    if (expected !== generation) { await vrrp.close(); await stopGatewayQuorum(); return; }
+    election = { fingerprint: key, vrrp, lease: gatewayLease((path, body) => gatewayQuorumRequest(identity, path, body)) };
   }
 
   async function tick() {
@@ -88,7 +87,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
         verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert),
         gatewayQuorumRequest(identity, '/v3/kv/range', { key: Buffer.from('/platfolio/gateway/member').toString('base64') }),
       ]);
-      if (version !== generation) return;
+      if (version !== generation || current !== target || currentElection !== election) return;
       const role = await currentElection.vrrp.eligible(true);
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: role === 'BACKUP' ? 'standby_ready' : 'blocked', routesRevision: routes.revision, leafDigest } };
@@ -98,7 +97,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
         return;
       }
       const grant = await currentElection.lease();
-      if (!grant || version !== generation || !await currentElection.vrrp.claim(grant)) {
+      if (!grant || version !== generation || current !== target || currentElection !== election || !await currentElection.vrrp.claim(grant)) {
         await currentElection.vrrp.remove();
         setAddress(undefined);
         return;
@@ -137,15 +136,18 @@ export function localGatewayFailover(onAddressChange: () => void) {
   return {
     async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity) {
       if (!workspace.floating) return;
+      if (!target || target.routes.revision !== routes.revision) generation++;
       if (!target || target.workspace.revision !== workspace.revision) {
-        generation++;
         await election?.vrrp.close();
         election = undefined;
         latest = undefined;
         setAddress(undefined);
       }
       const material = await certificates.update(routes, workspace, identity).catch(() => undefined);
-      target = { routes, workspace, identity, floating: workspace.floating, ...(material ? { material } : {}) };
+      if (!target || routes.revision !== target.routes.revision || !identity.certificate.equals(target.identity.certificate) ||
+          (material && target.material ? !material.cert.equals(target.material.cert) : material !== target.material)) {
+        target = { routes, workspace, identity, floating: workspace.floating, ...(material ? { material } : {}) };
+      }
       if (!starting) {
         starting = prepare(target, generation).catch(() => undefined).finally(() => { starting = undefined; });
       }

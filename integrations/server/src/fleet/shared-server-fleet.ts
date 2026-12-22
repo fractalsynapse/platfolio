@@ -23,7 +23,7 @@ type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' 
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
-type RecordedRelease = { release: Release; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
+type RecordedRelease = { release: Release; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
 type Update = NonNullable<Observation['update']>;
 
 export type SharedServerFleetJournal = {
@@ -338,6 +338,9 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
   if (!rollout || !row?.receipt.bindingRevision || row.receipt.state === 'revoked' ||
       !observed || observed.bindingRevision !== row.receipt.bindingRevision || releaseMatches(rollout.desired, observed)) return;
   const result = rollout.results[runnerId];
+  if (rollout.desired.stagingCandidate && result?.state !== 'applying' &&
+      Object.entries(rollout.results).some(([id, update]) => id !== runnerId &&
+        (update.state === 'blocked' || update.state === 'rolled_back'))) return;
   if (result?.state === 'blocked' || result?.state === 'rolled_back') return;
   const eligibility = result?.state === 'applying' ? {} : gatewayUpdateEligibility(fleet, managed, rollout, runnerId, now);
   if (!eligibility) return;
@@ -403,6 +406,9 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
       result?.state === 'applying' ? ['verified', 'rolled_back', 'blocked'] :
         result ? [] : ['draining', 'blocked'];
     if (!replay && !permitted.includes(update.state)) return failure.conflict;
+    if (!replay && update.state === 'applying' && rollout?.desired.stagingCandidate &&
+        Object.entries(rollout.results).some(([id, status]) => id !== runnerId &&
+          (status.state === 'blocked' || status.state === 'rolled_back'))) return failure.conflict;
     if (!replay && update.state === 'applying' && !gatewayUpdateEligibility(fleet, managed, rollout!, runnerId, now)) return failure.conflict;
     if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
       !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
@@ -450,7 +456,10 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
 export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number):
   Model['SharedServerFleetRouteConfiguration'] | undefined {
   const recipient = managed.runners[runnerId];
-  if (!recipient?.receipt.bindingRevision || recipient.receipt.state !== 'ready') return;
+  if (!recipient?.receipt.bindingRevision) return;
+  const currentPeer = fleet.observations[runnerId]?.peer;
+  const checking = recipient.receipt.state === 'checking' && currentPeer?.bindingRevision === recipient.receipt.bindingRevision;
+  if (recipient.receipt.state !== 'ready' && !checking) return;
   const placements = Object.values(fleet.placements).filter(({ cancelled, released }) => !cancelled && !released);
   const servingRunners = new Set(placements.flatMap(({ verified, attempt }) => {
     const lease = attempt?.assignment;
@@ -472,7 +481,7 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
   const endpoints = new Map(approvedPeers.map(peer => [peer.runnerId, peer]));
   const ingress = fleetSupportsWorkspace(fleet, runnerId) ? fleet.workspaceIngress : undefined;
   const floating = ingress?.floating;
-  const gateway = floating ? Boolean(floatingGatewayMember(fleet, managed, runnerId)) : ingress?.gatewayId === runnerId;
+  const gateway = floating ? Boolean(floatingGatewayMember(fleet, managed, runnerId, checking)) : ingress?.gatewayId === runnerId;
   const routeIngress = ingress && { revision: ingress.revision, workspaceDomain: ingress.workspaceDomain,
     role: gateway ? 'gateway' as const : 'backend' as const, ...(gateway && floating ? { floating } : {}) };
   const routes = placements.flatMap(placement => {

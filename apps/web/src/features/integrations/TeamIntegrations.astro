@@ -14,7 +14,7 @@ interface Props {
   role: 'hub' | 'spoke';
 }
 const { data, base, owner, role } = Astro.props;
-const { view, add, search, imported, error, installed, catalog, releases, integration, platforms } = data;
+const { view, add, search, imported, error, installed, catalog, releases, integration, platforms, candidates } = data;
 const home = base + '?view=' + view;
 const platformName = (platformId: string | undefined) => platforms.find(item => item.id === platformId)?.displayName;
 const nextCursor = installed && view === 'installed' ? installed.nextCursor : releases?.nextCursor ?? catalog?.nextCursor;
@@ -62,7 +62,7 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
       return <li>
         <div class="integration-row">
           <IntegrationMark id={packageId(item.package)} name={item.package} />
-          <div><strong>{item.package}</strong><span>{item.version} · {scope}{inherited ? ' · Workspace default' : ''}</span>
+          <div><strong>{item.package}</strong><span>{item.version} · {scope}{inherited ? ' · Workspace default' : ''}{item.candidate ? ' · Staging candidate' : ''}</span>
             {item.blocker && <span>{item.blocker}</span>}</div>
         </div>
         <StatusChip tone={item.state === 'enabled' ? 'success' : item.state === 'disabled' ? 'neutral' : 'attention'}>{item.state[0]?.toUpperCase() + item.state.slice(1)}</StatusChip>
@@ -90,6 +90,26 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
       </li>;
     })}
   </ul> : <p class="panel panel-body">No integrations are installed. <a href={base + '?view=integrations'}>Browse integrations</a></p>}
+  {candidates.length > 0 && <>
+    <h2>Staging candidates</h2>
+    <ul class="panel workspace-list">{candidates.map(candidate => {
+      const current = installed?.items.find(item => item.package === candidate.package);
+      return <li><div class="integration-row"><IntegrationMark id={packageId(candidate.package)} name={candidate.package} />
+        <div><strong>{candidate.package}@{candidate.version}</strong>
+          <span>Commit <code>{candidate.candidate.commit.slice(0, 12)}</code> · Build {candidate.candidate.buildRunId}</span>
+        </div></div>
+        {owner && current?.releaseId !== candidate.releaseId && <form method="post">
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="revision" value={current?.revision ?? 0} />
+          <input type="hidden" name="package" value={candidate.package} />
+          <input type="hidden" name="releaseId" value={candidate.releaseId} />
+          <button class="button primary" name="action" value={current?.state === 'enabled' ? 'update' : 'enable'}>
+            {current?.state === 'enabled' ? 'Review upgrade' : 'Review activation'}
+          </button>
+        </form>}
+      </li>;
+    })}</ul>
+  </>}
 </section> : integration ? <section class="workspace-block">
   <a href={home}>All integrations</a>
   <h2>{integration.name}</h2>

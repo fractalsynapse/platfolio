@@ -1,6 +1,6 @@
 import { verify } from 'node:crypto';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
-import { effectiveIntegration, type IntegrationScope, type IntegrationState } from '../../../packages/contracts/src/integration-state.ts';
+import { effectiveIntegration, type IntegrationScope, type IntegrationState, type StagingIntegrationEvidence } from '../../../packages/contracts/src/integration-state.ts';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDiscoveryProtocol, runnerDocumentDigest, runnerFingerprint, runnerPublicKey, type runnerNativeTrust, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'];
@@ -8,13 +8,18 @@ type Publishers = NonNullable<ReturnType<typeof runnerNativeTrust>>['publishers'
 export const runnerIntegrationScope = (scope: Model['ServerRunnerIssuerScope']): IntegrationScope =>
   scope.installationRole === 'hub' ? { kind: 'team', teamId: scope.teamId } : { kind: 'workspace' };
 
-export function serverNativeRelease(state: IntegrationState, publishers: Publishers = []) {
+export function serverNativeRelease(state: IntegrationState, publishers: Publishers = [],
+  acceptsCandidate?: (candidate: StagingIntegrationEvidence) => boolean) {
   return async (scope: Model['ServerRunnerIssuerScope'], releaseId: string, platform: Model['ServerRunnerInstallerPlatform']) => {
     if (!publishers.length) return;
     const release = await state.release(releaseId);
     if (!release) return;
     const { manifest, bundleDigest } = release.evidence;
-    if (scope.installationRole === 'hub' && (!manifest.name.startsWith('@platfolio/') ||
+    if (release.candidate) {
+      if (scope.installationRole !== 'hub' || release.candidate.installationId !== scope.installationId ||
+          release.candidate.teamId !== scope.teamId || !acceptsCandidate?.(release.candidate) ||
+          !await state.candidateAdmission(release.id)) return;
+    } else if (scope.installationRole === 'hub' && (!manifest.name.startsWith('@platfolio/') ||
         (await state.publication(releaseId))?.placement !== 'hub_and_spokes')) return;
     const active = await effectiveIntegration(state, runnerIntegrationScope(scope), manifest.name);
     if (active?.state !== 'enabled' || active.releaseId !== releaseId || active.installationRole !== scope.installationRole ||

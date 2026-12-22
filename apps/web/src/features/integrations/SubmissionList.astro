@@ -4,13 +4,13 @@ import StatusChip from '../account/StatusChip.astro';
 interface Props { items: components['schemas']['IntegrationSubmission'][]; base: string; review?: boolean }
 const { items, base, review } = Astro.props;
 const label = { verification_pending: 'Verification pending', in_review: 'In review', changes_requested: 'Changes requested',
-  published: 'Published', withdrawn: 'Withdrawn' };
+  published: 'Published', admitted: 'Admitted for staging', withdrawn: 'Withdrawn' };
 ---
 {items.length ? <ul class="panel workspace-list integration-submissions">
   {items.map(item => <li><div>
     <a href={base + (base.includes('?') ? '&' : '?') + 'submission=' + encodeURIComponent(item.id)}>{item.package}@{item.version}</a>
     <span><time datetime={item.submittedAt}>{new Date(item.submittedAt).toISOString().slice(0, 10)}</time>
-      {item.proofStatus === 'verified' ? ' · Control verified' : ''}</span>
+      {item.candidate ? ' · Staging candidate' : item.proofStatus === 'verified' ? ' · Control verified' : ''}</span>
   </div><StatusChip tone={item.status === 'published' ? 'success' : item.status === 'changes_requested' ? 'attention' : 'neutral'}>{label[item.status]}</StatusChip>
   {review && <a class="button secondary" href={base + '?submission=' + encodeURIComponent(item.id)}>Review</a>}</li>)}
 </ul> : <p class="panel panel-body">There are no integration submissions.</p>}

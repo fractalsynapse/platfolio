@@ -1,9 +1,24 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { IntegrationPackageArtifact, IntegrationPackageEvidence } from './runtime-integration.ts';
 
+export interface StagingIntegrationEvidence {
+  channel: 'staging_candidate';
+  receiptId: string;
+  installationId: string;
+  teamId: string;
+  commit: string;
+  validationRunId: string;
+  validationAttempt: number;
+  buildRunId: string;
+  buildAttempt: number;
+  manifestDigest: string;
+  tarballDigest: string;
+}
+
 export interface IntegrationRelease {
   id: string;
   evidence: IntegrationPackageEvidence;
+  candidate?: StagingIntegrationEvidence;
 }
 export interface PublishedIntegrationRelease extends IntegrationRelease {
   placement: 'hub_and_spokes' | 'spokes_only';
@@ -31,6 +46,7 @@ export interface IntegrationSwitch {
   package: string;
   expectedRevision: number;
   expectedDefaultChangeId?: string;
+  candidate?: { installationId: string; manifestDigest: string };
   releaseId: string;
   action: 'enable' | 'update' | 'rollback' | 'disable';
   installationRole: IntegrationRevision['installationRole'];
@@ -60,11 +76,11 @@ export interface IntegrationSubmission {
   proof: 'provenance' | 'package_control_challenge';
   challenge?: string;
   submittedAt: string;
-  status: 'in_review' | 'changes_requested' | 'published' | 'withdrawn';
+  status: 'in_review' | 'changes_requested' | 'published' | 'admitted' | 'withdrawn';
   verified?: { kind: 'npm_tag' | 'platfolio_attestation' | 'npm_provenance'; evidence: string };
   reviewNote?: string;
 }
-export interface IntegrationDecision {
+interface PublicIntegrationDecision {
   id: string;
   actorId: string;
   requestKey: string;
@@ -75,8 +91,28 @@ export interface IntegrationDecision {
   verified?: NonNullable<IntegrationSubmission['verified']>;
 }
 
+export interface StagingIntegrationDecision {
+  id: string;
+  actorId: string;
+  requestKey: string;
+  expectedStatus: 'in_review' | 'admitted';
+  expectedManifestDigest: string;
+  action: 'request_changes' | 'approve_for_staging' | 'withdraw';
+  reason: string;
+}
+export type IntegrationDecision = PublicIntegrationDecision | StagingIntegrationDecision;
+
 export function reviewIntegrationSubmission(record: IntegrationSubmission, decision: IntegrationDecision): IntegrationSubmission | undefined {
-  if (record.status !== decision.expectedStatus || record.release.evidence.bundleDigest !== decision.expectedDigest) return;
+  if (record.status !== decision.expectedStatus) return;
+  const candidate = record.release.candidate;
+  if ('expectedManifestDigest' in decision) {
+    if (!candidate || candidate.manifestDigest !== decision.expectedManifestDigest ||
+        decision.action === 'withdraw' && record.status !== 'admitted' ||
+        decision.action !== 'withdraw' && record.status !== 'in_review') return;
+    return { ...record, reviewNote: decision.reason,
+      status: decision.action === 'approve_for_staging' ? 'admitted' : decision.action === 'withdraw' ? 'withdrawn' : 'changes_requested' };
+  }
+  if (candidate || record.release.evidence.bundleDigest !== decision.expectedDigest) return;
   if (decision.action === 'withdraw' && record.status !== 'published' ||
       decision.action !== 'withdraw' && record.status !== 'in_review') return;
   const official = record.release.evidence.manifest.name.startsWith('@platfolio/');
@@ -93,17 +129,26 @@ export function integrationPublication(submission: IntegrationSubmission, publis
     placement: submission.verified?.kind === 'platfolio_attestation' ? 'hub_and_spokes' : 'spokes_only', publishedAt };
 }
 
+export function sameCandidateEvidence(a: StagingIntegrationEvidence | undefined, b: StagingIntegrationEvidence | undefined) {
+  return a?.manifestDigest === b?.manifestDigest && a?.receiptId === b?.receiptId &&
+    a?.installationId === b?.installationId && a?.teamId === b?.teamId;
+}
+
 export function sameIntegrationSubmission(a: IntegrationSubmission, b: IntegrationSubmission) {
   return a.release.id === b.release.id && a.source === b.source && a.notes === b.notes && a.proof === b.proof;
 }
 
 export function sameIntegrationDecision(a: IntegrationDecision, b: IntegrationDecision) {
-  return a.id === b.id && a.action === b.action && a.expectedDigest === b.expectedDigest &&
-    a.expectedStatus === b.expectedStatus && a.reason === b.reason;
+  return a.id === b.id && a.action === b.action && a.expectedStatus === b.expectedStatus && a.reason === b.reason &&
+    ('expectedManifestDigest' in a
+      ? 'expectedManifestDigest' in b && a.expectedManifestDigest === b.expectedManifestDigest
+      : 'expectedDigest' in b && a.expectedDigest === b.expectedDigest);
 }
 
 export interface IntegrationState {
-  retain(artifact: IntegrationPackageArtifact): Promise<IntegrationRelease>;
+  retain(artifact: IntegrationPackageArtifact, candidate?: StagingIntegrationEvidence): Promise<IntegrationRelease>;
+  candidateAdmission(releaseId: string): Promise<boolean>;
+  admittedCandidates(installationId: string, teamId: string, after: string | undefined, limit: number): Promise<IntegrationRelease[]>;
   artifact(releaseId: string): Promise<IntegrationPackageArtifact | undefined>;
   release(releaseId: string): Promise<IntegrationRelease | undefined>;
   publication(releaseId: string): Promise<PublishedIntegrationRelease | undefined>;
@@ -137,19 +182,25 @@ export function integrationScopeKey(scope: IntegrationScope): string {
 }
 
 export function admissibleIntegration(role: IntegrationRevision['installationRole'], scope: IntegrationScope,
-  release: IntegrationRelease, publication: PublishedIntegrationRelease | undefined) {
+  release: IntegrationRelease, publication: PublishedIntegrationRelease | undefined, candidateAdmitted = false) {
   const { name, platfolioIntegration } = release.evidence.manifest;
+  const candidate = release.candidate;
+  if (candidate && (!candidateAdmitted || role !== 'hub' || scope.kind !== 'team' || scope.teamId !== candidate.teamId)) return false;
   return (role === 'hub'
-    ? scope.kind === 'team' && name.startsWith('@platfolio/') && publication?.placement === 'hub_and_spokes'
+    ? scope.kind === 'team' && name.startsWith('@platfolio/') && (candidateAdmitted && candidate || publication?.placement === 'hub_and_spokes')
     : scope.kind !== 'team') &&
     platfolioIntegration.capabilities.some(({ targets }) => targets.some(target => target.role === role && !target.optional));
 }
 
 export function nextIntegrationRevision(change: IntegrationSwitch, current: IntegrationRevision | undefined, release: IntegrationRelease,
-  publication: PublishedIntegrationRelease | undefined, now: string): IntegrationSwitchResult {
+  publication: PublishedIntegrationRelease | undefined, now: string, candidateAdmitted = false): IntegrationSwitchResult {
   if ((current?.revision ?? 0) !== change.expectedRevision) return { kind: 'stale' };
+  const candidate = release.candidate;
+  if (candidate && (change.installationRole !== 'hub' || change.scope.kind !== 'team' ||
+      change.scope.teamId !== candidate.teamId || change.candidate?.installationId !== candidate.installationId ||
+      change.candidate.manifestDigest !== candidate.manifestDigest)) return { kind: 'inadmissible' };
   if (release.evidence.manifest.name !== change.package ||
-      (change.action !== 'disable' && !admissibleIntegration(change.installationRole, change.scope, release, publication))) {
+      (change.action !== 'disable' && !admissibleIntegration(change.installationRole, change.scope, release, publication, candidateAdmitted))) {
     return { kind: 'inadmissible' };
   }
   if (change.action === 'rollback' && change.releaseId !== current?.previousReleaseId ||
@@ -174,12 +225,15 @@ export function sameIntegrationChange(change: IntegrationSwitch, saved: Integrat
   return integrationScopeKey(change.scope) === integrationScopeKey(saved.scope) &&
     change.package === saved.package && change.expectedRevision === saved.expectedRevision &&
     change.expectedDefaultChangeId === saved.expectedDefaultChangeId &&
+    change.candidate?.manifestDigest === saved.candidate?.manifestDigest &&
+    change.candidate?.installationId === saved.candidate?.installationId &&
     change.releaseId === saved.releaseId && change.action === saved.action &&
     change.installationRole === saved.installationRole && change.actorId === saved.actorId && change.changeId === saved.changeId;
 }
 
 export function memoryIntegrationState(): IntegrationState {
   const artifacts = new Map<string, IntegrationPackageArtifact>();
+  const candidates = new Map<string, StagingIntegrationEvidence>();
   const heads = new Map<string, Map<string, IntegrationRevision>>();
   const published = new Map<string, PublishedIntegrationRelease>();
   const publicationHistory = new Set<string>();
@@ -190,18 +244,33 @@ export function memoryIntegrationState(): IntegrationState {
   const changes = new Map<string, { change: IntegrationSwitch; revision: IntegrationRevision }>();
   function release(id: string) {
     const artifact = artifacts.get(id);
-    return artifact && { id, evidence: structuredClone(artifact.evidence) };
+    const candidate = candidates.get(id);
+    return artifact && { id, evidence: structuredClone(artifact.evidence), ...(candidate ? { candidate: structuredClone(candidate) } : {}) };
+  }
+  function candidateAdmission(id: string) {
+    return [...submissions.values()].some(record => record.release.id === id && record.status === 'admitted');
   }
   return {
-    async retain(artifact) {
+    async retain(artifact, candidate) {
       const id = integrationReleaseId(artifact.evidence);
       const { name, version } = artifact.evidence.manifest;
       const key = JSON.stringify([name, version]);
       const retained = artifactVersions.get(key);
       if (retained && retained !== id) throw new Error('The retained npm version has different package bytes');
+      if (retained && !sameCandidateEvidence(candidates.get(id), candidate)) throw new Error('Candidate evidence differs');
+      if (candidate && [...candidates.entries()].some(([other, evidence]) => other !== id && evidence.receiptId === candidate.receiptId)) {
+        throw new Error('Candidate receipt already names different bytes');
+      }
       if (!artifacts.has(id)) artifacts.set(id, structuredClone(artifact));
+      if (candidate) candidates.set(id, structuredClone(candidate));
       artifactVersions.set(key, id);
       return release(id)!;
+    },
+    async candidateAdmission(id) { return candidateAdmission(id); },
+    async admittedCandidates(installationId, teamId, after, limit) {
+      return [...candidates.keys()].sort().filter(id => (!after || id > after) &&
+        candidates.get(id)?.installationId === installationId && candidates.get(id)?.teamId === teamId &&
+        candidateAdmission(id)).slice(0, limit).map(id => release(id)!);
     },
     async artifact(id) { return structuredClone(artifacts.get(id)); },
     async release(id) { return release(id); },
@@ -215,7 +284,7 @@ export function memoryIntegrationState(): IntegrationState {
       return structuredClone([...packages.values()]);
     },
     async retainPublication(release) {
-      if (artifacts.has(release.id) && !published.has(release.id)) published.set(release.id, structuredClone(release));
+      if (artifacts.has(release.id) && !candidates.has(release.id) && !published.has(release.id)) published.set(release.id, structuredClone(release));
     },
     async catalog(packageName, after, limit) {
       return structuredClone([...published.values()]
@@ -233,6 +302,8 @@ export function memoryIntegrationState(): IntegrationState {
       return record?.teamId === teamId && record.actorId === actorId ? structuredClone(record) : undefined;
     },
     async submit(record) {
+      const existing = submissions.get(record.id);
+      if (existing) return sameIntegrationSubmission(record, existing) ? structuredClone(existing) : undefined;
       const previous = [...submissions.values()].find(
         item => item.teamId === record.teamId && item.actorId === record.actorId && item.requestKey === record.requestKey);
       if (previous) return sameIntegrationSubmission(record, previous) ? structuredClone(previous) : undefined;
@@ -285,7 +356,7 @@ export function memoryIntegrationState(): IntegrationState {
       if (change.expectedDefaultChangeId && heads.get('workspace')?.get(change.package)?.changeId !== change.expectedDefaultChangeId) {
         return { kind: 'stale' };
       }
-      const result = nextIntegrationRevision(change, scope.get(change.package), selected, published.get(selected.id), new Date().toISOString());
+      const result = nextIntegrationRevision(change, scope.get(change.package), selected, published.get(selected.id), new Date().toISOString(), candidateAdmission(selected.id));
       if (result.kind === 'changed') {
         scope.set(change.package, structuredClone(result.revision));
         heads.set(key, scope);

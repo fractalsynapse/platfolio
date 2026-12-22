@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { Context } from 'cordis';
 import {
   admissibleIntegration, effectiveIntegration, integrationScopeKey,
-  type IntegrationRevision, type IntegrationScope, type IntegrationState, type IntegrationSwitch, type IntegrationSwitchResult,
+  type IntegrationRelease, type IntegrationRevision, type IntegrationScope, type IntegrationState, type IntegrationSwitch, type IntegrationSwitchResult,
 } from '../../contracts/src/integration-state.ts';
 import type { RuntimeIntegrationCapability, IntegrationPackageArtifact } from '../../contracts/src/runtime-integration.ts';
 import type { PluginProcess, PluginRole } from '../../contracts/src/plugin-profile.ts';
@@ -66,7 +66,8 @@ type Mounted = {
 };
 
 export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeIntegrationDrivers, onDisposalFailure: () => void,
-  acceptsProductContribution?: (artifact: IntegrationPackageArtifact) => boolean) {
+  acceptsProductContribution?: (artifact: IntegrationPackageArtifact) => boolean,
+  acceptsCandidate?: (candidate: NonNullable<IntegrationRelease['candidate']>) => boolean) {
   const mounted = new Map<string, Mounted>();
   const targetKey = (revision: RevisionRef, process: PluginProcess) =>
     JSON.stringify([integrationScopeKey(revision.scope), revision.changeId, process]);
@@ -110,7 +111,14 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
     return !artifact.evidence.manifest.platfolioIntegration.productContribution ||
       trusted && (acceptsProductContribution?.(artifact) ?? true);
   }
-  async function trustedRelease(releaseId: string) {
+  function scopedCandidate(release: IntegrationRelease | undefined, role: 'hub' | 'spoke', scope?: IntegrationScope): boolean {
+    const candidate = release?.candidate;
+    return Boolean(candidate && role === 'hub' && scope?.kind === 'team' && scope.teamId === candidate.teamId &&
+      acceptsCandidate?.(candidate) === true);
+  }
+  async function trustedRelease(releaseId: string, role: 'hub' | 'spoke', scope?: IntegrationScope) {
+    const release = await state.release(releaseId);
+    if (release?.candidate) return scopedCandidate(release, role, scope) && await state.candidateAdmission(releaseId);
     return (await state.publication(releaseId))?.placement === 'hub_and_spokes';
   }
   function retireRevision(revision: IntegrationRevision) {
@@ -122,8 +130,11 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
   }
 
   return {
-    async available(role: 'hub' | 'spoke', releaseId: string) {
-      const [artifact, trusted] = await Promise.all([readArtifact(releaseId), trustedRelease(releaseId)]);
+    async available(role: 'hub' | 'spoke', releaseId: string, scope?: IntegrationScope) {
+      const release = await state.release(releaseId);
+      const scoped = scopedCandidate(release, role, scope);
+      if (release?.candidate && !scoped) return false;
+      const [artifact, trusted] = await Promise.all([readArtifact(releaseId), trustedRelease(releaseId, role, scope)]);
       if (!grantsProductAuthority(artifact, trusted)) return false;
       const targets = mountsFor(artifact, role);
       const selected = trusted ? drivers.trusted : drivers.sandbox;
@@ -141,11 +152,14 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
       try {
         if (change.action !== 'disable') {
           const [artifact, publication] = await Promise.all([readArtifact(change.releaseId), state.publication(change.releaseId)]);
-          if (artifact.evidence.manifest.name !== change.package ||
-              !admissibleIntegration(change.installationRole, change.scope, { id: change.releaseId, evidence: artifact.evidence }, publication)) {
+          const selected = await state.release(change.releaseId);
+          const candidateAdmitted = Boolean(scopedCandidate(selected, change.installationRole, change.scope) &&
+            await state.candidateAdmission(change.releaseId));
+          if (!selected || artifact.evidence.manifest.name !== change.package ||
+              !admissibleIntegration(change.installationRole, change.scope, selected, publication, candidateAdmitted)) {
             return { kind: 'inadmissible' };
           }
-          const trusted = publication?.placement === 'hub_and_spokes';
+          const trusted = candidateAdmitted || publication?.placement === 'hub_and_spokes';
           if (!grantsProductAuthority(artifact, trusted)) return { kind: 'inadmissible' };
           const revision: RevisionRef = { ...change, revision: change.expectedRevision + 1 };
           try {
@@ -176,7 +190,9 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
             !(scope.kind === 'platform' && recorded.scope.kind === 'workspace')) return;
         const pin = recorded ? await state.recorded(recorded.scope, name, recorded.revision) : await effectiveIntegration(state, scope, name);
         if (!pin || pin.state !== 'enabled') return;
-        const [artifact, trusted] = await Promise.all([readArtifact(pin.releaseId), trustedRelease(pin.releaseId)]);
+        const selected = await state.release(pin.releaseId);
+        if (selected?.candidate && !scopedCandidate(selected, pin.installationRole, scope)) return;
+        const [artifact, trusted] = await Promise.all([readArtifact(pin.releaseId), trustedRelease(pin.releaseId, pin.installationRole, scope)]);
         if (!recorded && !grantsProductAuthority(artifact, trusted)) return;
         if (!recorded && pin.installationRole === 'hub' && !trusted ||
             recorded && recorded.bundleDigest !== artifact.evidence.bundleDigest) return;
@@ -186,7 +202,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
         try {
           const mount = await entry.promise;
           if (!recorded && !sameRevision(pin, await effectiveIntegration(state, scope, name))) continue;
-          if (!recorded && pin.installationRole === 'hub' && !await trustedRelease(pin.releaseId)) return;
+          if (!recorded && pin.installationRole === 'hub' && !await trustedRelease(pin.releaseId, pin.installationRole, scope)) return;
           const binding = mount.bindings[capability];
           if (!binding) return;
           return await invoke(binding, { ...pin, bundleDigest: artifact.evidence.bundleDigest });

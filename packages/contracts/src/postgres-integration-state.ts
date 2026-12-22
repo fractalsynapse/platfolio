@@ -1,7 +1,7 @@
 import type { Pool, PoolClient } from 'pg';
 import {
   integrationReleaseId, integrationScopeKey, integrationPublication, nextIntegrationRevision, reviewIntegrationSubmission,
-  sameIntegrationChange, sameIntegrationDecision, sameIntegrationSubmission,
+  sameCandidateEvidence, sameIntegrationChange, sameIntegrationDecision, sameIntegrationSubmission,
   type IntegrationDecision, type IntegrationSubmission, type IntegrationValidation,
   type IntegrationRelease, type IntegrationRevision, type IntegrationScope, type IntegrationState, type IntegrationSwitch,
   type IntegrationSwitchResult, type PublishedIntegrationRelease,
@@ -22,13 +22,23 @@ export function postgresIntegrationState(pool: Pool, tables: {
       [integrationScopeKey(scope), packageName],
     )).rows[0]?.observation;
   }
-  async function release(id: string, query: Pool | PoolClient = pool) {
-    return (await query.query<IntegrationRelease>(`SELECT id, evidence FROM ${artifacts} WHERE id=$1`, [id])).rows[0];
+  async function release(id: string, query: Pool | PoolClient = pool): Promise<IntegrationRelease | undefined> {
+    const row = (await query.query<IntegrationRelease>(
+      `SELECT id, evidence, candidate FROM ${artifacts} WHERE id=$1`, [id])).rows[0];
+    if (!row) return;
+    const { candidate, ...release } = row;
+    return candidate ? { ...release, candidate } : release;
+  }
+  async function candidateAdmission(id: string, client?: PoolClient) {
+    const { rowCount } = await (client ?? pool).query(
+      `SELECT id FROM ${submissions} WHERE release_id=$1 AND record->'release' ? 'candidate'
+        AND record->>'status'='admitted' ${client ? 'FOR SHARE' : ''}`, [id]);
+    return Boolean(rowCount);
   }
   async function publication(id: string, client?: PoolClient) {
     const { rows } = await (client ?? pool).query<PublicationRow>(
       `SELECT ${publicationProjection} FROM ${publications} p JOIN ${artifacts} a ON a.id=p.release_id
-       WHERE p.release_id=$1 AND p.withdrawn_at IS NULL ${client ? 'FOR SHARE OF p' : ''}`, [id]);
+       WHERE p.release_id=$1 AND a.candidate IS NULL AND p.withdrawn_at IS NULL ${client ? 'FOR SHARE OF p' : ''}`, [id]);
     return rows[0] && publicRelease(rows[0]);
   }
   async function apply(client: PoolClient, change: IntegrationSwitch): Promise<IntegrationSwitchResult> {
@@ -52,7 +62,8 @@ export function postgresIntegrationState(pool: Pool, tables: {
     const approved = change.installationRole === 'hub' ? await publication(change.releaseId, client) : undefined;
     const prior = await current(change.scope, change.package, client);
     const timestamp = (await client.query<{ now: Date }>('SELECT now()')).rows[0]!.now.toISOString();
-    const result = nextIntegrationRevision(change, prior, selected, approved, timestamp);
+    const result = nextIntegrationRevision(change, prior, selected, approved, timestamp,
+      selected.candidate ? await candidateAdmission(selected.id, client) : false);
     if (result.kind !== 'changed') return result;
     const revision = result.revision;
     const inserted = await client.query(
@@ -77,16 +88,18 @@ export function postgresIntegrationState(pool: Pool, tables: {
     }
   }
   return {
-    async retain(artifact) {
+    async retain(artifact, candidate) {
       const id = integrationReleaseId(artifact.evidence);
       const { name, version } = artifact.evidence.manifest;
       await pool.query(
-        `INSERT INTO ${artifacts} (id, package_name, package_version, evidence, tarball, bundle)
-         VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-        [id, name, version, artifact.evidence, Buffer.from(artifact.tarball), Buffer.from(artifact.bundle)],
+        `INSERT INTO ${artifacts} (id, package_name, package_version, evidence, tarball, bundle, candidate)
+         VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT DO NOTHING`,
+        [id, name, version, artifact.evidence, Buffer.from(artifact.tarball), Buffer.from(artifact.bundle), candidate ?? null],
       );
       const retained = await release(id);
-      if (!retained) throw new Error('The retained npm version has different package bytes');
+      if (!retained || !sameCandidateEvidence(retained.candidate, candidate)) {
+        throw new Error('The retained integration identity is bound to different evidence');
+      }
       return retained;
     },
     async artifact(id) {
@@ -96,23 +109,33 @@ export function postgresIntegrationState(pool: Pool, tables: {
     },
     release,
     publication,
+    candidateAdmission,
+    async admittedCandidates(installationId, teamId, after, limit) {
+      const { rows } = await pool.query<IntegrationRelease>(
+        `SELECT a.id, a.evidence, a.candidate FROM ${artifacts} a
+         WHERE a.candidate->>'installationId'=$1 AND a.candidate->>'teamId'=$2
+         AND ($3::text IS NULL OR a.id>$3) AND EXISTS (
+           SELECT 1 FROM ${submissions} WHERE release_id=a.id AND record->'release' ? 'candidate' AND record->>'status'='admitted')
+         ORDER BY a.id LIMIT $4`, [installationId, teamId, after ?? null, limit]);
+      return rows;
+    },
     async catalogPackages() {
       const { rows } = await pool.query<PublicationRow>(
         `SELECT DISTINCT ON (a.package_name) ${publicationProjection}
          FROM ${publications} p JOIN ${artifacts} a ON a.id=p.release_id
-         WHERE p.withdrawn_at IS NULL ORDER BY a.package_name, p.published_at DESC, a.id`);
+         WHERE a.candidate IS NULL AND p.withdrawn_at IS NULL ORDER BY a.package_name, p.published_at DESC, a.id`);
       return rows.map(publicRelease);
     },
     async retainPublication(release) {
       await pool.query(
-        `INSERT INTO ${publications} (release_id, publisher, placement, published_at) VALUES ($1, $2, $3, $4)
+        `INSERT INTO ${publications} (release_id, publisher, placement, published_at) SELECT id, $2, $3, $4 FROM ${artifacts} WHERE id=$1 AND candidate IS NULL
          ON CONFLICT DO NOTHING`, [release.id, release.publisher, release.placement, release.publishedAt],
       );
     },
     async catalog(name, after, limit) {
       const { rows } = await pool.query<PublicationRow>(
         `SELECT ${publicationProjection} FROM ${publications} p JOIN ${artifacts} a ON a.id=p.release_id
-         WHERE a.package_name=$1 AND ($2::text IS NULL OR a.id>$2) AND p.withdrawn_at IS NULL
+         WHERE a.package_name=$1 AND ($2::text IS NULL OR a.id>$2) AND a.candidate IS NULL AND p.withdrawn_at IS NULL
          ORDER BY a.id LIMIT $3`, [name, after ?? null, limit]);
       return rows.map(publicRelease);
     },
@@ -161,8 +184,9 @@ export function postgresIntegrationState(pool: Pool, tables: {
         [record.id, record.teamId, record.actorId, record.requestKey, record.release.id, name, version, record],
       );
       const prior = (await pool.query<{ record: IntegrationSubmission }>(
-        `SELECT record FROM ${submissions} WHERE team_id=$1 AND actor_id=$2 AND request_key=$3`,
-        [record.teamId, record.actorId, record.requestKey],
+        `SELECT record FROM ${submissions} WHERE id=$4 OR (team_id=$1 AND actor_id=$2 AND request_key=$3)
+         ORDER BY (id=$4) DESC LIMIT 1`,
+        [record.teamId, record.actorId, record.requestKey, record.id],
       )).rows[0]?.record;
       return prior && sameIntegrationSubmission(record, prior) ? prior : undefined;
     },

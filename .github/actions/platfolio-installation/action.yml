@@ -22,6 +22,10 @@ inputs:
     description: Hub registry R2 access key
   r2-secret-key:
     description: Hub registry R2 secret key
+  candidate-read-access-key:
+    description: Read-only access key for the staging candidate bucket
+  candidate-read-secret-key:
+    description: Read-only secret key for the staging candidate bucket
   smtp-password:
     description: SMTP password for the selected hub environment
   stripe-api-key:
@@ -160,6 +164,9 @@ runs:
         PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ fromJSON(inputs.configuration).PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
         PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+        PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_INTEGRATION_POLICY || '' }}
+        PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-access-key || '' }}
+        PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-secret-key || '' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
         GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}

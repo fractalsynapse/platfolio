@@ -11,7 +11,7 @@ import { connect } from 'node:tls';
 import test from 'node:test';
 import type { ServerConfig } from '../src/runner/config.ts';
 import { openIngress } from '../src/runner/ingress.ts';
-import { prepareRunnerCertificate } from '../src/runner/managed-certificates.ts';
+import { prepareRunnerCertificate, retainedRunnerCertificate } from '../src/runner/managed-certificates.ts';
 
 function certificate(directory: string, serial: number) {
   const cert = join(directory, 'cert-' + serial + '.pem');
@@ -93,4 +93,7 @@ test('runner restores a recently issued short-lived wildcard without starting DN
     challengeOwner: '_acme-challenge.vpn.example.test',
   }, directory, async () => assert.fail('A fresh cached certificate must not start another DNS challenge'));
   assert.deepEqual(current, material);
+  assert.deepEqual((await retainedRunnerCertificate(directory, 'vpn.example.test'))?.material, material);
+  await assert.rejects(retainedRunnerCertificate(directory, 'other.example.test'), /invalid/);
+  await assert.rejects(retainedRunnerCertificate(directory, 'vpn.example.test', Date.now() + 3 * 86400_000), /invalid/);
 });
