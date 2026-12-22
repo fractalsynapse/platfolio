@@ -282,6 +282,20 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   report(members[0]!, 'standby_ready');
   assert.ok(activateFleetRelease(fleet, next, fleet.revision));
   assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
+  const handoffState = structuredClone(state);
+  const handoffFleet = handoffState.sharedFleet!;
+  const formerStandby = issueFleetUpdate(handoffFleet, handoffState, members[0]!, instant);
+  assert.ok(formerStandby);
+  const newOwner = handoffFleet.observations[members[0]!]!;
+  assert.equal(observeFleetRunner(handoffFleet, handoffState, members[0]!, { ...newOwner, proxy: { ...newOwner.proxy,
+    workspaceIngress: { revision, dns: 'verified', https: 'verified', floating: {
+      state: 'active', routesRevision: revision, leafDigest: digest('a'), ownershipEpoch: 7,
+    } },
+  } }, false, instant).status, 200);
+  assert.equal(issueFleetUpdate(handoffFleet, handoffState, members[0]!, instant), undefined);
+  assert.ok(issueFleetUpdate(handoffFleet, handoffState, members[2]!, instant),
+    'An issued download for the new gateway owner must not hold up the standbys');
+
   const standby = members[2]!;
   const standbyAssignment = issueFleetUpdate(fleet, state, standby, instant)!;
   assert.ok(standbyAssignment);

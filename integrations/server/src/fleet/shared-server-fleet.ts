@@ -303,11 +303,7 @@ function gatewayUpdateEligibility(fleet: SharedServerFleetJournal, managed: Mana
   const ingress = fleet.workspaceIngress;
   const gateways = ingress?.floating?.members;
   if (!ingress || !gateways?.some(member => member.runnerId === runnerId)) return {};
-  const active = gateways.filter(member => {
-    const report = fleet.observations[member.runnerId];
-    return report?.bindingRevision === member.bindingRevision && report.proxy.workspaceIngress?.revision === ingress.revision &&
-      report.proxy.workspaceIngress.floating?.state === 'active';
-  });
+  const active = projectWorkspaceIngress(fleet, managed, now, true)?.failover?.activeRunnerId;
   const hasWorkloads = [managed.placements, fleet.placements].some(placements =>
     Object.values(placements).some(placement =>
       !placement.released && !placement.cancelled && (placement.verified || placement.attempt?.started)));
@@ -315,13 +311,14 @@ function gatewayUpdateEligibility(fleet: SharedServerFleetJournal, managed: Mana
     previous.targets.some(({ target, state }) => target.workspaceIngressRevision !== undefined && state === 'ready'));
   // Carry the initial recovery through its first verified gateway without restarting that gateway.
   const recovering = !hasWorkloads && (rollout.recoveryIngressRevision === ingress.revision ||
-    !hasVerifiedIngress && active.length === 0);
-  if (recovering && active.some(member => member.runnerId === runnerId)) return;
-  if (!recovering && active.some(member => member.runnerId === runnerId) && gateways.some(member => {
-    if (member.runnerId === runnerId) return false;
+    !hasVerifiedIngress && active === undefined);
+  if (!recovering && !active) return;
+  const waitForStandbys = active !== undefined && (recovering || gateways.some(member => {
+    if (member.runnerId === active) return false;
     const other = fleet.observations[member.runnerId];
     return !other || !releaseMatches(rollout.desired, other);
-  })) return;
+  }));
+  if (waitForStandbys && active === runnerId) return;
   const peersReady = gateways.filter(member => member.runnerId !== runnerId).every(member => {
     const other = fleet.observations[member.runnerId];
     const peerIngress = other?.proxy.workspaceIngress;
@@ -331,6 +328,7 @@ function gatewayUpdateEligibility(fleet: SharedServerFleetJournal, managed: Mana
       (recovering ? other.proxy.state === 'verified' && managed.runners[member.runnerId]?.receipt.state === 'ready' :
         peerIngress?.revision === ingress.revision && peerIngress.https === 'verified') && progress !== 'applying' &&
       (!assignment || Date.parse(assignment.expiresAt) <= now ||
+        waitForStandbys && active === member.runnerId ||
         progress === 'verified' || progress === 'rolled_back' || progress === 'blocked');
   });
   if (peersReady) return recovering ? { recoveryIngressRevision: ingress.revision } : {};
