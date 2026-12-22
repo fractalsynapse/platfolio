@@ -143,17 +143,23 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
     const receipt = managed.runners[backend.id]!.receipt;
     if (state === 'applying') {
       assert.ok(activateFleetRelease(fleet, candidate, fleet.revision));
+      assert.equal(issueFleetUpdate(fleet, managed, gateway.id, now), undefined,
+        'Keep the active gateway on its release until both standbys finish updating.');
       update = assign(backend);
       observeUpdate(backend, update, 'draining', 1);
       observeUpdate(backend, update, 'applying', 2);
       assert.equal(projectFleetServer(fleet, managed, backend.id, now)?.state, 'upgrading');
     } else if (state === 'updated') {
       receipt.state = 'ready';
-      for (const runner of runners) if (runner.id !== backend.id) complete(runner);
+      complete(runners[1]);
+      complete(gateway);
       assert.ok(runners.every(runner => fleet.observations[runner.id]?.installedRelease.integrationReleaseId === candidateRelease.integrationReleaseId));
     } else if (state === 'rolled_back') {
       assert.ok(activateFleetRelease(fleet, baseline, fleet.revision));
-      for (const runner of runners) complete(runner);
+      assert.equal(issueFleetUpdate(fleet, managed, gateway.id, now), undefined,
+        'Keep the active gateway on its release until both standbys finish rollback.');
+      for (const runner of runners.slice(1)) complete(runner);
+      complete(gateway);
       assert.ok(runners.every(runner => fleet.observations[runner.id]?.installedRelease.integrationReleaseId === release.integrationReleaseId));
     } else {
       receipt.state = state;
