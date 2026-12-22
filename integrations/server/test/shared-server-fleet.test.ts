@@ -282,8 +282,21 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   report(members[0]!, 'standby_ready');
   assert.ok(activateFleetRelease(fleet, next, fleet.revision));
   assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
-  assert.ok(issueFleetUpdate(fleet, state, members[2]!, instant));
+  const standby = members[2]!;
+  const standbyAssignment = issueFleetUpdate(fleet, state, standby, instant)!;
+  assert.ok(standbyAssignment);
   assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
+  const sample = fleet.observations[standby]!;
+  const update = { assignmentId: standbyAssignment.id, generation: standbyAssignment.generation, sequence: 1, state: 'draining' } as const;
+  assert.equal(observeFleetRunner(fleet, state, standby, { ...sample, update }, false, instant).status, 200);
+  // Another peer lost its HTTPS evidence while this runner was fetching the
+  // reviewed package. The same grant can still fetch both signed parts.
+  delete fleet.observations[members[0]!]!.proxy.workspaceIngress;
+  assert.equal(issueFleetUpdate(fleet, state, standby, instant), undefined);
+  assert.deepEqual(fleetUpdateArtifact(fleet, state, standby, standbyAssignment.id, standbyAssignment.nativePackage.artifactDigest, instant),
+    standbyAssignment.nativePackage);
+  assert.equal(observeFleetRunner(fleet, state, standby, { ...sample,
+    update: { ...update, sequence: 2, state: 'applying' } }, false, instant).status, 409);
 });
 
 test('certificate batches coalesce across restart and require a verified replacement under the reviewed binding', () => {

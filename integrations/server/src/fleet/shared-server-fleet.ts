@@ -379,7 +379,10 @@ export function fleetUpdateArtifact(fleet: SharedServerFleetJournal, managed: Ma
       assignment.generation !== (rollout.retryGeneration?.[runnerId] ?? rollout.generation)) return;
   const result = rollout.results[runnerId]?.state;
   const observed = fleet.observations[runnerId];
-  if (!(result === 'applying' || Date.parse(assignment.expiresAt) > now && gatewayUpdateEligibility(fleet, managed, rollout, runnerId, now)) ||
+  // Package reads use the issued grant. A peer heartbeat or change in VIP
+  // ownership can change scheduling between the two reads without changing
+  // the grant. Applying still checks the current gateway safety conditions.
+  if (!(result === 'applying' || Date.parse(assignment.expiresAt) > now) ||
       (result !== undefined && result !== 'draining' && result !== 'applying') ||
       observed?.bindingRevision !== assignment.bindingRevision || observed.artifactDigest !== assignment.previousArtifactDigest) return;
   const platform = runner.target.package.platform;
