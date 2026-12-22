@@ -65,6 +65,7 @@ if (action === 'provision') {
   const baseline = profile.baseline;
   const candidate = profile.candidate;
   const paused = new Map<typeof nodes[number], string>();
+  const artifactProxyUnit = 'platfolio-server-rehearsal-proxy';
   let operationId = '';
   let gateway: string | null = null;
   let phase: ThreeRunnerStatus['phase'] = 'checking';
@@ -95,7 +96,6 @@ if (action === 'provision') {
     await guests.copy(node, join(data, 'ca.crt'), ca, '0644');
     await guests.requireCommand(node, '/usr/sbin/update-ca-certificates', []);
     const host = new URL(inventory.api).hostname;
-    const name = 'platfolio-server-rehearsal-proxy';
     const folder = '/etc/systemd/system/';
     await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
       'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-api', host]);
@@ -104,16 +104,12 @@ if (action === 'provision') {
       await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
         'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-artifacts', storageHost]);
     }
-    for (const [extension, content] of [
-      ['socket', '[Socket]\nListenStream=127.0.0.2:443\n'],
-      ['service', '[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd ' + fixture.address + ':' + fixture.apiPort + '\n'],
-    ] as const) {
-      const local = join(data, name + '.' + extension);
-      await writeFile(local, content, { mode: 0o600 });
-      await guests.copy(node, local, folder + name + '.' + extension, '0644');
+    for (const extension of ['socket', 'service']) {
+      const name = artifactProxyUnit + '.' + extension;
+      await guests.copy(node, join(data, name), folder + name, '0644');
     }
     await guests.requireCommand(node, '/usr/bin/systemctl', ['daemon-reload']);
-    await guests.requireCommand(node, '/usr/bin/systemctl', ['start', name + '.socket']);
+    await guests.requireCommand(node, '/usr/bin/systemctl', ['start', artifactProxyUnit + '.socket']);
     await guests.copy(node, installer, '/run/platfolio-rehearsal/installer.sh', '0600');
     const install = await guests.command(node, '/bin/sh', ['/run/platfolio-rehearsal/installer.sh'], 300_000);
     // The installer's diagnostics may contain registration material. Record only the exit status.
@@ -165,6 +161,11 @@ if (action === 'provision') {
         const installer = join(data, 'installer.sh');
         const fleet = await hub.fleet();
         await writeFile(installer, await hub.installer(fleet.revision), { mode: 0o600 });
+        await Promise.all([
+          writeFile(join(data, artifactProxyUnit + '.socket'), '[Socket]\nListenStream=127.0.0.2:443\n', { mode: 0o600 }),
+          writeFile(join(data, artifactProxyUnit + '.service'), '[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd ' +
+            fixture.address + ':' + fixture.apiPort + '\n', { mode: 0o600 }),
+        ]);
         await Promise.all(nodes.map(node => install(node, installer)));
         console.log('All native installers completed. Waiting for approved baseline observations.');
         let fingerprint = '';
