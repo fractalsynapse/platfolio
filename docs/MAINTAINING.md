@@ -1079,7 +1079,9 @@ network isolation, credential withholding, and the provider broker.
 ### Rehearse Server through the staging candidate lane
 
 The candidate build uses the protected Integration workflow after the exact
-staging checks and deployment succeed. Opt in with the
+staging checks succeed. A push changing only `integrations/server/` can use
+the running staging hub and skip the hub image build and deployment. Mixed
+changes deploy the matching hub build before generating a candidate. Opt in with the
 `PLATFOLIO_STAGING_CANDIDATE_TEAM` repository variable for the intended team and
 the staging environment's policy, dedicated storage write grant and native
 signer listed in [environment.yaml](../environment.yaml). The build verifies
@@ -1110,7 +1112,7 @@ list, a driver-owned fixture object, three distinct runner IDs and native
 targets, exact baseline and candidate release/native/proxy digests, an HTTPS
 probe URL and trust file, responsiveness thresholds, a new evidence
 directory and cleanup policy. See the validated schema in
-[three-runners.ts](../scripts/runner-rehearsal/three-runners.ts).
+[the Server rehearsal profile](../integrations/server/rehearsal/profile.ts).
 
 The driver takes a fixed action name followed by the profile path and
 returns one JSON status with the disposable scope, persisted workspace pin,

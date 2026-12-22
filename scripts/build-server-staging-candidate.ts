@@ -32,9 +32,13 @@ const work = join(output, 'native-build');
 const assets = join(output, receiptId);
 await mkdir(output, { mode: 0o700 });
 for (const arch of ['x86_64', 'arm64']) {
-  for (const format of ['deb', 'rpm']) {
-    execFileSync('sh', ['integrations/server/runner/packaging/build.sh', serverRunnerBuildVersion(version), work, arch, format], { stdio: 'inherit' });
-  }
+  const binaryVersion = serverRunnerBuildVersion(version);
+  const nativeBuild = ['integrations/server/runner/packaging/build.sh', binaryVersion, work, arch];
+  execFileSync('sh', [...nativeBuild, 'deb'], { stdio: 'inherit' });
+  const extracted = join(work, arch);
+  execFileSync('dpkg-deb', ['--extract', join(work, 'platfolio-server-runner-' + arch + '.deb'), extracted]);
+  execFileSync('sh', [...nativeBuild, 'rpm'], { stdio: 'inherit',
+    env: { ...env, RUNNER_BINARY: join(extracted, 'usr/bin/platfolio-server-runner') } });
 }
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', work, signer,
   assets, new URL(receiptId + '/', base).href], { stdio: 'inherit' });

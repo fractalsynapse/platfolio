@@ -2,40 +2,15 @@ import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
-import { isAbsolute, join } from 'node:path';
+import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { promisify } from 'node:util';
-import { z } from 'zod';
+import { threeRunnerProfile, threeRunnerStatus, type RehearsalRelease, type ThreeRunnerStatus } from '../../integrations/server/rehearsal/profile.ts';
 
 const run = promisify(execFile);
-const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
-const pin = z.strictObject({ releaseId: z.string().min(1), proxy: digest, native: z.record(z.string(), digest) });
-const profileShape = z.strictObject({
-  driver: z.strictObject({ executable: z.string().refine(isAbsolute), args: z.array(z.string()).max(32) }),
-  fixture: z.record(z.string(), z.unknown()),
-  nodes: z.array(z.strictObject({ id: z.string().min(1), target: z.string().min(1), settings: z.record(z.string(), z.unknown()) })).length(3),
-  baseline: pin,
-  candidate: pin,
-  probe: z.strictObject({ url: z.url(), caFile: z.string().refine(isAbsolute), expectStatus: z.number().int().min(200).max(499),
-    bodyContains: z.string().min(1).max(200), intervalMs: z.number().int().min(100), deadlineMs: z.number().int().positive(),
-    timeoutMs: z.number().int().positive(), maxOutageMs: z.number().int().min(0), sustainedMs: z.number().int().positive() }),
-  cleanup: z.enum(['always', 'after_success']),
-  evidenceDir: z.string().refine(isAbsolute),
-});
-const statusShape = z.strictObject({
-  scope: z.literal('disposable'),
-  workspacePin: digest,
-  operationId: z.string().min(1),
-  activeGateway: z.string().min(1),
-  phase: z.enum(['ready', 'applying', 'checking', 'blocked', 'rolled_back', 'queued']),
-  runners: z.array(z.strictObject({
-    id: z.string(), native: digest, proxy: digest, releaseId: z.string(), ready: z.boolean(),
-  })).length(3),
-});
-
 const [file] = process.argv.slice(2);
 if (!file) throw new Error('Pass the JSON profile for a disposable three-runner environment.');
-const profile = profileShape.parse(JSON.parse(await readFile(file, 'utf8')));
+const profile = threeRunnerProfile.parse(JSON.parse(await readFile(file, 'utf8')));
 assert.equal(new Set(profile.nodes.map(node => node.id)).size, 3, 'Each runner requires a distinct ID.');
 assert.notEqual(profile.baseline.releaseId, profile.candidate.releaseId, 'Use different immutable release pins.');
 for (const node of profile.nodes) {
@@ -58,7 +33,7 @@ async function driver(command: string) {
   const result = await run(profile.driver.executable, [...profile.driver.args, command, file!], {
     timeout: profile.probe.deadlineMs, maxBuffer: 64 * 1024,
   }).catch(() => { throw new Error('Local driver could not complete ' + command); });
-  return statusShape.parse(JSON.parse(result.stdout));
+  return threeRunnerStatus.parse(JSON.parse(result.stdout));
 }
 
 async function record(action: string, evidence: object) {
@@ -121,10 +96,10 @@ try {
     }
   })().catch(error => { failure = error; });
   function assertTraffic() { if (failure) throw failure; }
-  const pins = (value: z.infer<typeof statusShape>, target: z.infer<typeof pin>) => profile.nodes.every(node =>
+  const pins = (value: ThreeRunnerStatus, target: RehearsalRelease) => profile.nodes.every(node =>
     value.runners.some(runner => runner.id === node.id && runner.ready && runner.native === target.native[node.target] &&
       runner.proxy === target.proxy && runner.releaseId === target.releaseId));
-  async function step(command: string, predicate: (value: z.infer<typeof statusShape>) => boolean) {
+  async function step(command: string, predicate: (value: ThreeRunnerStatus) => boolean) {
     action = command;
     lastProbePassed = false;
     const expires = Date.now() + profile.probe.deadlineMs;

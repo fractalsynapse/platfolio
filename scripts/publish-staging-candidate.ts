@@ -1,16 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { readFile, readdir } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { z } from 'zod';
-import { candidateDigest, serverCandidateManifest, stagingCandidatePolicy } from '../packages/integration-marketplace/src/staging-candidate.ts';
+import { candidateDigest, serverCandidateManifest, stagingCandidatePolicy, stagingCandidateStorage } from '../packages/integration-marketplace/src/staging-candidate.ts';
 import { boundedBody } from '../packages/integration-marketplace/src/response-body.ts';
 
 const [dir] = process.argv.slice(2);
 const env = process.env;
 if (!dir || env.GITHUB_EVENT_NAME !== 'push') throw new Error('Publish only a protected staging candidate build');
 const policy = stagingCandidatePolicy.parse(JSON.parse(env.PLATFOLIO_STAGING_INTEGRATION_POLICY ?? '{}'));
-const storage = z.strictObject({ endpointUrl: z.url(), bucket: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
-  prefix: z.string().regex(/^(?:[a-zA-Z0-9_-]+\/)+$/) }).parse(JSON.parse(env.PLATFOLIO_STAGING_CANDIDATE_S3 ?? '{}'));
+const storage = stagingCandidateStorage.parse(JSON.parse(env.PLATFOLIO_STAGING_CANDIDATE_S3 ?? '{}'));
 const endpoint = new URL(storage.endpointUrl);
 if (endpoint.protocol !== 'https:' || endpoint.href !== endpoint.origin + '/') throw new Error('Use the dedicated HTTPS candidate storage endpoint');
 const manifest = serverCandidateManifest.parse(JSON.parse(await readFile(join(dir, 'candidate.json'), 'utf8')));

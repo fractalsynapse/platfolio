@@ -33,6 +33,9 @@ export const stagingCandidatePolicy = z.strictObject({
   nativePublisherKeyId: id,
 });
 
+export const stagingCandidateStorage = z.strictObject({ endpointUrl: z.url(), bucket: z.string().regex(/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/),
+  prefix: z.string().regex(/^(?:[a-zA-Z0-9_-]+\/)+$/) });
+
 export const serverCandidateManifest = z.strictObject({
   schemaVersion: z.literal(1),
   ...verifiableSource,
