@@ -197,3 +197,61 @@ jobs:
           name: integration-package-rehearsal-${{ github.run_attempt }}
           path: ${{ runner.temp }}/integration-packages/
           if-no-files-found: error
+
+  server_staging_candidate:
+    name: Stage the signed Server candidate
+    needs: [checks, candidate, deploy]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && vars.PLATFOLIO_STAGING_CANDIDATE_TEAM != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
+    permissions:
+      contents: read
+      attestations: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.5.0
+      - name: Prepare native packaging dependencies
+        run: sudo apt-get update -qq && sudo apt-get install -y rpm
+      - name: Pack and sign candidate
+        id: pack
+        env:
+          PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ vars.PLATFOLIO_STAGING_INTEGRATION_POLICY }}
+          PLATFOLIO_STAGING_CANDIDATE_TEAM: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_TEAM }}
+          PLATFOLIO_STAGING_CANDIDATE_SIGNER: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_SIGNER }}
+        run: |
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$PLATFOLIO_STAGING_CANDIDATE_SIGNER" > "$key"
+          unset PLATFOLIO_STAGING_CANDIDATE_SIGNER
+          pnpm exec tsx scripts/build-server-staging-candidate.ts "$RUNNER_TEMP/server-candidate" "$key"
+      - uses: actions/attest@v4
+        id: attest
+        with:
+          subject-path: ${{ steps.pack.outputs.asset-path }}/candidate.json
+      - name: Publish immutable staging evidence
+        env:
+          ASSET_PATH: ${{ steps.pack.outputs.asset-path }}
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ vars.PLATFOLIO_STAGING_INTEGRATION_POLICY }}
+          PLATFOLIO_STAGING_CANDIDATE_S3: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_S3 }}
+          PLATFOLIO_STAGING_CANDIDATE_ACCESS_KEY: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_ACCESS_KEY }}
+          PLATFOLIO_STAGING_CANDIDATE_SECRET_KEY: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_SECRET_KEY }}
+        run: |
+          cp "$BUNDLE" "$ASSET_PATH/attestation.json"
+          pnpm exec tsx scripts/publish-staging-candidate.ts "$ASSET_PATH"
+      - name: Record candidate receipt
+        env:
+          RECEIPT: ${{ steps.pack.outputs.receipt }}
+          DIGEST: ${{ steps.pack.outputs.manifest-digest }}
+        run: printf 'Build receipt `%s`\n\nManifest digest `%s`\n' "$RECEIPT" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"

@@ -5,10 +5,11 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-### Design — Staging integration candidates
+### Added — Server staging integration candidates
 
-Proposes staging-only Marketplace admission and exact rollback from attested
-builds, starting with a configurable three-runner Server rehearsal.
+The staging hub can review attested Server builds for a scoped team and stage
+an upgrade or exact rollback without an npm publication or stable release.
+Adds a configurable orchestrator for three-runner fleet and workload rehearsals.
 
 ### Fixed — Server fleet routing during upgrades
 

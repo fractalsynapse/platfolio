@@ -160,6 +160,7 @@ runs:
         PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: ${{ fromJSON(inputs.configuration).PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM || '' }}
         PLATFOLIO_STAGING_RECOVERY_SPOKE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_RECOVERY_SPOKE || '' }}
         PLATFOLIO_STAGING_SHARED_IDENTITY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_SHARED_IDENTITY || 'off' }}
+        PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_INTEGRATION_POLICY || '' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
         GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}

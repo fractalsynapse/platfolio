@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as wait } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { nativePublisherForAsset, runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
@@ -126,7 +126,14 @@ export async function updateFleetRunner(spec: SpecDocument) {
   const result = await convergeFleetRunner(state, assignment, {
     save: async next => { await jsonFile(journal, next); state = next; },
     activeWrites: async () => (await engineRequest('/active')).trim() !== '{"busy":false}',
-    retain: async pkg => { await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers)); },
+    retain: async pkg => {
+      if (!nativePublisherForAsset(publishers, pkg.publisherKeyId, pkg.artifact)) throw new Error('The native package publisher is outside local trust.');
+      const cached = await readFile(artifactPath(pkg)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (cached && runnerDigest(cached) === pkg.artifactDigest) return;
+      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers));
+    },
     install,
     healthy: async installed => {
       const version = await execute(installedRunner, ['--version'], { timeout: 10_000 });

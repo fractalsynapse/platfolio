@@ -1,11 +1,12 @@
 import { constants } from 'node:fs';
 import { mkdir, open, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
-import { runnerFingerprint, runnerPublicKey } from '../fleet/server-runner-wire.ts';
+import { runnerFingerprint, runnerNativeTrust, runnerPublicKey } from '../fleet/server-runner-wire.ts';
 import { atomicFile, loadManagedEngineConfiguration, paths, secureDirectory } from './config.ts';
 import { execute, runnerVersion } from './preflight.ts';
 
 const trustFile = '/etc/platfolio-server-runner/native-publisher.pub';
+const additionalTrustFile = '/etc/platfolio-server-runner/native-publishers.json';
 const overrideDirectory = '/etc/systemd/system/platfolio-server-updater.service.d';
 const overrideFile = join(overrideDirectory, '90-platfolio-publisher-migration.conf');
 const bootstrap = join(paths.updater, 'publisher-bootstrap');
@@ -29,10 +30,18 @@ async function readOwnerFile(path: string, limit: number, ownerOnly = true) {
 
 export async function localNativePublishers(releaseKey: string, origin: string) {
   const local = await readOwnerFile(trustFile, 64);
-  return [...new Set([releaseKey, ...(local === undefined ? [] : [local.trim()])])].map(key => {
+  const additional = await readOwnerFile(additionalTrustFile, 8192);
+  const extras: unknown = additional === undefined ? [] : JSON.parse(additional);
+  if (!Array.isArray(extras)) throw new Error('Use a list of scoped native publishers');
+  // Each local operator entry supplies a distinct key and its HTTPS artifact path.
+  const scoped = extras.length ? runnerNativeTrust(JSON.stringify({
+    releaseOrigin: origin, releaseKey, additionalPublishers: extras,
+  })) : undefined;
+  const legacy = [...new Set([releaseKey, ...(local === undefined ? [] : [local.trim()])])].map(key => {
     runnerPublicKey(key);
     return { id: 'ed25519-' + runnerFingerprint(key).slice(7), origin, key };
   });
+  return [...legacy, ...scoped?.publishers.slice(1) ?? []];
 }
 
 /** Invoke from the owner-verified native package before the fleet assigns its first update with the new key. */

@@ -1075,3 +1075,60 @@ On an approved runner, use
 `pnpm exec tsx scripts/integration-sandbox-smoke.ts` with the installation's
 runner origin and token. The probe exercises a disposable guest and checks
 network isolation, credential withholding, and the provider broker.
+
+### Rehearse Server through the staging candidate lane
+
+The candidate build uses the protected Integration workflow after the exact
+staging checks and deployment succeed. Opt in with the
+`PLATFOLIO_STAGING_CANDIDATE_TEAM` repository variable for the intended team and
+the staging environment's policy, dedicated storage write grant and native
+signer listed in [environment.yaml](../environment.yaml). The build verifies
+its own source policy, signs the native artifacts and attests the build
+receipt. Intake also verifies the successful conclusion of that exact workflow
+attempt. The write endpoint must implement conditional creation. Use an
+HTTPS read origin reachable by the protected builder, staging hub and
+eligible fleet with access restricted to that deployment. Keep the candidate
+and rollback bytes available throughout the rehearsal. The rollout requires
+the ordinary interactive staging reviewer and team-owner decisions.
+
+Configure `PLATFOLIO_STAGING_INTEGRATION_POLICY` with the exact installation
+and API origins, allowed teams, repository identity and ref, validation and
+build workflow paths, artifact base, and the public native publisher ID.
+The staging hub bootstrap policy must include a dedicated additional
+publisher for that base. `trustedFleets` lists fleets whose local operators
+have checked scoped candidate publisher trust on every enrolled host. Keep
+the list empty until that prerequisite is verified. A runner with the updated
+updater can read extra `releaseOrigin` and `releaseKey` pairs from its root-owned
+`/etc/platfolio-server-runner/native-publishers.json` at mode 0600. Older
+updaters only understand their original package scope. Those hosts require a
+local operator-controlled transition before their first candidate assignment.
+The hub cannot install a trust grant on a host.
+
+Use `pnpm run runner:rehearse:three /path/to/local-profile.json` for the full
+scenario. The profile supplies an absolute driver executable and argument
+list, a driver-owned fixture object, three distinct runner IDs and native
+targets, exact baseline and candidate release/native/proxy digests, an HTTPS
+probe URL and trust file, responsiveness thresholds, a new evidence
+directory and cleanup policy. See the validated schema in
+[three-runners.ts](../scripts/runner-rehearsal/three-runners.ts).
+
+The driver takes a fixed action name followed by the profile path and
+returns one JSON status with the disposable scope, persisted workspace pin,
+operation ID, observed active gateway, rollout phase and three runner
+readbacks. **Provision** must create or verify an isolated environment and
+bring up the real rehearsal spoke at the baseline. **Upgrade**,
+**rollback_without_candidate_source**, **fail_next_assignment** and
+**recover_baseline** use the local hub review and signed updater. The
+proxy fault actions pause the current owner while retaining the previous
+fault, **restore_proxies** removes both faults, and **revoke_workload_route**
+removes the approved binding. **Observe** collects fresh evidence without
+changing the environment. **Cleanup** uses only the resources owned by this
+rehearsal. The orchestrator independently checks the TLS certificate, response
+and outage budget while the driver operates. Drivers and local profiles must
+use disposable infrastructure and a real Platfolio spoke workload. Keep
+secrets in the driver's credential store.
+
+The focused routing test also checks a signed three-runner rollout and
+rollback with a local HTTPS workload fixture. The single-guest native test
+checks an actual package upgrade and downgrade. Use the full rehearsal to
+verify the production control-plane wiring and real network election together.

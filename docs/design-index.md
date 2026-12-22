@@ -4227,13 +4227,12 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ### Proposed staging candidate admission and rehearsal
 
-**Status.** Pending exact maintainer approval for Sitemap `0.1.28`, OpenAPI
-`0.1.51` and MCP `0.1.39`. Existing browser paths, public release catalog,
+**Status.** The maintainer approved revision `99ee1523bc6af5ea4708d5527bffa5ba50151d11`
+for Sitemap `0.1.28`, OpenAPI `0.1.51` and MCP `0.1.39`. Existing browser paths, public release catalog,
 production admission and stable npm publication stay on their approved
 contracts. The new candidate admission action and status are scoped to
-eligible staging reviews. No schema migration or service change is part of
-this proposal. An implementation needs isolated candidate storage and
-preservation of retained stable pins as rollback targets.
+eligible staging reviews. Candidate evidence is retained separately from
+publications, with stable pins eligible as retained rollback targets.
 
 | Operation | Browser surface | MCP |
 | --- | --- | --- |

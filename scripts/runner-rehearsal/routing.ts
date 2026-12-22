@@ -63,9 +63,9 @@ try {
   networkCreated = true;
   const subnet = docker('network', 'inspect', '--format', '{{(index .IPAM.Config 0).Subnet}}', network);
   const [cp1, cp2, cp3] = await Promise.all([
-    prepareRunner('cp1', networkAddress(subnet, 20), join(scratch, 'cp1')),
-    prepareRunner('cp2', networkAddress(subnet, 21), join(scratch, 'cp2')),
-    prepareRunner('cp3', networkAddress(subnet, 22), join(scratch, 'cp3')),
+    prepareRunner('gateway', networkAddress(subnet, 20), join(scratch, 'gateway')),
+    prepareRunner('standby', networkAddress(subnet, 21), join(scratch, 'standby')),
+    prepareRunner('backend', networkAddress(subnet, 22), join(scratch, 'backend')),
   ]);
   const runners = [cp1, cp2, cp3] as const;
   const [gateway, , backend] = runners;
@@ -139,7 +139,8 @@ try {
   await check('before upgrade', 'ready', false);
   await check('native update applying', 'applying');
   await check('backend checking after restart', 'checking');
-  await check('backend ready on the new release', 'ready');
+  await check('three signed candidate assignments verified', 'updated');
+  await check('three signed rollback assignments verified', 'rolled_back');
   await check('backend access revoked', 'revoked');
   const revocation = checks.at(-1)!;
   for (const phase of checks) {

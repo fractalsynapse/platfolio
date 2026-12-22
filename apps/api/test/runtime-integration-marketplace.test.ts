@@ -106,6 +106,11 @@ test('assembled hub serves exact integration reviews, activates an approved team
   assert.equal((await rest.GET('/teams/{teamId}/integrations/installed', { params: { path } })).response.status, 401);
   assert.equal((await rest.GET('/teams/{teamId}/integrations/installed', { headers: reviewer, params: { path } })).response.status, 404);
   assert.equal((await rest.GET('/administration/integration-reviews', { headers: owner })).response.status, 403);
+  assert.equal((await rest.GET('/teams/{teamId}/integrations/staging-candidates', { headers: owner, params: { path } })).response.status, 404);
+  assert.equal((await rest.POST('/administration/integration-reviews/staging-candidates', {
+    headers: reviewer, params: { header: requester() },
+    body: { receiptId: 'server-42-1', expectedManifestDigest: 'sha256:' + 'a'.repeat(64) },
+  })).response.status, 404);
   const officialCatalog = await rest.GET('/integrations/{integrationId}/releases', { params: { path: { integrationId: 'cloudflare' } } });
   assert.equal(officialCatalog.data?.items[0]?.bundleDigest, official.evidence.bundleDigest);
   const hosting = await rest.GET('/integrations', { params: { query: { category: 'hosting' } } });
@@ -171,6 +176,8 @@ test('assembled hub serves exact integration reviews, activates an approved team
   t.after(() => mcp.close());
   const token = signToken(identity, { audience: api + '/mcp', scope: 'integration:read' });
   await mcp.connect(new StreamableHTTPClientTransport(new URL('/mcp', local), { requestInit: { headers: { Authorization: 'Bearer ' + token } } }));
+  const tools = await mcp.listTools();
+  assert.ok(!tools.tools.some(tool => tool.name === 'platfolio_list_staging_integration_candidates'));
   const listed = await mcp.callTool({ name: 'platfolio_list_integration_releases', arguments: { integrationId: 'cloudflare' } });
   assert.deepEqual(listed.structuredContent, { ok: true, result: officialCatalog.data });
 });
