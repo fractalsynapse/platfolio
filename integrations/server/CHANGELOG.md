@@ -1,5 +1,9 @@
 # @platfolio/server changes
 
+## 0.13.16
+
+- Keep verified workspace and app routes during runner readiness checks after an upgrade. Withdraw routes when the placement is released or its runner binding is revoked.
+
 ## 0.13.15
 
 - Use quiet image pulls to keep progress output from interrupting cold workspace deployments.
