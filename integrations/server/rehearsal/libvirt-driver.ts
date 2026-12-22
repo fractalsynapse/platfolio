@@ -128,10 +128,14 @@ if (action === 'provision') {
     else if (servers.every(server => server.state === 'ready' && server.observedRelease?.integrationReleaseId === desired)) phase = 'ready';
     else phase = 'checking';
     return { scope: 'disposable', activeGateway: gateway, phase, operationId,
-      workspacePin: inventory.workspace.pin.digest, runners: servers.map(server => ({
-        id: server.hostname, native: server.observedArtifactDigest ?? '', proxy: server.proxy?.imageDigest ?? '',
-        releaseId: server.observedRelease?.integrationReleaseId ?? '', ready: server.state === 'ready',
-      })) };
+      workspacePin: inventory.workspace.pin.digest, runners: servers.map(server => {
+        const id = server.hostname;
+        const native = server.observedArtifactDigest;
+        const proxy = server.proxy?.imageDigest;
+        const releaseId = server.observedRelease?.integrationReleaseId;
+        if (server.state === 'ready' && native && proxy && releaseId) return { id, ready: true, native, proxy, releaseId };
+        return { id, ready: false, ...(native ? { native } : {}), ...(proxy ? { proxy } : {}), ...(releaseId ? { releaseId } : {}) };
+      }) };
   }
 
   async function operate(action: string) {

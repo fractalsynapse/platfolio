@@ -21,9 +21,11 @@ export const threeRunnerStatus = z.strictObject({
   operationId: z.string().min(1),
   activeGateway: z.string().min(1),
   phase: z.enum(['ready', 'applying', 'checking', 'blocked', 'rolled_back', 'queued']),
-  runners: z.array(z.strictObject({
-    id: z.string(), native: digest, proxy: digest, releaseId: z.string(), ready: z.boolean(),
-  })).length(3),
+  runners: z.array(z.discriminatedUnion('ready', [
+    z.strictObject({ id: z.string().min(1), ready: z.literal(true), native: digest, proxy: digest, releaseId: z.string().min(1) }),
+    z.strictObject({ id: z.string().min(1), ready: z.literal(false), native: digest.optional(), proxy: digest.optional(),
+      releaseId: z.string().min(1).optional() }),
+  ])).length(3),
 });
 
 export type ThreeRunnerStatus = z.infer<typeof threeRunnerStatus>;
