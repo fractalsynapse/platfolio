@@ -640,8 +640,46 @@ test('updater waits for active writes, restores the previous signed package and 
   lostReply = false;
   assert.equal(await convergeFleetRunner(original, assignment, updater), 'rolled_back');
   assert.equal(original.outcome, undefined);
+  assert.deepEqual(original.lastRollback, { assignmentId: assignment.id, attemptedVersion: next.release.version,
+    restoredVersion: previous.release.version, reason: 'candidate_health_failed' });
   assert.deepEqual(packageWrites, [next.release.bundleDigest, previous.release.bundleDigest]);
   assert.deepEqual(reports, ['draining', 'draining', 'applying', 'rolled_back', 'rolled_back']);
+});
+
+test('a restarted updater finishes the recorded recovery without reinstalling a failed candidate', async () => {
+  const { convergeFleetRunner, fleetUpdateToRun } = await import('../src/runner/fleet-update.ts');
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now);
+  assert.ok(assignment);
+  const installed = { release: previous.release, native: previous.native['debian-x86_64']! };
+  let journal: import('../src/runner/fleet-update.ts').FleetUpdaterState = { generation: assignment.generation - 1, installed };
+  let actual = installed.native.artifactDigest;
+  let interrupt = true;
+  const writes: string[] = [];
+  const updater = {
+    async activeWrites() { return false; },
+    async retain() {},
+    async install(pkg: Model['ServerRunnerNativePackage']) {
+      writes.push(pkg.artifactDigest);
+      actual = pkg.artifactDigest;
+      if (pkg.artifactDigest === assignment.nativePackage.artifactDigest) throw new Error('package manager exited');
+    },
+    async healthy(value: typeof installed) { return value.native.artifactDigest === actual; },
+    async save(value: typeof journal) {
+      if (value.outcome && interrupt) throw new Error('process stopped before saving the result');
+      journal = structuredClone(value);
+    },
+    async report() {},
+  };
+  await assert.rejects(convergeFleetRunner(journal, assignment, updater), /process stopped/);
+  assert.equal(journal.intent?.phase, 'restoring');
+  const retained = await fleetUpdateToRun(journal, async () => { throw new Error('issuer is unavailable'); });
+  assert.equal(retained?.id, assignment.id);
+  interrupt = false;
+  assert.equal(await convergeFleetRunner(journal, retained!, updater), 'rolled_back');
+  assert.deepEqual(writes, [assignment.nativePackage.artifactDigest, installed.native.artifactDigest]);
+  assert.equal(journal.lastRollback?.reason, 'native_install_failed');
 });
 
 test('a prepared update still needs issuer approval, while an acknowledged native write recovers offline', async () => {
