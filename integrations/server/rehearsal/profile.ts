@@ -9,7 +9,7 @@ export const threeRunnerProfile = z.strictObject({
   nodes: z.array(z.strictObject({ id: z.string().min(1), target: z.string().min(1), settings: z.record(z.string(), z.unknown()) })).length(3),
   baseline: pin,
   candidate: pin,
-  probe: z.strictObject({ url: z.url(), caFile: z.string().refine(isAbsolute), expectStatus: z.number().int().min(200).max(499),
+  probe: z.strictObject({ url: z.url(), dnsServer: z.ipv4().optional(), dnsPort: z.number().int().min(1).max(65535).optional(), caFile: z.string().refine(isAbsolute), expectStatus: z.number().int().min(200).max(499),
     bodyContains: z.string().min(1).max(200), intervalMs: z.number().int().min(100), deadlineMs: z.number().int().positive(),
     timeoutMs: z.number().int().positive(), maxOutageMs: z.number().int().min(0), sustainedMs: z.number().int().positive() }),
   cleanup: z.enum(['always', 'after_success']),

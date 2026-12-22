@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { Resolver } from 'node:dns/promises';
 import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { request } from 'node:https';
 import { join } from 'node:path';
@@ -32,7 +33,7 @@ async function driver(command: string) {
   // It resolves host parameters and credentials from isolated operator-controlled configuration.
   const result = await run(profile.driver.executable, [...profile.driver.args, command, file!], {
     timeout: profile.probe.deadlineMs, maxBuffer: 64 * 1024,
-  }).catch(() => { throw new Error('Local driver could not complete ' + command); });
+  }).catch(() => { throw new Error('Local driver could not complete ' + command + '. Check its diagnostics and ' + log); });
   return threeRunnerStatus.parse(JSON.parse(result.stdout));
 }
 
@@ -40,9 +41,16 @@ async function record(action: string, evidence: object) {
   await appendFile(log, JSON.stringify({ action, observedAt: new Date().toISOString(), evidence }) + '\n');
 }
 
-function probe() {
+const resolver = profile.probe.dnsServer ? new Resolver({ timeout: profile.probe.timeoutMs, tries: 1 }) : undefined;
+if (profile.probe.dnsPort) assert.ok(resolver, 'A DNS port requires a rehearsal DNS server.');
+if (resolver) resolver.setServers([profile.probe.dnsServer + ':' + (profile.probe.dnsPort ?? 53)]);
+
+async function probe() {
+  const addresses = await resolver?.resolve4(url.hostname);
+  if (addresses) assert.equal(addresses.length, 1, 'The rehearsal name must resolve to a single fleet address.');
+  const options = addresses ? { hostname: addresses[0], servername: url.hostname, headers: { host: url.host } } : {};
   return new Promise<{ status: number; leaf: string; matches: boolean }>((resolve, reject) => {
-    const req = request(url, { ca, timeout: profile.probe.timeoutMs, agent: false }, response => {
+    const req = request(url, { ...options, ca, timeout: profile.probe.timeoutMs, agent: false }, response => {
       let body = '';
       const peer = (response.socket as import('node:tls').TLSSocket).getPeerCertificate();
       response.setEncoding('utf8');
@@ -57,6 +65,13 @@ function probe() {
   });
 }
 
+await record('profile', {
+  targets: profile.nodes.map(({ id, target }) => ({ id, target })),
+  baseline: profile.baseline, candidate: profile.candidate,
+  probe: { url: url.href, intervalMs: profile.probe.intervalMs, timeoutMs: profile.probe.timeoutMs,
+    maxOutageMs: profile.probe.maxOutageMs, sustainedMs: profile.probe.sustainedMs, deadlineMs: profile.probe.deadlineMs },
+  cleanup: profile.cleanup,
+});
 let successful = false;
 let prepared = false;
 try {
@@ -65,6 +80,7 @@ try {
   const workspacePin = state.workspacePin;
   const first = await probe();
   assert.ok(first.status === profile.probe.expectStatus && first.matches && first.leaf, 'The baseline workspace must serve verified TLS and the known response.');
+  await record('baseline', { ...state, probe: first });
   let action = 'baseline';
   let lastSuccess = Date.now();
   let lastProbePassed = true;
@@ -131,6 +147,7 @@ try {
         assert.equal((await driver('observe')).activeGateway, takeover.activeGateway);
         await wait(profile.probe.intervalMs);
       } while (Date.now() < until);
+      await record('sustained_takeover', { gateway: takeover.activeGateway, durationMs: profile.probe.sustainedMs });
     }
     await step('restore_proxies', value => pins(value, profile.candidate));
     await step('rollback_without_candidate_source', value => pins(value, profile.baseline));

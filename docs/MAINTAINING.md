@@ -1130,6 +1130,39 @@ and outage budget while the driver operates. Drivers and local profiles must
 use disposable infrastructure and a real Platfolio spoke workload. Keep
 secrets in the driver's credential store.
 
+The [libvirt driver](../integrations/server/rehearsal/libvirt-driver.ts)
+uses three disposable Linux guests and the QEMU guest agent. Supply a private
+libvirt network with a reserved wildcard IPv4 address, guest agent access,
+one fresh disk per guest, and a resolver on that network that points the
+workspace suffix to the reserved address. Guests need systemd and access to
+their distro's Docker, Compose and Keepalived packages and the pinned Platfolio
+images. The driver checks the declared disk, network and guest address
+before contacting a guest. It uses a local test CA and the real retained,
+attested Platfolio spoke manifest.
+
+Prepare the profile from an operator-owned test directory. The setup JSON
+contains `fixture` with the directory, libvirt network and connection URI,
+bridge address, API port, workspace name, workload runner hostname, DNS suffix,
+floating IP and inventory path. Keep the workload on the standby that will
+retain its proxy during the two gateway pauses. Each `nodes` entry declares the guest domain, disk, hostname, address and
+native target. Set `probe` and `cleanup` as in the profile above. For a private
+resolver supply `probe.dnsServer` and the site's `/status` URL.
+
+```sh
+pnpm exec tsx integrations/server/rehearsal/prepare-libvirt.ts \
+  "$setup" "$attested_workspace" "$baseline_packages" "$candidate_packages" "$candidate_version"
+pnpm run runner:rehearse:three "$rehearsal_dir/profile.json"
+```
+
+The setup signs the four native targets with disposable local keys. The
+fixture supplies the candidate evidence to the local review store so it can
+exercise the real review, activation and native update without a GitHub build.
+Publication and hosted receipt verification have their own acceptance checks.
+The candidate intentionally loses access to its source only after the first
+upgrade verifies. Retain the task directory and driver log on failure.
+The driver closes the local hub and restores its proxy faults at cleanup, and
+leaves the disposable guests available for inspecting their journals.
+
 The focused routing test also checks a signed three-runner rollout and
 rollback with a local HTTPS workload fixture. The single-guest native test
 checks an actual package upgrade and downgrade. Use the full rehearsal to
