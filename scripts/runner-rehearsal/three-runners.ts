@@ -10,11 +10,12 @@ import { threeRunnerProfile, threeRunnerStatus, type RehearsalRelease, type Thre
 
 const run = promisify(execFile);
 const [file, option] = process.argv.slice(2);
-if (!file || option && !['--resume-upgrade', '--revocation-only'].includes(option)) {
-  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade or --revocation-only.');
+if (!file || option && !['--resume-upgrade', '--revocation-only', '--resume-revocation'].includes(option)) {
+  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade, --revocation-only, or --resume-revocation.');
 }
 const resuming = option === '--resume-upgrade';
-const revocationOnly = option === '--revocation-only';
+const resumeRevocation = option === '--resume-revocation';
+const revocationOnly = option === '--revocation-only' || resumeRevocation;
 const profile = threeRunnerProfile.parse(JSON.parse(await readFile(file, 'utf8')));
 assert.equal(new Set(profile.nodes.map(node => node.id)).size, 3, 'Each runner requires a distinct ID.');
 assert.notEqual(profile.baseline.releaseId, profile.candidate.releaseId, 'Use different immutable release pins.');
@@ -29,10 +30,16 @@ assert.equal(url.protocol, 'https:');
 assert.ok(!url.username && !url.password && !url.search && !url.hash, 'Use a credential-free workspace probe address.');
 const ca = await readFile(profile.probe.caFile);
 const log = join(profile.evidenceDir, 'observations.jsonl');
-if (resuming) {
+if (resuming || resumeRevocation) {
   const records = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
-  assert.ok(records.some(entry => entry.action === 'upgrade' && entry.evidence.status === profile.probe.expectStatus) &&
-    !records.some(entry => entry.action === 'upgrade' && entry.evidence.runners), 'Resume only an interrupted, still-active upgrade.');
+  if (resuming) {
+    assert.ok(records.some(entry => entry.action === 'upgrade' && entry.evidence.status === profile.probe.expectStatus) &&
+      !records.some(entry => entry.action === 'upgrade' && entry.evidence.runners), 'Resume only an interrupted, still-active upgrade.');
+  } else {
+    assert.ok(records.some(entry => entry.action === 'baseline' && entry.evidence.workspacePin) &&
+      !records.some(entry => ['revocation_requested', 'revoke_workload_route'].includes(entry.action)),
+      'Resume only a provisioned fixture before revocation.');
+  }
 } else {
   await mkdir(profile.evidenceDir, { mode: 0o700 });
   await writeFile(log, '', { mode: 0o600, flag: 'wx' });
@@ -85,9 +92,21 @@ await record('profile', {
 let successful = false;
 let prepared = false;
 try {
-  const state = await driver(resuming ? 'observe' : 'provision');
+  let state = await driver(resuming || resumeRevocation ? 'observe' : 'provision');
   prepared = true;
   const workspacePin = state.workspacePin;
+  const pins = (value: ThreeRunnerStatus, target: RehearsalRelease) => profile.nodes.every(node =>
+    value.runners.some(runner => runner.id === node.id && runner.ready && runner.native === target.native[node.target] &&
+      runner.proxy === target.proxy && runner.releaseId === target.releaseId));
+  if (!resuming) {
+    const deadline = Date.now() + profile.probe.deadlineMs;
+    while (!pins(state, profile.baseline) || !state.activeGateway) {
+      assert.ok(Date.now() < deadline, 'The baseline did not verify on all three runners.');
+      await wait(profile.probe.intervalMs);
+      state = await driver('observe');
+      assert.equal(state.workspacePin, workspacePin, 'Keep the same persisted baseline workload pin.');
+    }
+  }
   const first = await probe();
   assert.ok(first.status === profile.probe.expectStatus && first.matches && first.leaf, 'The baseline workspace must serve verified TLS and the known response.');
   await record(resuming ? 'resumed_after_probe_gap' : 'baseline', { ...state, probe: first });
@@ -127,9 +146,6 @@ try {
     }
   })().catch(error => { failure = error; });
   function assertTraffic() { if (failure) throw failure; }
-  const pins = (value: ThreeRunnerStatus, target: RehearsalRelease) => profile.nodes.every(node =>
-    value.runners.some(runner => runner.id === node.id && runner.ready && runner.native === target.native[node.target] &&
-      runner.proxy === target.proxy && runner.releaseId === target.releaseId));
   async function step(command: string, predicate: (value: ThreeRunnerStatus) => boolean, alreadyStarted = false) {
     action = command;
     lastProbePassed = false;
@@ -148,7 +164,6 @@ try {
     }
   }
   try {
-    if (!resuming) assert.ok(pins(state, profile.baseline), 'The baseline did not verify on all three runners.');
     if (!revocationOnly) {
       await step('upgrade', value => pins(value, profile.candidate), resuming);
       let oldGateway = (await driver('observe')).activeGateway;
@@ -174,6 +189,7 @@ try {
     const survivorsOwnGateway = (value: ThreeRunnerStatus) =>
       value.runners.filter(runner => runner.ready).length === 2 &&
       value.runners.some(runner => runner.ready && runner.id === value.activeGateway);
+    await record('revocation_requested', {});
     await step('revoke_workload_route', survivorsOwnGateway);
     const sustainedUntil = Date.now() + profile.probe.sustainedMs;
     do {
