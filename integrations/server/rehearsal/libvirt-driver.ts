@@ -109,10 +109,7 @@ if (action === 'provision') {
     const install = await guests.command(node, '/bin/sh', ['/run/platfolio-rehearsal/installer.sh'], 300_000);
     // The installer's diagnostics may contain registration material. Record only the exit status.
     assert.equal(install.code, 0, 'Reusable installer failed on ' + node.hostname);
-    if (fixture.privateCandidateBase) {
-      const trust = join(data, 'fixture-native-publishers.json');
-      await guests.copy(node, trust, '/etc/platfolio-server-runner/native-publishers.json', '0600');
-    } else {
+    if (!fixture.privateCandidateBase) {
       await guests.copy(node, join(data, 'native/candidate/server-native-publisher.txt'), '/etc/platfolio-server-runner/native-publisher.pub', '0600');
     }
     await guests.requireCommand(node, '/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
@@ -159,11 +156,6 @@ if (action === 'provision') {
         const installer = join(data, 'installer.sh');
         const fleet = await hub.fleet();
         await writeFile(installer, await hub.installer(fleet.revision), { mode: 0o600 });
-        if (fixture.privateCandidateBase) {
-          await writeFile(join(data, 'fixture-native-publishers.json'), JSON.stringify([{
-            releaseOrigin: fixture.privateCandidateBase, releaseKey: inventory.candidate.publisher,
-          }]), { mode: 0o600 });
-        }
         await Promise.all([
           writeFile(join(data, artifactProxyUnit + '.socket'), '[Socket]\nListenStream=127.0.0.2:443\n', { mode: 0o600 }),
           writeFile(join(data, artifactProxyUnit + '.service'), '[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd ' +

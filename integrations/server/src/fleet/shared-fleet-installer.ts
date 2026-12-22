@@ -10,7 +10,8 @@ import { renderDiscoveryRunnerInstaller } from '../runner/installer.ts';
 import { fleetInstallerFilename } from './installer-filename.ts';
 
 type Native = Model['ServerRunnerNativePackage'];
-type Distribution = { packages: Native[]; launcher: string; publisherKey: string };
+type Distribution = { packages: Native[]; launcher: string; publisherKey: string;
+  additionalPublishers?: Array<{ releaseOrigin: string; releaseKey: string }> };
 type Actor = { id: string; sessionDigest: string; email?: string };
 type Installer = Model['ServerRunnerDiscoveryInstallerBatch']['installers'][number];
 
@@ -32,7 +33,8 @@ function grantCredential(id: string, profile: Pick<Installer['profile'], 'scope'
 function render(download: SharedFleetDownload, credential: string, actor: Actor, issuer: KeyObject, distribution: Distribution, spec: SpecDocument, now: number) {
   return renderDiscoveryRunnerInstaller({ ...download.installer, enrollmentCredential: credential },
     spec, distribution.launcher, { issuer: download.installer.profile.issuer, issuerKey: runnerRawKey(issuer),
-      publisherKey: distribution.publisherKey, ...(actor.email ? { ownerEmail: actor.email } : {}) }, now);
+      publisherKey: distribution.publisherKey, additionalPublishers: distribution.additionalPublishers,
+      ...(actor.email ? { ownerEmail: actor.email } : {}) }, now);
 }
 
 export function prepareFleetDownload(managed: ManagedServerRunners, id: string, expectedRevision: number, requestKey: string,
@@ -121,5 +123,7 @@ export async function verifyFleetLauncher(packages: Native[], publishers: NonNul
   const [launcher, signature] = await Promise.all([read(first.launcher, 65536), read(first.launcher + '.sig', 64)]);
   if (signature.length !== 64 || runnerDigest(launcher) !== first.launcherDigest ||
       !verify(null, launcher, runnerPublicKey(publisher.key), signature)) return;
-  return { packages, launcher: launcher.toString('utf8'), publisherKey: publisher.key };
+  const additionalPublishers = publishers.filter(item => item !== publisher)
+    .map(item => ({ releaseOrigin: item.origin, releaseKey: item.key }));
+  return { packages, launcher: launcher.toString('utf8'), publisherKey: publisher.key, additionalPublishers };
 }

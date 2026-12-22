@@ -13,12 +13,15 @@ import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } f
 import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
 import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
+import { readNativeUpdateArtifact } from '../src/fleet/native-update-artifact.ts';
+import { verifiedRunnerUpdateBytes } from '../src/runner/fleet-update.ts';
+import { enrolledUpdateReader } from '../src/runner/http.ts';
 import {
   activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
-  readFleetRunnerProof, runnerDiscoveryPlatforms, runnerDocumentDigest, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
+  readFleetRunnerProof, runnerDigest, runnerDiscoveryPlatforms, runnerDocumentDigest, runnerRawKey, signFleetUpdate, verifyFleetUpdate, verifyRunnerProof,
   writeFleetRunnerProof, type RunnerSchemas as Model,
 } from '../src/fleet/server-runner-wire.ts';
 
@@ -97,6 +100,38 @@ test('an enrolled runner can read only the current native assignment and its rec
   assert.deepEqual(resolve(assignment.id, digest('2'), expires), next.native['debian-x86_64']);
   state.runners[runnerId]!.receipt.state = 'revoked';
   assert.equal(resolve(assignment.id, digest('2')), undefined);
+});
+
+test('the enrolled artifact reader binds both parts to the assignment and checks the publisher signature', async () => {
+  const runner = generateKeyPairSync('ed25519');
+  const publisher = generateKeyPairSync('ed25519');
+  const bytes = Buffer.from('reviewed native package fixture');
+  const signature = sign(null, bytes, publisher.privateKey);
+  const pkg = { ...next.native['debian-x86_64']!, artifactDigest: runnerDigest(bytes) };
+  const publishers = [{ id: pkg.publisherKeyId, origin: localhost, key: runnerRawKey(publisher.publicKey) }];
+  const binding = { fleetId: 'fleet', runnerId, bindingRevision: 1 };
+  const assignment = randomUUID();
+  const seen: string[] = [];
+  const keys = runnerRawKey(runner.publicKey);
+  const read = enrolledUpdateReader(localhost, binding, runner.privateKey, assignment, async (input, options) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, localhost);
+    assert.equal(options?.redirect, 'error');
+    assert.match(url.pathname, new RegExp('/updates/' + assignment + '/artifacts/sha256%3A[0-9a-f]{64}/'));
+    const token = new Headers(options?.headers).get('authorization')!.slice('Bearer '.length);
+    const proof = readFleetRunnerProof(token, { method: 'GET', path: url.pathname, body: '' },
+      binding.fleetId, binding.runnerId, localhost, Date.now());
+    assert.ok(proof && verifyRunnerProof(proof, keys));
+    const part = url.pathname.split('/').at(-1);
+    seen.push(part!);
+    return new Response(new Uint8Array(part === 'signature' ? signature : bytes));
+  });
+  assert.deepEqual(await verifiedRunnerUpdateBytes(pkg, publishers, read), bytes);
+  assert.deepEqual(seen.sort(), ['package', 'signature']);
+  await assert.rejects(verifiedRunnerUpdateBytes(pkg, publishers, async (_pkg, part) => part === 'signature' ? Buffer.alloc(64) : bytes),
+    /failed verification/);
+  await assert.rejects(readNativeUpdateArtifact(pkg, 'package', publishers, async () => new Response('different bytes')),
+    /digest does not match/);
 });
 
 test('floating ingress preserves one DNS target across ownership epochs and protects gateway updates', async t => {
