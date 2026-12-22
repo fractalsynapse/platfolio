@@ -33,7 +33,8 @@ function grantCredential(id: string, profile: Pick<Installer['profile'], 'scope'
 function render(download: SharedFleetDownload, credential: string, actor: Actor, issuer: KeyObject, distribution: Distribution, spec: SpecDocument, now: number) {
   return renderDiscoveryRunnerInstaller({ ...download.installer, enrollmentCredential: credential },
     spec, distribution.launcher, { issuer: download.installer.profile.issuer, issuerKey: runnerRawKey(issuer),
-      publisherKey: distribution.publisherKey, additionalPublishers: distribution.additionalPublishers,
+      publisherKey: distribution.publisherKey,
+      ...(distribution.additionalPublishers ? { additionalPublishers: distribution.additionalPublishers } : {}),
       ...(actor.email ? { ownerEmail: actor.email } : {}) }, now);
 }
 
