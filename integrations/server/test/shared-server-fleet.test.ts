@@ -890,7 +890,19 @@ test('the fleet attests only the current approved host address and withdraws rev
     host: fleetAppHostname(spoke, recipe.appId, 'staging', state.runners[runnerId]!.target.workspaceDomain),
     backend: peer.endpoint, placementId: claim.body.placementId,
   }]);
-  state.runners[runnerId]!.receipt.state = 'revoked';
+  const receipt = state.runners[runnerId]!.receipt;
+  receipt.state = 'checking';
+  assert.deepEqual(fleetPeerConfiguration(fleet, state, other, instant), remote);
+
+  const replacedBinding = structuredClone(state);
+  replacedBinding.runners[runnerId]!.receipt.bindingRevision = 2;
+  assert.deepEqual(fleetPeerConfiguration(structuredClone(fleet), replacedBinding, other, instant)?.entries, []);
+
+  const releasedFleet = structuredClone(fleet);
+  releasedFleet.placements['app-placement']!.released = true;
+  assert.deepEqual(fleetPeerConfiguration(releasedFleet, state, other, instant)?.entries, []);
+
+  receipt.state = 'revoked';
   assert.equal(fleetPeerConfiguration(fleet, state, runnerId, instant), undefined);
   const nextRoutes = fleetPeerConfiguration(fleet, state, other, instant);
   assert.equal(nextRoutes?.revision, (routes?.revision ?? 0) + 1);

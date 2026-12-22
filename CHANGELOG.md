@@ -5,6 +5,16 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Server fleet routing during upgrades
+
+Verified workspace and app routes stay active while an approved runner checks
+readiness. Revoking its binding still withdraws the routes.
+
+### Added — Local Server runner rehearsals
+
+Maintainers can exercise fleet HTTPS routing changes in Docker and test a native
+upgrade on an older Xeon CPU model in a disposable VM before publishing.
+
 ### Fixed — Server workspace launches and diagnostics
 
 Cold workspace launches use quiet image pulls. The runner CLI shows the deployment
