@@ -138,7 +138,7 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
     assert.equal(projectFleetServer(fleet, managed, runner.id, now)?.state, 'ready');
   }
 
-  let active: Model['SharedServerFleetRouteConfiguration'] | undefined;
+  const active = new Map<string, Model['SharedServerFleetRouteConfiguration']>();
   return (state: 'ready' | 'applying' | 'checking' | 'updated' | 'rolled_back' | 'revoked') => {
     const receipt = managed.runners[backend.id]!.receipt;
     if (state === 'applying') {
@@ -163,14 +163,17 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
       }
       assert.equal(projectFleetServer(fleet, managed, backend.id, now)?.state, state);
     }
-    const configuration = fleetPeerConfiguration(fleet, managed, gateway.id, now);
-    assert.ok(configuration?.workspaceIngress?.floating, 'Expected signed floating gateway configuration');
-    const accepted = acceptFleetRoutes(spec, signFleetRoutes(configuration, privateKey), {
-      fleetId: fleet.id, runnerId: gateway.id, issuerKey: runnerRawKey(privateKey), domain: runnerDomain(gateway.name),
-      ...(active ? { active } : {}),
+    return runners.slice(0, 2).map(recipient => {
+      const configuration = fleetPeerConfiguration(fleet, managed, recipient.id, now);
+      assert.ok(configuration?.workspaceIngress?.floating, 'Expected signed floating gateway configuration');
+      const previous = active.get(recipient.id);
+      const accepted = acceptFleetRoutes(spec, signFleetRoutes(configuration, privateKey), {
+        fleetId: fleet.id, runnerId: recipient.id, issuerKey: runnerRawKey(privateKey), domain: runnerDomain(recipient.name),
+        ...(previous ? { active: previous } : {}),
+      });
+      assert.ok(accepted, 'The gateway must accept the signed route revision');
+      active.set(recipient.id, accepted.configuration);
+      return accepted.remote;
     });
-    assert.ok(accepted, 'The gateway must accept the signed route revision');
-    active = accepted.configuration;
-    return accepted.remote;
   };
 }

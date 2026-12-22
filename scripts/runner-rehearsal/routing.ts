@@ -57,7 +57,7 @@ const scratch = await mkdtemp(join(tmpdir(), 'platfolio-runner-routing-'));
 const network = 'platfolio-runner-test-' + randomUUID();
 const created: string[] = [];
 let networkCreated = false;
-const checks: { phase: string; gateway: number[]; backend: number[] }[] = [];
+const checks: { phase: string; gateways: number[][]; backend: number[] }[] = [];
 try {
   docker('network', 'create', network);
   networkCreated = true;
@@ -68,10 +68,14 @@ try {
     prepareRunner('backend', networkAddress(subnet, 22), join(scratch, 'backend')),
   ]);
   const runners = [cp1, cp2, cp3] as const;
-  const [gateway, , backend] = runners;
+  const [gateway, standby, backend] = runners;
+  const gateways = [gateway, standby];
   const publicCertificate = await certificate(gateway.directory, workspaceCertificate, '*.' + fleetDomain);
-  for (const ext of ['pem', 'key']) {
-    await copyFile(join(gateway.directory, workspaceCertificate + '.' + ext), join(backend.directory, workspaceCertificate + '.' + ext));
+  for (const recipient of [standby, backend]) {
+    for (const ext of ['pem', 'key']) {
+      const filename = workspaceCertificate + '.' + ext;
+      await copyFile(join(gateway.directory, filename), join(recipient.directory, filename));
+    }
   }
   const ca = publicCertificate.toString();
   const spec = loadSpec(await readFile(new URL('../../docs/openapi.yaml', import.meta.url), 'utf8'));
@@ -80,7 +84,7 @@ try {
   const hosts = Object.values(origins).map(origin => new URL(origin).hostname);
   const expected = hosts.map(host => host === registryHost ? 401 : 200);
   const target = { domain: fleetDomain, role: 'gateway', certificateId: workspaceCertificate } as const;
-  const peer = (address: string, remote: ReturnType<typeof project>) =>
+  const peer = (address: string, remote: ReturnType<typeof project>[number]) =>
     ({ address, port: fleetPeerPort, certificateId: peerCertificate, clients, remote });
   const uid = process.getuid!();
   const gid = process.getgid!();
@@ -109,16 +113,19 @@ try {
   } } } };
   await writeFile(join(backend.directory, 'active.json'), JSON.stringify(backendConfig));
   const direct = proxy('backend', backend.address, backend.directory);
-  function gatewayConfig(state: Parameters<typeof project>[0]) {
-    return renderProxyConfiguration(gateway.address, proxyPort, runnerDomain(gateway.name), [],
-      workspaceCertificate, peer(gateway.address, project(state)), target);
+  function gatewayConfig(recipient: typeof gateway, routes: ReturnType<typeof project>[number]) {
+    return renderProxyConfiguration(recipient.address, proxyPort, runnerDomain(recipient.name), [],
+      workspaceCertificate, peer(recipient.address, routes), target);
   }
-  await writeFile(join(gateway.directory, 'active.json'), JSON.stringify(gatewayConfig('ready')));
-  const shared = proxy('gateway', gateway.address, gateway.directory);
+  const initial = project('ready');
+  const listeners = await Promise.all(gateways.map(async (recipient, index) => {
+    await writeFile(join(recipient.directory, 'active.json'), JSON.stringify(gatewayConfig(recipient, initial[index]!)));
+    return proxy(recipient.name, recipient.address, recipient.directory);
+  }));
   const responses = (port: number) => Promise.all(hosts.map(host => probe(host, port, ca)));
   for (let attempt = 0; ; attempt++) {
     try {
-      assert.deepEqual(await responses(shared.port), expected);
+      for (const { port } of listeners) assert.deepEqual(await responses(port), expected);
       break;
     } catch (error) {
       if (attempt === 25) throw error;
@@ -127,10 +134,14 @@ try {
   }
   async function check(phase: string, state: Parameters<typeof project>[0], reload = true) {
     if (reload) {
-      await writeFile(join(gateway.directory, 'candidate.json'), JSON.stringify(gatewayConfig(state)));
-      docker('exec', shared.container, 'caddy', 'reload', '--address', 'unix//run/caddy/admin.sock', '--config', '/source/candidate.json');
+      const routes = project(state);
+      for (const [index, { container }] of listeners.entries()) {
+        const recipient = gateways[index]!;
+        await writeFile(join(recipient.directory, 'candidate.json'), JSON.stringify(gatewayConfig(recipient, routes[index]!)));
+        docker('exec', container, 'caddy', 'reload', '--address', 'unix//run/caddy/admin.sock', '--config', '/source/candidate.json');
+      }
     }
-    const result = { phase, gateway: await responses(shared.port), backend: await responses(direct.port) };
+    const result = { phase, gateways: await Promise.all(listeners.map(({ port }) => responses(port))), backend: await responses(direct.port) };
     checks.push(result);
     console.log(JSON.stringify(result));
   }
@@ -140,15 +151,21 @@ try {
   await check('native update applying', 'applying');
   await check('backend checking after restart', 'checking');
   await check('three signed candidate assignments verified', 'updated');
+  docker('pause', listeners[0]!.container);
+  try {
+    assert.deepEqual(await responses(listeners[1]!.port), expected, 'The standby must keep verified TLS while the active proxy is unavailable');
+  } finally {
+    docker('unpause', listeners[0]!.container);
+  }
   await check('three signed rollback assignments verified', 'rolled_back');
   await check('backend access revoked', 'revoked');
   const revocation = checks.at(-1)!;
   for (const phase of checks) {
     assert.deepEqual(phase.backend, expected, 'Backend HTTPS must remain healthy during ' + phase.phase);
   }
-  assert.deepEqual(revocation.gateway, hosts.map(() => 404), 'Revoking the binding must remove its routes');
+  for (const results of revocation.gateways) assert.deepEqual(results, hosts.map(() => 404), 'Revoking the binding must remove its routes');
   for (const phase of checks.slice(0, -1)) {
-    assert.deepEqual(phase.gateway, expected, 'The workspace must stay reachable during ' + phase.phase);
+    for (const results of phase.gateways) assert.deepEqual(results, expected, 'The workspace must stay reachable during ' + phase.phase);
   }
   console.log('PASS: Workspace HTTPS stayed reachable throughout the rollout. Revoked routes disappeared.');
 } catch (error) {
