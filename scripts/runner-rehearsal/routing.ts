@@ -33,8 +33,9 @@ async function certificate(directory: string, filename: string, hostname: string
 
 function probe(host: string, port: number, ca: string): Promise<number> {
   return new Promise((resolve, reject) => {
+    // Each probe verifies the listener after reload with a fresh TLS handshake.
     const connection = request({ host: '127.0.0.1', port, servername: host, ca, headers: { host },
-      timeout: 2500, path: '/status' }, response => {
+      agent: false, timeout: 2500, path: '/status' }, response => {
       response.resume();
       resolve(response.statusCode ?? 0);
     });
@@ -58,6 +59,7 @@ const network = 'platfolio-runner-test-' + randomUUID();
 const created: string[] = [];
 let networkCreated = false;
 const checks: { phase: string; gateways: number[][]; backend: number[] }[] = [];
+let currentPhase = 'establish initial TLS';
 try {
   docker('network', 'create', network);
   networkCreated = true;
@@ -133,6 +135,7 @@ try {
     }
   }
   async function check(phase: string, state: Parameters<typeof project>[0], reload = true) {
+    currentPhase = phase;
     if (reload) {
       const routes = project(state);
       for (const [index, { container }] of listeners.entries()) {
@@ -169,6 +172,12 @@ try {
   }
   console.log('PASS: Workspace HTTPS stayed reachable throughout the rollout. Revoked routes disappeared.');
 } catch (error) {
+  if (process.env.GITHUB_ACTIONS === 'true' && error instanceof Error) {
+    // This fixture uses generated keys and local containers. Keep a bounded,
+    // structured failure visible without retrieving Actions job logs.
+    const message = (currentPhase + ': ' + error.message).slice(0, 1500).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error('::error title=Server gateway rehearsal::' + message);
+  }
   if (checks.length < 5) {
     for (const container of created) dockerDiagnostic('logs', '--tail', '16', container);
   }

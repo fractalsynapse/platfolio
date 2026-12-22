@@ -243,8 +243,10 @@ jobs:
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.5.0
-      - name: Verify candidate rollout and rollback behavior
-        run: pnpm run runner:check && pnpm run runner:rehearse
+      - name: Verify Server runner contracts
+        run: pnpm run runner:check
+      - name: Verify Server gateway routing and rollback
+        run: pnpm run runner:rehearse
       - name: Prepare native packaging dependencies
         run: sudo apt-get update -qq && sudo apt-get install -y rpm
       - name: Pack and sign candidate

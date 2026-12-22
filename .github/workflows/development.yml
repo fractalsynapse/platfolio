@@ -24,3 +24,46 @@ jobs:
       - uses: ./.github/actions/platfolio-tests
         with:
           suite: development
+
+  server-candidate-checks:
+    name: Server candidate checks
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Check whether this pull request changes the Server candidate lane
+        id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- integrations/server/ scripts/runner-rehearsal/ .github/workflows/integration.yml .github/workflows/development.yml; then
+            echo 'server=false' >> "$GITHUB_OUTPUT"
+          else
+            echo 'server=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v7
+        if: steps.scope.outputs.server == 'true'
+        with:
+          node-version-file: .nvmrc
+      - if: steps.scope.outputs.server == 'true'
+        run: corepack enable && pnpm install --frozen-lockfile
+      - uses: oven-sh/setup-bun@v2
+        if: steps.scope.outputs.server == 'true'
+        with:
+          bun-version: 1.5.0
+      - name: Verify Server runner contracts
+        if: steps.scope.outputs.server == 'true'
+        run: |
+          set -o pipefail
+          if ! pnpm run runner:check | tee "$RUNNER_TEMP/server-runner-check.txt"; then
+            sed -n 's/^✖ //p' "$RUNNER_TEMP/server-runner-check.txt" |
+              head -n 15 | sed 's/%/%25/g; s/^/::error title=Server runner test::/'
+            exit 1
+          fi
+      - name: Verify Server gateway routing and rollback
+        if: steps.scope.outputs.server == 'true'
+        run: pnpm run runner:rehearse
