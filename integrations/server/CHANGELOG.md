@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### 0.13.17
+
+- Adds private browser owner setup and reviewed fleet DNS readback for Server workspaces.
+- Downloads assigned updates with the enrolled runner's identity and keeps verified private routes during an upgrade.
+
 - Preserve the reviewed gateway quorum and remove the revoked runner from peer trust so two authorized runners can keep serving the floating address.
 
 ## 0.13.16
