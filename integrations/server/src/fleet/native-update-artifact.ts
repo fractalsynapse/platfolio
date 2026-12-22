@@ -55,7 +55,9 @@ export async function stageNativeUpdateArtifact(pkg: RunnerSchemas['ServerRunner
       const { size } = await file.stat();
       if (!digest || part === 'signature' && size !== nativeUpdateSize.signature) throw new Error('The native runner artifact is incomplete');
       if (part === 'package' && digest !== pkg.artifactDigest) throw new Error('The native update digest does not match');
-      return { size, stream: () => Readable.toWeb(file.createReadStream({ start: 0 })) as ReadableStream<Uint8Array>,
+      return { size, stream: () => Readable.toWeb(file.createReadStream({ start: 0 }), {
+        strategy: { highWaterMark: 64 * 1024, size: (chunk: Uint8Array) => chunk.byteLength },
+      }) as ReadableStream<Uint8Array>,
         close: () => file.close() };
     } catch (error) {
       await file.close();
