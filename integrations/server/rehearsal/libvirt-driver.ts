@@ -66,7 +66,7 @@ if (action === 'provision') {
   const candidate = profile.candidate;
   const paused = new Map<typeof nodes[number], string>();
   let operationId = '';
-  let gateway = '';
+  let gateway: string | null = null;
   let phase: ThreeRunnerStatus['phase'] = 'checking';
   let desired = baseline.releaseId;
 
@@ -121,7 +121,7 @@ if (action === 'provision') {
     const fleet = await hub.fleet();
     const activeId = fleet.workspaceIngress?.failover?.activeRunnerId;
     const active = fleet.servers.find(server => server.id === activeId);
-    if (active) gateway = active.hostname;
+    gateway = active?.hostname ?? null;
     const servers = fleet.servers;
     if (servers.some(server => server.state === 'blocked')) phase = 'blocked';
     else if (servers.some(server => server.state === 'rolled_back')) phase = 'rolled_back';

@@ -10,10 +10,11 @@ import { threeRunnerProfile, threeRunnerStatus, type RehearsalRelease, type Thre
 
 const run = promisify(execFile);
 const [file, option] = process.argv.slice(2);
-if (!file || option && option !== '--resume-upgrade') {
-  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade.');
+if (!file || option && !['--resume-upgrade', '--revocation-only'].includes(option)) {
+  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade or --revocation-only.');
 }
 const resuming = option === '--resume-upgrade';
+const revocationOnly = option === '--revocation-only';
 const profile = threeRunnerProfile.parse(JSON.parse(await readFile(file, 'utf8')));
 assert.equal(new Set(profile.nodes.map(node => node.id)).size, 3, 'Each runner requires a distinct ID.');
 assert.notEqual(profile.baseline.releaseId, profile.candidate.releaseId, 'Use different immutable release pins.');
@@ -95,6 +96,7 @@ try {
   let lastProbePassed = true;
   let failure: unknown;
   let observedOutage = false;
+  let revokedRouteVerified = false;
   let measuring = true;
   const traffic = (async () => {
     while (measuring) {
@@ -109,10 +111,12 @@ try {
         if (observedOutage) {
           assert.ok(now - lastSuccess <= profile.probe.maxOutageMs, 'The shared endpoint exceeded the configured outage budget.');
         }
+        if (expected === 404) revokedRouteVerified = true;
         lastSuccess = now;
         observedOutage = false;
-      } else if (expected !== 404) {
-        assert.notEqual(result?.status, 404, 'A live workspace route unexpectedly disappeared.');
+      } else if (expected !== 404 || revokedRouteVerified || !result) {
+        if (expected !== 404) assert.notEqual(result?.status, 404, 'A live workspace route unexpectedly disappeared.');
+        if (revokedRouteVerified && result) assert.equal(result.status, 404, 'The revoked route unexpectedly reappeared.');
         observedOutage = true;
         assert.ok(now - lastSuccess <= profile.probe.maxOutageMs, 'The shared endpoint exceeded the configured outage budget.');
       }
@@ -144,28 +148,43 @@ try {
   try {
     if (!resuming) assert.ok(pins(state, profile.baseline), 'The baseline did not verify on all three runners.');
     await step('upgrade', value => pins(value, profile.candidate), resuming);
-    let oldGateway = (await driver('observe')).activeGateway;
-    const paused = new Set<string>();
-    for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
-      paused.add(oldGateway);
-      const takeover = await step(fault, value => !paused.has(value.activeGateway));
-      oldGateway = takeover.activeGateway;
-      const until = Date.now() + profile.probe.sustainedMs;
-      do {
-        assertTraffic();
-        assert.equal((await driver('observe')).activeGateway, takeover.activeGateway);
-        await wait(profile.probe.intervalMs);
-      } while (Date.now() < until);
-      await record('sustained_takeover', { gateway: takeover.activeGateway, durationMs: profile.probe.sustainedMs });
+    if (!revocationOnly) {
+      let oldGateway = (await driver('observe')).activeGateway;
+      const paused = new Set<string>();
+      for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
+        assert.ok(oldGateway, 'The fleet needs a verified gateway before pausing its proxy.');
+        paused.add(oldGateway);
+        const takeover = await step(fault, value => value.activeGateway && !paused.has(value.activeGateway));
+        oldGateway = takeover.activeGateway;
+        const until = Date.now() + profile.probe.sustainedMs;
+        do {
+          assertTraffic();
+          assert.equal((await driver('observe')).activeGateway, takeover.activeGateway);
+          await wait(profile.probe.intervalMs);
+        } while (Date.now() < until);
+        await record('sustained_takeover', { gateway: takeover.activeGateway, durationMs: profile.probe.sustainedMs });
+      }
+      await step('restore_proxies', value => pins(value, profile.candidate));
+      await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
+      await step('fail_next_assignment', value => value.phase === 'blocked' || value.phase === 'rolled_back');
+      await step('recover_baseline', value => pins(value, profile.baseline));
     }
-    await step('restore_proxies', value => pins(value, profile.candidate));
-    await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
-    await step('fail_next_assignment', value => value.phase === 'blocked' || value.phase === 'rolled_back');
-    await step('recover_baseline', value => pins(value, profile.baseline));
-    await step('revoke_workload_route', () => true);
+    const survivorsOwnGateway = (value: ThreeRunnerStatus) =>
+      value.runners.filter(runner => runner.ready).length === 2 &&
+      value.runners.some(runner => runner.ready && runner.id === value.activeGateway);
+    await step('revoke_workload_route', survivorsOwnGateway);
+    const sustainedUntil = Date.now() + profile.probe.sustainedMs;
+    do {
+      assertTraffic();
+      assert.ok(survivorsOwnGateway(await driver('observe')), 'The two remaining runners must retain a verified gateway.');
+      await wait(profile.probe.intervalMs);
+    } while (Date.now() < sustainedUntil);
+    assert.ok(lastProbePassed, 'The shared endpoint must return verified HTTPS 404 after revocation.');
+    await record('sustained_revocation', { durationMs: profile.probe.sustainedMs, leaf: first.leaf });
     assertTraffic();
     successful = true;
-    console.log('Three-runner upgrade, two gateway takeovers, rollback and route revocation verified.');
+    console.log(revocationOnly ? 'Three-runner upgrade and sustained route revocation verified.' :
+      'Three-runner upgrade, two gateway takeovers, rollback and sustained route revocation verified.');
   } finally {
     measuring = false;
     await traffic;

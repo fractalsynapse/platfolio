@@ -1107,7 +1107,9 @@ local operator-controlled transition before their first candidate assignment.
 The hub cannot install a trust grant on a host.
 
 Use `pnpm run runner:rehearse:three /path/to/local-profile.json` for the full
-scenario. The profile supplies an absolute driver executable and argument
+scenario. Add `--revocation-only` to rehearse the signed upgrade and check
+that the same TLS endpoint serves a sustained 404 after revoking a member.
+The profile supplies an absolute driver executable and argument
 list, a driver-owned fixture object, three distinct runner IDs and native
 targets, exact baseline and candidate release/native/proxy digests, an HTTPS
 probe URL and trust file, responsiveness thresholds, a new evidence

@@ -26,8 +26,8 @@ export async function gatewayTools(address: string) {
 
 export function renderGatewayVrrp({ directory, network, peers, router, priority, address }: Election) {
   if (!/^\/[A-Za-z0-9/_-]+$/.test(directory) || !/^[A-Za-z0-9_.-]{1,15}$/.test(network.name) ||
-      !sameIngressSubnet(network.address, address, network.prefixLength) || peers.length !== 2 ||
-      new Set([network.address, address, ...peers]).size !== 4 ||
+      !sameIngressSubnet(network.address, address, network.prefixLength) || (peers.length < 1 || peers.length > 2) ||
+      new Set([network.address, address, ...peers]).size !== peers.length + 2 ||
       peers.some(peer => !sameIngressSubnet(network.address, peer, network.prefixLength)) ||
       !Number.isInteger(router) || router < 1 || router > 255 || !Number.isInteger(priority) || priority < 1 || priority > 254) {
     throw new Error('Review three distinct gateway peers and the reserved shared-network address.');

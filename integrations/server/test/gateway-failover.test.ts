@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { gatewayQuorumMembership } from '../src/runner/gateway-quorum.ts';
 import { gatewayLease } from '../src/runner/gateway-lease.ts';
 import { renderGatewayVrrp } from '../src/runner/gateway-vrrp.ts';
 import { ingressInterface } from '../src/runner/ingress-network.ts';
@@ -23,8 +24,23 @@ test('three gateway candidates use only the verified shared LAN for VRRP', () =>
   assert.match(rendered, /nopreempt/);
   assert.match(rendered, /no_virtual_ipaddress/);
   assert.doesNotMatch(rendered, /10\.21\.0\.99/);
+  assert.match(renderGatewayVrrp({ ...plan, peers: ['10.21.0.6'] }), /unicast_peer \{\n    10\.21\.0\.6\n/);
+  assert.throws(() => renderGatewayVrrp({ ...plan, peers: [] }));
   assert.throws(() => renderGatewayVrrp({ ...plan, peers: ['10.21.0.6', '10.22.0.7'] }));
   assert.throws(() => renderGatewayVrrp({ ...plan, network: { ...lan, name: 'lan0\nnotify' } }));
+});
+
+test('a retained Raft membership must match all three reviewed bindings and LAN addresses', () => {
+  const floating = { address: '10.21.0.99', prefixLength: 24, members:
+    ['a', 'b', 'c'].map(runnerId => ({ runnerId, bindingRevision: 1 })) };
+  const cluster = 'a=https://10.21.0.5:42380,b=https://10.21.0.6:42380,c=https://10.21.0.7:42380';
+  assert.deepEqual(gatewayQuorumMembership(floating, cluster)?.map(member => member.address),
+    ['10.21.0.5', '10.21.0.6', '10.21.0.7']);
+  assert.equal(gatewayQuorumMembership(floating, cluster.split(',').slice(0, 2).join(',')), undefined);
+  assert.equal(gatewayQuorumMembership(floating, cluster.replace('c=', 'd=')), undefined);
+  assert.equal(gatewayQuorumMembership(floating, cluster.replace('0.7', '0.5')), undefined);
+  assert.equal(gatewayQuorumMembership(floating, cluster.replace('0.7', '0.99')), undefined);
+  assert.equal(gatewayQuorumMembership(floating, cluster.replace('0.7', '1.7')), undefined);
 });
 
 test('a rival cannot enter the gateway epoch before the preceding lease expires', async () => {
