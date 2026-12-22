@@ -153,13 +153,14 @@ export async function updateFleetRunner(spec: SpecDocument) {
         const cli = await execute('/usr/bin/platfolio', ['--version'], { timeout: 10_000 });
         if (cli.stdout.trim() !== 'platfolio ' + installed.release.version) return false;
       }
-      await execute(systemctl, ['is-active', ...services], { timeout: 10_000 });
-      // systemd starts the socket before the engine has restored and validated the independent proxy.
+      // Restart and proxy readback converge independently. Give the candidate
+      // the existing readiness window if a service is still starting.
       const deadline = Date.now() + 90_000;
       do {
         const observation = await engineRequest('/proxy')
           .then(value => JSON.parse(value) as Model['SharedServerFleetProxyObservation'], () => undefined);
-        if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest) return true;
+        if (observation?.state === 'verified' && observation.imageDigest === installed.release.proxyDigest &&
+            await execute(systemctl, ['is-active', ...services], { timeout: 5000 }).then(() => true, () => false)) return true;
         await wait(1000);
       } while (Date.now() < deadline);
       return false;

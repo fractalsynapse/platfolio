@@ -51,6 +51,15 @@ function remainingAddressLifetime(grant: Grant, now = performance.now()) {
   return Math.min(maximumAddressLifetime, Math.floor((grant.deadline - now - 1000) / 1000));
 }
 
+export async function verifyGatewayAddressAbsent(network: Network, address: string) {
+  const ip = await executable('ip');
+  if (!ip) return false;
+  const result = await execute(ip, ['-j', 'address', 'show', 'dev', network.name], { timeout: 800 });
+  const entries: unknown = JSON.parse(result.stdout);
+  return Array.isArray(entries) && entries.length === 1 && Array.isArray(entries[0]?.addr_info) &&
+    entries[0].addr_info.every((record: { local?: string }) => record.local !== address);
+}
+
 export async function openGatewayVrrp(settings: Election) {
   const { directory, network, address } = settings;
   const addr = address + '/' + network.prefixLength;
@@ -162,6 +171,7 @@ export async function openGatewayVrrp(settings: Election) {
       return true;
     },
     holdsAddress: () => installed && performance.now() < addressExpires,
+    verifyAddressAbsent: () => verifyGatewayAddressAbsent(network, address),
     remove,
     async close() {
       closed = true;

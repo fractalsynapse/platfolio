@@ -25,7 +25,8 @@ export function localGatewayFailover(onAddressChange: () => void) {
   const certificates = gatewayCertificates();
   let target: { routes: Routes; workspace: Workspace; floating: Floating; identity: GatewayIdentity; material?: Material } | undefined;
   let election: Election | undefined;
-  let inFlight = false, generation = 0;
+  let inFlight: Promise<void> | undefined;
+  let generation = 0;
   let starting: Promise<void> | undefined;
   let address: string | undefined;
   let latest: Evidence | undefined;
@@ -92,10 +93,8 @@ export function localGatewayFailover(onAddressChange: () => void) {
     election = next;
   }
 
-  async function tick() {
-    if (inFlight || !target) return;
-    inFlight = true;
-    const current = target, currentElection = election, version = generation;
+  async function tick(current: NonNullable<typeof target>) {
+    const currentElection = election, version = generation;
     const isCurrent = () => version === generation && current === target && currentElection === election;
     const { workspace, floating, routes, identity, material } = current;
     const leafDigest = material ? runnerDigest(new X509Certificate(material.cert).raw) : undefined;
@@ -120,7 +119,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
         }
         return;
       }
-      const grant = await currentElection.lease().then(value => ({ value }), () => undefined);
+      const grant = await currentElection.lease.acquire().then(value => ({ value }), () => undefined);
       if (!isCurrent()) return;
       if (grant?.value && await currentElection.vrrp.claim(grant.value)) {
         currentElection.epoch = grant.value.epoch;
@@ -166,14 +165,39 @@ export function localGatewayFailover(onAddressChange: () => void) {
         latest = sample;
         lastSample = Date.now();
       }
-      inFlight = false;
     }
   }
 
   // The engine sets this only after a VIP listener has passed local HTTPS.
   let vipProxyReady = false;
-  const timer = setInterval(() => void tick(), 1000);
+  const timer = setInterval(() => {
+    if (inFlight || !target) return;
+    inFlight = tick(target).finally(() => { inFlight = undefined; });
+  }, 1000);
   timer.unref();
+
+  async function withdraw(stopQuorum = true) {
+    if (!target) return;
+    generation++;
+    target = undefined;
+    latest = undefined;
+    proxyVersion = undefined;
+    vipProxyReady = false;
+    const retiring = election;
+    election = undefined;
+    certificates.close();
+    await retiring?.vrrp.close();
+    setAddress(undefined);
+    await starting;
+    await inFlight;
+    // A successor can claim immediately after confirmed removal. If any
+    // readback fails, the existing lease expiration still fences the address.
+    if (retiring && await retiring.vrrp.verifyAddressAbsent().catch(() => false)) {
+      const released = await retiring.lease.release().catch(() => false);
+      if (released) console.info('Released the Server gateway lease after verifying that the local address was absent.');
+    }
+    if (stopQuorum) await stopGatewayQuorum().catch(() => undefined);
+  }
 
   return {
     async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity) {
@@ -204,19 +228,11 @@ export function localGatewayFailover(onAddressChange: () => void) {
     },
     address: () => address,
     observation: () => Date.now() - lastSample < 5000 ? latest : undefined,
-    async withdraw() {
-      if (!target) return;
-      generation++;
-      target = undefined;
-      latest = undefined;
-      proxyVersion = undefined;
-      vipProxyReady = false;
-      certificates.close();
-      await election?.vrrp.close();
-      election = undefined;
-      setAddress(undefined);
-      await starting;
-      await stopGatewayQuorum().catch(() => undefined);
+    withdraw,
+    async shutdown() {
+      clearInterval(timer);
+      // A planned service replacement keeps this host's Raft voter available.
+      await withdraw(false);
     },
   };
 }

@@ -14,13 +14,23 @@ type Reply = {
 type Grant = { deadline: number; epoch: number };
 type Request = (path: string, body: object) => Promise<unknown>;
 
+/** The legacy controller's exact last ownership epoch is its etcd create revision. */
+export async function releaseLegacyGatewayEpoch(request: Request, epoch: number) {
+  if (!Number.isSafeInteger(epoch) || epoch < 1) throw new Error('Invalid legacy gateway ownership epoch');
+  const decision = await request('/v3/kv/txn', {
+    compare: [{ key, result: 'EQUAL', target: 'CREATE', create_revision: String(epoch) }],
+    success: [{ request_delete_range: { key } }],
+  }) as Reply;
+  return decision.succeeded === true;
+}
+
 /** Use etcd's linearizable transaction to acquire or extend the same exclusive lease. */
 export function gatewayLease(request: Request, clock = () => performance.now()) {
   const value = Buffer.from(randomUUID()).toString('base64');
   let owned = false;
   let epoch: number | undefined;
 
-  return async function acquire(): Promise<Grant | undefined> {
+  async function acquire(): Promise<Grant | undefined> {
     const started = clock();
     const lease = await request('/v3/lease/grant', { TTL: String(leaseSeconds) }) as Reply;
     if (!lease.ID || !/^-?\d+$/.test(lease.ID) || Number(lease.TTL) < leaseSeconds) return;
@@ -37,5 +47,19 @@ export function gatewayLease(request: Request, clock = () => performance.now()) 
     epoch ??= Number(decision.header?.revision);
     if (!Number.isSafeInteger(epoch) || epoch < 1) return;
     return { epoch, deadline: started + conservativeLifetimeMs };
-  };
+  }
+
+  async function release() {
+    if (!owned) return false;
+    // Never clear a successor's lease, including after a delayed shutdown.
+    const decision = await request('/v3/kv/txn', {
+      compare: [{ key, result: 'EQUAL', target: 'VALUE', value }],
+      success: [{ request_delete_range: { key } }],
+    }) as Reply;
+    owned = false;
+    epoch = undefined;
+    return decision.succeeded === true;
+  }
+
+  return { acquire, release };
 }
