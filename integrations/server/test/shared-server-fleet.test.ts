@@ -13,7 +13,7 @@ import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } f
 import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
 import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
-import { readNativeUpdateArtifact } from '../src/fleet/native-update-artifact.ts';
+import { stageNativeUpdateArtifact } from '../src/fleet/native-update-artifact.ts';
 import { verifiedRunnerUpdateBytes } from '../src/runner/fleet-update.ts';
 import { enrolledUpdateReader } from '../src/runner/http.ts';
 import {
@@ -130,7 +130,7 @@ test('the enrolled artifact reader binds both parts to the assignment and checks
   assert.deepEqual(seen.sort(), ['package', 'signature']);
   await assert.rejects(verifiedRunnerUpdateBytes(pkg, publishers, async (_pkg, part) => part === 'signature' ? Buffer.alloc(64) : bytes),
     /failed verification/);
-  await assert.rejects(readNativeUpdateArtifact(pkg, 'package', publishers, async () => new Response('different bytes')),
+  await assert.rejects(stageNativeUpdateArtifact(pkg, 'package', publishers, async () => new Response('different bytes')),
     /digest does not match/);
 });
 

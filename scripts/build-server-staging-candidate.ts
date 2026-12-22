@@ -41,7 +41,7 @@ for (const arch of ['x86_64', 'arm64']) {
     env: { ...env, RUNNER_BINARY: join(extracted, 'usr/bin/platfolio-server-runner') } });
 }
 execFileSync(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', work, signer,
-  assets, new URL(receiptId + '/', base).href], { stdio: 'inherit' });
+  assets, new URL(receiptId + '/', base).href, '--staging-admission'], { stdio: 'inherit' });
 const native = serverNativeDistribution.parse(JSON.parse(await readFile(join(assets, 'server-native-distribution.json'), 'utf8')));
 if (native.publisherKeyId !== policy.nativePublisherKeyId || !native.proxyImage) throw new Error('Signer or proxy pin does not match the staging policy');
 const packed = await packIntegration('server', version, commit, output, native);

@@ -19,10 +19,12 @@ import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPo
 import { railwayTemplateDigest } from '../../../packages/contracts/src/railway-template.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 import { fleetAppWorkloadId } from '../../../integrations/server/src/fleet/app-deployments.ts';
+import { nativeAdmissionFilename } from '../../../integrations/server/src/fleet/native-admission.ts';
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyFleetUpdate, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { runnerInstallers } from '../src/server-spoke-reviews.ts';
+import { verifyNativeDistribution } from '../src/server-native-release.ts';
 import { productGateway } from '../src/product.ts';
 
 async function serverAdapter(publisher: string, launcher?: string, artifactDigest = 'sha256:' + 'b'.repeat(64)) {
@@ -452,6 +454,43 @@ test('a spoke signs its own authenticated discovery downloads and rejects out-of
   assert.deepEqual(installer.profile.scope, { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: path.teamId });
   assert.equal(installer.profile.api, env.PLATFOLIO_API_ORIGIN);
   assert.ok(verifyRunnerDiscoveryProfile(installer, publisher));
+});
+
+test('staging verifies exact native files and detached signatures against the signed admission evidence', async () => {
+  const publisher = generateKeyPairSync('ed25519');
+  const key = runnerRawKey(publisher.publicKey);
+  const launcher = 'reviewed installer';
+  const native = Buffer.from('reviewed package');
+  const { evidence: { manifest } } = await serverAdapter(key, launcher, runnerDigest(native));
+  const distribution = manifest.platfolioIntegration.nativeDistribution!;
+  const assets = new Map([['launch.sh', Buffer.from(launcher)],
+    ...distribution.targets.map(({ platform }) => [platform, native] as const)]);
+  const origin = 'https://fixtures.example.test/runner/';
+  const file = Buffer.from(JSON.stringify({
+    purpose: 'platfolio.server.native-admission.v1', descriptorDigest: runnerDocumentDigest(distribution),
+    assets: Object.fromEntries([...assets].map(([name, data]) => {
+      const signature = sign(null, data, publisher.privateKey);
+      return [name, { digest: runnerDigest(data), signatureDigest: runnerDigest(signature) }];
+    })),
+  }));
+  for (const [name, data] of [...assets, [nativeAdmissionFilename, file] as const]) {
+    assets.set(name, data);
+    assets.set(name + '.sig', sign(null, data, publisher.privateKey));
+  }
+  const verify = verifyNativeDistribution({ key, origin }, async input => {
+    const data = assets.get(new URL(String(input)).pathname.split('/').at(-1)!);
+    return data ? new Response(new Uint8Array(data)) : new Response(null, { status: 404 });
+  }, true);
+  assert.equal(await verify(manifest), true);
+  const target = distribution.targets[0]!.platform;
+  assets.set(target, Buffer.from('substituted package'));
+  assert.equal(await verify(manifest), false);
+  assets.set(target, native);
+  assets.set(target + '.sig', Buffer.alloc(64));
+  assert.equal(await verify(manifest), false);
+  assets.set(target + '.sig', sign(null, native, publisher.privateKey));
+  assets.set(nativeAdmissionFilename + '.sig', Buffer.alloc(64));
+  assert.equal(await verify(manifest), false);
 });
 
 test('assembled hub gates the shared fleet, protects the signed download and reuses interactive approval', async t => {
