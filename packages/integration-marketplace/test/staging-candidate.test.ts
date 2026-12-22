@@ -61,9 +61,9 @@ test('candidate intake binds the receipt, attestation, validation run and exact 
 test('the staging read grant signs only a GET for an object under its exact private directory', async () => {
   const endpointUrl = 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com';
   const base = stagingR2Base({ endpointUrl, bucket: 'candidate-bucket', prefix: 'artifacts/' });
-  const calls: { url: string; headers: Headers; redirect?: RequestRedirect }[] = [];
+  const calls: { url: string; headers: Headers; redirect: RequestInit['redirect'] }[] = [];
   const request: typeof fetch = async (input, init) => {
-    calls.push({ url: String(input), headers: new Headers(init?.headers), ...(init?.redirect ? { redirect: init.redirect } : {}) });
+    calls.push({ url: String(input), headers: new Headers(init?.headers), redirect: init?.redirect });
     return new Response('artifact');
   };
   const read = stagingArtifactReader(base, 'b'.repeat(32), 'c'.repeat(64), request);
