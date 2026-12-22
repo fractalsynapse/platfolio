@@ -169,6 +169,12 @@ try {
   }
   console.log('PASS: Workspace HTTPS stayed reachable throughout the rollout. Revoked routes disappeared.');
 } catch (error) {
+  if (process.env.GITHUB_ACTIONS === 'true' && error instanceof Error) {
+    // This fixture uses generated keys and local containers. Keep a bounded,
+    // structured failure visible without retrieving Actions job logs.
+    const message = error.message.slice(0, 1500).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error('::error title=Server gateway rehearsal::' + message);
+  }
   if (checks.length < 5) {
     for (const container of created) dockerDiagnostic('logs', '--tail', '16', container);
   }
