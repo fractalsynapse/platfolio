@@ -1,3 +1,4 @@
+import { createHmac } from 'node:crypto';
 import type { ExtensionDescriptor, RouteDefinition } from '@platfolio/kernel';
 import { installationOwnerHash } from '../../identity/src/installation-owner-policy.ts';
 import { send } from './respond.ts';
@@ -54,7 +55,18 @@ export function privateSetupIdentity(config?: PrivateSetupIdentity, request: typ
     return { smtpRequired: true, smtpConfigured,
       temporaryPasswordActive: owner.requiredActions?.includes(installationOwnerHash.requiredAction) === true };
   }
-  return { admitted, status, invalidate() { configured = undefined; } };
+  async function replaceInitialOwnerPassword(password: string) {
+    if (!config) return;
+    const body = JSON.stringify({ password });
+    const proof = createHmac('sha256', config.clientSecret).update('platfolio-server-owner-password-v1\0').update(password).digest('base64url');
+    const response = await fetchLocal(config.issuer + '/platfolio-account-email/installation-owner-password', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + proof, 'Content-Type': 'application/json' }, body,
+    });
+    if (response.status === 204) return 'changed';
+    if (response.status === 409) return 'retired';
+    if (response.status === 422) return 'invalid';
+  }
+  return { admitted, status, replaceInitialOwnerPassword, invalidate() { configured = undefined; } };
 }
 
 export function privateSetup(config?: PrivateSetupIdentity, request: typeof fetch = fetch) {

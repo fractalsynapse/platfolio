@@ -72,6 +72,7 @@ import { bindWorkspaceLaunch } from './workspace-launch.ts';
 import { bindManagedWorkspaceUpdates } from './managed-workspace-updates.ts';
 import { bindWorkspaceUpdateAvailability } from './workspace-update-availability.ts';
 import { bindWorkspaceBootstrap } from './workspace-bootstrap.ts';
+import { bindLocalServerOwnerSetup } from './server-owner-setup.ts';
 import { bindPrivateSetup } from './private-setup.ts';
 import { bindSetupMail } from './setup-mail.ts';
 import { setupOperations } from './setup-operations.ts';
@@ -486,7 +487,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
         try {
           return bindServerRunners(contract, context, config, id, siteOrigin, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS);
+            integrationRuntime, env.PLATFOLIO_SERVER_RUNNER_INSTALLERS, Date.now, fetchKeys);
         } catch {
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }
@@ -684,9 +685,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const webSessions = webSessionGateway(env, has('domain-sign-in'));
       if (webSessions) app.route(webSessionPath, webSessions.app);
       const session = sessionReader(contract, context, id);
+      const serverOwnerSetup = installation.role === 'spoke' && bind('workspace-setup', () =>
+        bindLocalServerOwnerSetup(contract, context.store.serverRunners, config, env, id, siteOrigin, apiOrigin, fetchKeys));
       const setupRoutes = [...mail, ...setup?.routes ?? []];
       if (setup) {
-        const initialPaths = new Set([session.path, ...setupRoutes.map(({ path }) => path), ...Array.from(readers.values(), ({ path }) => path)]);
+        const initialPaths = new Set([session.path, ...setupRoutes.map(({ path }) => path), ...(serverOwnerSetup || []).map(({ path }) => path), ...Array.from(readers.values(), ({ path }) => path)]);
         app.use(contract.base + '/*', async ({ req }, next) => {
           const available = initialPaths.has(req.path) || req.path.startsWith(contract.base + '/operations/') ||
             await setup.admitted().catch(() => false);
@@ -695,6 +698,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
+      if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);
@@ -752,7 +756,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const listener = stagingCandidates
         ? withStagingArtifactTimeout(contract, productListener)
         : productListener;
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(serverOwnerSetup && serverOwnerSetup.length ? ['/internal/server-owner-setup/password'] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();

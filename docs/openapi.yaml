@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.52
+  version: 0.1.53
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -1862,8 +1862,9 @@ paths:
     get:
       operationId: getSpoke
       summary: Read the spoke launch journal, pin, and available workspace link
-      description: On a Server placement return the placement reference and local first-sign-in mode. Project
-        the eligible rollback recovery point only to an authorized team owner. Preserve the existing Railway view.
+      description: On a Server placement return the verified service origins and private DNS status from retained
+        placement evidence. Expose owner setup eligibility and any eligible recovery point only to the authorized owner.
+        Preserve the existing Railway view.
       tags: [ Spokes ]
       x-installation: hub
       security:
@@ -2434,7 +2435,7 @@ paths:
       tags: [ Spokes ]
       description: Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse
         after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or
-        MCP binding. Server-hosted placements use local owner setup and are unavailable on this route.
+        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -2464,6 +2465,93 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/spokes/{spokeId}/server-owner-setup:
+    post:
+      operationId: beginServerSpokeOwnerSetup
+      summary: Authorize the original hub owner to set up the private Server-hosted workspace
+      description: >-
+        Require recent interactive hub sign-in and the original verified launch owner, a verified current
+        placement, and fresh local evidence that the initial owner credential is still active. Bind this
+        one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
+        the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer.
+        Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries
+        to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+      tags: [ Spokes ]
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: spokes:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: spokeId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ browserChallenge ]
+              properties:
+                browserChallenge: { $ref: "#/components/schemas/Digest" }
+      responses:
+        "200":
+          description: A single-use ticket for opening private owner setup by POST
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ setupUrl, ticket, expiresAt ]
+                properties:
+                  setupUrl: { $ref: "#/components/schemas/WebUrl" }
+                  ticket: { type: string, minLength: 64, maxLength: 8192 }
+                  expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/server-owner/exchange:
+    post:
+      operationId: exchangeServerSpokeOwnerSetup
+      summary: Exchange the browser handoff for private owner setup
+      description: >-
+        Accept a same-origin request from the private Site and verify the ticket against the hub issuer
+        trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement,
+        expiry, current placement and exact audience. Require the bootstrap credential to remain active.
+        Redeem atomically into an expiring, private-site setup session able only to set the initial local
+        password. Local verification and password change retire the bootstrap credential. Preserve any
+        current owner password. Never issue a normal session for a hub identity through this exchange.
+      tags: [ Spokes ]
+      x-installation: spoke
+      security: []
+      x-policy: { actor: public, scope: installation, capability: spokes:write, effect: handoff }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ ticket, browserVerifier ]
+              properties:
+                ticket: { type: string, minLength: 64, maxLength: 8192 }
+                browserVerifier: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
+      responses:
+        "204": { description: "Private owner setup session bound to this Site and browser" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in:
@@ -15978,7 +16066,26 @@ components:
         placementId: { $ref: "#/components/schemas/Id" }
         firstSignIn:
           const: local_owner_setup
-          description: Bootstrap is created and revealed by the local installation. Hub reveal endpoints are unavailable for this placement.
+          description: The initial credential and replacement password are owned by the private installation.
+        origins: { $ref: "#/components/schemas/ServerSpokeOrigins" }
+        ingress:
+          type: object
+          additionalProperties: false
+          required: [ state ]
+          properties:
+            state: { type: string, enum: [ pending_dns, pending_tls, ready, unavailable ] }
+            dnsRecord:
+              type: object
+              additionalProperties: false
+              required: [ name, type, value ]
+              properties:
+                name: { type: string, maxLength: 253 }
+                type: { type: string, enum: [ A, AAAA ] }
+                value: { type: string, maxLength: 45 }
+        ownerSetup:
+          type: string
+          enum: [ waiting_for_verification, available, complete, unavailable ]
+          description: Present only to the original verified launch owner.
         rollbackRecoveryPointId:
           $ref: "#/components/schemas/Id"
           description: Latest verified compatible recovery point on this placement, when one is eligible.

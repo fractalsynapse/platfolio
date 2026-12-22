@@ -101,6 +101,26 @@ browser resumes the submitted action and starts the download on return.
 
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 
+### Proposed browser owner setup for Server-hosted workspaces
+
+From the hub workspace record, the original verified owner sees the verified private
+Site, API, Identity and Registry addresses and the fleet wildcard DNS record. Existing
+fleet ingress maps these names through the shared endpoint. If DNS or TLS is pending,
+show the first blocker with a link to Fleet access. An address is ready only after its
+routing and TLS checks have passed.
+
+**Open owner setup** resumes after fresh hub sign-in in the same browser. The browser
+submits the short-lived ticket to the verified private Site. The local installation checks
+the placement and owner binding, consumes the ticket, and lets the owner set a password.
+The initial password stays on the local installation until it is retired. Confirm access
+using the new local password and return to the ordinary mail and Vault setup.
+
+Rehearse from a fresh Server deployment and from an existing deployment that still has
+its bootstrap credential. Check wrong owners, stale placement, another Site origin,
+replay, and a lost response. Verify that setup refuses an installation whose owner
+has already changed the password and that the four addresses remain correct after
+gateway handoff. Keep the ticket and passwords out of URLs, logs, and Marketplace data.
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports

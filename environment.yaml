@@ -1466,6 +1466,12 @@ variables:
     default: "staging"
     deployedTo: ci:env
     note: "Optional repository variable selecting the GitHub environment used by Integration."
+  - name: PLATFOLIO_SERVER_OWNER_SETUP
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: host:shell
+    note: "Reviewed Server Compose placement, private service origins and public hub verification key injected into the spoke API, Site and Identity services for one-time owner setup."
   - name: PLATFOLIO_SERVER_RUNNER_SIGNING_KEY
     kind: secret
     secret: true
