@@ -165,7 +165,14 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
       releaseId, action, package: '@platfolio/server', expectedRevision: current?.revision ?? 0,
     } });
     assert.equal(result.response.status, 201, JSON.stringify(result.error));
-    return apply(result.data);
+    const operation = await apply(result.data);
+    const { managed } = await ledger.read(teamId);
+    const fleet = managed.sharedFleet;
+    const assignment = fleet?.rollouts[fleet.desiredRolloutId!];
+    assert.equal(assignment?.desired.release.integrationReleaseId, releaseId,
+      'The approved integration operation did not select the requested native release');
+    console.log('Native release selected', assignment?.desired.release.version, 'fleet revision', fleet?.revision);
+    return operation;
   }
 
   return {

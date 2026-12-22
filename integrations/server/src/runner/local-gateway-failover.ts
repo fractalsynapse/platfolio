@@ -233,7 +233,7 @@ export function localGatewayFailover(onAddressChange: () => void, pendingHandoff
   }
 
   return {
-    async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity) {
+    async configure(routes: Routes, workspace: Workspace, identity: GatewayIdentity, passiveCertificateRelay = false) {
       if (!workspace.floating) return;
       if (!target || target.workspace.revision !== workspace.revision) {
         generation++;
@@ -243,7 +243,7 @@ export function localGatewayFailover(onAddressChange: () => void, pendingHandoff
         latest = undefined;
         setAddress(undefined);
       }
-      const material = await certificates.update(routes, workspace, identity).catch(() => undefined);
+      const material = await certificates.update(routes, workspace, identity, passiveCertificateRelay).catch(() => undefined);
       if (!target || routes.revision !== target.routes.revision || !identity.certificate.equals(target.identity.certificate) ||
           (material && target.material ? !material.cert.equals(target.material.cert) : material !== target.material)) {
         generation++;

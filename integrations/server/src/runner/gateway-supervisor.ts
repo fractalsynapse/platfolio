@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { access, readFile } from 'node:fs/promises';
 import { createPrivateKey, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { SpecDocument } from '@platfolio/api-contract';
@@ -13,9 +13,10 @@ import { localGatewayFailover } from './local-gateway-failover.ts';
 import { readLegacyGatewayHandoff } from './legacy-gateway-handoff.ts';
 
 const statusFile = '/run/platfolio-server-gateway/status.json';
+export const packagedGatewayUnit = '/usr/lib/systemd/system/platfolio-server-gateway.service';
 const stateLifetime = 5000;
 type Observation = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
-type Status = { observedAt: number; prepared?: boolean; revision?: number; address?: string; observation?: Observation;
+type Status = { observedAt: number; prepared?: boolean; legacyEngine?: boolean; revision?: number; address?: string; observation?: Observation;
   material?: { cert: string; key: string } };
 
 export async function gatewayStatus() {
@@ -71,13 +72,20 @@ export async function superviseGateway(contract: SpecDocument) {
           await gateway.withdraw();
           await jsonFile(statusFile, { observedAt: Date.now() } satisfies Status);
         } else {
-          const material = await gateway.configure(next.configuration, workspace, next.material);
+          // During a native rollback the legacy engine must bind the
+          // certificate relay before it starts publishing its proxy routes.
+          // Keep the VIP, cached certificate and Caddy listeners running.
+          const legacyEngine = await access(packagedGatewayUnit).then(() => false, (error: NodeJS.ErrnoException) => {
+            if (error.code !== 'ENOENT') throw error;
+            return true;
+          });
+          const material = await gateway.configure(next.configuration, workspace, next.material, legacyEngine);
           const address = gateway.address();
           // The gateway probes the actual direct and floating Caddy listeners
           // before reporting them verified. Neither probe needs the engine socket.
           gateway.verified(next.configuration.revision, material, address);
           const observation = gateway.observation();
-          await jsonFile(statusFile, { observedAt: Date.now(), revision: workspace.revision, prepared: gateway.prepared(),
+          await jsonFile(statusFile, { observedAt: Date.now(), revision: workspace.revision, prepared: gateway.prepared(), legacyEngine,
             ...(address ? { address } : {}), ...(observation ? { observation } : {}),
             ...(material ? { material: { cert: material.cert.toString(), key: material.key.toString() } } : {}),
           } satisfies Status);

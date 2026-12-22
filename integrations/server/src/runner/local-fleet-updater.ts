@@ -9,6 +9,7 @@ import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
 import { finishNativePublisherMigration, localNativePublishers, retireDirectArtifactGrant, retainEnrolledUpdater, retainGatewayForLegacy } from './native-publisher-migration.ts';
+import { gatewayStatus, packagedGatewayUnit } from './gateway-supervisor.ts';
 import { engineRequest, enrolledUpdateReader, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, installedRunner, runnerVersion, runsInstalledRunner } from './preflight.ts';
 
@@ -125,12 +126,16 @@ export async function updateFleetRunner(spec: SpecDocument) {
     const retainedGateway = target.version === '0.13.16' && await retainGatewayForLegacy();
     if (pkg.platform.startsWith('debian-')) await execute('/usr/bin/dpkg', ['--install', file], { timeout: 120_000 });
     else await execute('/usr/bin/rpm', ['--upgrade', '--replacepkgs', '--oldpackage', file], { timeout: 120_000 });
-    const independentGateway = await access('/usr/lib/systemd/system/' + gatewayService).then(() => true, (error: NodeJS.ErrnoException) => {
+    const independentGateway = await access(packagedGatewayUnit).then(() => true, (error: NodeJS.ErrnoException) => {
       if (error.code !== 'ENOENT') throw error;
       return false;
     });
     if (!independentGateway) {
-      if (!retainedGateway && await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
+      if (retainedGateway) {
+        if (!await waitForHealth(async () => (await gatewayStatus())?.legacyEngine === true)) {
+          throw new Error('The retained gateway did not release the legacy certificate relay');
+        }
+      } else if (await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
         .then(() => true, () => false)) {
         // A predecessor with an in-process gateway must be its sole controller.
         await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });

@@ -115,12 +115,19 @@ if (action === 'provision') {
     await guests.requireCommand(node, '/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
   }
 
+  let lastRollout = '';
   async function observe(): Promise<ThreeRunnerStatus> {
     const fleet = await hub.fleet();
     const activeId = fleet.workspaceIngress?.failover?.activeRunnerId;
     const active = fleet.servers.find(server => server.id === activeId);
     gateway = active?.hostname ?? null;
     const servers = fleet.servers;
+    const currentRollout = JSON.stringify([fleet.desiredRelease?.version, gateway,
+      servers.map(server => [server.hostname, server.state, server.observedRelease?.version, server.firstBlocker?.code])]);
+    if (lastRollout !== currentRollout) {
+      console.log('Native rollout state', currentRollout);
+      lastRollout = currentRollout;
+    }
     if (servers.some(server => server.state === 'blocked')) phase = 'blocked';
     else if (servers.some(server => server.state === 'rolled_back')) phase = 'rolled_back';
     else if (servers.every(server => server.state === 'ready' && server.observedRelease?.integrationReleaseId === desired)) phase = 'ready';
