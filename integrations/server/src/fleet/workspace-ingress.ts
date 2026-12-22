@@ -57,11 +57,13 @@ export function sameIngressSubnet(host: string, address: string, prefixLength: n
   return block.check(address, family);
 }
 
-export function floatingGatewayMember(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string) {
+export function floatingGatewayMember(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string,
+    includeChecking = false) {
   const ingress = fleet.workspaceIngress;
   const runner = managed.runners[runnerId];
   return ingress?.floating?.members.find(member => member.runnerId === runnerId &&
-    runner?.receipt.state === 'ready' && member.bindingRevision === runner.receipt.bindingRevision &&
+    (runner?.receipt.state === 'ready' || includeChecking && runner?.receipt.state === 'checking') &&
+    member.bindingRevision === runner.receipt.bindingRevision &&
     workspaceFeatures(fleet, runnerId).includes('floating_workspace_ingress'));
 }
 

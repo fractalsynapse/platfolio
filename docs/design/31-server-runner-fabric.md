@@ -295,6 +295,8 @@ readiness, and withdraw its peer trust if the binding is revoked or changes.
 Keep the three reviewed voter identities and the existing lease state. Two
 still-authorized members can continue serving the shared address after one
 binding is revoked. Both must remain reachable to grant an address lease.
+Approved bindings with prior peer observations keep reading signed route
+changes while their readiness checks run.
 
 ### Converge on the approved Server release
 

@@ -21,7 +21,7 @@ import { runnerVersion } from './preflight.ts';
 import { openIngress } from './ingress.ts';
 import { ingressInterface } from './ingress-network.ts';
 import { engineRequest, fleetRunnerHttp, runnerHttp } from './http.ts';
-import { activateRunnerCertificate, prepareRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
+import { activateRunnerCertificate, prepareRunnerCertificate, retainedRunnerCertificate, type CertificateMaterial } from './managed-certificates.ts';
 
 const directory = '/var/lib/platfolio-server-runner';
 const managedPaths = {
@@ -319,6 +319,22 @@ export async function runManagedRunner(contract: SpecDocument) {
       if (current.bindingRevision && ['ready', 'checking'].includes(current.state)) {
         const identity = { receipt: current, key };
         const bindingRevision = current.bindingRevision;
+        const fleet = shared ? fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: current.runnerId,
+          bindingRevision }, key) : undefined;
+        if (fleet) {
+          // Read routing changes through the approved binding during TLS checks.
+          // Readiness still controls workload dispatch and fleet observations.
+          const work = await fleet('getSharedServerFleetRunnerWork', 'work').catch(() => undefined) as
+            Model['SharedServerFleetRunnerWork'] | undefined;
+          if (work?.signedRouteConfiguration) await engineRequest('/routes', work.signedRouteConfiguration).catch(() => undefined);
+          if (!active) {
+            const retained = await retainedRunnerCertificate(directory, target.workspaceDomain).catch(() => undefined);
+            if (retained && await servesCertificate(target, retained.leaf)) {
+              active = retained.leaf;
+              activeMaterial = retained.material;
+            }
+          }
+        }
         if (shared && current.pendingChangeProfile && Date.now() >= nextWorkspaceCertificate) {
           nextWorkspaceCertificate = Date.now() + 120_000;
           await updateWorkspaceCertificate(contract, current.pendingChangeProfile, managed.issuerKey, current, target, key)
@@ -392,14 +408,12 @@ export async function runManagedRunner(contract: SpecDocument) {
           lastHeartbeat = evidence;
           await recordLocalRunnerObservation(target.workspaceDomain, evidence, heartbeat.state).catch(() => undefined);
           ready = heartbeat.state === 'ready' ? heartbeat : undefined;
-          if (shared && ingress && ready?.bindingRevision) {
+          if (fleet && ingress && ready?.bindingRevision) {
             const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
             const installed = await engineRequest('/installed-release').then(value => JSON.parse(value) as FleetUpdaterState['installed']).catch(() => undefined);
             const installedRelease = installed?.release ?? { integrationReleaseId: target.package.integrationReleaseId, version: runnerVersion,
               bundleDigest: target.package.bundleDigest, nativeDescriptorDigest: target.package.descriptorDigest,
               proxyDigest: serverProxyImage.split('@')[1]!, protocol: target.package.protocol };
-            const fleet = fleetRunnerHttp(target.api, contract, { fleetId: target.fabricId, runnerId: ready.runnerId,
-              bindingRevision: ready.bindingRevision }, key);
             const peer = await engineRequest('/peer').then(value => JSON.parse(value) as Model['SharedServerFleetPeer'], () => undefined);
             const network = ingressInterface(target.privateAddress);
             const currentObservation = { bindingRevision: ready.bindingRevision,
@@ -408,8 +422,6 @@ export async function runManagedRunner(contract: SpecDocument) {
               artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease };
             await fleet('recordSharedServerFleetObservation', 'observations', currentObservation, randomUUID());
             fleetObservation = currentObservation;
-            const work = await fleet('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
-            if (work.signedRouteConfiguration) await engineRequest('/routes', work.signedRouteConfiguration);
           }
         }
       } else ready = undefined;

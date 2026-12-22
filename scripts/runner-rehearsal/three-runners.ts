@@ -106,15 +106,17 @@ try {
       if (phase !== action) continue;
       const now = Date.now();
       lastProbePassed = result?.status === expected && (expected === 404 || result.matches);
-      if (lastProbePassed) {
+      const awaitingWithdrawal = expected === 404 && !revokedRouteVerified &&
+        result?.status === profile.probe.expectStatus && result.matches;
+      if (lastProbePassed || awaitingWithdrawal) {
         assert.equal(result?.leaf, first.leaf, 'The workspace certificate changed during the rehearsal.');
         if (observedOutage) {
           assert.ok(now - lastSuccess <= profile.probe.maxOutageMs, 'The shared endpoint exceeded the configured outage budget.');
         }
-        if (expected === 404) revokedRouteVerified = true;
+        if (expected === 404 && lastProbePassed) revokedRouteVerified = true;
         lastSuccess = now;
         observedOutage = false;
-      } else if (expected !== 404 || revokedRouteVerified || !result) {
+      } else {
         if (expected !== 404) assert.notEqual(result?.status, 404, 'A live workspace route unexpectedly disappeared.');
         if (revokedRouteVerified && result) assert.equal(result.status, 404, 'The revoked route unexpectedly reappeared.');
         observedOutage = true;
@@ -147,8 +149,8 @@ try {
   }
   try {
     if (!resuming) assert.ok(pins(state, profile.baseline), 'The baseline did not verify on all three runners.');
-    await step('upgrade', value => pins(value, profile.candidate), resuming);
     if (!revocationOnly) {
+      await step('upgrade', value => pins(value, profile.candidate), resuming);
       let oldGateway = (await driver('observe')).activeGateway;
       const paused = new Set<string>();
       for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
@@ -183,7 +185,7 @@ try {
     await record('sustained_revocation', { durationMs: profile.probe.sustainedMs, leaf: first.leaf });
     assertTraffic();
     successful = true;
-    console.log(revocationOnly ? 'Three-runner upgrade and sustained route revocation verified.' :
+    console.log(revocationOnly ? 'Three-runner quorum and sustained route revocation verified.' :
       'Three-runner upgrade, two gateway takeovers, rollback and sustained route revocation verified.');
   } finally {
     measuring = false;

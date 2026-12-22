@@ -157,6 +157,7 @@ export function rehearsalFleet(spec: SpecDocument, runners: readonly [RunnerFixt
       assert.ok(runners.every(runner => fleet.observations[runner.id]?.installedRelease.integrationReleaseId === release.integrationReleaseId));
     } else {
       receipt.state = state;
+      if (state === 'revoked') managed.runners[runners[0].id]!.receipt.state = 'checking';
       if (state === 'checking') {
         assert.ok(update);
         observeUpdate(backend, update, 'verified', 3);

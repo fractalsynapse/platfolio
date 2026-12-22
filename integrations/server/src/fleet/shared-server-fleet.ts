@@ -456,7 +456,10 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
 export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number):
   Model['SharedServerFleetRouteConfiguration'] | undefined {
   const recipient = managed.runners[runnerId];
-  if (!recipient?.receipt.bindingRevision || recipient.receipt.state !== 'ready') return;
+  if (!recipient?.receipt.bindingRevision) return;
+  const currentPeer = fleet.observations[runnerId]?.peer;
+  const checking = recipient.receipt.state === 'checking' && currentPeer?.bindingRevision === recipient.receipt.bindingRevision;
+  if (recipient.receipt.state !== 'ready' && !checking) return;
   const placements = Object.values(fleet.placements).filter(({ cancelled, released }) => !cancelled && !released);
   const servingRunners = new Set(placements.flatMap(({ verified, attempt }) => {
     const lease = attempt?.assignment;
@@ -478,7 +481,7 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
   const endpoints = new Map(approvedPeers.map(peer => [peer.runnerId, peer]));
   const ingress = fleetSupportsWorkspace(fleet, runnerId) ? fleet.workspaceIngress : undefined;
   const floating = ingress?.floating;
-  const gateway = floating ? Boolean(floatingGatewayMember(fleet, managed, runnerId)) : ingress?.gatewayId === runnerId;
+  const gateway = floating ? Boolean(floatingGatewayMember(fleet, managed, runnerId, checking)) : ingress?.gatewayId === runnerId;
   const routeIngress = ingress && { revision: ingress.revision, workspaceDomain: ingress.workspaceDomain,
     role: gateway ? 'gateway' as const : 'backend' as const, ...(gateway && floating ? { floating } : {}) };
   const routes = placements.flatMap(placement => {

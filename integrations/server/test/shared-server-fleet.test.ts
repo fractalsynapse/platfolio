@@ -143,7 +143,10 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   assert.equal(backendDirectory.revision, readyDirectory.revision);
   assert.notEqual(projectFleetServer(failedProxyFleet, failedProxyState, first, instant)?.state, 'ready');
   failedProxyState.runners[first]!.receipt.state = 'revoked';
+  failedProxyState.runners[second]!.receipt.state = 'checking';
   const revokedDirectory = fleetPeerConfiguration(failedProxyFleet, failedProxyState, second, instant)!;
+  assert.equal(revokedDirectory.workspaceIngress?.floating?.address, '10.0.0.50');
+  assert.ok(!revokedDirectory.approvedPeers?.some(peer => peer.runnerId === first));
   assert.equal(revokedDirectory.approvedPeers?.length, 2);
   assert.equal(revokedDirectory.revision, readyDirectory.revision + 1);
   const floatingNext = { ...next, workspaceFeatures: rollout.desired.workspaceFeatures };
