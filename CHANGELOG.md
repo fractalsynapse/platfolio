@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Verify Server workspace owner setup through its enrolled runner on private networks.
+
 ### Added — Server workspace addresses and owner setup
 
 The hub shows the verified private Site, API, Identity and Registry addresses and

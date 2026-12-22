@@ -30,10 +30,10 @@ export function configureServerRunnerKey(encoded: string) {
 
 export function bindServerRunners(contract: ProductContract, context: KernelContext, config: BootConfig, hubId: string,
   site: string, api: string, key: KeyObject, runtime: ReturnType<typeof runtimeIntegrations>, inventory: string | undefined,
-  clock = Date.now, request: typeof fetch = fetch) {
+  clock = Date.now) {
   const state = serverRunnerState(context.store.serverRunners, hubId, api, clock);
   const adapter = activeServerAdapter(runtime);
-  const ownerSetup = bindServerOwnerSetup(contract, context, state, config, site, api, key, request, clock);
+  const ownerSetup = bindServerOwnerSetup(contract, context, state, config, site, api, key, clock);
   const installers = runnerInstallers(contract, inventory);
   const reviews = bindServerSpokeReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
   const fabric = workspaceFabricReviews(contract, context, config, state, hubId, site, adapter, installers, clock);
@@ -138,7 +138,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
         if (records.has(latest.intent.spokeId) || id && id !== latest.intent.spokeId) continue;
         const observed = runnerWorkspace(ledger, latest.intent.spokeId) ?? latest;
         const setup = id && permitted === 200 && await ownerSetup.originalOwner(ledger, id, teamId, person)
-          ? await ownerSetup.status(ledger, id) : undefined;
+          ? ownerSetup.status(ledger, id) : undefined;
         records.set(latest.intent.spokeId, spoke(observed, latest, ledger, permitted === 200, setup));
       }
       return [...records.values()];

@@ -15,6 +15,7 @@ import type { DelegatedInputRequest } from './delegated-fleet-inputs.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 import { runnerIntegrationScope } from './server-native-release.ts';
+import { matchesWorkspaceOwnerSetup } from './server-owner-setup.ts';
 
 const artifactName = 'downloadSharedServerFleetUpdateArtifact' as const;
 const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation', 'getSharedServerFleetExecutionPlan', 'readSharedServerFleetRecipe', 'resolveSharedServerFleetInputs', artifactName] as const;
@@ -97,7 +98,8 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
           const handlers = (binding as { fleet?: Handler }).fleet;
           if (!handlers) return;
           const inputDigest = runnerDigest(body);
-          return state.change(team, undefined, ({ managed, nonces, requests }, now) => {
+          return state.change(team, undefined, (ledger, now) => {
+            const { managed, nonces, requests } = ledger;
             const current = managed.sharedFleet;
             const runner = managed.runners[runnerId];
             const jti = 'fleet:' + proof.claims.jti;
@@ -115,6 +117,18 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
             const replayKey = requestKey && runnerDigest(JSON.stringify([name, runnerId, requestKey]));
             const previous = replayKey ? requests[replayKey] : undefined;
             if (previous) return previous.digest === inputDigest ? previous.reply as ReturnType<typeof dispatch> : { status: 409 } as const;
+            if (name === 'recordSharedServerFleetObservation') {
+              const observation = payload as Model['SharedServerFleetObservation'];
+              if (observation.workspaceOwnerSetup) {
+                const ids = new Set<string>();
+                observation.workspaceOwnerSetup = observation.workspaceOwnerSetup.filter(evidence => {
+                  if (ids.has(evidence.spokeId) ||
+                      !matchesWorkspaceOwnerSetup(ledger, runnerId, proof.claims.bindingRevision, evidence, now)) return false;
+                  ids.add(evidence.spokeId);
+                  return true;
+                });
+              }
+            }
             const response = leasedPlan
               ? name === 'getSharedServerFleetExecutionPlan'
                 ? handlers.readFleetExecutionPlan(current, managed, runnerId, leasedPlan.placementId, leasedPlan.lease, now)

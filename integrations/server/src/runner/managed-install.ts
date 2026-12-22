@@ -415,9 +415,12 @@ export async function runManagedRunner(contract: SpecDocument) {
               bundleDigest: target.package.bundleDigest, nativeDescriptorDigest: target.package.descriptorDigest,
               proxyDigest: serverProxyImage.split('@')[1]!, protocol: target.package.protocol };
             const peer = await engineRequest('/peer').then(value => JSON.parse(value) as Model['SharedServerFleetPeer'], () => undefined);
+            const workspaceOwnerSetup = await engineRequest('/workspace-owner-setup')
+              .then(value => JSON.parse(value) as Model['ServerWorkspaceOwnerSetupObservation'][]).catch(() => undefined);
             const network = ingressInterface(target.privateAddress);
             const currentObservation = { bindingRevision: ready.bindingRevision,
               observedAt: new Date().toISOString(), capacity: observation, proxy, ...(peer ? { peer } : {}),
+              ...(workspaceOwnerSetup?.length ? { workspaceOwnerSetup } : {}),
               ...(network ? { ingressNetwork: { address: network.address, prefixLength: network.prefixLength } } : {}),
               artifactDigest: installed?.native.artifactDigest ?? target.package.artifactDigest, installedRelease };
             await fleet('recordSharedServerFleetObservation', 'observations', currentObservation, randomUUID());

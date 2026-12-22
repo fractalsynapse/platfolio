@@ -4622,8 +4622,10 @@ The maintainer approved revision `ecf6385e22907c8994b710b97b1dabaa3305ff44`
 for Sitemap 0.1.30, OpenAPI 0.1.53, and MCP 0.1.41. The existing
 [private workspace record](sitemap.yaml#L716) shows service addresses and fleet
 DNS evidence. The original owner starts a browser-bound handoff and sets the
-password on the verified private Site. The password and bootstrap state stay on
-the spoke. Use the existing first-sign-in layout and DNS facts on the workspace
+password on the verified private Site. The password stays on the spoke. The maintainer approved revision
+`1e59f2eab9db8676499c85a7c41826cb286f9ce6` for Sitemap 0.1.31, OpenAPI 0.1.54,
+and MCP 0.1.42. The enrolled runner confirms the local bootstrap state for the
+current verified placement so the hub can offer setup for private-network spokes. Use the existing first-sign-in layout and DNS facts on the workspace
 detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
 
 ### Independently deployed spoke marketplace pairing

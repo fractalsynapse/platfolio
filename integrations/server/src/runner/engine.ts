@@ -23,7 +23,7 @@ import { docker, execute, hostPreflight } from './preflight.ts';
 
 type Job = Model['ServerRunnerJob'];
 type Report = Model['ServerRunnerJobReport'];
-type LocalRecord = { bundle: Bundle; installerDigest: string; profileDigest: string; origins: Model['ServerSpokeOrigins'];
+type LocalRecord = { spokeId?: string; bundle: Bundle; installerDigest: string; profileDigest: string; origins: Model['ServerSpokeOrigins'];
   checkpoint?: Model['ServerRunnerRecoveryPoint'] };
 type Attempt = { jobId: string; stage: 'preparing' | 'writing'; record: LocalRecord };
 type RunnerIdentity = Awaited<ReturnType<typeof readIdentity>>;
@@ -209,7 +209,7 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     phase = 'installer';
     await saveJob('applying');
     const bundle = await fetchSpokeBundle(job.reviewed.installer, settings, contract);
-    const next: LocalRecord = { bundle, installerDigest: job.reviewed.installer.installerDigest,
+    const next: LocalRecord = { spokeId: job.spokeId, bundle, installerDigest: job.reviewed.installer.installerDigest,
       profileDigest: job.reviewed.installer.profileDigest, origins: job.reviewed.origins };
     phase = 'prepare';
     await saveJob('applying');
@@ -285,6 +285,40 @@ async function restoreDestinations() {
   return destinations;
 }
 
+async function observeWorkspaceOwnerSetup() {
+  const entries = (await readdir(paths.engine)).filter(id => /^[a-f0-9-]{36}$/.test(id)).sort().slice(0, 100);
+  const signal = AbortSignal.timeout(8000);
+  const observed = await Promise.all(entries.map(async placementId => {
+    try {
+      const directory = join(paths.engine, placementId);
+      const record = await readRecord<LocalRecord>(join(directory, 'active.json'));
+      if (!record?.spokeId) return;
+      const binding = await composeCommand(directory, projectName(placementId), ['port', 'api', '8080'], signal);
+      if (!/^127\.0\.0\.1:[0-9]{1,5}$/.test(binding)) return;
+      const { hostname } = new URL(record.origins.api);
+      const local = 'http://' + binding;
+      const headers = { host: hostname, 'x-forwarded-host': hostname, 'x-forwarded-proto': 'https', 'x-forwarded-port': '443' };
+      const status = await fetch(local + '/api/v1/setup', { headers, redirect: 'error', signal });
+      if (!status.ok) return;
+      const { temporaryPasswordActive, smtpRequired } = await status.json() as {
+        temporaryPasswordActive?: unknown; smtpRequired?: unknown;
+      };
+      if (smtpRequired !== true || typeof temporaryPasswordActive !== 'boolean') return;
+      if (temporaryPasswordActive) {
+        // An older spoke may expose setup status before it supports browser tickets.
+        // An empty exchange has no side effects and proves the route is mounted.
+        const exchange = await fetch(local + '/api/v2/setup/server-owner/exchange', { method: 'POST', body: '{}',
+          headers: { ...headers, Origin: record.origins.site, 'Content-Type': 'application/json' }, redirect: 'error', signal });
+        if (exchange.status !== 400) return;
+        await exchange.body?.cancel();
+      }
+      return { placementId, spokeId: record.spokeId, observedAt: new Date().toISOString(),
+        state: temporaryPasswordActive ? 'temporary_credential_active' : 'complete' } satisfies Model['ServerWorkspaceOwnerSetupObservation'];
+    } catch { return; }
+  }));
+  return observed.filter(evidence => evidence !== undefined);
+}
+
 type SelectedJob = { job: Job; http: ReturnType<typeof runnerHttp> };
 
 async function listenEngine(settings: ServerConfig, contract: SpecDocument, destinations: Destinations,
@@ -312,6 +346,8 @@ async function listenEngine(settings: ServerConfig, contract: SpecDocument, dest
         await envelope(request);
         await proxy.refresh();
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(proxy.read()));
+      } else if (proxy && request.url === '/workspace-owner-setup' && request.method === 'GET') {
+        response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(await observeWorkspaceOwnerSetup()));
       } else if (proxy?.peer && request.url === '/peer' && request.method === 'GET') {
         const peer = await proxy.peer();
         response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(peer));

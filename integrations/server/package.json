@@ -62,7 +62,7 @@
           "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
           "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-x86_64.deb",
-          "artifactDigest": "sha256:bdf4ae0ba0b938329ffe06a4d2037f9429c606cba575820f3f44b4521a34f156",
+          "artifactDigest": "sha256:cb290498e9aabd4a12f277842ccec4c9913195a8a315aa9a03a1cf4b8e233303",
           "protocol": "server-runner-discovery-v1"
         },
         {
@@ -70,7 +70,7 @@
           "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
           "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-arm64.deb",
-          "artifactDigest": "sha256:3b9b45b170e3268183a94a3eec6526d2a10fd6508b1955beef9506331c43dec0",
+          "artifactDigest": "sha256:57754618abe833c27cfbe5b0803933db6e6d1f31905604b409d5afc4a2910325",
           "protocol": "server-runner-discovery-v1"
         },
         {
@@ -78,7 +78,7 @@
           "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
           "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-x86_64.rpm",
-          "artifactDigest": "sha256:e7c4a9fea9557b95a9b4300fcb9dfaa5d1d0bf9dce02dc2bb406cee44b43532b",
+          "artifactDigest": "sha256:1e7379e2317c83893cbec25a31eacff1f502d29fc27207b876c26c8da14938bf",
           "protocol": "server-runner-discovery-v1"
         },
         {
@@ -86,7 +86,7 @@
           "launcher": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/configured-installer.sh",
           "launcherDigest": "sha256:9a6b1cfbae42ab42c50c73aaef2265fc2af77ccd47a86089a966c960b738249b",
           "artifact": "https://github.com/fractalsynapse/platfolio/releases/download/0.13.17/platfolio-server-runner-arm64.rpm",
-          "artifactDigest": "sha256:14f3b7f1f3ebd2a887b6664f48fe0cc7410e90304408729afb6bcea448ea3883",
+          "artifactDigest": "sha256:9fefa09fabb8b8de3df6332cb0097040a2c338ebbc1f19071e1162a6ad8e3cd4",
           "protocol": "server-runner-discovery-v1"
         }
       ]
