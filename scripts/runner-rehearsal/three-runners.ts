@@ -77,7 +77,7 @@ async function probe() {
         leaf: peer.fingerprint256, matches: body.includes(profile.probe.bodyContains) }));
       response.once('error', reject);
     });
-    req.once('timeout', () => req.destroy(new Error('Probe timed out')));
+    req.once('timeout', () => req.destroy(Object.assign(new Error('HTTPS probe timed out'), { code: 'ETIMEDOUT' })));
     req.once('error', reject);
     req.end();
   });
@@ -123,7 +123,11 @@ try {
     while (measuring) {
       const phase = action;
       const expected = phase === 'revoke_workload_route' ? 404 : profile.probe.expectStatus;
-      const result = await probe().catch(() => undefined);
+      let probeError: string | undefined;
+      const result = await probe().catch((error: NodeJS.ErrnoException) => {
+        probeError = error.code ?? error.name;
+        return undefined;
+      });
       if (phase !== action) continue;
       const now = Date.now();
       lastProbePassed = result?.status === expected && (expected === 404 || result.matches);
@@ -131,7 +135,7 @@ try {
         result?.status === profile.probe.expectStatus && result.matches;
       if (rolloutOnly && !lastProbePassed) {
         plannedInterruption ??= new Error('A planned release change interrupted workspace HTTPS during ' + phase);
-        await record(phase, { status: result?.status ?? 0, matched: result?.matches ?? false });
+        await record(phase, { status: result?.status ?? 0, matched: result?.matches ?? false, ...(probeError ? { error: probeError } : {}) });
         assert.ok(now - lastSuccess <= profile.probe.maxOutageMs, 'The shared endpoint exceeded the configured outage budget.');
         if (measuring) await wait(profile.probe.intervalMs);
         continue;
