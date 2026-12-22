@@ -109,7 +109,8 @@ if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get
   const expected = new URL('/setup/server-owner', server.origins.site).href;
   if (result?.data?.setupUrl === expected) {
     Astro.cookies.delete(verifierCookie, cookieOptions);
-    Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+    // The private site verifies the Origin of this cross-site form submission.
+    Astro.response.headers.set('Referrer-Policy', 'strict-origin');
     ownerHandoff = { ...result.data, verifier };
   } else {
     error = result?.error?.title ?? 'Platfolio couldn’t prepare private owner setup.';

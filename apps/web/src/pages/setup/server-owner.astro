@@ -12,7 +12,8 @@ const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax'
 const handle = Astro.cookies.get(cookie)?.value;
 const validHandle = typeof handle === 'string' && /^[A-Za-z0-9_-]{43}$/.test(handle);
 let error: string | undefined;
-Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+// Keep the Origin of the password form while hiding the full page URL.
+Astro.response.headers.set('Referrer-Policy', 'strict-origin');
 Astro.response.headers.set('Cache-Control', 'no-store');
 
 if (Astro.request.method === 'POST') {
