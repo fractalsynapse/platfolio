@@ -137,6 +137,7 @@ export async function openGatewayVrrp(settings: Election) {
     },
     async claim(grant: Grant) {
       if (closed || !child || (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
+      if (installed && performance.now() >= addressExpires) await remove();
       if (!installed && isIP(address) === 4) {
         // Duplicate address detection must succeed before taking the initially reserved IP.
         await execute(neighbor, ['-D', '-w', '1', '-c', '1', '-I', network.name, address], { timeout: 1500 });

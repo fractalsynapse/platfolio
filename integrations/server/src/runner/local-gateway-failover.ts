@@ -108,10 +108,14 @@ export function localGatewayFailover(onAddressChange: () => void) {
       const role = await currentElection.vrrp.eligible(true);
       if (!isCurrent()) return;
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
-        floating: { state: role === 'BACKUP' ? 'standby_ready' : 'blocked', routesRevision: routes.revision, leafDigest } };
+        floating: { state: 'blocked', routesRevision: routes.revision, leafDigest } };
       if (role !== 'MASTER') {
         await currentElection.vrrp.remove();
-        setAddress(undefined);
+        if (isCurrent()) setAddress(undefined);
+        if (role === 'BACKUP' && await gatewayQuorumRequest(currentElection.identity, '/v3/kv/range',
+          { key: Buffer.from('/platfolio/gateway/member').toString('base64') }).then(() => true, () => false)) {
+          sample.floating!.state = 'standby_ready';
+        }
         return;
       }
       const grant = await currentElection.lease().then(value => ({ value }), () => undefined);
