@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.41
+version: 0.1.42
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -121,6 +121,7 @@ bindings:
       Reusing an active enrollment grant with an existing owner session applies to the protected browser
       download only. Runner sign-in handoffs, exact submitted actions and resumed results stay in the owner
       browser. MCP tools cannot create, read or redeem runner or workspace owner handoffs or satisfy fresh interactive approval.
+      The enrolled runner's local owner setup observation is used by browser setup and is excluded from MCP.
   stagingIntegrationCandidates:
     scope: Return staging candidate reads only on the eligible hub, for the authorized team and installed release.
       Discovery for the candidate list tool is limited to an eligible installation grant. Tool invocation again checks

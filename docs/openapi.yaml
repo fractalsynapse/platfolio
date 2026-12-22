@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.53
+  version: 0.1.54
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2473,8 +2473,10 @@ paths:
       summary: Authorize the original hub owner to set up the private Server-hosted workspace
       description: >-
         Require recent interactive hub sign-in and the original verified launch owner, a verified current
-        placement, and fresh local evidence that the initial owner credential is still active. Bind this
-        one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
+        placement, and a signed observation from its owning runner confirming that its initial credential
+        is active. Require the current runner binding, verified exact placement, and evidence received within
+        90 seconds of both its observation and issuance. Do not connect to private workspace addresses from
+        the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
         the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer.
         Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries
         to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
@@ -15036,6 +15038,16 @@ components:
         artifactDigest: { $ref: "#/components/schemas/Digest" }
         installedRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
         deployment: { $ref: "#/components/schemas/ServerFabricPlacementEvent" }
+        workspaceOwnerSetup:
+          type: array
+          maxItems: 100
+          description: >-
+            Fresh readback from local APIs of verified private workspaces owned by this authenticated runner.
+            The signed observation binds the runner, fleet, installation and binding revision. Reject entries for
+            another placement or runner, and discard evidence on reassignment, revocation or expiry. Omit
+            unreachable or unverified workspaces. Report only the state of the managed initial credential.
+          items:
+            $ref: "#/components/schemas/ServerWorkspaceOwnerSetupObservation"
         update:
           type: object
           additionalProperties: false
@@ -15046,6 +15058,16 @@ components:
             sequence: { $ref: "#/components/schemas/ServerRunnerRevision" }
             state: { type: string, enum: [ draining, applying, verified, rolled_back, blocked ] }
             firstBlocker: { $ref: "#/components/schemas/Issue" }
+
+    ServerWorkspaceOwnerSetupObservation:
+      type: object
+      additionalProperties: false
+      required: [ spokeId, placementId, observedAt, state ]
+      properties:
+        spokeId: { $ref: "#/components/schemas/Id" }
+        placementId: { $ref: "#/components/schemas/Id" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+        state: { type: string, enum: [ temporary_credential_active, complete ] }
 
     ServerFabricPlacementResources:
       type: object
