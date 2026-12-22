@@ -14,7 +14,7 @@ import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
 import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
 import {
-  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers,
+  activateFleetRelease, changeFleetDelegation, claimFleetOffer, fleetInventory, fleetPeerConfiguration, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers,
   newSharedServerFleet, observeFleetRunner, projectFleetServer, readFleetExecutionPlan, readFleetRecipe, readFleetWorkload, submitFleetOffer,
 } from '../src/fleet/shared-server-fleet.ts';
 import {
@@ -76,6 +76,28 @@ function enrolled(scope: Model['ServerRunnerIssuerScope'] = hub) {
   assert.equal(observeFleetRunner(fleet, state, runnerId, observation(), false, now).status, 200);
   return { fleet, state };
 }
+
+test('an enrolled runner can read only the current native assignment and its recorded predecessor', () => {
+  const { fleet, state } = enrolled();
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const rollout = fleet.rollouts[fleet.desiredRolloutId!]!;
+  const assignment = issueFleetUpdate(fleet, state, runnerId, now)!;
+  const resolve = (id: string, artifact: string, at = now) => fleetUpdateArtifact(fleet, state, runnerId, id, artifact, at);
+  assert.deepEqual(resolve(assignment.id, digest('2')), next.native['debian-x86_64']);
+  assert.deepEqual(resolve(assignment.id, digest('1')), previous.native['debian-x86_64']);
+  assert.equal(resolve(randomUUID(), digest('2')), undefined);
+  assert.equal(resolve(assignment.id, digest('3')), undefined);
+  const platform = state.runners[runnerId]!.target.package.platform;
+  state.runners[runnerId]!.target.package.platform = 'rhel-arm64';
+  assert.equal(resolve(assignment.id, digest('2')), undefined);
+  state.runners[runnerId]!.target.package.platform = platform;
+  const expires = Date.parse(assignment.expiresAt);
+  assert.equal(resolve(assignment.id, digest('2'), expires), undefined);
+  rollout.results[runnerId] = { assignmentId: assignment.id, generation: assignment.generation, sequence: 2, state: 'applying' };
+  assert.deepEqual(resolve(assignment.id, digest('2'), expires), next.native['debian-x86_64']);
+  state.runners[runnerId]!.receipt.state = 'revoked';
+  assert.equal(resolve(assignment.id, digest('2')), undefined);
+});
 
 test('floating ingress preserves one DNS target across ownership epochs and protects gateway updates', async t => {
   const { fleetPeerName, fleetPeerPort } = await import('../src/fleet/fleet-peer-trust.ts');

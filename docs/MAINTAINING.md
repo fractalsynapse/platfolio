@@ -1103,17 +1103,13 @@ publisher for that base. The rollout requires the ordinary interactive
 staging reviewer and team-owner decisions. Keep the candidate and rollback
 bytes available throughout the rehearsal.
 
-On each enrolled staging runner, run
-`sudo sh integrations/server/runner/packaging/staging-candidate-reader.sh STAGING_API ARTIFACT_BASE RECEIPT PUBLISHER_PUBLIC_KEY`
-locally after the protected build succeeds. Supply a dedicated bucket-scoped,
-read-only R2 grant at the terminal prompt. The script authenticates the
-package download, verifies the detached publisher signature and native
-version, and prepares the updater for the approved assignment. It keeps
-credentials in a root-only file on that host. Verify each enrolled host
-before listing its fleet in `trustedFleets`. The hub cannot install this
-trust on a runner. The staging updater and its read grant stay installed when
-an approved rollback replaces the runner package. Rotate the read grant on
-the host according to its expiry.
+Runners fetch the assigned native package and detached signature from the owning
+installation using the enrolled runner key. Keep storage credentials in the
+installation's protected environment. The updater retains the verified bytes
+and continues to use its enrolled identity after a native rollback. Move an
+older fleet to this transport through an approved bridge release signed by
+its existing native publisher. Retire the old direct storage grant after
+the enrolled updater successfully verifies a relay download.
 
 Planned runner restarts keep the separate gateway ownership service and its
 running proxy available. An uninterrupted rolling update requires both pins
@@ -1129,8 +1125,8 @@ whose evidence shows that revocation has yet to begin.
 Use `--rollout-only` to require every probe to pass across an upgrade,
 rollback with the candidate source blocked, fresh download after rollback,
 and final rollback. Configure `fixture.privateCandidateBase` to require
-authenticated reads against an isolated R2-compatible fixture. The driver
-checks signed downloads after deleting the candidate cache from the test path.
+enrolled runner downloads from a fixture that denies direct candidate reads.
+The driver checks signed downloads after deleting the candidate cache from the test path.
 The profile supplies an absolute driver executable and argument
 list, a driver-owned fixture object, three distinct runner IDs and native
 targets, exact baseline and candidate release/native/proxy digests, an HTTPS

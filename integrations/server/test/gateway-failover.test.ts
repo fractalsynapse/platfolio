@@ -90,6 +90,10 @@ test('a rival cannot enter the gateway epoch before the preceding lease expires'
   await second.release();
   const next = await first.acquire();
   assert.ok(next, 'The successor can acquire without waiting for expiration after a verified handoff.');
+  const replacement = gatewayLease(rpc, () => clock);
+  assert.equal((await replacement.acquire(next.epoch))?.epoch, next.epoch);
+  assert.equal(await first.release(), false, 'The old process cannot remove the transferred lease.');
+  assert.equal(await second.acquire(), undefined, 'A local transfer leaves the address fenced against other hosts.');
   await releaseLegacyGatewayEpoch(rpc, next.epoch);
   assert.ok(await second.acquire(), 'An exact legacy ownership epoch can also be retired once its address is gone.');
 });

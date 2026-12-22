@@ -362,6 +362,31 @@ export function issueFleetUpdate(fleet: SharedServerFleetJournal, managed: Manag
   return assignment;
 }
 
+/** Resolve the exact reviewed package for the runner's current native update. */
+export function fleetUpdateArtifact(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string,
+  assignmentId: string, digest: string, now: number) {
+  const rollout = activeRollout(fleet);
+  const runner = managed.runners[runnerId];
+  const assignment = rollout?.assignments[runnerId];
+  if (!rollout || !runner || runner.receipt.state === 'revoked' || !assignment ||
+      assignment.id !== assignmentId || assignment.fleetId !== fleet.id || assignment.runnerId !== runnerId ||
+      assignment.bindingRevision !== runner.receipt.bindingRevision ||
+      assignment.generation !== (rollout.retryGeneration?.[runnerId] ?? rollout.generation)) return;
+  const result = rollout.results[runnerId]?.state;
+  const observed = fleet.observations[runnerId];
+  if (!(result === 'applying' || Date.parse(assignment.expiresAt) > now && gatewayUpdateEligibility(fleet, managed, rollout, runnerId, now)) ||
+      (result !== undefined && result !== 'draining' && result !== 'applying') ||
+      observed?.bindingRevision !== assignment.bindingRevision || observed.artifactDigest !== assignment.previousArtifactDigest) return;
+  const platform = runner.target.package.platform;
+  const native = rollout.desired.native[platform];
+  if (!native || !equals(native, assignment.nativePackage)) return;
+  if (digest === native.artifactDigest) return native;
+  if (digest !== assignment.previousArtifactDigest) return;
+  const previous = Object.values(fleet.rollouts).find(record => equals(record.desired.release, observed.installedRelease));
+  const previousNative = previous?.desired.native[platform];
+  if (previousNative?.artifactDigest === digest) return previousNative;
+}
+
 function currentObservation(input: Observation, now: number) {
   return [input.observedAt, input.proxy.observedAt].every(time => {
     const age = now - Date.parse(time);

@@ -1,9 +1,13 @@
 import { readFile } from 'node:fs/promises';
+import { createPrivateKey, randomUUID } from 'node:crypto';
 import { setTimeout as wait } from 'node:timers/promises';
 import type { SpecDocument } from '@platfolio/api-contract';
 import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { checkIngressCertificate } from './certificates.ts';
+import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { jsonFile, loadManagedEngineConfiguration } from './config.ts';
+import type { FleetUpdaterState } from './fleet-update.ts';
+import { engineRequest, fleetRunnerHttp } from './http.ts';
 import { localFleetPeer } from './local-fleet-peer.ts';
 import { localGatewayFailover } from './local-gateway-failover.ts';
 import { readLegacyGatewayHandoff } from './legacy-gateway-handoff.ts';
@@ -33,9 +37,29 @@ export async function superviseGateway(contract: SpecDocument) {
   const { fleetId, runnerId, bindingRevision } = config;
   if (!fleetId || !runnerId || !bindingRevision) return;
   const peer = await localFleetPeer(contract, { ...config, fleetId, runnerId, bindingRevision });
-  const gateway = localGatewayFailover(() => {});
-  let legacyHandoff = await readLegacyGatewayHandoff(config).catch(() => undefined);
+  const binding = { fleetId, runnerId, bindingRevision };
+  const key = createPrivateKey({ key: Buffer.from(config.privateKey, 'base64url'), format: 'der', type: 'pkcs8' });
+  const http = fleetRunnerHttp(config.settings.api, contract, binding, key);
+  const capacity = runnerCapacity('/var/lib', nvidiaRunnerGpus);
+  const legacyHandoff = await readLegacyGatewayHandoff(config).catch(() => undefined);
+  const gateway = localGatewayFailover(() => {}, legacyHandoff);
   let stopping = false;
+  let legacyReporting = false;
+  let nextLegacyReport = 0;
+  async function reportLegacyOwnership(observation: Observation) {
+    const installed = JSON.parse(await engineRequest('/installed-release')) as FleetUpdaterState['installed'];
+    if (installed.release.version !== '0.13.16') return;
+    const current = await capacity();
+    if (!current) return;
+    const proxy = JSON.parse(await engineRequest('/proxy')) as Model['SharedServerFleetProxyObservation'];
+    if (proxy.state !== 'verified' || proxy.imageDigest !== installed.release.proxyDigest ||
+        proxy.workspaceIngress?.revision !== observation.revision) return;
+    await http('recordSharedServerFleetObservation', 'observations', {
+      bindingRevision: binding.bindingRevision, observedAt: new Date().toISOString(), capacity: current,
+      installedRelease: installed.release, artifactDigest: installed.native.artifactDigest,
+      proxy: { ...proxy, workspaceIngress: observation },
+    } satisfies Model['SharedServerFleetObservation'], randomUUID());
+  }
   const stop = () => { stopping = true; };
   process.once('SIGTERM', stop);
   try {
@@ -47,7 +71,6 @@ export async function superviseGateway(contract: SpecDocument) {
           await gateway.withdraw();
           await jsonFile(statusFile, { observedAt: Date.now() } satisfies Status);
         } else {
-          if (legacyHandoff && await legacyHandoff(workspace, next.material).catch(() => false)) legacyHandoff = undefined;
           const material = await gateway.configure(next.configuration, workspace, next.material);
           const address = gateway.address();
           // The gateway probes the actual direct and floating Caddy listeners
@@ -58,6 +81,13 @@ export async function superviseGateway(contract: SpecDocument) {
             ...(address ? { address } : {}), ...(observation ? { observation } : {}),
             ...(material ? { material: { cert: material.cert.toString(), key: material.key.toString() } } : {}),
           } satisfies Status);
+          if (observation?.floating?.state === 'active' && Date.now() >= nextLegacyReport && !legacyReporting) {
+            // An old engine still reports its local proxy but cannot describe
+            // the separate ownership service retained across its rollback.
+            nextLegacyReport = Date.now() + 5000;
+            legacyReporting = true;
+            void reportLegacyOwnership(observation).catch(() => {}).finally(() => { legacyReporting = false; });
+          }
         }
       } catch {
         // The previous bounded observation expires if local verification stops.

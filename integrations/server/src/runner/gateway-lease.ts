@@ -30,13 +30,16 @@ export function gatewayLease(request: Request, clock = () => performance.now()) 
   let owned = false;
   let epoch: number | undefined;
 
-  async function acquire(): Promise<Grant | undefined> {
+  async function acquire(previousEpoch?: number): Promise<Grant | undefined> {
     const started = clock();
     const lease = await request('/v3/lease/grant', { TTL: String(leaseSeconds) }) as Reply;
     if (!lease.ID || !/^-?\d+$/.test(lease.ID) || Number(lease.TTL) < leaseSeconds) return;
     const success = [{ request_put: { key, value, lease: lease.ID } }];
     const attempt = (compare: object) => request('/v3/kv/txn', { compare: [{ key, result: 'EQUAL', ...compare }], success }) as Promise<Reply>;
-    let decision = owned ? await attempt({ target: 'VALUE', value }) : await attempt({ target: 'VERSION', version: '0' });
+    const adopting = !owned && previousEpoch !== undefined;
+    let decision = owned ? await attempt({ target: 'VALUE', value })
+      : adopting ? await attempt({ target: 'CREATE', create_revision: String(previousEpoch) })
+      : await attempt({ target: 'VERSION', version: '0' });
     if (owned && !decision.succeeded) {
       owned = false;
       epoch = undefined;
@@ -44,7 +47,7 @@ export function gatewayLease(request: Request, clock = () => performance.now()) 
     }
     if (!decision.succeeded || clock() - started >= conservativeLifetimeMs) return;
     owned = true;
-    epoch ??= Number(decision.header?.revision);
+    epoch ??= adopting ? previousEpoch : Number(decision.header?.revision);
     if (!Number.isSafeInteger(epoch) || epoch < 1) return;
     return { epoch, deadline: started + conservativeLifetimeMs };
   }

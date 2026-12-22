@@ -99,11 +99,6 @@ if (action === 'provision') {
     const folder = '/etc/systemd/system/';
     await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
       'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-api', host]);
-    if (fixture.privateCandidateBase) {
-      const storageHost = new URL(fixture.privateCandidateBase).hostname;
-      await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
-        'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-artifacts', storageHost]);
-    }
     for (const extension of ['socket', 'service']) {
       const name = artifactProxyUnit + '.' + extension;
       await guests.copy(node, join(data, name), folder + name, '0644');
@@ -114,7 +109,10 @@ if (action === 'provision') {
     const install = await guests.command(node, '/bin/sh', ['/run/platfolio-rehearsal/installer.sh'], 300_000);
     // The installer's diagnostics may contain registration material. Record only the exit status.
     assert.equal(install.code, 0, 'Reusable installer failed on ' + node.hostname);
-    if (!fixture.privateCandidateBase) {
+    if (fixture.privateCandidateBase) {
+      const trust = join(data, 'fixture-native-publishers.json');
+      await guests.copy(node, trust, '/etc/platfolio-server-runner/native-publishers.json', '0600');
+    } else {
       await guests.copy(node, join(data, 'native/candidate/server-native-publisher.txt'), '/etc/platfolio-server-runner/native-publisher.pub', '0600');
     }
     await guests.requireCommand(node, '/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
@@ -138,7 +136,7 @@ if (action === 'provision') {
         const releaseId = server.observedRelease?.integrationReleaseId;
         if (server.state === 'ready' && native && proxy && releaseId) return { id, ready: true, native, proxy, releaseId };
         return { id, ready: false, ...(native ? { native } : {}), ...(proxy ? { proxy } : {}), ...(releaseId ? { releaseId } : {}) };
-      }), ...(fixture.privateCandidateBase ? { privatePackageReads: hub.candidateReads() } : {}) };
+      }), privatePackageReads: hub.candidateReads() };
   }
 
   async function moveCachedCandidate() {
@@ -161,6 +159,11 @@ if (action === 'provision') {
         const installer = join(data, 'installer.sh');
         const fleet = await hub.fleet();
         await writeFile(installer, await hub.installer(fleet.revision), { mode: 0o600 });
+        if (fixture.privateCandidateBase) {
+          await writeFile(join(data, 'fixture-native-publishers.json'), JSON.stringify([{
+            releaseOrigin: fixture.privateCandidateBase, releaseKey: inventory.candidate.publisher,
+          }]), { mode: 0o600 });
+        }
         await Promise.all([
           writeFile(join(data, artifactProxyUnit + '.socket'), '[Socket]\nListenStream=127.0.0.2:443\n', { mode: 0o600 }),
           writeFile(join(data, artifactProxyUnit + '.service'), '[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd ' +
@@ -188,14 +191,6 @@ if (action === 'provision') {
           if (next !== fingerprint) { console.log('Baseline runner states', next); fingerprint = next; }
           return state;
         }, state => state.servers.length === nodes.length && state.servers.every(runner => runner.state === 'ready'), 'three verified native runners');
-        if (fixture.privateCandidateBase) {
-          const artifactBase = fixture.privateCandidateBase;
-          await Promise.all(nodes.map(async node => {
-            await guests.copy(node, join(data, 'artifact-grant.json'), '/etc/platfolio-server-runner/staging-artifact-reader.json', '0600');
-            await guests.requireCommand(node, '/usr/bin/platfolio-server-runner',
-              ['prepare-staging-candidate-reader', inventory.api, artifactBase, inventory.candidate.publisher]);
-          }));
-        }
         console.log('All baseline runner observations verified. Applying shared ingress.');
         await hub.configureIngress(ready.revision);
         const receiving = await until(hub.fleet, state => state.servers.some(runner =>
@@ -234,6 +229,7 @@ if (action === 'provision') {
       case 'repeat_upgrade':
         await moveCachedCandidate();
         hub.blockCandidate(false);
+        hub.requireEnrolledCandidateReads();
         desired = candidate.releaseId;
         await hub.activate(desired, 'update');
         break;

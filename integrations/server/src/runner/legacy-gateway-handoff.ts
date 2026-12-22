@@ -5,7 +5,7 @@ import { paths, type ManagedEngineConfig } from './config.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { releaseLegacyGatewayEpoch } from './gateway-lease.ts';
 import { gatewayQuorumRequest, type GatewayIdentity } from './gateway-quorum.ts';
-import { verifyGatewayAddressAbsent } from './gateway-vrrp.ts';
+import { gatewayAddressPresent } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
 import { runnerVersion, runsInstalledRunner } from './preflight.ts';
 
@@ -34,14 +34,17 @@ export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
   const epoch = floating.ownershipEpoch;
   return async (workspace: Workspace, identity: GatewayIdentity) => {
     const target = workspace.floating;
-    if (!target || workspace.revision !== ingress.revision || Date.now() - Date.parse(observedAt) > 30_000) return true;
+    if (!target || workspace.revision !== ingress.revision || Date.now() - Date.parse(observedAt) > 30_000) return 'done' as const;
     // The old engine must have exited. An unchanged package path alone is
     // not enough because dpkg has already replaced the executable inode.
-    if (!await runsInstalledRunner('platfolio-server-engine.service')) return false;
+    if (!await runsInstalledRunner('platfolio-server-engine.service')) return;
     const network = ingressInterface(identity.address);
-    if (!network || network.prefixLength !== target.prefixLength || !await verifyGatewayAddressAbsent(network, target.address)) return false;
+    if (!network || network.prefixLength !== target.prefixLength) return;
+    const present = await gatewayAddressPresent(network, target.address);
+    if (present === undefined) return;
+    if (present) return { epoch };
     const released = await releaseLegacyGatewayEpoch((path, body) => gatewayQuorumRequest(identity, path, body), epoch);
     if (released) console.info('Released the stopped legacy Server gateway lease after verifying that the local address was absent.');
-    return true;
+    return 'done' as const;
   };
 }

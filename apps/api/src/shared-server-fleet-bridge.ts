@@ -4,8 +4,9 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import {
-  claimFleetOffer, fleetPeerConfiguration, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe,
+  claimFleetOffer, fleetPeerConfiguration, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe,
 } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
+import { readNativeUpdateArtifact, type NativeUpdatePart } from '../../../integrations/server/src/fleet/native-update-artifact.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
   readFleetRunnerProof, runnerDigest, runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, signFleetRoutes, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
@@ -15,11 +16,13 @@ import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath, validateParameters, type Groups } from './public-operations.ts';
 import { runnerIntegrationScope } from './server-native-release.ts';
 
-const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation', 'getSharedServerFleetExecutionPlan', 'readSharedServerFleetRecipe', 'resolveSharedServerFleetInputs'] as const;
+const artifactName = 'downloadSharedServerFleetUpdateArtifact' as const;
+const names = ['getSharedServerFleetRunnerWork', 'claimSharedServerFleetWork', 'recordSharedServerFleetObservation', 'getSharedServerFleetExecutionPlan', 'readSharedServerFleetRecipe', 'resolveSharedServerFleetInputs', artifactName] as const;
 type Name = typeof names[number];
 type Handler = {
   listFleetOffers: typeof listFleetOffers;
   issueFleetUpdate: typeof issueFleetUpdate;
+  fleetUpdateArtifact?: typeof fleetUpdateArtifact;
   fleetPeerConfiguration: typeof fleetPeerConfiguration;
   claimFleetOffer: typeof claimFleetOffer;
   observeFleetRunner: typeof observeFleetRunner;
@@ -31,7 +34,8 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
   runtime: ReturnType<typeof runtimeIntegrations>, installationId: string, api: string, issuerKey: KeyObject,
   resolveInputs?: (lease: Model['ServerFabricAssignment'], recipe: Model['SharedServerFleetAppRecipe'],
     input: Model['SharedServerFleetInputRequest']) => Promise<unknown>, clock = Date.now,
-  delegatedInputs?: (request: DelegatedInputRequest) => Promise<Response>) {
+  delegatedInputs?: (request: DelegatedInputRequest) => Promise<Response>,
+  nativeArtifacts?: { publishers: Parameters<typeof readNativeUpdateArtifact>[2]; request: typeof fetch }) {
   const store = context.store.serverRunners;
   const state = serverRunnerState(store, installationId, api, clock);
   return names.map(name => {
@@ -86,7 +90,10 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         }
         const outcome = await runtime.use(runnerIntegrationScope(fleet.owner), '@platfolio/server', 'api', 'installation', async (binding, pin) => {
           const release = await context.store.runtimeIntegrations.release(pin.releaseId);
-          if (!release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds.includes(name)) return;
+          const operations = release?.evidence.manifest.platfolioIntegration.productContribution?.operationIds;
+          // A reviewed predecessor predates the relay operation. Its existing
+          // update assignments remain usable while the newer updater restores it.
+          if (!operations?.includes(name) && !(name === artifactName && operations?.includes('getSharedServerFleetRunnerWork'))) return;
           const handlers = (binding as { fleet?: Handler }).fleet;
           if (!handlers) return;
           const inputDigest = runnerDigest(body);
@@ -100,6 +107,11 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
             }
             nonces[jti] = proof.claims.exp * 1000;
             if (current.activationRevision !== pin.revision) return { status: 412 } as const;
+            if (name === artifactName) {
+              const { assignmentId, digest, part } = parametersResult.input.path as { assignmentId: string; digest: string; part: NativeUpdatePart };
+              const artifact = (handlers.fleetUpdateArtifact ?? fleetUpdateArtifact)(current, managed, runnerId, assignmentId, digest, now);
+              return artifact ? { status: 200, artifact, part } as const : { status: 404 } as const;
+            }
             const replayKey = requestKey && runnerDigest(JSON.stringify([name, runnerId, requestKey]));
             const previous = replayKey ? requests[replayKey] : undefined;
             if (previous) return previous.digest === inputDigest ? previous.reply as ReturnType<typeof dispatch> : { status: 409 } as const;
@@ -115,6 +127,20 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
           });
         });
         if (!outcome) return productProblem(404);
+        if ('artifact' in outcome && outcome.artifact) {
+          if (!nativeArtifacts) return productProblem(503);
+          const bytes = await readNativeUpdateArtifact(outcome.artifact, outcome.part, nativeArtifacts.publishers, nativeArtifacts.request);
+          // Storage I/O can outlive the grant. Recheck the exact assignment and
+          // runner binding before writing bytes to the connection.
+          const { managed } = await state.read(team);
+          const { assignmentId, digest } = parametersResult.input.path as { assignmentId: string; digest: string };
+          if (!managed.sharedFleet || managed.sharedFleet.activationRevision !== fleet.activationRevision ||
+              !fleetUpdateArtifact(managed.sharedFleet, managed, runnerId, assignmentId, digest, clock())) return productProblem(412);
+          return new Response(new Uint8Array(bytes), { headers: {
+            'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.byteLength),
+            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+          } });
+        }
         if (!('body' in outcome)) return productProblem(outcome.status);
         let reply: unknown = outcome.body;
         if (name === 'getSharedServerFleetExecutionPlan' && leasedPlan?.lease.subject.kind === 'app_environment') {

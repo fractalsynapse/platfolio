@@ -8,8 +8,8 @@ import { runnerCapacity, nvidiaRunnerGpus } from './capacity.ts';
 import { serverProxyImage } from './compose-proxy.ts';
 import { atomicFile, jsonFile, loadManagedEngineConfiguration, loadRunnerContract, paths, secureDirectory } from './config.ts';
 import { acceptedFleetUpdate, convergeFleetRunner, fleetUpdateToRun, verifiedRunnerUpdateBytes, type FleetUpdaterState } from './fleet-update.ts';
-import { finishNativePublisherMigration, localNativePublishers, localStagingArtifactReader } from './native-publisher-migration.ts';
-import { engineRequest, FleetHttpError, fleetRunnerHttp } from './http.ts';
+import { finishNativePublisherMigration, localNativePublishers, retireDirectArtifactGrant, retainEnrolledUpdater, retainGatewayForLegacy } from './native-publisher-migration.ts';
+import { engineRequest, enrolledUpdateReader, FleetHttpError, fleetRunnerHttp } from './http.ts';
 import { execute, installedRunner, runnerVersion, runsInstalledRunner } from './preflight.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
@@ -60,17 +60,19 @@ export async function updateFleetRunner(spec: SpecDocument) {
   const origin = new URL(initial.artifact);
   origin.pathname = origin.pathname.split('/').slice(0, -2).join('/') + '/';
   const publishers = await localNativePublishers(settings.releaseKey, origin.href);
-  const assignment = await fleetUpdateToRun(state, async () => {
+  const selected = await fleetUpdateToRun(state, async () => {
     const work = await http('getSharedServerFleetRunnerWork', 'work') as Model['SharedServerFleetRunnerWork'];
     return work.updateAssignment ? acceptedFleetUpdate(spec, work.updateAssignment, {
       ...binding, issuerKey: settings.jobKey, state,
     }, Date.now()) : undefined;
   });
-  if (!assignment) {
+  if (!selected) {
     if (!state.intent) await finishNativePublisherMigration(state.installed.release.version);
     return;
   }
 
+  const assignment = selected;
+  const readArtifact = enrolledUpdateReader(settings.api, binding, key, assignment.id);
   const observations = join(data, 'observation.json');
   const saved = await readFile(observations, 'utf8').then(value => JSON.parse(value) as { assignmentId: string; phase: Update; observation: Model['SharedServerFleetObservation']; key: string },
     (error: NodeJS.ErrnoException) => {
@@ -119,6 +121,8 @@ export async function updateFleetRunner(spec: SpecDocument) {
     const file = artifactPath(pkg);
     const contents = await readFile(file);
     if (runnerDigest(contents) !== pkg.artifactDigest) throw new Error('The retained native runner artifact was modified');
+    const target = pkg.artifactDigest === assignment.nativePackage.artifactDigest ? assignment.desiredRelease : state.installed.release;
+    const retainedGateway = target.version === '0.13.16' && await retainGatewayForLegacy();
     if (pkg.platform.startsWith('debian-')) await execute('/usr/bin/dpkg', ['--install', file], { timeout: 120_000 });
     else await execute('/usr/bin/rpm', ['--upgrade', '--replacepkgs', '--oldpackage', file], { timeout: 120_000 });
     const independentGateway = await access('/usr/lib/systemd/system/' + gatewayService).then(() => true, (error: NodeJS.ErrnoException) => {
@@ -126,7 +130,7 @@ export async function updateFleetRunner(spec: SpecDocument) {
       return false;
     });
     if (!independentGateway) {
-      if (await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
+      if (!retainedGateway && await execute(systemctl, ['is-active', '--quiet', gatewayService], { timeout: 5000 })
         .then(() => true, () => false)) {
         // A predecessor with an in-process gateway must be its sole controller.
         await execute(systemctl, ['stop', gatewayService], { timeout: 15_000 });
@@ -164,7 +168,8 @@ export async function updateFleetRunner(spec: SpecDocument) {
         if (error.code !== 'ENOENT') throw error;
       });
       if (cached && runnerDigest(cached) === pkg.artifactDigest) return;
-      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers, await localStagingArtifactReader()));
+      await atomicFile(artifactPath(pkg), await verifiedRunnerUpdateBytes(pkg, publishers, readArtifact));
+      await retireDirectArtifactGrant();
     },
     install,
     healthy: async installed => {
@@ -185,5 +190,8 @@ export async function updateFleetRunner(spec: SpecDocument) {
     },
     report,
   });
-  if (result === 'verified') await finishNativePublisherMigration(state.installed.release.version);
+  if (result === 'verified') {
+    await retainEnrolledUpdater();
+    await finishNativePublisherMigration(state.installed.release.version);
+  }
 }

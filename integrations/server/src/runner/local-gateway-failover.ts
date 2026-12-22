@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { runnerDigest, runnerDocumentDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
 import { gatewayCertificates } from './gateway-certificate.ts';
 import { gatewayLease } from './gateway-lease.ts';
+import { prepareGatewayListener, removeGatewayListener } from './gateway-listener.ts';
 import { convergeGatewayQuorum, gatewayQuorumPlan, gatewayQuorumRequest, stopGatewayQuorum, type GatewayIdentity } from './gateway-quorum.ts';
 import { gatewayTools, openGatewayVrrp } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
@@ -14,6 +15,7 @@ import { execute } from './preflight.ts';
 type Routes = Model['SharedServerFleetRouteConfiguration'];
 type Workspace = NonNullable<Routes['workspaceIngress']>;
 type Floating = NonNullable<Workspace['floating']>;
+type LegacyHandoff = (workspace: Workspace, identity: GatewayIdentity) => Promise<{ epoch: number } | 'done' | undefined>;
 type Evidence = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
 type Material = NonNullable<Awaited<ReturnType<ReturnType<typeof gatewayCertificates>['update']>>>;
 type Vrrp = Awaited<ReturnType<typeof openGatewayVrrp>>;
@@ -21,7 +23,7 @@ type Election = { key: string; quorumFingerprint: string; identity: GatewayIdent
   lease: ReturnType<typeof gatewayLease>; epoch?: number };
 
 /** Keep VRRP and lease renewal running independently from API polling and proxy reloads. */
-export function localGatewayFailover(onAddressChange: () => void) {
+export function localGatewayFailover(onAddressChange: () => void, pendingHandoff?: LegacyHandoff) {
   const certificates = gatewayCertificates();
   let target: { routes: Routes; workspace: Workspace; floating: Floating; identity: GatewayIdentity; material?: Material } | undefined;
   let election: Election | undefined;
@@ -50,6 +52,7 @@ export function localGatewayFailover(onAddressChange: () => void) {
     if (expected !== generation) return;
     if (!network || !quorum) {
       await election?.vrrp.close();
+      await removeGatewayListener();
       election = undefined;
       setAddress(undefined);
       await stopGatewayQuorum();
@@ -86,6 +89,8 @@ export function localGatewayFailover(onAddressChange: () => void) {
       await execute('/usr/bin/systemctl', ['start', 'platfolio-server-vrrp-dependencies.service'], { timeout: 250_000 });
       if (expected !== generation) return;
     }
+    await prepareGatewayListener(network, floating.address);
+    if (expected !== generation) return;
     const vrrp = await openGatewayVrrp(settings);
     if (expected !== generation) { await vrrp.close(); return; }
     const next: Election = { key, quorumFingerprint: quorum.fingerprint, identity, vrrp,
@@ -106,6 +111,19 @@ export function localGatewayFailover(onAddressChange: () => void) {
       if (!isCurrent()) return;
       const role = await currentElection.vrrp.eligible(true);
       if (!isCurrent()) return;
+      if (pendingHandoff) {
+        const handoff = await pendingHandoff(workspace, identity).catch(() => undefined);
+        if (handoff === 'done') pendingHandoff = undefined;
+        else if (handoff && isCurrent()) {
+          const grant = await currentElection.lease.acquire(handoff.epoch);
+          if (grant && isCurrent() && await currentElection.vrrp.claim(grant, true)) {
+            currentElection.epoch = grant.epoch;
+            setAddress(floating.address);
+            pendingHandoff = undefined;
+            console.info('Retained the private gateway address across the legacy engine replacement.');
+          }
+        }
+      }
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: 'blocked', routesRevision: routes.revision, leafDigest } };
       // Keepalived nominates a new candidate. An existing healthy owner can
@@ -196,7 +214,10 @@ export function localGatewayFailover(onAddressChange: () => void) {
       const released = await retiring.lease.release().catch(() => false);
       if (released) console.info('Released the Server gateway lease after verifying that the local address was absent.');
     }
-    if (stopQuorum) await stopGatewayQuorum().catch(() => undefined);
+    if (stopQuorum) {
+      await removeGatewayListener();
+      await stopGatewayQuorum().catch(() => undefined);
+    }
   }
 
   return {

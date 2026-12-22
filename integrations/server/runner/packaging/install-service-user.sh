@@ -6,8 +6,6 @@ getent passwd platfolio-runner >/dev/null || useradd --system --gid platfolio-ru
 install -d -m 0700 -o platfolio-runner -g platfolio-runner /var/lib/platfolio-server-runner
 install -d -m 0755 /etc/platfolio-server-runner
 if test -d /run/systemd/system; then
-  if test -f /etc/platfolio-server-runner/staging-artifact-reader.json; then
-    /usr/bin/platfolio-server-runner retain-staging-updater
-  fi
+  /usr/bin/platfolio-server-runner retain-enrolled-updater
   systemctl daemon-reload
 fi

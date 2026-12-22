@@ -4,7 +4,7 @@ import { queueFleetDecision } from './fleet/delegation.ts';
 import { applyFleetReview, reviewFleetChange, reviewInboundFleetOffer } from './fleet/review.ts';
 import { prepareFleetDownload, takeFleetDownload, verifyFleetLauncher } from './fleet/shared-fleet-installer.ts';
 import { admittedFleetRelease } from './fleet/admitted-release.ts';
-import { delegatedFleetCapacity, claimFleetOffer, convergeFleetRelease, fleetInventory, fleetPeerConfiguration, fleetRollout, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload } from './fleet/shared-server-fleet.ts';
+import { delegatedFleetCapacity, claimFleetOffer, convergeFleetRelease, fleetInventory, fleetPeerConfiguration, fleetRollout, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload } from './fleet/shared-server-fleet.ts';
 import { defineRuntimeIntegration } from '../../../packages/plugin-sdk/src/runtime-integration.ts';
 
 function workspaceOrigins(name: string, suffix: string) {
@@ -19,5 +19,5 @@ function workspaceOrigins(name: string, suffix: string) {
 
 export default defineRuntimeIntegration(() => ({
   installation: { workspaceOrigins, fleetInventory, fleetRollout, fleet: { certificateSnapshot, queueCertificateRenewals, certificateOperation, delegatedFleetCapacity, canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp, admittedFleetRelease, claimFleetOffer, convergeFleetRelease, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe, submitFleetOffer, readFleetWorkload, fleetPeerConfiguration,
-    prepareFleetDownload, takeFleetDownload, verifyFleetLauncher, applyFleetReview, reviewFleetChange, queueFleetDecision, reviewInboundFleetOffer } },
+    fleetUpdateArtifact, prepareFleetDownload, takeFleetDownload, verifyFleetLauncher, applyFleetReview, reviewFleetChange, queueFleetDecision, reviewInboundFleetOffer } },
 }));

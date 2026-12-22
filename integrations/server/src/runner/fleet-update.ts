@@ -1,9 +1,10 @@
 import { verify } from 'node:crypto';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import {
-  fetchNativeRunnerAsset, nativePublisherForAsset, runnerDigest, runnerDocumentDigest, runnerPublicKey,
+  nativePublisherForAsset, runnerDigest, runnerDocumentDigest, runnerPublicKey,
   verifyFleetUpdate, type RunnerSchemas as Model, type runnerNativeTrust,
 } from '../fleet/server-runner-wire.ts';
+import type { NativeUpdatePart } from '../fleet/native-update-artifact.ts';
 
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type NativePackage = Model['ServerRunnerNativePackage'];
@@ -49,36 +50,11 @@ export function acceptedFleetUpdate(spec: SpecDocument, envelope: string, local:
   return assignment;
 }
 
-async function boundedAsset(source: string, origin: string, limit: number, request: typeof fetch) {
-  const response = await fetchNativeRunnerAsset(new URL(origin), new URL(source), AbortSignal.timeout(120_000), request);
-  if (!response.ok || !response.body || Number(response.headers.get('Content-Length') ?? 0) > limit) {
-    await response.body?.cancel();
-    throw new Error('The retained Server release artifact is unavailable');
-  }
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    for (;;) {
-      const part = await reader.read();
-      if (part.done) break;
-      size += part.value.byteLength;
-      if (size > limit) throw new Error('The Server release artifact is too large');
-      chunks.push(part.value);
-    }
-  } finally {
-    await reader.cancel();
-  }
-  return Buffer.concat(chunks);
-}
-
-export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: Publishers, request: typeof fetch = fetch) {
+export async function verifiedRunnerUpdateBytes(pkg: NativePackage, publishers: Publishers,
+  read: (pkg: NativePackage, part: NativeUpdatePart) => Promise<Buffer>) {
   const publisher = nativePublisherForAsset(publishers, pkg.publisherKeyId, pkg.artifact);
   if (!publisher) throw new Error('The installation does not trust the native Server publisher');
-  const [bytes, signature] = await Promise.all([
-    boundedAsset(pkg.artifact, publisher.origin, 134217728, request),
-    boundedAsset(pkg.artifact + '.sig', publisher.origin, 64, request),
-  ]);
+  const [bytes, signature] = await Promise.all([read(pkg, 'package'), read(pkg, 'signature')]);
   if (signature.length !== 64 || runnerDigest(bytes) !== pkg.artifactDigest ||
       !verify(null, bytes, runnerPublicKey(publisher.key), signature)) throw new Error('The native Server package failed verification');
   return bytes;
