@@ -169,9 +169,21 @@ if (action === 'provision') {
         await Promise.all(nodes.map(node => install(node, installer)));
         console.log('All native installers completed. Waiting for approved baseline observations.');
         let fingerprint = '';
+        const retriedReadiness = new Set<string>();
         const ready = await until(async () => {
-          for (const node of nodes) await hub.approve(node.hostname);
+          for (const node of nodes) {
+            if (await hub.approve(node.hostname)) await guests.requireCommand(node, '/usr/bin/systemctl',
+              ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
+          }
           const state = await hub.fleet();
+          await Promise.all(nodes.map(async node => {
+            const runner = state.servers.find(server => server.hostname === node.hostname);
+            if (runner?.state !== 'checking' || runner.proxy?.state !== 'verified' || retriedReadiness.has(node.hostname)) return;
+            // The first readiness report can precede the proxy's cold start.
+            // Prompt one fresh sample before measurement instead of waiting on the timer.
+            retriedReadiness.add(node.hostname);
+            await guests.requireCommand(node, '/usr/bin/systemctl', ['restart', 'platfolio-server-runner-enrollment.service']);
+          }));
           const next = JSON.stringify(state.servers.map(runner => [runner.hostname, runner.state, runner.firstBlocker?.code]));
           if (next !== fingerprint) { console.log('Baseline runner states', next); fingerprint = next; }
           return state;
