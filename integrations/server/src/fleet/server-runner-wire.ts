@@ -106,6 +106,41 @@ function writeToken(type: string, payload: object, key: KeyObject, kid?: string,
   return body + '.' + sign(null, Buffer.from(body), key).toString('base64url');
 }
 
+const ownerSetupType = 'platfolio-server-owner-setup+jwt';
+const ownerSetupDigest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+const ownerSetupScopeSchema = z.strictObject({
+  hubSite: z.url(), hubApi: z.url(), spokeId: z.string().min(1).max(160),
+  teamId: z.string().min(1).max(160), runnerId: z.string().min(1).max(160),
+  placementId: z.string().min(1).max(160), bindingRevision: z.number().int().positive(),
+  site: z.url(), api: z.url(), identity: z.url(), owner: ownerSetupDigest,
+});
+const ownerSetupClaims = ownerSetupScopeSchema.extend({
+  browserChallenge: ownerSetupDigest, id: z.uuid(), issuedAt: z.number().int(), expiresAt: z.number().int(),
+});
+export const ownerSetupTrustSchema = ownerSetupScopeSchema.extend({
+  issuerKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+});
+export type ServerOwnerSetupScope = z.infer<typeof ownerSetupScopeSchema>;
+export type ServerOwnerSetupTrust = z.infer<typeof ownerSetupTrustSchema>;
+export type ServerOwnerSetupClaims = z.infer<typeof ownerSetupClaims>;
+
+export const serverOwnerFingerprint = (email: string) => runnerDigest(email.trim().toLowerCase());
+
+export function signServerOwnerSetup(claims: ServerOwnerSetupClaims, key: KeyObject) {
+  return writeToken(ownerSetupType, ownerSetupClaims.parse(claims), key, runnerFingerprint(runnerRawKey(key)));
+}
+
+export function verifyServerOwnerSetup(input: string, trust: ServerOwnerSetupTrust, verifier: string, now: number) {
+  const envelope = readToken(input, ownerSetupType, 8192);
+  const claims = ownerSetupClaims.safeParse(envelope?.payload);
+  if (!claims.success || !envelope || envelope.header.kid !== runnerFingerprint(trust.issuerKey)) return;
+  const { issuerKey, ...scope } = trust;
+  const { browserChallenge, id, issuedAt, expiresAt, ...addressed } = claims.data;
+  if (browserChallenge !== runnerDigest(verifier) || issuedAt > now || expiresAt <= now ||
+      expiresAt - issuedAt > 300_000 || runnerDocumentDigest(scope) !== runnerDocumentDigest(addressed)) return;
+  if (verify(null, envelope.signed, runnerPublicKey(issuerKey), envelope.signature)) return { id, expiresAt };
+}
+
 export function writeRunnerProof(target: ProofTarget, scope: RunnerSchemas['ServerRunnerScope'], runner: string,
   api: string, key: KeyObject, now = Date.now()) {
   const iat = Math.floor(now / 1000);

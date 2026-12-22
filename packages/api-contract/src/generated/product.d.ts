@@ -791,7 +791,7 @@ export interface paths {
         };
         /**
          * Read the spoke launch journal, pin, and available workspace link
-         * @description On a Server placement return the placement reference and local first-sign-in mode. Project the eligible rollback recovery point only to an authorized team owner. Preserve the existing Railway view.
+         * @description On a Server placement return the verified service origins and private DNS status from retained placement evidence. Expose owner setup eligibility and any eligible recovery point only to the authorized owner. Preserve the existing Railway view.
          */
         get: operations["getSpoke"];
         put?: never;
@@ -1093,9 +1093,49 @@ export interface paths {
         put?: never;
         /**
          * Reveal the new owner bootstrap secret once in the first-party browser
-         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use local owner setup and are unavailable on this route.
+         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
          */
         post: operations["revealSpokeBootstrap"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/spokes/{spokeId}/server-owner-setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Authorize the original hub owner to set up the private Server-hosted workspace
+         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and fresh local evidence that the initial owner credential is still active. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+         */
+        post: operations["beginServerSpokeOwnerSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup/server-owner/exchange": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Exchange the browser handoff for private owner setup
+         * @description Accept a same-origin request from the private Site and verify the ticket against the hub issuer trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement, expiry, current placement and exact audience. Require the bootstrap credential to remain active. Redeem atomically into an expiring, private-site setup session able only to set the initial local password. Local verification and password change retire the bootstrap credential. Preserve any current owner password. Never issue a normal session for a hub identity through this exchange.
+         */
+        post: operations["exchangeServerSpokeOwnerSetup"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7319,10 +7359,26 @@ export interface components {
             runnerId: components["schemas"]["Id"];
             placementId: components["schemas"]["Id"];
             /**
-             * @description Bootstrap is created and revealed by the local installation. Hub reveal endpoints are unavailable for this placement.
+             * @description The initial credential and replacement password are owned by the private installation.
              * @constant
              */
             firstSignIn: "local_owner_setup";
+            origins?: components["schemas"]["ServerSpokeOrigins"];
+            ingress?: {
+                /** @enum {string} */
+                state: "pending_dns" | "pending_tls" | "ready" | "unavailable";
+                dnsRecord?: {
+                    name: string;
+                    /** @enum {string} */
+                    type: "A" | "AAAA";
+                    value: string;
+                };
+            };
+            /**
+             * @description Present only to the original verified launch owner.
+             * @enum {string}
+             */
+            ownerSetup?: "waiting_for_verification" | "available" | "complete" | "unavailable";
             /** @description Latest verified compatible recovery point on this placement, when one is eligible. */
             rollbackRecoveryPointId?: components["schemas"]["Id"];
         };
@@ -12022,6 +12078,81 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    beginServerSpokeOwnerSetup: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                spokeId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    browserChallenge: components["schemas"]["Digest"];
+                };
+            };
+        };
+        responses: {
+            /** @description A single-use ticket for opening private owner setup by POST */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        setupUrl: components["schemas"]["WebUrl"];
+                        ticket: string;
+                        expiresAt: components["schemas"]["Timestamp"];
+                    };
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    exchangeServerSpokeOwnerSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ticket: string;
+                    browserVerifier: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Private owner setup session bound to this Site and browser */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["Invalid"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

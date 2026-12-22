@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Added — Server workspace addresses and owner setup
+
+The hub shows the verified private Site, API, Identity and Registry addresses and
+the shared fleet DNS record. The original owner can use a one-time browser
+handoff to set the local password on a compatible private installation.
+
 ### Fixed — Staging Server candidate verification
 
 Staging verifies publisher-signed file digests as native packages download.

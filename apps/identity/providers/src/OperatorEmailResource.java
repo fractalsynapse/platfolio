@@ -2,6 +2,9 @@ package dev.platfolio.identity;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.GeneralSecurityException;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.ArrayList;
@@ -38,6 +41,9 @@ import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.KeycloakSessionFactory;
 import org.keycloak.models.RealmModel;
 import org.keycloak.models.UserModel;
+import org.keycloak.models.UserCredentialModel;
+import org.keycloak.models.ModelException;
+import org.keycloak.models.credential.PasswordCredentialModel;
 import org.keycloak.models.jpa.entities.UserEntity;
 import org.keycloak.services.managers.AppAuthManager;
 import org.keycloak.services.resource.RealmResourceProvider;
@@ -71,6 +77,7 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
         };
     }
 
+    public record InitialOwnerPassword(String password) {}
     public record EmailRequest(String action) {}
     public record AddressRequest(String action, String email, String code) {}
     public record Address(String email, boolean primary, boolean verified) {}
@@ -90,6 +97,48 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
         @Produces(MediaType.APPLICATION_JSON)
         public Response identityAdministrator(@HeaderParam("Authorization") String credential) {
             return InstallationAdministrator.read(session, realm, credential);
+        }
+
+        @POST
+        @Path("installation-owner-password")
+        @Consumes(MediaType.APPLICATION_JSON)
+        public Response replaceInstallationOwnerPassword(@HeaderParam("Authorization") String authorization, InitialOwnerPassword input) {
+            var ownerId = System.getenv("PLATFOLIO_INSTALL_OWNER_SUBJECT");
+            var temporaryVerifier = System.getenv("PLATFOLIO_INSTALL_OWNER_VERIFIER");
+            var setupSecret = System.getenv("PLATFOLIO_PRIVATE_SETUP_KEY");
+            if (System.getenv("PLATFOLIO_SERVER_OWNER_SETUP") == null || !"platfolio".equals(realm.getName()) || ownerId == null || temporaryVerifier == null ||
+                    setupSecret == null || authorization == null) return status(404);
+            if (input == null || input.password() == null || input.password().length() < 12 || input.password().length() > 256) return status(422);
+            if (!MessageDigest.isEqual(ownerPasswordAuthorization(setupSecret, input.password()),
+                    authorization.getBytes(StandardCharsets.US_ASCII))) return status(403);
+            session.getProvider(JpaConnectionProvider.class).getEntityManager()
+                .find(UserEntity.class, ownerId, LockModeType.PESSIMISTIC_WRITE);
+            var owner = session.users().getUserById(realm, ownerId);
+            var update = UserModel.RequiredAction.UPDATE_PASSWORD;
+            if (owner == null || !owner.isEnabled() || owner.getRequiredActionsStream().noneMatch(update.name()::equals)) return status(409);
+            try (var credentials = owner.credentialManager().getStoredCredentialsByTypeStream(PasswordCredentialModel.TYPE)) {
+                if (!credentials.anyMatch(credential -> temporaryVerifier.equals(
+                        PasswordCredentialModel.createFromCredentialModel(credential).getPasswordSecretData().getValue()))) return status(409);
+            }
+            try {
+                if (!owner.credentialManager().updateCredential(UserCredentialModel.password(input.password()))) return status(422);
+                owner.removeRequiredAction(update.name());
+                return status(204);
+            } catch (ModelException rejected) {
+                return status(422);
+            }
+        }
+
+        private static byte[] ownerPasswordAuthorization(String key, String password) {
+            try {
+                var mac = Mac.getInstance("HmacSHA256");
+                mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+                mac.update("platfolio-server-owner-password-v1\0".getBytes(StandardCharsets.US_ASCII));
+                return ("Bearer " + BASE64.encodeToString(mac.doFinal(password.getBytes(StandardCharsets.UTF_8))))
+                    .getBytes(StandardCharsets.US_ASCII);
+            } catch (GeneralSecurityException exception) {
+                throw new IllegalStateException("Could not verify owner password authorization", exception);
+            }
         }
 
         @GET

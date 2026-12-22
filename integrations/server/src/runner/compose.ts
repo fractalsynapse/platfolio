@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { installationOwnerHash } from '../../../../apps/identity/src/installation-owner-policy.ts';
-import { runnerDocumentDigest, runnerPublicKey } from '../fleet/server-runner-wire.ts';
+import { ownerSetupTrustSchema, runnerDocumentDigest, runnerPublicKey, serverOwnerFingerprint } from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';
@@ -99,6 +99,12 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
   const issuer = origins.identity + '/realms/platfolio';
   const db = 'postgresql://postgres:' + secrets.database + '@database:5432/platfolio';
   const { images } = bundle;
+  const ownerSetup = ownerSetupTrustSchema.parse({ issuerKey: settings.jobKey,
+    hubSite: settings.hub, hubApi: settings.api, teamId: job.scope.teamId, spokeId: job.spokeId,
+    runnerId: job.runnerId, placementId: job.reviewed.placement.placementId,
+    bindingRevision: job.reviewed.bindingRevision, site: origins.site, api: origins.api, identity: origins.identity,
+    owner: serverOwnerFingerprint(settings.ownerEmail) });
+  const ownerSetupEnv = { PLATFOLIO_SERVER_OWNER_SETUP: JSON.stringify(ownerSetup) };
   const selection = { PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALLATION_ID: job.spokeId,
     PLATFOLIO_INTEGRATION_MARKETPLACE: 'on', ...(bundle.pin.sourceTag ? { PLATFOLIO_RELEASE_TAG: bundle.pin.sourceTag } : {}) };
   const privateWorker = 'worker.railway.internal';
@@ -122,7 +128,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
         networks: { default: { aliases: [privateRegistry] } }, environment: { REGISTRY_HTTP_RELATIVEURLS: 'true' } },
       identity: { image: images.identity, entrypoint: ['/opt/keycloak/bin/platfolio-entrypoint.sh'], command: ['start-private'],
         restart: 'unless-stopped', ports: ['127.0.0.1::8080'], depends_on: { database: { condition: 'service_healthy' } },
-        environment: { ...selection, PLATFOLIO_SITE_ORIGIN: origins.site, KC_HOSTNAME: origins.identity, KC_PROXY_HEADERS: 'xforwarded',
+        environment: { ...selection, ...ownerSetupEnv, PLATFOLIO_SITE_ORIGIN: origins.site, KC_HOSTNAME: origins.identity, KC_PROXY_HEADERS: 'xforwarded',
           KC_HTTP_ENABLED: 'true', KC_HOSTNAME_STRICT: 'true', KC_DB: 'postgres', KC_DB_URL_HOST: 'database', KC_DB_URL_DATABASE: 'platfolio',
           KC_DB_SCHEMA: 'public', KC_DB_USERNAME: 'postgres', KC_DB_PASSWORD: secrets.database,
           PLATFOLIO_INSTALL_OWNER_EMAIL: settings.ownerEmail, PLATFOLIO_INSTALL_OWNER_SUBJECT: secrets.owner,
@@ -138,7 +144,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
           PLATFOLIO_MARKETPLACE_PAIRING_NAME: new URL(origins.site).hostname.split('.')[0]! } },
       api: { image: images.api, restart: 'unless-stopped', ports: ['127.0.0.1::8080'], healthcheck: health('/readyz', 8080),
         depends_on: { database: { condition: 'service_healthy' } },
-        environment: { ...selection, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
+        environment: { ...selection, ...ownerSetupEnv, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
           PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_DB_URL: db, PLATFOLIO_DB_SCHEMA: 'platfolio', PLATFOLIO_DB_MIGRATE: 'true',
           PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: 'http://identity:8080/realms/platfolio/protocol/openid-connect/certs',
           PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: secrets.fleetSigningKey,
@@ -147,7 +153,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
           PLATFOLIO_LAUNCH_WORKER_URL: 'http://' + privateWorker + ':8080', PLATFOLIO_PRIVATE_SETUP_KEY: secrets.setup,
           PLATFOLIO_WEB_SESSION_KEY: secrets.session, PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: 'http://identity:8080' } },
       site: { image: images.site, restart: 'unless-stopped', ports: ['127.0.0.1::4321'], healthcheck: health('/status', 4321),
-        environment: { ...selection, HOST: '0.0.0.0', PORT: '4321', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
+        environment: { ...selection, ...ownerSetupEnv, HOST: '0.0.0.0', PORT: '4321', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_URL: origins.api,
           PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_INTERNAL_IDENTITY_ORIGIN: 'http://identity:8080',
           PLATFOLIO_INTERNAL_API_ORIGIN: 'http://api:8080', PLATFOLIO_WEB_SESSION_KEY: secrets.session } },
     }, volumes: Object.fromEntries(volumeNames.map(name => [name, {}])),

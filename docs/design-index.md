@@ -4616,6 +4616,16 @@ The maintainer approved contract revision `7604c40ad9673854181cb84b5e518a6000999
 for Sitemap `0.1.4`, OpenAPI `0.1.24`, and MCP `0.1.13`. The handoff uses the
 reviewed First sign-in dialog pattern on the existing workspace record.
 
+### Browser owner setup for Server-hosted workspaces
+
+The maintainer approved revision `ecf6385e22907c8994b710b97b1dabaa3305ff44`
+for Sitemap 0.1.30, OpenAPI 0.1.53, and MCP 0.1.41. The existing
+[private workspace record](sitemap.yaml#L716) shows service addresses and fleet
+DNS evidence. The original owner starts a browser-bound handoff and sets the
+password on the verified private Site. The password and bootstrap state stay on
+the spoke. Use the existing first-sign-in layout and DNS facts on the workspace
+detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
+
 ### Independently deployed spoke marketplace pairing
 
 The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments

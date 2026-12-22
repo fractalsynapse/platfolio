@@ -1,0 +1,72 @@
+---
+import Public from '../../layouts/Public.astro';
+import { productApiOrigin } from '../../server/product.ts';
+import { redirect } from '../../server/session.ts';
+import { serverOwnerHub } from '../../server/server-owner-setup.ts';
+
+const hub = serverOwnerHub();
+if (Astro.locals.gateway.role !== 'spoke' || !hub) return Astro.rewrite('/404');
+const origin = Astro.locals.browserOrigin;
+const cookie = '__Host-platfolio-server-owner';
+const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const };
+const handle = Astro.cookies.get(cookie)?.value;
+const validHandle = typeof handle === 'string' && /^[A-Za-z0-9_-]{43}$/.test(handle);
+let error: string | undefined;
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+if (Astro.request.method === 'POST') {
+  const submittedFrom = Astro.request.headers.get('Origin');
+  const data = await Astro.request.formData().catch(() => null);
+  const post = (path: string, body: object, headers: Record<string, string>) => fetch(new URL(path, productApiOrigin()), {
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15_000),
+  }).catch(() => undefined);
+  if (submittedFrom === hub) {
+    const response = await post('/api/v2/setup/server-owner/exchange', {
+      ticket: data?.get('ticket'), browserVerifier: data?.get('browserVerifier'),
+    }, { Origin: origin });
+    const issued = response?.headers.get('set-cookie')?.match(/^__Host-platfolio-server-owner=([A-Za-z0-9_-]{43});.*; Max-Age=(\d+)$/);
+    if (response?.status === 204 && issued?.[1] && issued[2]) {
+      Astro.cookies.set(cookie, issued[1], { ...cookieOptions, maxAge: Number(issued[2]) });
+      return redirect(Astro.url.pathname);
+    }
+    error = 'Owner setup is unavailable. Open a fresh handoff from the hub.';
+  } else if (submittedFrom === origin && validHandle) {
+    const password = data?.get('password');
+    if (typeof password !== 'string' || password !== data?.get('confirm')) {
+      error = 'Enter the same password in both fields.';
+    } else {
+      const key = process.env.PLATFOLIO_WEB_SESSION_KEY;
+      const response = key && await post('/internal/server-owner-setup/password', { handle, password }, {
+        Authorization: 'Bearer ' + key,
+      });
+      if (response && response.status === 204) {
+        Astro.cookies.delete(cookie, cookieOptions);
+        return redirect('/dashboard/setup');
+      }
+      if (response && [400, 422].includes(response.status)) {
+        error = 'Choose a password that meets the workspace password requirements.';
+      } else {
+        Astro.cookies.delete(cookie, cookieOptions);
+        error = 'The workspace could not confirm setup. If your password is set, sign in. Otherwise open a fresh handoff from the hub.';
+      }
+    }
+  }
+}
+const showPassword = validHandle && Boolean(Astro.cookies.get(cookie));
+---
+<Public title="Set up private workspace access">
+  <main class="workspace-block">
+    <h1>Set your workspace password</h1>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {showPassword ? <form method="post" class="workspace-form">
+      <label>New password <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
+      <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
+      <button class="button primary" type="submit">Set password</button>
+    </form> : <div class="workspace-actions">
+      <a class="button primary" href={hub}>Return to the hub</a>
+      <a class="button secondary" href="/dashboard/setup">Sign in to this workspace</a>
+    </div>}
+  </main>
+</Public>

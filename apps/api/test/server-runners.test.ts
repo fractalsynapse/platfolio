@@ -88,8 +88,12 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {
     clientId: 'fixture', callback: apiOrigin + '/callback', templateCode: 'fixture', installer, revision, templateDigest,
   } };
+  let setupStatusAddress: string | undefined;
+  let temporaryOwnerPassword = true;
   const request: typeof fetch = async input => String(input) === env.PLATFOLIO_IDENTITY_JWKS_URI
-    ? Response.json({ keys: [identity.jwk] }) : new Response(null, { status: 404 });
+    ? Response.json({ keys: [identity.jwk] }) : setupStatusAddress && String(input) === setupStatusAddress
+      ? Response.json({ smtpRequired: true, smtpConfigured: false, temporaryPasswordActive: temporaryOwnerPassword })
+      : new Response(null, { status: 404 });
   const database = process.env.PLATFOLIO_DB_URL;
   const schema = 'server_runner_' + randomUUID().replaceAll('-', '');
   if (database) {
@@ -115,7 +119,8 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   const local = 'http://127.0.0.1:' + gateway.address.port;
   const rest = createProductClient({ baseUrl: local + '/api/v2' });
   const auth = (subject: string, recent = true) => ({ Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user',
-    extra: { azp: 'platfolio-web', auth_time: Math.floor(Date.now() / 1000) - (recent ? 0 : 600) } }) });
+    extra: { azp: 'platfolio-web', auth_time: Math.floor(Date.now() / 1000) - (recent ? 0 : 600),
+      email: subject + '@example.test', email_verified: true } }) });
   const owner = auth('owner');
   const header = () => ({ 'Idempotency-Key': randomUUID() });
   const team = await rest.POST('/teams', { headers: owner, params: { header: header() }, body: { slug: 'server-fixture', displayName: 'Server fixture' } });
@@ -332,6 +337,22 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   const spoke = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers: owner, params: { path: { ...path, spokeId: job.spokeId } } });
   assert.equal(spoke.data?.state, 'succeeded');
   assert.equal(spoke.data?.serverRunner?.firstSignIn, 'local_owner_setup');
+  assert.deepEqual(spoke.data?.serverRunner?.origins, job.reviewed.origins);
+  setupStatusAddress = job.reviewed.origins.api + '/api/v1/setup';
+  const handoffPath = { ...path, spokeId: job.spokeId };
+  const startHandoff = (headers: ReturnType<typeof auth>, key = header()) => rest.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
+    headers, params: { path: handoffPath, header: key }, body: { browserChallenge: runnerDigest('browser-fixture') },
+  });
+  assert.equal((await startHandoff(auth('owner', false))).error?.code, 'verification_required');
+  assert.equal((await startHandoff(auth('another-owner'))).response.status, 404);
+  const handoffKey = header();
+  const handoff = await startHandoff(owner, handoffKey);
+  assert.equal(handoff.response.status, 200, JSON.stringify(handoff.error));
+  assert.equal(handoff.data?.setupUrl, job.reviewed.origins.site + '/setup/server-owner');
+  assert.equal((await startHandoff(owner, handoffKey)).data?.ticket, handoff.data?.ticket);
+  temporaryOwnerPassword = false;
+  assert.equal((await startHandoff(owner)).response.status, 409);
+
   const revoked = await rest.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', { headers: owner, params: { path: target, header: header() },
     body: { reason: 'Runner was retired', expectedBindingRevision: 1 } });
   assert.equal(revoked.response.status, 200);
