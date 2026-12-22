@@ -281,6 +281,7 @@ test('floating ingress preserves one DNS target across ownership epochs and prot
   assert.equal(projectWorkspaceIngress(fleet, state, instant, false)?.dnsRecord, undefined);
   report(members[0]!, 'standby_ready');
   assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
   assert.ok(issueFleetUpdate(fleet, state, members[2]!, instant));
   assert.equal(issueFleetUpdate(fleet, state, members[1]!, instant), undefined);
 });

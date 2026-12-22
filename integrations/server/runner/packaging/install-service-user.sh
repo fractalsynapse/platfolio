@@ -8,4 +8,5 @@ install -d -m 0755 /etc/platfolio-server-runner
 if test -d /run/systemd/system; then
   /usr/bin/platfolio-server-runner retain-enrolled-updater
   systemctl daemon-reload
+  /usr/bin/platfolio-server-runner prepare-legacy-gateway
 fi

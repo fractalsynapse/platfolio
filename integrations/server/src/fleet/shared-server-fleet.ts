@@ -317,6 +317,11 @@ function gatewayUpdateEligibility(fleet: SharedServerFleetJournal, managed: Mana
   const recovering = !hasWorkloads && (rollout.recoveryIngressRevision === ingress.revision ||
     !hasVerifiedIngress && active.length === 0);
   if (recovering && active.some(member => member.runnerId === runnerId)) return;
+  if (!recovering && active.some(member => member.runnerId === runnerId) && gateways.some(member => {
+    if (member.runnerId === runnerId) return false;
+    const other = fleet.observations[member.runnerId];
+    return !other || !releaseMatches(rollout.desired, other);
+  })) return;
   const peersReady = gateways.filter(member => member.runnerId !== runnerId).every(member => {
     const other = fleet.observations[member.runnerId];
     const peerIngress = other?.proxy.workspaceIngress;

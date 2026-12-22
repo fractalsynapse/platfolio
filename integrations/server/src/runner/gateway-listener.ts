@@ -8,7 +8,7 @@ const table = 'platfolio_workspace_ingress';
 
 export function gatewayListenerRules(network: { name: string; address: string }, vip: string) {
   const family = isIP(vip);
-  if (!family || isIP(network.address) !== family || network.address === vip ||
+  if (!family || isIP(network.address) !== family || network.address === vip || network.address.includes('%') || vip.includes('%') ||
       !/^[A-Za-z0-9_.-]{1,15}$/.test(network.name)) throw new Error('Invalid private gateway listener');
   const ip = family === 4 ? 'ip' : 'ip6';
   // Only the machine to which the fenced address is currently assigned is

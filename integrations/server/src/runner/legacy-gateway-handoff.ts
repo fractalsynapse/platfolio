@@ -1,16 +1,36 @@
 import { readFile } from 'node:fs/promises';
+import { X509Certificate } from 'node:crypto';
 import { join } from 'node:path';
-import type { RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
-import { paths, type ManagedEngineConfig } from './config.ts';
+import { setTimeout as wait } from 'node:timers/promises';
+import { runnerDigest, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
+import { loadManagedEngineConfiguration, paths, type ManagedEngineConfig } from './config.ts';
+import { verifyWorkspaceGateway } from './compose-proxy.ts';
 import type { FleetUpdaterState } from './fleet-update.ts';
 import { releaseLegacyGatewayEpoch } from './gateway-lease.ts';
 import { gatewayQuorumRequest, type GatewayIdentity } from './gateway-quorum.ts';
 import { gatewayAddressPresent } from './gateway-vrrp.ts';
 import { ingressInterface } from './ingress-network.ts';
-import { runnerVersion, runsInstalledRunner } from './preflight.ts';
+import { execute, runnerVersion, runsInstalledRunner } from './preflight.ts';
 
 type Workspace = NonNullable<Model['SharedServerFleetRouteConfiguration']['workspaceIngress']>;
 type ApplyingSample = { assignmentId: string; observation: Model['SharedServerFleetObservation'] };
+
+/** Warm the separate controller while the legacy engine is still serving. */
+export async function prepareLegacyGatewayService() {
+  const config = await loadManagedEngineConfiguration().catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  if (!config || !await readLegacyGatewayHandoff(config).catch(() => undefined)) return;
+  await execute('/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-gateway.service'], { timeout: 5000 });
+  const deadline = Date.now() + 12_000;
+  do {
+    const readiness = await readFile('/run/platfolio-server-gateway/status.json', 'utf8')
+      .then(value => JSON.parse(value) as { prepared?: boolean; observedAt: number }, () => undefined);
+    if (readiness?.prepared && Date.now() - readiness.observedAt < 2000) return;
+    await wait(200);
+  } while (Date.now() < deadline);
+  throw new Error('The replacement gateway was not ready to receive the active address');
+}
 
 export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
   const [state, sample] = await Promise.all([
@@ -42,7 +62,13 @@ export async function readLegacyGatewayHandoff(config: ManagedEngineConfig) {
     if (!network || network.prefixLength !== target.prefixLength) return;
     const present = await gatewayAddressPresent(network, target.address);
     if (present === undefined) return;
-    if (present) return { epoch };
+    if (present) {
+      const saved = JSON.parse(await readFile(join(paths.engine, 'gateway-certificate', workspace.revision + '.json'), 'utf8')) as { cert: string };
+      const certificate = new X509Certificate(saved.cert);
+      if (runnerDigest(certificate.raw) !== floating.leafDigest) return;
+      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, Buffer.from(saved.cert), 400);
+      return { epoch };
+    }
     const released = await releaseLegacyGatewayEpoch((path, body) => gatewayQuorumRequest(identity, path, body), epoch);
     if (released) console.info('Released the stopped legacy Server gateway lease after verifying that the local address was absent.');
     return 'done' as const;

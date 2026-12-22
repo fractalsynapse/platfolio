@@ -106,24 +106,36 @@ export function localGatewayFailover(onAddressChange: () => void, pendingHandoff
     let sample: Evidence = { revision: workspace.revision, dns: 'pending', https: 'pending',
       floating: { state: 'blocked', routesRevision: routes.revision } };
     try {
-      if (!currentElection || !material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) return;
-      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000);
-      if (!isCurrent()) return;
-      const role = await currentElection.vrrp.eligible(true);
-      if (!isCurrent()) return;
+      if (!currentElection) return;
       if (pendingHandoff) {
         const handoff = await pendingHandoff(workspace, identity).catch(() => undefined);
         if (handoff === 'done') pendingHandoff = undefined;
         else if (handoff && isCurrent()) {
           const grant = await currentElection.lease.acquire(handoff.epoch);
+          if (grant && isCurrent()) await currentElection.vrrp.eligible(true);
           if (grant && isCurrent() && await currentElection.vrrp.claim(grant, true)) {
             currentElection.epoch = grant.epoch;
             setAddress(floating.address);
             pendingHandoff = undefined;
             console.info('Retained the private gateway address across the legacy engine replacement.');
+            // Keep the adopted address while certificate replication has its
+            // first opportunity to feed the ordinary gateway loop.
+            if (!material) {
+              sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
+                floating: { state: 'blocked', routesRevision: routes.revision } };
+              return;
+            }
           }
         }
       }
+      if (!material || proxyVersion !== routes.revision || !leafDigest || proxyLeaf !== leafDigest) {
+        if (currentElection.vrrp.holdsAddress()) sample = { ...sample, https: 'verified' };
+        return;
+      }
+      await verifyWorkspaceGateway(identity.address, workspace.workspaceDomain, material.cert, 1000);
+      if (!isCurrent()) return;
+      const role = await currentElection.vrrp.eligible(true);
+      if (!isCurrent()) return;
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: 'blocked', routesRevision: routes.revision, leafDigest } };
       // Keepalived nominates a new candidate. An existing healthy owner can
@@ -248,6 +260,7 @@ export function localGatewayFailover(onAddressChange: () => void, pendingHandoff
       vipProxyReady = Boolean(verifiedAddress && verifiedAddress === address);
     },
     address: () => address,
+    prepared: () => Boolean(election),
     observation: () => Date.now() - lastSample < 5000 ? latest : undefined,
     withdraw,
     async shutdown() {

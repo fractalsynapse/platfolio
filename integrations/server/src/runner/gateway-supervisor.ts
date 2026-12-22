@@ -15,7 +15,7 @@ import { readLegacyGatewayHandoff } from './legacy-gateway-handoff.ts';
 const statusFile = '/run/platfolio-server-gateway/status.json';
 const stateLifetime = 5000;
 type Observation = NonNullable<Model['SharedServerFleetProxyObservation']['workspaceIngress']>;
-type Status = { observedAt: number; revision?: number; address?: string; observation?: Observation;
+type Status = { observedAt: number; prepared?: boolean; revision?: number; address?: string; observation?: Observation;
   material?: { cert: string; key: string } };
 
 export async function gatewayStatus() {
@@ -77,13 +77,13 @@ export async function superviseGateway(contract: SpecDocument) {
           // before reporting them verified. Neither probe needs the engine socket.
           gateway.verified(next.configuration.revision, material, address);
           const observation = gateway.observation();
-          await jsonFile(statusFile, { observedAt: Date.now(), revision: workspace.revision,
+          await jsonFile(statusFile, { observedAt: Date.now(), revision: workspace.revision, prepared: gateway.prepared(),
             ...(address ? { address } : {}), ...(observation ? { observation } : {}),
             ...(material ? { material: { cert: material.cert.toString(), key: material.key.toString() } } : {}),
           } satisfies Status);
-          if (observation?.floating?.state === 'active' && Date.now() >= nextLegacyReport && !legacyReporting) {
-            // An old engine still reports its local proxy but cannot describe
-            // the separate ownership service retained across its rollback.
+          if (observation?.https === 'verified' && Date.now() >= nextLegacyReport && !legacyReporting) {
+            // An old engine reports its local proxy, but cannot describe
+            // active ownership or standby readiness from the retained service.
             nextLegacyReport = Date.now() + 5000;
             legacyReporting = true;
             void reportLegacyOwnership(observation).catch(() => {}).finally(() => { legacyReporting = false; });
