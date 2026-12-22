@@ -9,8 +9,11 @@ import { promisify } from 'node:util';
 import { threeRunnerProfile, threeRunnerStatus, type RehearsalRelease, type ThreeRunnerStatus } from '../../integrations/server/rehearsal/profile.ts';
 
 const run = promisify(execFile);
-const [file] = process.argv.slice(2);
-if (!file) throw new Error('Pass the JSON profile for a disposable three-runner environment.');
+const [file, option] = process.argv.slice(2);
+if (!file || option && option !== '--resume-upgrade') {
+  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade.');
+}
+const resuming = option === '--resume-upgrade';
 const profile = threeRunnerProfile.parse(JSON.parse(await readFile(file, 'utf8')));
 assert.equal(new Set(profile.nodes.map(node => node.id)).size, 3, 'Each runner requires a distinct ID.');
 assert.notEqual(profile.baseline.releaseId, profile.candidate.releaseId, 'Use different immutable release pins.');
@@ -24,9 +27,15 @@ const url = new URL(profile.probe.url);
 assert.equal(url.protocol, 'https:');
 assert.ok(!url.username && !url.password && !url.search && !url.hash, 'Use a credential-free workspace probe address.');
 const ca = await readFile(profile.probe.caFile);
-await mkdir(profile.evidenceDir, { mode: 0o700 });
 const log = join(profile.evidenceDir, 'observations.jsonl');
-await writeFile(log, '', { mode: 0o600, flag: 'wx' });
+if (resuming) {
+  const records = (await readFile(log, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
+  assert.ok(records.some(entry => entry.action === 'upgrade' && entry.evidence.status === profile.probe.expectStatus) &&
+    !records.some(entry => entry.action === 'upgrade' && entry.evidence.runners), 'Resume only an interrupted, still-active upgrade.');
+} else {
+  await mkdir(profile.evidenceDir, { mode: 0o700 });
+  await writeFile(log, '', { mode: 0o600, flag: 'wx' });
+}
 
 async function driver(command: string) {
   // The driver receives only the local profile path and a fixed scenario action.
@@ -75,12 +84,12 @@ await record('profile', {
 let successful = false;
 let prepared = false;
 try {
-  const state = await driver('provision');
+  const state = await driver(resuming ? 'observe' : 'provision');
   prepared = true;
   const workspacePin = state.workspacePin;
   const first = await probe();
   assert.ok(first.status === profile.probe.expectStatus && first.matches && first.leaf, 'The baseline workspace must serve verified TLS and the known response.');
-  await record('baseline', { ...state, probe: first });
+  await record(resuming ? 'resumed_after_probe_gap' : 'baseline', { ...state, probe: first });
   let action = 'baseline';
   let lastSuccess = Date.now();
   let lastProbePassed = true;
@@ -115,11 +124,11 @@ try {
   const pins = (value: ThreeRunnerStatus, target: RehearsalRelease) => profile.nodes.every(node =>
     value.runners.some(runner => runner.id === node.id && runner.ready && runner.native === target.native[node.target] &&
       runner.proxy === target.proxy && runner.releaseId === target.releaseId));
-  async function step(command: string, predicate: (value: ThreeRunnerStatus) => boolean) {
+  async function step(command: string, predicate: (value: ThreeRunnerStatus) => boolean, alreadyStarted = false) {
     action = command;
     lastProbePassed = false;
     const expires = Date.now() + profile.probe.deadlineMs;
-    let value = await driver(command);
+    let value = await driver(alreadyStarted ? 'observe' : command);
     for (;;) {
       assertTraffic();
       assert.equal(value.workspacePin, workspacePin, 'Keep the same persisted workload pin through runner changes.');
@@ -133,8 +142,8 @@ try {
     }
   }
   try {
-    assert.ok(pins(state, profile.baseline), 'The baseline did not verify on all three runners.');
-    await step('upgrade', value => pins(value, profile.candidate));
+    if (!resuming) assert.ok(pins(state, profile.baseline), 'The baseline did not verify on all three runners.');
+    await step('upgrade', value => pins(value, profile.candidate), resuming);
     let oldGateway = (await driver('observe')).activeGateway;
     const paused = new Set<string>();
     for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {

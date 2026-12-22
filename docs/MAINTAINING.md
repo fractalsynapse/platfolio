@@ -1159,7 +1159,10 @@ fixture supplies the candidate evidence to the local review store so it can
 exercise the real review, activation and native update without a GitHub build.
 Publication and hosted receipt verification have their own acceptance checks.
 The candidate intentionally loses access to its source only after the first
-upgrade verifies. Retain the task directory and driver log on failure.
+upgrade verifies. Retain the task directory and driver log on failure. If
+the probe process stops while the first upgrade is in progress, run the same
+profile with `--resume-upgrade` while the original fixture is still running.
+The log marks the observation gap and preserves the earlier samples.
 The driver closes the local hub and restores its proxy faults at cleanup, and
 leaves the disposable guests available for inspecting their journals.
 
