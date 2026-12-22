@@ -5,6 +5,12 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+### Fixed — Staging Server candidate verification
+
+Staging verifies publisher-signed file digests as native packages download.
+The hub also checks and serves enrolled downloads without buffering an entire
+package in API memory. Review failures show the problem returned by the hub.
+
 ### Fixed — Server runner downloads and gateway handoff
 
 Enrolled runners use their identity to fetch signed updates through the hub.

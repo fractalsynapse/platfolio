@@ -6,7 +6,7 @@ import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-i
 import {
   claimFleetOffer, fleetPeerConfiguration, fleetUpdateArtifact, issueFleetUpdate, listFleetOffers, observeFleetRunner, readFleetExecutionPlan, readFleetRecipe,
 } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
-import { readNativeUpdateArtifact, type NativeUpdatePart } from '../../../integrations/server/src/fleet/native-update-artifact.ts';
+import { stageNativeUpdateArtifact, type NativeUpdatePart } from '../../../integrations/server/src/fleet/native-update-artifact.ts';
 import { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import {
   readFleetRunnerProof, runnerDigest, runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, signFleetRoutes, signFleetUpdate, verifyFabricAssignment, verifyRunnerProof, type RunnerSchemas as Model,
@@ -35,7 +35,7 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
   resolveInputs?: (lease: Model['ServerFabricAssignment'], recipe: Model['SharedServerFleetAppRecipe'],
     input: Model['SharedServerFleetInputRequest']) => Promise<unknown>, clock = Date.now,
   delegatedInputs?: (request: DelegatedInputRequest) => Promise<Response>,
-  nativeArtifacts?: { publishers: Parameters<typeof readNativeUpdateArtifact>[2]; request: typeof fetch }) {
+  nativeArtifacts?: { publishers: Parameters<typeof stageNativeUpdateArtifact>[2]; request: typeof fetch }) {
   const store = context.store.serverRunners;
   const state = serverRunnerState(store, installationId, api, clock);
   return names.map(name => {
@@ -129,17 +129,23 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
         if (!outcome) return productProblem(404);
         if ('artifact' in outcome && outcome.artifact) {
           if (!nativeArtifacts) return productProblem(503);
-          const bytes = await readNativeUpdateArtifact(outcome.artifact, outcome.part, nativeArtifacts.publishers, nativeArtifacts.request);
+          const artifact = await stageNativeUpdateArtifact(outcome.artifact, outcome.part, nativeArtifacts.publishers, nativeArtifacts.request);
           // Storage I/O can outlive the grant. Recheck the exact assignment and
           // runner binding before writing bytes to the connection.
-          const { managed } = await state.read(team);
-          const { assignmentId, digest } = parametersResult.input.path as { assignmentId: string; digest: string };
-          if (!managed.sharedFleet || managed.sharedFleet.activationRevision !== fleet.activationRevision ||
-              !fleetUpdateArtifact(managed.sharedFleet, managed, runnerId, assignmentId, digest, clock())) return productProblem(412);
-          return new Response(new Uint8Array(bytes), { headers: {
-            'Content-Type': 'application/octet-stream', 'Content-Length': String(bytes.byteLength),
-            'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
-          } });
+          let stream: ReadableStream<Uint8Array> | undefined;
+          try {
+            const { managed } = await state.read(team);
+            const { assignmentId, digest } = parametersResult.input.path as { assignmentId: string; digest: string };
+            if (!managed.sharedFleet || managed.sharedFleet.activationRevision !== fleet.activationRevision ||
+                !fleetUpdateArtifact(managed.sharedFleet, managed, runnerId, assignmentId, digest, clock())) return productProblem(412);
+            stream = artifact.stream();
+            return new Response(stream, { headers: {
+              'Content-Type': 'application/octet-stream', 'Content-Length': String(artifact.size),
+              'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff',
+            } });
+          } finally {
+            if (!stream) await artifact.close();
+          }
         }
         if (!('body' in outcome)) return productProblem(outcome.status);
         let reply: unknown = outcome.body;

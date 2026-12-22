@@ -448,7 +448,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const nativeRunnerTrust = (() => {
         try {
           const trust = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP);
-          if (trust) return { publishers: trust.publishers, verify: verifyRunnerPublishers(trust.publishers, nativeArtifactRequest) };
+          if (trust) return { publishers: trust.publishers,
+            verify: verifyRunnerPublishers(trust.publishers, nativeArtifactRequest, stagingCandidates?.publisherKeyId) };
         } catch {
           context.logger.warn('The native Server release trust configuration is invalid.');
         }

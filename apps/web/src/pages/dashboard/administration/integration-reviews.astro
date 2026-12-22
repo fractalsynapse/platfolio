@@ -37,7 +37,7 @@ if (Astro.request.method === 'POST') {
       params: { header }, body: { receiptId: value('receiptId'), expectedManifestDigest: value('expectedManifestDigest') },
     }).catch(() => undefined);
     if (imported?.data) return redirect(base + '?submission=' + encodeURIComponent(imported.data.id));
-    error = imported?.error?.detail ?? 'Platfolio couldn’t verify the build receipt.';
+    error = imported?.error?.detail ?? imported?.error?.title ?? 'Platfolio couldn’t verify the build receipt.';
   } else if (submissionId && submission?.candidate && (status === 'in_review' || status === 'admitted')) {
     const decision = await reviewer.POST('/administration/integration-reviews/staging-candidates/{submissionId}/decisions', {
       params: { path: { submissionId }, header },
@@ -46,7 +46,7 @@ if (Astro.request.method === 'POST') {
         expectedManifestDigest: value('expectedManifestDigest'), reason },
     }).catch(() => undefined);
     if (decision?.data) return redirect(base + '?submission=' + encodeURIComponent(decision.data.id));
-    error = decision?.error?.detail ?? 'Platfolio couldn’t record the staging decision.';
+    error = decision?.error?.detail ?? decision?.error?.title ?? 'Platfolio couldn’t record the staging decision.';
   } else if (submissionId && submission && !submission.candidate && (status === 'in_review' || status === 'published')) {
     const action = value('action') as components['schemas']['IntegrationDecision']['action'];
     const expectedStatus = value('expectedStatus') as components['schemas']['IntegrationDecision']['expectedStatus'];

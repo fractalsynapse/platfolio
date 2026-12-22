@@ -138,6 +138,9 @@ scenario locally with a real private workspace workload. Build from an exact
 green staging commit and validation run. In staging Administration, verify
 and admit the build receipt for the rehearsal team. From **Marketplace →
 Installed**, the team owner reviews and applies the exact Server candidate.
+The build verifies each native publisher signature and signs the file
+digests. Admission checks that evidence and streams the immutable files to
+verify their digests.
 Follow **Fleet update**, probe the spoke through shared DNS and TLS, then
 review and apply rollback to the retained predecessor. **Done when** the
 upgrade and rollback both have verified native and proxy pins on the selected

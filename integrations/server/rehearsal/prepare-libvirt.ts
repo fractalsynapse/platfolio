@@ -55,7 +55,8 @@ async function prepare(name: 'baseline' | 'candidate', files: string, version: s
   const output = from('native/' + name);
   try {
     const artifactBase = name === 'candidate' && privateBase ? privateBase + 'candidate/' : assets + '/native/' + name + '/';
-    run(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', resolve(files), signingFile, output, artifactBase]);
+    run(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', resolve(files), signingFile, output, artifactBase,
+      ...(name === 'candidate' ? ['--staging-admission'] : [])]);
   } finally {
     const { unlink } = await import('node:fs/promises');
     await unlink(signingFile);
