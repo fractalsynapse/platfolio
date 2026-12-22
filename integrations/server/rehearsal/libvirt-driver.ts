@@ -99,6 +99,11 @@ if (action === 'provision') {
     const folder = '/etc/systemd/system/';
     await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
       'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-api', host]);
+    if (fixture.privateCandidateBase) {
+      const storageHost = new URL(fixture.privateCandidateBase).hostname;
+      await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
+        'grep -Fqx "127.0.0.2 $1" /etc/hosts || printf "127.0.0.2 %s\\n" "$1" >> /etc/hosts', 'fixture-artifacts', storageHost]);
+    }
     for (const [extension, content] of [
       ['socket', '[Socket]\nListenStream=127.0.0.2:443\n'],
       ['service', '[Service]\nExecStart=/usr/lib/systemd/systemd-socket-proxyd ' + fixture.address + ':' + fixture.apiPort + '\n'],
@@ -113,7 +118,9 @@ if (action === 'provision') {
     const install = await guests.command(node, '/bin/sh', ['/run/platfolio-rehearsal/installer.sh'], 300_000);
     // The installer's diagnostics may contain registration material. Record only the exit status.
     assert.equal(install.code, 0, 'Reusable installer failed on ' + node.hostname);
-    await guests.copy(node, join(data, 'native/candidate/server-native-publisher.txt'), '/etc/platfolio-server-runner/native-publisher.pub', '0600');
+    if (!fixture.privateCandidateBase) {
+      await guests.copy(node, join(data, 'native/candidate/server-native-publisher.txt'), '/etc/platfolio-server-runner/native-publisher.pub', '0600');
+    }
     await guests.requireCommand(node, '/usr/bin/systemctl', ['start', '--no-block', 'platfolio-server-runner-discovery.service']);
   }
 
@@ -135,7 +142,18 @@ if (action === 'provision') {
         const releaseId = server.observedRelease?.integrationReleaseId;
         if (server.state === 'ready' && native && proxy && releaseId) return { id, ready: true, native, proxy, releaseId };
         return { id, ready: false, ...(native ? { native } : {}), ...(proxy ? { proxy } : {}), ...(releaseId ? { releaseId } : {}) };
-      }) };
+      }), ...(fixture.privateCandidateBase ? { privatePackageReads: hub.candidateReads() } : {}) };
+  }
+
+  async function moveCachedCandidate() {
+    for (const node of nodes) {
+      const platform = profile.nodes.find(entry => entry.id === node.hostname)!.target;
+      const digest = candidate.native[platform]!.slice('sha256:'.length);
+      assert.match(digest, /^[0-9a-f]{64}$/);
+      await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
+        'for ext in deb rpm; do file="/var/lib/platfolio-server-updater/$1.$ext"; if [ -f "$file" ]; then mv -- "$file" "$(mktemp /run/platfolio-rehearsal/candidate.XXXXXX)"; fi; done',
+        'fixture-candidate-cache', digest]);
+    }
   }
 
   async function operate(action: string) {
@@ -157,6 +175,14 @@ if (action === 'provision') {
           if (next !== fingerprint) { console.log('Baseline runner states', next); fingerprint = next; }
           return state;
         }, state => state.servers.length === nodes.length && state.servers.every(runner => runner.state === 'ready'), 'three verified native runners');
+        if (fixture.privateCandidateBase) {
+          const artifactBase = fixture.privateCandidateBase;
+          await Promise.all(nodes.map(async node => {
+            await guests.copy(node, join(data, 'artifact-grant.json'), '/etc/platfolio-server-runner/staging-artifact-reader.json', '0600');
+            await guests.requireCommand(node, '/usr/bin/platfolio-server-runner',
+              ['prepare-staging-candidate-reader', inventory.api, artifactBase, inventory.candidate.publisher]);
+          }));
+        }
         console.log('All baseline runner observations verified. Applying shared ingress.');
         await hub.configureIngress(ready.revision);
         const receiving = await until(hub.fleet, state => state.servers.some(runner =>
@@ -192,15 +218,14 @@ if (action === 'provision') {
         desired = baseline.releaseId;
         await hub.activate(desired, 'rollback');
         break;
+      case 'repeat_upgrade':
+        await moveCachedCandidate();
+        hub.blockCandidate(false);
+        desired = candidate.releaseId;
+        await hub.activate(desired, 'update');
+        break;
       case 'fail_next_assignment':
-        for (const node of nodes) {
-          const platform = profile.nodes.find(entry => entry.id === node.hostname)!.target;
-          const digest = candidate.native[platform]!.slice('sha256:'.length);
-          assert.match(digest, /^[0-9a-f]{64}$/);
-          await guests.requireCommand(node, '/bin/sh', ['-eu', '-c',
-            'for ext in deb rpm; do file="/var/lib/platfolio-server-updater/$1.$ext"; if [ -f "$file" ]; then mv -- "$file" /run/platfolio-rehearsal/; fi; done',
-            'fixture-candidate-cache', digest]);
-        }
+        await moveCachedCandidate();
         desired = candidate.releaseId;
         await hub.activate(desired, 'update');
         break;

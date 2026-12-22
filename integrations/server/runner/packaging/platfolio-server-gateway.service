@@ -1,0 +1,22 @@
+[Unit]
+Description=Platfolio private Server gateway ownership
+After=network-online.target docker.service
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/etc/platfolio-server-runner/managed-engine.json
+
+[Service]
+Type=simple
+User=root
+Group=root
+RuntimeDirectory=platfolio-server-gateway
+RuntimeDirectoryMode=0700
+UMask=0077
+ExecStart=/usr/bin/platfolio-server-runner gateway
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK AF_PACKET

@@ -104,6 +104,7 @@ METADATA
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.service'
       echo '/usr/lib/systemd/system/platfolio-server-fabric-preflight.timer'
       echo '/usr/lib/systemd/system/platfolio-server-engine.service'
+      echo '/usr/lib/systemd/system/platfolio-server-gateway.service'
       echo '/usr/lib/systemd/system/platfolio-server-updater.service'
       echo '/usr/lib/systemd/system/platfolio-server-updater.timer'
       echo '/usr/lib/systemd/system/platfolio-server-vrrp-dependencies.service'

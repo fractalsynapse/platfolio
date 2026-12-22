@@ -115,7 +115,10 @@ export async function gatewayQuorumPlan(directory: string, routes: Routes, float
   const self = trusted.find(member => member.runnerId === routes.runnerId && member.address === identity.address);
   if (trusted.length < 2 || !self ||
       !new X509Certificate(self.pem).raw.equals(new X509Certificate(identity.certificate).raw)) return;
-  const fingerprint = runnerDocumentDigest([image, token, members, trusted]).slice(7);
+  // The preceding runner hashes this same full membership and TLS set. Keep
+  // the container on both upgrade and rollback when those inputs are unchanged.
+  const fingerprint = runnerDocumentDigest(trusted.length === members.length && initialCluster === clusterArgument(trusted)
+    ? [image, token, trusted] : [image, token, members, trusted]).slice(7);
   return { members, trusted, initialCluster, token, generation, fingerprint };
 }
 

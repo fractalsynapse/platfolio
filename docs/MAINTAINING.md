@@ -1111,13 +1111,26 @@ package download, verifies the detached publisher signature and native
 version, and prepares the updater for the approved assignment. It keeps
 credentials in a root-only file on that host. Verify each enrolled host
 before listing its fleet in `trustedFleets`. The hub cannot install this
-trust on a runner. This setup is for upgrades on an existing staging fleet.
+trust on a runner. The staging updater and its read grant stay installed when
+an approved rollback replaces the runner package. Rotate the read grant on
+the host according to its expiry.
+
+Planned runner restarts keep the separate gateway ownership service and its
+running proxy available. An uninterrupted rolling update requires both pins
+to support the separate service. A first upgrade from an in-process gateway,
+or rollback to one, changes the process that owns the VIP and needs its own
+availability check.
 
 Use `pnpm run runner:rehearse:three /path/to/local-profile.json` for the full
 scenario. Add `--revocation-only` to install the signed baseline on a fresh
 fleet and check that the same TLS endpoint serves a sustained 404 after
 revoking a member. Use `--resume-revocation` for a provisioned fixture
 whose evidence shows that revocation has yet to begin.
+Use `--rollout-only` to require every probe to pass across an upgrade,
+rollback with the candidate source blocked, fresh download after rollback,
+and final rollback. Configure `fixture.privateCandidateBase` to require
+authenticated reads against an isolated R2-compatible fixture. The driver
+checks signed downloads after deleting the candidate cache from the test path.
 The profile supplies an absolute driver executable and argument
 list, a driver-owned fixture object, three distinct runner IDs and native
 targets, exact baseline and candidate release/native/proxy digests, an HTTPS

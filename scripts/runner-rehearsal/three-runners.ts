@@ -10,10 +10,11 @@ import { threeRunnerProfile, threeRunnerStatus, type RehearsalRelease, type Thre
 
 const run = promisify(execFile);
 const [file, option] = process.argv.slice(2);
-if (!file || option && !['--resume-upgrade', '--revocation-only', '--resume-revocation'].includes(option)) {
-  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade, --revocation-only, or --resume-revocation.');
+if (!file || option && !['--resume-upgrade', '--revocation-only', '--resume-revocation', '--rollout-only'].includes(option)) {
+  throw new Error('Pass the JSON profile for a disposable three-runner environment, optionally followed by --resume-upgrade, --revocation-only, --resume-revocation, or --rollout-only.');
 }
 const resuming = option === '--resume-upgrade';
+const rolloutOnly = option === '--rollout-only';
 const resumeRevocation = option === '--resume-revocation';
 const revocationOnly = option === '--revocation-only' || resumeRevocation;
 const profile = threeRunnerProfile.parse(JSON.parse(await readFile(file, 'utf8')));
@@ -127,6 +128,10 @@ try {
       lastProbePassed = result?.status === expected && (expected === 404 || result.matches);
       const awaitingWithdrawal = expected === 404 && !revokedRouteVerified &&
         result?.status === profile.probe.expectStatus && result.matches;
+      if (rolloutOnly && !lastProbePassed) {
+        await record(phase, { status: result?.status ?? 0, matched: result?.matches ?? false });
+        throw new Error('A planned release change interrupted workspace HTTPS during ' + phase);
+      }
       if (lastProbePassed || awaitingWithdrawal) {
         assert.equal(result?.leaf, first.leaf, 'The workspace certificate changed during the rehearsal.');
         if (observedOutage) {
@@ -164,45 +169,58 @@ try {
     }
   }
   try {
-    if (!revocationOnly) {
-      await step('upgrade', value => pins(value, profile.candidate), resuming);
-      let oldGateway = (await driver('observe')).activeGateway;
-      const paused = new Set<string>();
-      for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
-        assert.ok(oldGateway, 'The fleet needs a verified gateway before pausing its proxy.');
-        paused.add(oldGateway);
-        const takeover = await step(fault, value => value.activeGateway !== null && !paused.has(value.activeGateway));
-        oldGateway = takeover.activeGateway;
-        const until = Date.now() + profile.probe.sustainedMs;
-        do {
-          assertTraffic();
-          assert.equal((await driver('observe')).activeGateway, takeover.activeGateway);
-          await wait(profile.probe.intervalMs);
-        } while (Date.now() < until);
-        await record('sustained_takeover', { gateway: takeover.activeGateway, durationMs: profile.probe.sustainedMs });
-      }
-      await step('restore_proxies', value => pins(value, profile.candidate));
+    if (rolloutOnly) {
+      await step('upgrade', value => pins(value, profile.candidate));
+      const rolledBack = await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
+      const repeated = await step('repeat_upgrade', value => pins(value, profile.candidate));
+      if (rolledBack.privatePackageReads !== undefined) assert.ok(repeated.privatePackageReads !== undefined &&
+        repeated.privatePackageReads - rolledBack.privatePackageReads >= profile.nodes.length,
+      'The rolled-back fleet must fetch the signed candidate again without another bootstrap.');
       await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
-      await step('fail_next_assignment', value => value.phase === 'blocked' || value.phase === 'rolled_back');
-      await step('recover_baseline', value => pins(value, profile.baseline));
-    }
-    const survivorsOwnGateway = (value: ThreeRunnerStatus) =>
-      value.runners.filter(runner => runner.ready).length === 2 &&
-      value.runners.some(runner => runner.ready && runner.id === value.activeGateway);
-    await record('revocation_requested', {});
-    await step('revoke_workload_route', survivorsOwnGateway);
-    const sustainedUntil = Date.now() + profile.probe.sustainedMs;
-    do {
       assertTraffic();
-      assert.ok(survivorsOwnGateway(await driver('observe')), 'The two remaining runners must retain a verified gateway.');
-      await wait(profile.probe.intervalMs);
-    } while (Date.now() < sustainedUntil);
-    assert.ok(lastProbePassed, 'The shared endpoint must return verified HTTPS 404 after revocation.');
-    await record('sustained_revocation', { durationMs: profile.probe.sustainedMs, leaf: first.leaf });
-    assertTraffic();
-    successful = true;
-    console.log(revocationOnly ? 'Three-runner quorum and sustained route revocation verified.' :
-      'Three-runner upgrade, two gateway takeovers, rollback and sustained route revocation verified.');
+      successful = true;
+      console.log('Three-runner upgrade, rollback, repeat upgrade and final rollback preserved workspace HTTPS.');
+    } else {
+      if (!revocationOnly) {
+        await step('upgrade', value => pins(value, profile.candidate), resuming);
+        let oldGateway = (await driver('observe')).activeGateway;
+        const paused = new Set<string>();
+        for (const fault of ['pause_active_proxy', 'pause_successor_proxy']) {
+          assert.ok(oldGateway, 'The fleet needs a verified gateway before pausing its proxy.');
+          paused.add(oldGateway);
+          const takeover = await step(fault, value => value.activeGateway !== null && !paused.has(value.activeGateway));
+          oldGateway = takeover.activeGateway;
+          const until = Date.now() + profile.probe.sustainedMs;
+          do {
+            assertTraffic();
+            assert.equal((await driver('observe')).activeGateway, takeover.activeGateway);
+            await wait(profile.probe.intervalMs);
+          } while (Date.now() < until);
+          await record('sustained_takeover', { gateway: takeover.activeGateway, durationMs: profile.probe.sustainedMs });
+        }
+        await step('restore_proxies', value => pins(value, profile.candidate));
+        await step('rollback_without_candidate_source', value => pins(value, profile.baseline));
+        await step('fail_next_assignment', value => value.phase === 'blocked' || value.phase === 'rolled_back');
+        await step('recover_baseline', value => pins(value, profile.baseline));
+      }
+      const survivorsOwnGateway = (value: ThreeRunnerStatus) =>
+        value.runners.filter(runner => runner.ready).length === 2 &&
+        value.runners.some(runner => runner.ready && runner.id === value.activeGateway);
+      await record('revocation_requested', {});
+      await step('revoke_workload_route', survivorsOwnGateway);
+      const sustainedUntil = Date.now() + profile.probe.sustainedMs;
+      do {
+        assertTraffic();
+        assert.ok(survivorsOwnGateway(await driver('observe')), 'The two remaining runners must retain a verified gateway.');
+        await wait(profile.probe.intervalMs);
+      } while (Date.now() < sustainedUntil);
+      assert.ok(lastProbePassed, 'The shared endpoint must return verified HTTPS 404 after revocation.');
+      await record('sustained_revocation', { durationMs: profile.probe.sustainedMs, leaf: first.leaf });
+      assertTraffic();
+      successful = true;
+      console.log(revocationOnly ? 'Three-runner quorum and sustained route revocation verified.' :
+        'Three-runner upgrade, two gateway takeovers, rollback and sustained route revocation verified.');
+    }
   } finally {
     measuring = false;
     await traffic;

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomBytes } from 'node:crypto';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { basename, isAbsolute, join, resolve } from 'node:path';
 import { integrationReleaseId } from '../../../packages/contracts/src/integration-state.ts';
@@ -40,7 +40,11 @@ async function issue(name: string, sans: string[]) {
   run('openssl', ['x509', '-req', '-in', from(name + '.csr'), '-CA', from('ca.crt'), '-CAkey', from('ca.key'), '-CAcreateserial',
     '-extfile', from(name + '.ext'), '-days', '2', '-out', from(name + '.crt')]);
 }
-await issue('hub', ['IP:' + address, 'DNS:' + api.hostname]);
+const privateBase = fixture.privateCandidateBase;
+await issue('hub', ['IP:' + address, 'DNS:' + api.hostname,
+  ...(privateBase ? ['DNS:' + new URL(privateBase).hostname] : [])]);
+if (privateBase) await writeFile(from('artifact-grant.json'), JSON.stringify({ origin: privateBase,
+  accessKeyId: randomBytes(16).toString('hex'), secretAccessKey: randomBytes(32).toString('hex') }), { mode: 0o600, flag: 'wx' });
 await issue('fleet', ['DNS:*.' + zone, 'DNS:' + zone,
   ...nodes.flatMap(node => ['DNS:' + node.hostname, 'DNS:*.' + node.hostname])]);
 
@@ -53,8 +57,8 @@ async function prepare(name: 'baseline' | 'candidate', files: string, version: s
   await mkdir(from('native'), { recursive: true });
   const output = from('native/' + name);
   try {
-    run(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', resolve(files), signingFile,
-      output, assets + '/native/' + name + '/']);
+    const artifactBase = name === 'candidate' && privateBase ? privateBase + 'candidate/' : assets + '/native/' + name + '/';
+    run(process.execPath, ['--import', 'tsx', 'scripts/sign-server-runner-distribution.ts', resolve(files), signingFile, output, artifactBase]);
   } finally {
     const { unlink } = await import('node:fs/promises');
     await unlink(signingFile);

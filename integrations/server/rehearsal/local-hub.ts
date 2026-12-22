@@ -3,11 +3,13 @@ import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { request } from 'node:http';
-import { createServer, type Server } from 'node:https';
+import { createServer, request as httpsRequest, type Server } from 'node:https';
 import { join } from 'node:path';
+import { Readable } from 'node:stream';
 import { createIdentityFixture, signToken } from '../../../packages/contracts/src/index.ts';
 import { boot, configFromEnv } from '../../../apps/control-plane/src/index.ts';
 import { createProductClient } from '../../../packages/ui/src/sdk/client.ts';
+import { signR2Read } from '../../../packages/deployments/src/artifacts/r2-read.ts';
 import { productGateway } from '../../../apps/api/src/product.ts';
 import { inspectIntegrationTarball, integrationTarballIntegrity } from '../../../packages/integration-marketplace/src/index.ts';
 import { newSharedServerFleet, submitFleetOffer } from '../src/fleet/shared-server-fleet.ts';
@@ -35,9 +37,26 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
   const issuer = generateKeyPairSync('ed25519');
   const data = join(fixture.directory, 'data');
   const baselineOrigin = inventory.assets + '/native/baseline/';
-  const candidateOrigin = inventory.assets + '/native/candidate/';
-  const requestKeys: typeof fetch = async (input, options) => String(input) === identity.issuer + '/certs'
-    ? Response.json({ keys: [identity.jwk] }) : fetch(input, options);
+  const privateBase = fixture.privateCandidateBase ? new URL(fixture.privateCandidateBase) : undefined;
+  const grant = privateBase ? JSON.parse(await readFile(join(data, 'artifact-grant.json'), 'utf8')) : undefined;
+  const candidateOrigin = privateBase ? new URL('candidate/', privateBase).href : inventory.assets + '/native/candidate/';
+  const ca = await readFile(join(data, 'ca.crt'));
+  const requestKeys: typeof fetch = async (input, options) => {
+    if (String(input) === identity.issuer + '/certs') return Response.json({ keys: [identity.jwk] });
+    const url = new URL(input instanceof Request ? input.url : input);
+    if (!privateBase || url.origin !== privateBase.origin || !url.pathname.startsWith(privateBase.pathname)) return fetch(input, options);
+    const header = Object.fromEntries(new Headers(options?.headers));
+    return new Promise<Response>((resolve, reject) => {
+      const operation = httpsRequest({ hostname: fixture.address, port: fixture.apiPort, servername: url.hostname, ca,
+        method: options?.method ?? 'GET', path: url.pathname + url.search, signal: options?.signal ?? undefined,
+        headers: { ...header, host: url.host }, agent: false }, reply => {
+        const headers = new Headers(reply.headers['content-length'] ? { 'content-length': reply.headers['content-length'] } : {});
+        resolve(new Response(Readable.toWeb(reply) as ReadableStream<Uint8Array>, { status: reply.statusCode ?? 502, headers }));
+      });
+      operation.on('error', reject);
+      operation.end();
+    });
+  };
   const env = {
     PLATFOLIO_API_ORIGIN: inventory.api, PLATFOLIO_SITE_ORIGIN: inventory.api, PLATFOLIO_DEPLOY_PROFILE: 'hub',
     PLATFOLIO_INSTALLATION_ID: installationId, PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
@@ -46,11 +65,14 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
     PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT: 'owner',
     PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: issuer.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
     PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: baselineOrigin, releaseKey: inventory.baseline.publisher,
-      jobKey: runnerRawKey(issuer.publicKey), additionalPublishers: [{ releaseOrigin: candidateOrigin, releaseKey: inventory.candidate.publisher }] }),
+      jobKey: runnerRawKey(issuer.publicKey), additionalPublishers: [{ releaseOrigin: privateBase?.href ?? candidateOrigin,
+        releaseKey: inventory.candidate.publisher }] }),
     PLATFOLIO_STAGING_INTEGRATION_POLICY: JSON.stringify({ repository: 'platfolio-fixtures/local-driver', repositoryId: '1',
       sourceRef: 'refs/heads/staging', validationWorkflow: '.github/workflows/integration.yml', buildWorkflow: '.github/workflows/integration.yml',
       installationId, teams: [teamId], trustedFleets: [newSharedServerFleet(ownerScope).id],
-      apiOrigin: inventory.api, artifactBase: candidateOrigin, nativePublisherKeyId: inventory.candidate.publisherKeyId }),
+      apiOrigin: inventory.api, artifactBase: privateBase?.href ?? candidateOrigin, nativePublisherKeyId: inventory.candidate.publisherKeyId }),
+    ...(grant ? { PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY: grant.accessKeyId,
+      PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY: grant.secretAccessKey } : {}),
     HOST: '127.0.0.1', PORT: '0',
   };
   const config = configFromEnv(env);
@@ -87,7 +109,21 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
   try {
     proxy = createServer({ key: await readFile(join(data, 'hub.key')), cert: await readFile(join(data, 'hub.crt')) },
       (incoming, response) => void (async () => {
-        const path = new URL(incoming.url ?? '/', inventory.assets).pathname;
+        let path = new URL(incoming.url ?? '/', inventory.assets).pathname;
+        if (privateBase && incoming.headers.host === privateBase.host && path.startsWith(privateBase.pathname + 'candidate/')) {
+          const time = String(incoming.headers['x-amz-date'] ?? '');
+          const fields = /^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(time);
+          if (incoming.method !== 'GET' || !fields) { response.writeHead(403).end(); return; }
+          const [, year, month, day, hour, minute, second] = fields;
+          const at = new Date(year + '-' + month + '-' + day + 'T' + hour + ':' + minute + ':' + second + 'Z');
+          const signed = signR2Read(new URL(path, privateBase), 'GET', grant, at);
+          if (Math.abs(Date.now() - at.getTime()) > 60_000 || incoming.headers.authorization !== signed.authorization ||
+              incoming.headers['x-amz-content-sha256'] !== signed['x-amz-content-sha256']) { response.writeHead(403).end(); return; }
+          path = '/native/' + path.slice(privateBase.pathname.length);
+        } else if (privateBase && path.startsWith('/native/candidate/')) {
+          response.writeHead(403).end();
+          return;
+        }
         if (incoming.method === 'GET' && /^\/(?:workspace\.json|native\/(?:baseline|candidate)\/[a-z0-9_.-]+)$/.test(path)) {
           if (blocked.has(path)) { response.writeHead(503).end(); return; }
           const file = join(data, path);
@@ -150,6 +186,10 @@ export async function localHub(fixture: LibvirtFixture, inventory: Inventory) {
 
   return {
     activate,
+    candidateReads() {
+      return [...receipts.entries()].filter(([path]) => path.startsWith('/native/candidate/') && /\.(?:deb|rpm)$/.test(path))
+        .reduce((total, [, count]) => total + count, 0);
+    },
     async admit() {
       const approved = await rest.POST('/administration/integration-reviews/staging-candidates/{submissionId}/decisions', {
         headers: headers(), params: { path: { submissionId: reviewId }, header: key() },
