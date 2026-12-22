@@ -11,7 +11,7 @@ type Network = { name: string; address: string; prefixLength: number };
 type Election = { directory: string; network: Network; peers: string[]; router: number; priority: number; address: string };
 type Grant = { deadline: number; epoch: number };
 
-const maximumAddressLifetime = 4;
+const maximumAddressLifetime = 7;
 async function executable(name: string) {
   for (const directory of ['/usr/sbin', '/usr/bin', '/sbin', '/bin']) {
     const path = join(directory, name);
@@ -136,8 +136,9 @@ export async function openGatewayVrrp(settings: Election) {
       if (child && (role === 'MASTER' || role === 'BACKUP')) return role;
     },
     async claim(grant: Grant) {
-      if (closed || !child || (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
+      if (closed || !child) return false;
       if (installed && performance.now() >= addressExpires) await remove();
+      if (!installed && (await readFile(roleFile, 'utf8').catch(() => '')).trim() !== 'MASTER') return false;
       if (!installed && isIP(address) === 4) {
         // Duplicate address detection must succeed before taking the initially reserved IP.
         await execute(neighbor, ['-D', '-w', '1', '-c', '1', '-I', network.name, address], { timeout: 1500 });

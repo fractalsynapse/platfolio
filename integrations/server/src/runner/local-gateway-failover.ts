@@ -109,7 +109,9 @@ export function localGatewayFailover(onAddressChange: () => void) {
       if (!isCurrent()) return;
       sample = { revision: workspace.revision, dns: 'pending', https: 'verified',
         floating: { state: 'blocked', routesRevision: routes.revision, leafDigest } };
-      if (role !== 'MASTER') {
+      // Keepalived nominates a new candidate. An existing healthy owner can
+      // retain the IP while its linearizable lease is renewed during an election.
+      if (role !== 'MASTER' && !currentElection.vrrp.holdsAddress()) {
         await currentElection.vrrp.remove();
         if (isCurrent()) setAddress(undefined);
         if (role === 'BACKUP' && await gatewayQuorumRequest(currentElection.identity, '/v3/kv/range',
