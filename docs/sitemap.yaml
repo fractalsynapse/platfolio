@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.28
+version: 0.1.29
 governance:
   state: locked
   approval:
@@ -971,7 +971,8 @@ routes:
       Distinguish public browsing from connected team access. On the eligible staging hub team, Installed
       shows admitted candidates, the active pin and its retained predecessor. An owner opens the existing
       Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
-      update to see each host's verified release and the first blocker.
+      update to see each host's verified release and the first blocker. Enrolled runners fetch their
+      approved update through the machine bridge. There is no browser artifact or storage credential step.
   receipts:
     label: Acquisitions
     path: /dashboard/teams/{teamSlug}/marketplace/acquisitions

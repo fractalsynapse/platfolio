@@ -3087,6 +3087,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/updates/{assignmentId}/artifacts/{digest}/{part}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Fetch one verified artifact for this enrolled runner's update
+         * @description Require a fresh enrolled-runner proof bound to the issuer and this exact encoded request path. Resolve the owning installation, fleet, registered runner, binding revision, active assignment and rollout generation before accessing storage. Serve only the immutable native package or its detached signature for the exact assigned target or recorded rollback package for this host and platform. Allow issuer-authorized reconciliation of already acknowledged work under its retained assignment. Deny stale, revoked or cross-scope requests even when their digest exists. The installation or its artifact service resolves storage privately and streams the verified bytes over this authenticated endpoint. Do not redirect or send provider credentials, storage URLs or publisher private material. The updater verifies the reviewed digest and trusted native publisher locally, and retains both verified packages before starting a native write. Retrying the fetch requires a fresh request proof and grants no ability to start or approve work.
+         */
+        get: operations["downloadSharedServerFleetUpdateArtifact"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/claims": {
         parameters: {
             query?: never;
@@ -16251,6 +16271,43 @@ export interface operations {
             409: components["responses"]["Conflict"];
             412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    downloadSharedServerFleetUpdateArtifact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                fleetId: components["schemas"]["Id"];
+                runnerId: components["schemas"]["Id"];
+                assignmentId: components["schemas"]["Id"];
+                /** @description Digest of the authorized native package, including when requesting its signature. */
+                digest: string;
+                part: "package" | "signature";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Exact immutable bytes. The configured native publisher signature is 64 bytes. Package bytes are limited to 134217728 bytes. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "private, no-store";
+                    "Content-Length"?: number;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/octet-stream": string;
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

@@ -38,6 +38,12 @@ rehearsal is Server with three runners and the existing private spoke workload.
 [Configurable rehearsal and acceptance](design/30-integration-journeys.md#staging-integration-candidates-proposal) ·
 [Mockup inventory](design/mockups/README.md#staging-integration-candidates-draft)
 
+The proposed [enrolled runner download workflow](workflows.md#deliver-runner-updates-to-an-enrolled-host)
+keeps the existing owner review and Fleet update pages. The updater fetches
+only the assigned package and signature through the machine bridge. Its
+installer establishes the enrollment and update trust. The storage service
+keeps provider access behind that bridge.
+
 | Draft state | Light, desktop and 360 px | Dark, desktop and 360 px |
 | --- | --- | --- |
 | Administration · Import build receipt | [Light](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-light) | [Dark](design/mockups/dashboard/administration/integration-reviews/staging-candidate/preview.html#import-dark) |
