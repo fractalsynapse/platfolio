@@ -9,7 +9,9 @@ change; entries describe merged intent, not aspirations.
 
 Staging verifies publisher-signed file digests as native packages download.
 The hub also checks and serves enrolled downloads without buffering an entire
-package in API memory. Review failures show the problem returned by the hub.
+package in API memory. Staging review and enrolled downloads have time to
+verify large artifacts over a slow link, and review failures show the problem
+returned by the hub.
 
 ### Fixed — Server runner downloads and gateway handoff
 
