@@ -11,7 +11,7 @@ import { consumeFleetInstaller } from '../../../../integrations/server/web/downl
 
 const browserCookie = 'platfolio-authorization';
 const sessionCookie = 'platfolio-session';
-export type FirstSignInPurpose = 'first-sign-in' | 'identity-admin' | 'server-owner-setup';
+export type FirstSignInPurpose = 'first-sign-in' | 'identity-admin' | 'server-owner-setup' | 'server-owner-credential' | 'server-admin-credential';
 const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
 export type RequestIdentity =

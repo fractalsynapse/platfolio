@@ -75,9 +75,12 @@ async function main([command, ...args]: string[]) {
     if (process.getuid?.() !== 0 || !process.stdout.isTTY || !/^[a-f0-9-]{36}$/.test(args[0] ?? '')) {
       throw new Error('Run first-login as root in a private terminal with the workspace placement ID');
     }
-    const path = join(paths.engine, args[0]!, 'first-login');
-    const once = path + '.claimed';
-    await rename(path, once);
+    const directory = join(paths.engine, args[0]!);
+    const once = join(directory, 'first-login.claimed');
+    await rename(join(directory, 'bootstrap-disclosure', 'owner'), once).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+      return rename(join(directory, 'first-login'), once);
+    });
     try { console.log('Username: owner\nTemporary password: ' + (await readFile(once, 'utf8')).trim()); }
     finally { await rm(once); }
     return;

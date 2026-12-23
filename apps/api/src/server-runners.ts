@@ -98,7 +98,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       return { status: 200, body: runner } as const;
     }) ?? missing;
   }));
-  function spoke(work: RunnerWork, latest: RunnerWork, ledger: Awaited<ReturnType<typeof state.read>>, isOwner: boolean, setup?: Model['ServerSpokePlacement']['ownerSetup']): Model['Spoke'] {
+  function spoke(work: RunnerWork, latest: RunnerWork, ledger: Awaited<ReturnType<typeof state.read>>, isOwner: boolean, setup?: Pick<Model['ServerSpokePlacement'], 'ownerSetup' | 'credentialAccess'>): Model['Spoke'] {
     const live = runnerJobState(latest, clock());
     const placement: Model['ServerSpokePlacement'] = { ...work.intent.reviewed.placement };
     const { origins, installer } = work.intent.reviewed;
@@ -116,7 +116,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
         ...(ingress.dnsRecord ? { dnsRecord: ingress.dnsRecord } : {}),
       } : { state: 'unavailable' };
     }
-    if (setup) placement.ownerSetup = setup;
+    if (setup) Object.assign(placement, setup);
     const recovery = isOwner ? work.report?.recoveryPoint : undefined;
     if (recovery) placement.rollbackRecoveryPointId = recovery.id;
     const releaseLink = recovery && new URL('/dashboard/operations/' + work.intent.id, site);

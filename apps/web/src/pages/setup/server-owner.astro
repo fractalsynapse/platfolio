@@ -1,8 +1,10 @@
 ---
 import Public from '../../layouts/Public.astro';
+import WorkspaceCredential from '../../features/setup/WorkspaceCredential.astro';
+import type { components } from '@platfolio/api-contract/product-types';
 import { productApiOrigin } from '../../server/product.ts';
 import { redirect } from '../../server/session.ts';
-import { serverOwnerHub } from '../../server/server-owner-setup.ts';
+import { serverOwnerHub, serverOwnerReturn } from '../../server/server-owner-setup.ts';
 
 const hub = serverOwnerHub();
 if (Astro.locals.gateway.role !== 'spoke' || !hub) return Astro.rewrite('/404');
@@ -11,7 +13,16 @@ const cookie = '__Host-platfolio-server-owner';
 const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax' as const };
 const handle = Astro.cookies.get(cookie)?.value;
 const validHandle = typeof handle === 'string' && /^[A-Za-z0-9_-]{43}$/.test(handle);
+const backCookie = '__Host-platfolio-workspace-bootstrap-return';
 let error: string | undefined;
+let credential: components['schemas']['BootstrapCredential'] | components['schemas']['IdentityAdminBootstrap'] | undefined;
+const purpose = Astro.url.searchParams.get('credential');
+const disclose = purpose === 'owner' || purpose === 'identity_admin';
+const key = process.env.PLATFOLIO_WEB_SESSION_KEY;
+const post = (path: string, body: object | undefined, headers: Record<string, string>) => fetch(new URL(path, productApiOrigin()), {
+  method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
+  ...(body ? { body: JSON.stringify(body) } : {}), redirect: 'error', signal: AbortSignal.timeout(15_000),
+}).catch(() => undefined);
 // Keep the Origin of the password form while hiding the full page URL.
 Astro.response.headers.set('Referrer-Policy', 'strict-origin');
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -19,26 +30,25 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 if (Astro.request.method === 'POST') {
   const submittedFrom = Astro.request.headers.get('Origin');
   const data = await Astro.request.formData().catch(() => null);
-  const post = (path: string, body: object, headers: Record<string, string>) => fetch(new URL(path, productApiOrigin()), {
-    method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
-    body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(15_000),
-  }).catch(() => undefined);
   if (submittedFrom === hub) {
     const response = await post('/api/v2/setup/server-owner/exchange', {
       ticket: data?.get('ticket'), browserVerifier: data?.get('browserVerifier'),
     }, { Origin: origin });
-    const issued = response?.headers.get('set-cookie')?.match(/^__Host-platfolio-server-owner=([A-Za-z0-9_-]{43});.*; Max-Age=(\d+)$/);
-    if (response?.status === 204 && issued?.[1] && issued[2]) {
-      Astro.cookies.set(cookie, issued[1], { ...cookieOptions, maxAge: Number(issued[2]) });
-      return redirect(Astro.url.pathname);
+    const issued = response?.headers.get('set-cookie')?.match(
+      /^(__Host-platfolio-server-owner|__Host-platfolio-workspace-bootstrap-(owner|identity_admin))=([A-Za-z0-9_-]{43});.*; Max-Age=(\d+)$/);
+    if (response?.status === 204 && issued?.[1] && issued[3] && issued[4]) {
+      const maxAge = Number(issued[4]);
+      Astro.cookies.set(issued[1], issued[3], { ...cookieOptions, maxAge });
+      const back = serverOwnerReturn(hub, data?.get('returnTo'));
+      Astro.cookies.set(backCookie, back, { ...cookieOptions, maxAge });
+      return redirect(Astro.url.pathname + (issued[2] ? '?credential=' + issued[2] : ''));
     }
-    error = 'Owner setup is unavailable. Open a fresh handoff from the hub.';
+    error = 'Workspace access is unavailable. Open a fresh handoff from the hub.';
   } else if (submittedFrom === origin && validHandle) {
     const password = data?.get('password');
     if (typeof password !== 'string' || password !== data?.get('confirm')) {
       error = 'Enter the same password in both fields.';
     } else {
-      const key = process.env.PLATFOLIO_WEB_SESSION_KEY;
       const response = key && await post('/internal/server-owner-setup/password', { handle, password }, {
         Authorization: 'Bearer ' + key,
       });
@@ -55,19 +65,30 @@ if (Astro.request.method === 'POST') {
     }
   }
 }
-const showPassword = validHandle && Boolean(Astro.cookies.get(cookie));
+if (disclose && Astro.request.method === 'GET') {
+  const name = '__Host-platfolio-workspace-bootstrap-' + purpose;
+  const ticket = Astro.cookies.get(name)?.value;
+  const response = key && ticket && /^[A-Za-z0-9_-]{43}$/.test(ticket) && await post('/api/v2/setup/server-owner/credential', undefined, {
+    Origin: origin, Authorization: 'Bearer ' + key, Cookie: name + '=' + ticket, 'X-Platfolio-Bootstrap-Purpose': purpose,
+  });
+  if (response && response.ok) credential = await response.json().catch(() => undefined);
+  else error = response && response.status === 409 ? 'This account uses its existing password. Open its sign-in page.'
+    : 'The workspace couldn’t confirm the credential. Open a fresh handoff from the hub.';
+}
+const showPassword = !disclose && validHandle && Boolean(Astro.cookies.get(cookie));
+const back = serverOwnerReturn(hub, Astro.cookies.get(backCookie)?.value);
+const trust = Astro.locals.gateway.role === 'spoke' && JSON.parse(process.env.PLATFOLIO_SERVER_OWNER_SETUP ?? '{}') as { identity?: string };
+const consoleUrl = trust && trust.identity ? new URL('/admin/master/console/', trust.identity).href : undefined;
 ---
-<Public title="Set up private workspace access">
-  <main class="workspace-block">
+<Public title="Private workspace access" workspace setup>
+  {!showPassword ? <WorkspaceCredential site={origin} admin={purpose === 'identity_admin'} {credential} error={error ?? (!disclose ? 'Open a fresh setup handoff from the hub.' : undefined)}
+    {back} {consoleUrl} /> : <div class="wrap workspace-block">
     <h1>Set your workspace password</h1>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    {showPassword ? <form method="post" class="workspace-form">
+    <form method="post" class="workspace-form">
       <label>New password <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
       <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
       <button class="button primary" type="submit">Set password</button>
-    </form> : <div class="workspace-actions">
-      <a class="button primary" href={hub}>Return to the hub</a>
-      <a class="button secondary" href="/dashboard/setup">Sign in to this workspace</a>
-    </div>}
-  </main>
+    </form>
+  </div>}
 </Public>

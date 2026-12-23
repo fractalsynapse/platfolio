@@ -4630,8 +4630,9 @@ detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-set
 
 ### Shared first sign-in and Identity administrator
 
-**Draft for exact maintainer review.** Sitemap 0.1.32, OpenAPI 0.1.55, and MCP
-0.1.43 propose one workspace access presentation for Railway and Server.
+The maintainer approved revision `4807e2f659512ecadc580ed66b2d56252a7187e5`
+for Sitemap 0.1.32, OpenAPI 0.1.55, and MCP 0.1.43. The revision defines one
+workspace access presentation for Railway and Server.
 From the [Private Platfolio record](#spoke), owners reveal separate temporary
 credentials for Platfolio and Keycloak. Reuse the existing disclosure,
 [Keycloak sign-in](#keycloak-sign-in), and
@@ -4653,6 +4654,13 @@ The new local disclosure is excluded from MCP. No new MCP tools are needed.
 [Workflow and acceptance](workflows.md#proposed-shared-first-sign-in-for-private-workspaces) ·
 [Screen inventory](design/mockups/README.md#shared-first-sign-in-for-private-workspaces) ·
 [Interactive review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Workspace access ready | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp) |
+| Server temporary owner password | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp) |
+| Owner credential awaiting verification | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
+| First sign-in complete | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
 
 ### Independently deployed spoke marketplace pairing
 

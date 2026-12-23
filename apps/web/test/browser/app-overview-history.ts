@@ -61,12 +61,22 @@ export async function verifyDailyOperations(page: Page, info: TestInfo, receiptU
   const openApp = actions.getByRole('link', { name: 'Open app', exact: true });
   await expect(openApp).toHaveAttribute('href', starterWebProductionOrigin);
   await expect(openApp).toHaveAttribute('target', '_blank');
-  const endpoint = (await openApp.getAttribute('href'))!;
+  const endpoint = new URL((await openApp.getAttribute('href'))!).href;
   await expect(page.getByText('Images verified at deployment.', { exact: true })).toBeVisible();
   const details = page.getByRole('region', { name: 'Deployment evidence' });
   await expect(details.locator('dt')).toHaveText(['Environment', 'Applied pin', 'Acquisition', 'Railway target', 'Observation']);
   await expect(details.getByText('Local Railway fixture / starter-web-oci', { exact: true })).toBeVisible();
   const deployment = page.url();
+  await page.context().route(endpoint, route => route.fulfill({ status: 200, body: 'Starter Web production fixture' }));
+  const [application] = await Promise.all([page.context().waitForEvent('page'), openApp.click()]);
+  try {
+    await expect(application).toHaveURL(endpoint);
+    await expect(page).toHaveURL(deployment);
+    expect(await application.evaluate(() => window.opener === null)).toBe(true);
+  } finally {
+    await application.close();
+    await page.context().unroute(endpoint);
+  }
   await details.getByRole('link', { name: 'View acquisition', exact: true }).click();
   await expect(page).toHaveURL(receiptUrl);
   await expect(page.getByRole('heading', { name: 'Starter Web OCI 0.1.0', exact: true })).toBeVisible();
