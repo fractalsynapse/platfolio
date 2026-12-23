@@ -14,6 +14,7 @@ const cookieOptions = { path: '/', secure: true, httpOnly: true, sameSite: 'lax'
 const handle = Astro.cookies.get(cookie)?.value;
 const validHandle = typeof handle === 'string' && /^[A-Za-z0-9_-]{43}$/.test(handle);
 const backCookie = '__Host-platfolio-workspace-bootstrap-return';
+let back = serverOwnerReturn(hub, Astro.cookies.get(backCookie)?.value);
 let error: string | undefined;
 let credential: components['schemas']['BootstrapCredential'] | components['schemas']['IdentityAdminBootstrap'] | undefined;
 const purpose = Astro.url.searchParams.get('credential');
@@ -31,6 +32,7 @@ if (Astro.request.method === 'POST') {
   const submittedFrom = Astro.request.headers.get('Origin');
   const data = await Astro.request.formData().catch(() => null);
   if (submittedFrom === hub) {
+    back = serverOwnerReturn(hub, data?.get('returnTo'));
     const response = await post('/api/v2/setup/server-owner/exchange', {
       ticket: data?.get('ticket'), browserVerifier: data?.get('browserVerifier'),
     }, { Origin: origin });
@@ -39,11 +41,20 @@ if (Astro.request.method === 'POST') {
     if (response?.status === 204 && issued?.[1] && issued[3] && issued[4]) {
       const maxAge = Number(issued[4]);
       Astro.cookies.set(issued[1], issued[3], { ...cookieOptions, maxAge });
-      const back = serverOwnerReturn(hub, data?.get('returnTo'));
       Astro.cookies.set(backCookie, back, { ...cookieOptions, maxAge });
       return redirect(Astro.url.pathname + (issued[2] ? '?credential=' + issued[2] : ''));
     }
-    error = 'Workspace access is unavailable. Open a fresh handoff from the hub.';
+    const problem = response?.headers.get('Content-Type')?.startsWith('application/problem+json')
+      ? await response.json().catch(() => undefined) as { title?: unknown } | undefined : undefined;
+    if (response?.status === 409 && problem?.title === 'This account uses its existing password. Open its sign-in page.') {
+      error = problem.title;
+    } else if (response?.status === 429) {
+      error = 'Wait a moment before opening another handoff from the workspace record.';
+    } else if (response && [400, 403, 409].includes(response.status)) {
+      error = 'This handoff could not be redeemed. Open a new one from the workspace record.';
+    } else {
+      error = 'The workspace couldn’t verify the temporary credential. Try again from the workspace record.';
+    }
   } else if (submittedFrom === origin && validHandle) {
     const password = data?.get('password');
     if (typeof password !== 'string' || password !== data?.get('confirm')) {
@@ -76,7 +87,6 @@ if (disclose && Astro.request.method === 'GET') {
     : 'The workspace couldn’t confirm the credential. Open a fresh handoff from the hub.';
 }
 const showPassword = !disclose && validHandle && Boolean(Astro.cookies.get(cookie));
-const back = serverOwnerReturn(hub, Astro.cookies.get(backCookie)?.value);
 const trust = Astro.locals.gateway.role === 'spoke' && JSON.parse(process.env.PLATFOLIO_SERVER_OWNER_SETUP ?? '{}') as { identity?: string };
 const consoleUrl = trust && trust.identity ? new URL('/admin/master/console/', trust.identity).href : undefined;
 ---
