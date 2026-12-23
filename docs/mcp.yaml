@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.45
+version: 0.1.46
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -172,6 +172,9 @@ bindings:
     - revokeAgentApiKey
     - beginConnection
     - reauthorizeConnection
+    - setRailwayWorkspaceToken
+    - prepareRailwayWorkspaceTokenReview
+    - decideRailwayWorkspaceTokenReview
     - completeIntegration
     - enrollMarketplace
     - authorizeSupportAgent
@@ -803,7 +806,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: connections
   platfolio_get_connection:
-    description: Read connection scope, dependent operations, freshness and safe Railway rotation status
+    description: Read connection scope, dependent operations, freshness, verified Railway workspace name and safe rotation status
     audience: product
     operationId: getConnection
     installation: both

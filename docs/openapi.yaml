@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.57
+  version: 0.1.58
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -4312,10 +4312,11 @@ paths:
     put:
       operationId: setRailwayWorkspaceToken
       summary: Verify and save a Railway workspace token in the spoke Vault
-      description: Only the private workspace owner can submit a browser-sealed token for the selected Railway
-        workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies
+      description: Existing explicit-ID flow for compatible browser callers. Only the private workspace owner can
+        submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies
         that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing
-        credential. A failed verification preserves the previous connection. No token is returned.
+        credential. Reject a workspace ID different from the existing verified pin. A failed verification preserves
+        the previous connection. No token is returned.
       tags: [ Connections ]
       x-installation: spoke
       security:
@@ -4338,6 +4339,102 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Connection" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/railway/workspace-token/reviews:
+    post:
+      operationId: prepareRailwayWorkspaceTokenReview
+      summary: Identify the Railway workspace granted by a token
+      description: The active Railway adapter in the local installation worker opens the browser-sealed token
+        and verifies workspace-token authority and exactly one Railway workspace. Verify the exact provider ID
+        by reading that workspace, and use its provider-returned display name. Reject account and project
+        environment tokens, missing or ambiguous scope, and any candidate for a different pinned workspace ID.
+        Prepare a five-minute review bound to the installation, team, owner, browser session, action,
+        candidate credential, verified ID and name, connection revision and active adapter release.
+        Check Vault availability before issuing the review. Retain the candidate only in the local worker
+        until the review is consumed, canceled or expires. Preparation leaves the active connection untouched.
+        Keep the credential and encrypted envelope out of the hub, responses, URLs, logs and audit records.
+        Return secret_unverified for rejected token credentials or unverifiable scope and receipt_scope_mismatch
+        for a verified token whose workspace differs from the pinned ID. Show only the existing authorized workspace
+        name in replacement errors. Use provider_unavailable for transport failures.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: connect:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReviewInput" }
+      responses:
+        "201":
+          description: Workspace name and scope ready for the initiating browser to confirm.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReview" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision:
+    post:
+      operationId: decideRailwayWorkspaceTokenReview
+      summary: Confirm or cancel the verified Railway workspace
+      description: Require the initiating owner and browser session, a fresh single-use review, and its exact
+        digest. Use the existing owner session policy. Confirmation rechecks the reviewed scope and workspace
+        name with Railway and promotes the candidate in the local Vault subject to the reviewed connection
+        revision and active adapter release.
+        Keep an existing verified workspace ID pinned even if Railway renames it. Preserve the current
+        connection when verification or promotion fails. Return precondition_failed for a stale, expired or lost
+        review and ask the owner to check the token again.
+        Reconcile an uncertain response against the verified connection before offering another replacement.
+        Cancel discards the candidate. Retry a completed decision with the same intent and idempotency key
+        without promoting a second time. Resume the existing authorized browser continuation after confirmation.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: connect:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: reviewId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReviewDecision" }
+      responses:
+        "200":
+          description: Verified connection summary after confirmation.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Connection" }
+        "204":
+          description: Review canceled and candidate discarded.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -16758,6 +16855,11 @@ components:
           description: Safe access method and rotation evidence for the private Railway connection only.
           properties:
             method: { type: string, enum: [ oauth, workspace_token ] }
+            workspaceName:
+              type: string
+              minLength: 1
+              maxLength: 256
+              description: Verified provider display name when available. The workspace ID remains the scope key.
             rotation: { type: string, enum: [ scheduled, action_needed ] }
             rotationDueAt: { $ref: "#/components/schemas/Timestamp" }
         railwayProject:
@@ -16787,6 +16889,41 @@ components:
           maxLength: 8192
           writeOnly: true
           description: Workspace token encrypted to the spoke installation worker public key from VaultStatus.
+    RailwayWorkspaceTokenReviewInput:
+      type: object
+      additionalProperties: false
+      required: [ action, encryptedHandoff ]
+      properties:
+        action:
+          type: string
+          enum: [ connect, replace ]
+          description: Use replace when a workspace token connection already exists, including an expired token.
+        encryptedHandoff:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Workspace token sealed to the spoke installation worker public key from VaultStatus.
+            Bind the envelope to the installation, team, review purpose, action and idempotent request.
+    RailwayWorkspaceTokenReview:
+      type: object
+      additionalProperties: false
+      required: [ id, digest, workspaceName, action, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        digest:
+          $ref: "#/components/schemas/Digest"
+          description: Opaque digest of the exact review, bound to the candidate without exposing token-derived data.
+        workspaceName: { type: string, minLength: 1, maxLength: 256 }
+        action: { type: string, enum: [ connect, replace ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    RailwayWorkspaceTokenReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [ decision, digest ]
+      properties:
+        decision: { type: string, enum: [ confirm, cancel ] }
+        digest: { $ref: "#/components/schemas/Digest" }
     ConnectionCreate:
       type: object
       additionalProperties: false

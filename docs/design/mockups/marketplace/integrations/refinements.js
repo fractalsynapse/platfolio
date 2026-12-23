@@ -188,3 +188,55 @@ function serverKeys() {
   }
   return `<nav class="crumb eyeline" aria-label="Server settings">${link('connections', 'Connections')} / Server / SSH keys</nav>${body}`;
 }
+
+function railwayTokenJourney() {
+  const current = route.event ?? 'token';
+  const workspace = 'Internal Platfolio';
+  const fromApp = current.endsWith('-from-app');
+  const stage = current.replace(/-from-app$/, '');
+  const replacing = ['replace', 'wrong-workspace', 'replacement-wrong-type', 'confirm-replacement'].includes(stage);
+  const verified = ['connected', 'replaced'].includes(stage);
+  const confirming = ['confirm', 'confirm-replacement'].includes(stage);
+  const submit = (label, value, kind = 'primary') =>
+    `<button type="submit" class="button ${kind}" value="${value}">${label}</button>`;
+  const input = `<div class="panel panel-pad fields">
+    <label class="field"><span>Railway workspace token</span>
+      <input type="password" name="token" autocomplete="off" autocapitalize="off" spellcheck="false" required aria-describedby="token-help">
+    </label>
+    <p id="token-help">In <a href="https://railway.com/account/tokens" target="_blank" rel="noopener noreferrer">Railway token settings</a>, select the workspace when you create the token.</p>
+  </div>`;
+  const scope = section('Verified workspace', `<div class="panel panel-pad">${facts([
+    ['Railway workspace', workspace],
+    ['Token access', 'All resources in this Railway workspace'],
+    ['Credential storage', 'This private workspace’s Vault'],
+  ])}</div>`);
+  const heading = verified ? 'Railway connection' : replacing ? 'Replace Railway token' : 'Connect Railway';
+  const subtitle = verified ? 'Hosting access for eligible apps in this private workspace.' :
+    replacing ? `Use a new workspace token for ${workspace}.` : 'Use a workspace token to authorize Railway hosting.';
+  let body;
+
+  if (verified) {
+    body = notice('success', stage === 'replaced' ? 'Railway token replaced' : 'Railway connected',
+      `${workspace} is verified and the workspace token is saved in Vault.`) + scope +
+      `<div class="actions">${fromApp ? link('journey', 'Continue Starter Web setup', {
+        id: 'railway-hosting', event: 'review', kind: 'primary',
+      }) : ''}${refinementLink('railway-token', 'replace', 'Replace token', fromApp ? 'secondary' : 'primary')}</div>`;
+  } else if (confirming) {
+    body = `<form class="stack" data-form="railway-token">${scope}<div class="actions">
+      ${submit(replacing ? 'Save replacement token' : `Connect ${workspace}`, 'confirm')}
+      ${submit('Cancel', 'cancel', 'secondary')}</div></form>`;
+  } else {
+    const blocker = stage === 'wrong-workspace' ?
+      notice('attention', 'This token is for another workspace', `Use a workspace token for ${workspace}. The current token is still active.`) :
+      stage.endsWith('wrong-type') ? notice('attention', 'Use a Railway workspace token',
+        'In Railway, create a token with a workspace selected. An account or project token cannot connect this workspace.') : '';
+    body = `<form class="stack" data-form="railway-token">${blocker}${section('Workspace token', input)}
+      <div class="actions">${submit('Check token', 'check')}
+      ${replacing ? refinementLink('railway-token', 'connected', 'Cancel', 'secondary') :
+        fromApp ? link('journey', 'Back to hosting setup', { id: 'railway-hosting', kind: 'secondary' }) :
+          link('connections', 'Cancel', { kind: 'secondary' })}</div></form>`;
+  }
+
+  return `<nav class="crumb eyeline" aria-label="Connection location">${link('connections', 'Connections')} / Railway</nav>
+    ${header(heading, subtitle)}<div class="stack">${body}</div>`;
+}

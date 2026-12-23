@@ -1,5 +1,5 @@
 function path(view, id = '', context = route.context) {
-  return `#${context}/${view}${id ? '/' + encodeURIComponent(id) : ''}`;
+  return `#${railwayTokenReview ? railwayTokenReviewPrefix : ''}${context}/${view}${id ? '/' + encodeURIComponent(id) : ''}`;
 }
 
 function link(view, label, options = {}) {
@@ -70,7 +70,7 @@ function contextShell(body) {
   const publishing = ['publishing', 'submit', 'submitted'].includes(route.view);
   const spokeTask = context.kind === 'spoke' && route.view === 'journey';
   const supporting = spokeTask && route.id === 'codex-worker';
-  const connecting = ['connections', 'connected'].includes(route.view) ||
+  const connecting = ['connections', 'connected', 'railway-token'].includes(route.view) ||
     context.kind === 'hub' && ['workspace-domains', 'journey', 'server-runners'].includes(route.view);
   const apps = (spokeTask && !supporting) || context.kind === 'spoke' &&
     ['domains', 'domain-review', 'domain-verified', 'workspace-domains'].includes(route.view);

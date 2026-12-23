@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Document the proposed Railway token-first workspace confirmation and pinned token replacement.
+
 - Verify Server workspace owner setup through its enrolled runner on private networks.
 
 ### Added — Server workspace addresses and owner setup

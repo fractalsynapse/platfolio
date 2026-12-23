@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.34
+version: 0.1.35
 governance:
   state: locked
   approval:
@@ -648,9 +648,11 @@ routes:
     access: team_owner
     operations: [ getConnection, reauthorizeConnection, planConnectionChange ]
     roleOperations:
-      spoke: [ getVault, setRailwayWorkspaceToken ]
-    description: On a private Railway connection, show the authorized workspace, connection health,
-      and rotation status. Owners can save or replace a workspace token and resume the originating task.
+      spoke: [ getVault, prepareRailwayWorkspaceTokenReview, decideRailwayWorkspaceTokenReview, setRailwayWorkspaceToken ]
+    description: On a private Railway connection, the owner pastes a workspace token and confirms the name
+      returned by Railway on this page before saving. Show the verified workspace name, connection health, and
+      rotation status. Replacement keeps the verified workspace ID and leaves the current connection in place on
+      failure. Resume the originating task after the connection verifies.
       On a hub Railway project connection, show the authorized spoke project and the grant expiry.
       Reconnection keeps the same project and returns to the originating task or connection.
   registry:
