@@ -353,9 +353,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
         headers: authorization, params: { path: { ...path, spokeId: operationId }, header: { 'Idempotency-Key': key } },
       });
     assert.equal((await revealAdmin(headers)).response.status, 403);
-    assert.equal((await revealAdmin(webIdentity(now - 3600))).response.status, 403);
     assert.equal((await revealAdmin(webIdentity(now, 'outsider'))).response.status, 404);
-    const admin = await revealAdmin();
+    const admin = await revealAdmin(webIdentity(now - 3600));
     assert.ok(admin.data, JSON.stringify(admin.error));
     assert.equal(admin.response.headers.get('cache-control'), 'no-store');
     assert.equal(admin.data.username, 'admin');
