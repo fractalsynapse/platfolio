@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import { installationBootstrap, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureDigest, bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { bootstrapDisclosureDigest, bootstrapAccessExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspaceServiceAddress } from '@platfolio/workspaces/domains';
 import { addressFingerprint, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { readInstallationSetupStatus } from '../../../packages/contracts/src/installation-setup-status.ts';
@@ -31,15 +31,15 @@ export function bindWorkspaceBootstrap(contract: ProductContract, context: Kerne
     if (!email || addressFingerprint(key, actorId, email) !== launch.ownerAddressFingerprint) {
       return { status: 403, reason: 'Use the verified hub account that launched this private workspace' };
     }
-    const expiresAt = bootstrapDisclosureExpiry(operator.claims.authenticatedAt, Date.now());
-    if (!expiresAt) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in to reveal the temporary password' };
+    const expiresAt = bootstrapAccessExpiry(Date.now());
+
     const production = row.environments.find(({ name }) => name === 'production');
     const identity = purpose === 'identity-admin';
     const origin = identity ? production?.providerOrigins?.identity : production?.apiOrigin;
     const consoleOrigin = identity && workspaceServiceAddress(row, 'identity')?.url;
     if (!origin || row.state !== 'ready') return { status: 409, reason: 'Finish verifying the private workspace before first sign-in' };
     const digest = bootstrapDisclosureDigest(spokeId, actorId, headers.get('Idempotency-Key')!);
-    const refused = { status: 409, reason: 'The temporary password is reserved for the original setup browser. Return there and confirm hub sign-in.' } as const;
+    const refused = { status: 409, reason: 'The temporary password is reserved for the original setup browser. Return there to reopen it.' } as const;
     const field = identity ? 'identityAdminDisclosure' : 'bootstrapDisclosure';
     const existing = row[field];
     if (identity && !consoleOrigin) return { status: 409, reason: 'The identity console address is unavailable' };
@@ -51,7 +51,7 @@ export function bindWorkspaceBootstrap(contract: ProductContract, context: Kerne
     if (temporary === null) return { status: 409, reason: 'No managed Identity administrator password is available' };
     if (!temporary) return { status: 409, reason: 'The first sign-in password has been retired' };
     if (existing && existing.digest !== digest) return refused;
-    if (Date.parse(expiresAt) <= Date.now()) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in to reveal the temporary password' };
+    if (Date.parse(expiresAt) <= Date.now()) return { status: 409, reason: 'Open a new temporary password handoff from the workspace record.' };
     let disclosure = existing;
     if (!disclosure || Date.parse(disclosure.expiresAt) <= Date.now()) {
       const claim = { digest, expiresAt };

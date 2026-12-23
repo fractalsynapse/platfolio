@@ -38,3 +38,21 @@ original tab retention, identity provider, next setup step, and TLS on each veri
 Exercise missing, unmanaged, stale, expired, replayed, wrong-owner, wrong-purpose, and
 cross-placement handoffs, plus a response lost before disclosure. Check that no value is
 available through MCP, ordinary reads, logs, or the hub for a Server workspace.
+
+
+## Proposed session policy
+
+The fixture is a signed-in original owner of Studio Sandbox with a reviewed
+staging workspace update and two independent managed temporary passwords.
+
+| Start | Action | Expected evidence |
+| --- | --- | --- |
+| [Active session](preview.html#server/review-update) | Choose **Approve and update** in the existing exact plan review. | [Workspace update verified](preview.html#server/update-verified). The happy path has no browser redirect to Keycloak. |
+| [Session expired](preview.html#server/session-expired) | Sign in after inactivity. The preview continuation simulates a successful identity callback. | The same installer and workspace return for review. An expired or changed plan still needs a fresh review. |
+| [Workspace access](preview.html#server/ready) | Choose either credential control while signed in. | The matching disclosure opens in its own tab. The private issuer handles first-use password change. |
+| MCP preview | Ask for an exact operation review link and open it in the authorized browser. | HTTP and MCP preserve the plan digest and scoped evidence. Neither can record human approval through an agent credential. |
+
+The replay clicks through the active update, the expired-session return, and
+both credential journeys at desktop and 360 px in both themes. Preview data
+and actions are fixtures. Staging acceptance must verify the actual inactivity
+boundary, active-session approval, browser return, and issuer revocation.

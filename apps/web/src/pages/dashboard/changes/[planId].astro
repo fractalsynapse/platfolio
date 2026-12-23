@@ -226,6 +226,7 @@ if (Astro.request.method === 'POST') {
     <form method="post" class="workspace-actions">
       {team.role === 'owner' && !expired && !plan.blockers.length && <>
         <input type="hidden" name="digest" value={plan.digest} />
+        <input type="hidden" name="continuationTeam" value={team.id} />
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button class="button primary" type="submit">Approve placement</button>
       </>}
@@ -248,6 +249,8 @@ if (Astro.request.method === 'POST') {
   <form method="post" class="workspace-block workspace-full">
     {team.role === 'owner' && !expired && !plan.blockers.length && <>
       <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="continuationTeam" value={team.id} />
+      <input type="hidden" name="continuationKind" value="rollout" />
       <input type="hidden" name="requestKey" value={randomUUID()} />
       {[...terms].map(([digest, agreement]) => <p><label><input type="checkbox" name="acmeAgreement" value={digest} required /> I accept the <a href={agreement}>certificate authority subscriber agreement</a></label></p>)}
       <button class="button primary" type="submit">Approve rollout</button>
@@ -270,7 +273,7 @@ if (Astro.request.method === 'POST') {
     {expired && <p role="status">This review expired. Prepare a new review.</p>}
     <form class="workspace-actions" method="post">
       {team.role === 'owner' && !expired && !plan.blockers.length && <>
-        <input type="hidden" name="digest" value={plan.digest} /><input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="digest" value={plan.digest} /><input type="hidden" name="continuationTeam" value={team.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
         <button class="button primary" type="submit">{'Approve ' + serverSpoke.action}</button>
       </>}
       <a href={teamPath + (serverSpoke.action === 'launch' ? '/spokes/new?provider=server' : '/spokes/' + encodeURIComponent(plan.scope.spokeId!))}>Cancel</a>

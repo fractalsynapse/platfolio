@@ -873,7 +873,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke a team’s Server runner binding
-         * @description Require fresh interactive owner step-up and the reviewed binding revision. In one durable change fence new claims and outstanding leases, retain the identity and placement audit, and mark started work with unconfirmed outcomes uncertain. Running services and volumes stay on the host. Authorization of a replacement requires its own setup and review.
+         * @description Require a valid interactive owner session and the reviewed binding revision. In one durable change fence new claims and outstanding leases, retain the identity and placement audit, and mark started work with unconfirmed outcomes uncertain. Running services and volumes stay on the host. Authorization of a replacement requires its own setup and review.
          */
         post: operations["revokeServerRunner"];
         delete?: never;
@@ -933,7 +933,7 @@ export interface paths {
         put?: never;
         /**
          * Approve or reject a runner registration
-         * @description Require fresh first-party owner step-up and the exact unmodified pending review digest. Approval requires matching the full public-key fingerprint supplied from the terminal. In one durable transaction fix the approved team and key and create an inventory binding in checking state. Rejection requires a reason, closes the request and grants no work authority.
+         * @description Require a valid first-party owner session and the exact unmodified pending review digest. Approval requires matching the full public-key fingerprint supplied from the terminal. In one durable transaction fix the approved team and key and create an inventory binding in checking state. Rejection requires a reason, closes the request and grants no work authority.
          */
         post: operations["decideServerRunnerRegistration"];
         delete?: never;
@@ -953,7 +953,7 @@ export interface paths {
         put?: never;
         /**
          * Preview launch, update or rollback of a Server-hosted spoke
-         * @description Resolve the exact approved Server integration revision, immutable runner binding, fresh passing preflight, admitted installer and private HTTPS origins before saving the plan. Require matching packageEvidenceDigest for custom installers. Launch may allocate only a new local Compose placement. Update and rollback bind the original runner and placement, expected installed release and candidate. Rollback also binds the compatible verified recovery point. Set human_step_up approval. The digest binds the complete Server review. The shared applyPlan checks interactive team-owner authority and the reviewed state again before queuing work.
+         * @description Resolve the exact approved Server integration revision, immutable runner binding, fresh passing preflight, admitted installer and private HTTPS origins before saving the plan. Require matching packageEvidenceDigest for custom installers. Launch may allocate only a new local Compose placement. Update and rollback bind the original runner and placement, expected installed release and candidate. Rollback also binds the compatible verified recovery point. Set human approval. The digest binds the complete Server review. The shared applyPlan checks interactive team-owner authority and the reviewed state again before queuing work.
          */
         post: operations["planServerSpokeChange"];
         delete?: never;
@@ -1093,7 +1093,7 @@ export interface paths {
         put?: never;
         /**
          * Reveal the new owner bootstrap secret once in the first-party browser
-         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose owner.
+         * @description Only an authorized eligible hub owner with a valid interactive session may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose owner.
          */
         post: operations["revealSpokeBootstrap"];
         delete?: never;
@@ -1113,7 +1113,7 @@ export interface paths {
         put?: never;
         /**
          * Authorize first sign-in credential access at the private Server-hosted workspace
-         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that the requested account's managed credential can be revealed on the local Site. Bind credentialPurpose into the signed ticket and idempotency reservation. Omission supports the existing direct owner-setup handshake for older pinned spokes. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+         * @description Require a valid interactive hub session and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that the requested account's managed credential can be revealed on the local Site. Bind credentialPurpose into the signed ticket and idempotency reservation. Omission supports the existing direct owner-setup handshake for older pinned spokes. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
          */
         post: operations["beginServerSpokeOwnerSetup"];
         delete?: never;
@@ -1173,7 +1173,7 @@ export interface paths {
         put?: never;
         /**
          * Reveal the spoke Identity administrator bootstrap in the owner browser
-         * @description The original verified workspace owner must confirm their hub sign-in and return in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse after the first password change. The console URL uses the verified active Identity origin. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose identity_admin. No MCP binding.
+         * @description Require the original verified workspace owner and their valid interactive hub session in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse after the first password change. The console URL uses the verified active Identity origin. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose identity_admin. No MCP binding.
          */
         post: operations["revealSpokeIdentityAdmin"];
         delete?: never;
@@ -1382,7 +1382,7 @@ export interface paths {
         put?: never;
         /**
          * Approve marketplace access for the reviewed spoke and team
-         * @description Requires recent interactive authentication, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
+         * @description Requires a valid interactive session, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
          */
         post: operations["approveMarketplacePairing"];
         delete?: never;
@@ -2829,7 +2829,7 @@ export interface paths {
         get: operations["getServerRunnerTlsPolicy"];
         /**
          * Save the team TLS default
-         * @description Require interactive owner step-up and the current revision. Resolve the exact binding, DNS zone and approved package. A change affects subsequent rollout reviews. Existing hosts retain the last applied policy until a reviewed rollout succeeds.
+         * @description Require a valid interactive owner session and the current revision. Resolve the exact binding, DNS zone and approved package. A change affects subsequent rollout reviews. Existing hosts retain the last applied policy until a reviewed rollout succeeds.
          */
         put: operations["setServerRunnerTlsPolicy"];
         post?: never;
@@ -2853,7 +2853,7 @@ export interface paths {
         get: operations["getServerRunnerTlsOverride"];
         /**
          * Save or clear a runner TLS override
-         * @description Require interactive owner step-up. Compare this override revision and the runner binding revision. A clear resumes inheritance in the next review. Commit no DNS, timer or listener changes until an exact rollout applies.
+         * @description Require a valid interactive owner session. Compare this override revision and the runner binding revision. A clear resumes inheritance in the next review. Commit no DNS, timer or listener changes until an exact rollout applies.
          */
         put: operations["setServerRunnerTlsOverride"];
         post?: never;
@@ -2874,7 +2874,7 @@ export interface paths {
         put?: never;
         /**
          * Revoke a managed runner at its issuing installation
-         * @description Require fresh interactive team-owner step-up and the exact binding revision. Atomically fence new setup, placement and job claims, revoke unused downloads and outstanding leases for this binding, and retain placement and authorization evidence. Reconcile started work on its original placement. The runner disables managed DNS writes after observing revocation. Preserve existing services and certificates.
+         * @description Require a valid interactive team-owner session and the exact binding revision. Atomically fence new setup, placement and job claims, revoke unused downloads and outstanding leases for this binding, and retain placement and authorization evidence. Reconcile started work on its original placement. The runner disables managed DNS writes after observing revocation. Preserve existing services and certificates.
          */
         post: operations["revokeServerRunnerProfileBinding"];
         delete?: never;
@@ -2914,7 +2914,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a private zero-argument fleet installer
-         * @description Require interactive fleet owner authority and an active browser session. Reuse the current enrollment grant for the exact admitted native distribution without requiring fresh sign-in or extending its seven-day deadline. Creating a grant when none is current, replacing an active grant, and bootstrapping an exact updater require fresh interactive owner sign-in. Check freshness against current grant state before mutation and return verification_required when the submitted action needs confirmation. Bind any new grant to the owning installation, team, fleet, and exact admitted native distribution. A deliberate replacement from Fleet access fences the expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity, and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
+         * @description Require interactive fleet owner authority and an active browser session. Reuse the current enrollment grant for the exact admitted native distribution without extending its seven-day deadline. Creating or replacing a grant and bootstrapping an exact updater require explicit owner action in the active browser session. Check current grant state before mutation. Bind any new grant to the owning installation, team, fleet, and exact admitted native distribution. A deliberate replacement from Fleet access fences the expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted challenges. Preserve submitted registrations, local runner identity, and workloads. Updater bootstrap remains bound to its exact existing runner and installed release.
          */
         post: operations["prepareSharedServerFleetInstaller"];
         delete?: never;
@@ -3360,7 +3360,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare zero-argument installers that discover their host
-         * @description Require team owner step-up. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile that pins the issuer, team, fabric, expiry and complete supported platform matrix from one admitted Server release. Issue one capability per copy. The capability permits a single pending registration and conveys no binding or deployment authority. Use no caller-supplied host facts. The launcher verifies the selected architecture and OS package before privileged changes. Keep each download private and out of MCP, URLs and logs. Equivalent retries report issuance status without redisclosing bearer material.
+         * @description Require a valid interactive team-owner session. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile that pins the issuer, team, fabric, expiry and complete supported platform matrix from one admitted Server release. Issue one capability per copy. The capability permits a single pending registration and conveys no binding or deployment authority. Use no caller-supplied host facts. The launcher verifies the selected architecture and OS package before privileged changes. Keep each download private and out of MCP, URLs and logs. Equivalent retries report issuance status without redisclosing bearer material.
          */
         post: operations["prepareServerRunnerDiscoveryInstallers"];
         delete?: never;
@@ -3380,7 +3380,7 @@ export interface paths {
         put?: never;
         /**
          * Review a discovered runner fingerprint and its reported host facts
-         * @description Match the independently observed fingerprint and exact evidence digest under interactive team owner step-up. Approval grants only the reviewed runner binding. Resolve the approved team TLS policy and naming rules into a signed target profile using the reported and reviewed listener and selected native package. The installer never receives a provider credential. Later facts that change the package, host identity, or listener require a new review. Pending review has no deadline after successful registration. Require verified TLS and local preflight before placement. Rejection does not change other registrations or configured runners.
+         * @description Match the independently observed fingerprint and exact evidence digest in the valid interactive team owner session. Approval grants only the reviewed runner binding. Resolve the approved team TLS policy and naming rules into a signed target profile using the reported and reviewed listener and selected native package. The installer never receives a provider credential. Later facts that change the package, host identity, or listener require a new review. Pending review has no deadline after successful registration. Require verified TLS and local preflight before placement. Rejection does not change other registrations or configured runners.
          */
         post: operations["decideDiscoveredServerRunner"];
         delete?: never;
@@ -3441,7 +3441,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare configured installer downloads for the open wave
-         * @description Require interactive owner step-up and the exact rollout revision. Validate all selected targets before creating the individual signed profiles and one-use enrollment credentials. Assemble protected per-host downloads that run with zero arguments. Keep credentials out of URLs, logs and MCP. Reissuing an unused download replaces only that host's credential. Equivalent retries return safe issuance status without disclosing credentials again. An expired unused download has no effect on any submitted registration. Existing bindings use registered key proof instead of a new enrollment credential.
+         * @description Require a valid interactive owner session and the exact rollout revision. Validate all selected targets before creating the individual signed profiles and one-use enrollment credentials. Assemble protected per-host downloads that run with zero arguments. Keep credentials out of URLs, logs and MCP. Reissuing an unused download replaces only that host's credential. Equivalent retries return safe issuance status without disclosing credentials again. An expired unused download has no effect on any submitted registration. Existing bindings use registered key proof instead of a new enrollment credential.
          */
         post: operations["prepareServerRunnerInstallers"];
         delete?: never;
@@ -3461,7 +3461,7 @@ export interface paths {
         put?: never;
         /**
          * Approve or reject the target’s runner fingerprint
-         * @description Require current interactive owner step-up and the exact pending review digest. Compare the fingerprint through an operator-controlled channel. An independently pre-reviewed key match can satisfy this decision as part of the applied rollout. A mismatch requires a new reviewed setup. Reject and approval outcomes are recorded per target. A submitted registration has no approval deadline. Recheck current reviewed authority and evidence at decision. Download and challenge expiry do not expire the pending record.
+         * @description Require a valid interactive owner session and the exact pending review digest. Compare the fingerprint through an operator-controlled channel. An independently pre-reviewed key match can satisfy this decision as part of the applied rollout. A mismatch requires a new reviewed setup. Reject and approval outcomes are recorded per target. A submitted registration has no approval deadline. Recheck current reviewed authority and evidence at decision. Download and challenge expiry do not expire the pending record.
          */
         post: operations["decideServerRunnerRolloutTarget"];
         delete?: never;
@@ -3481,7 +3481,7 @@ export interface paths {
         put?: never;
         /**
          * Authorize temporary DNS-01 access for the reviewed runner target or fleet gateway
-         * @description Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value. Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target on return. For fleet ingress, bind the attempt to the current ingress revision, the reviewed gateway binding and the single wildcard challenge owner. Saving the private DNS record carries no provider grant. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
+         * @description Require a valid interactive team owner session and current rollout and install profile evidence. Resolve the admitted Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's recorded residual TXT proofs after expiry, retirement or cancellation, with no authority to add a TXT value. Use authorization code with S256 PKCE and an exact redirect URI. The hub requests no refresh grant. Keep the verifier and access token only in bounded volatile custody for this attempt. Recheck the operator and target on return. For fleet ingress, bind the attempt to the current ingress revision, the reviewed gateway binding and the single wildcard challenge owner. Saving the private DNS record carries no provider grant. Stop the grant after a verified issuance and proof cleanup, cancellation, binding revocation or expiry. The issuer reconciles a cleanup-only flow against its stored proof evidence even if the runner was retired. The flow grants no runner authority. A lost or expired grant requires fresh consent and leaves registration and existing TLS evidence intact.
          */
         post: operations["beginServerRunnerDnsAuthorization"];
         delete?: never;
@@ -3501,7 +3501,7 @@ export interface paths {
         put?: never;
         /**
          * Stop the target’s exact temporary DNS authorization
-         * @description Require interactive team owner step-up and the current attempt ID. Fence new DNS writes immediately. Attempt exact TXT cleanup while authorized and revoke the provider token where supported. Always discard the volatile grant. Report cleanup_pending if safe removal could not be verified. Preserve the deployed certificate, host approval and other rollout targets. Repeat an identical cancellation idempotently.
+         * @description Require a valid interactive team owner session and the current attempt ID. Fence new DNS writes immediately. Attempt exact TXT cleanup while authorized and revoke the provider token where supported. Always discard the volatile grant. Report cleanup_pending if safe removal could not be verified. Preserve the deployed certificate, host approval and other rollout targets. Repeat an identical cancellation idempotently.
          */
         post: operations["cancelServerRunnerDnsAuthorization"];
         delete?: never;
@@ -3722,7 +3722,7 @@ export interface paths {
         put?: never;
         /**
          * Record human approval bound to the exact plan and digest
-         * @description Require the authorized human to confirm through the first-party review flow. Check step-up when required and bind the approval record to the intended executor and current authority. A spoke-initiated workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review. A Server runner rollout requires fresh step-up by the team owner at the installation that issued the review. Automatic Server fabric placement requires the issuing installation’s interactive team owner. Bind acceptance of any displayed ACME agreement to its exact version in the review. An approval authorizes only the reviewed DNS challenge scope. Approval ID is not independent authority.
+         * @description Require the authorized human to confirm through the first-party review flow in a valid session. Bind the approval record to the intended executor and current authority. A spoke-initiated workspace update requires a local-owner approval bound to the saved Hub review. A Server runner rollout requires team-owner approval at the installation that issued the review. Automatic Server fabric placement requires the issuing installation’s interactive team owner. Bind acceptance of any displayed ACME agreement to its exact version in the review. An approval authorizes only the reviewed DNS challenge scope. Approval ID is not independent authority.
          */
         post: operations["approvePlan"];
         delete?: never;
@@ -5641,7 +5641,7 @@ export interface paths {
         put?: never;
         /**
          * Accept an exact approval from the bound workspace
-         * @description Require a signed owner approval assertion issued by the bound spoke after a fresh interactive local owner check. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
+         * @description Require a signed owner approval assertion issued by the bound spoke after checking the active interactive local owner session. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
          */
         post: operations["applyManagedWorkspaceUpdate"];
         delete?: never;

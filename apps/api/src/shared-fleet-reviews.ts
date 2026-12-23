@@ -2,7 +2,6 @@ import { randomUUID, type KeyObject } from 'node:crypto';
 import { paginateById, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import { acceptFleetDelegation, projectFleetDelegationOffer, recordFleetDecision, verifyFleetDecision,
@@ -27,7 +26,7 @@ type Handlers = { reviewFleetChange: typeof reviewFleetChange; applyFleetReview:
 
 const absent = { status: 404 } as const;
 const expired = { status: 412 } as const;
-const needsApproval = { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to approve this fleet change.' } as const;
+const needsApproval = { status: 403, reason: 'Open this action in the Platfolio workspace.' } as const;
 
 const actions: Record<Intent['action'], string> = {
   offer_delegation: 'Offer scoped access to this fleet.', accept_delegation: 'Accept a reviewed fleet delegation.',
@@ -164,7 +163,7 @@ export function bindSharedFleetReviews(contract: ProductContract, context: Kerne
       if (!team.ok) return absent;
       const review = new URL('/dashboard/teams/' + encodeURIComponent(team.value.name) + '/connections/server-runners/reviews/' + id, site);
       const data: Omit<Proposal, 'digest'> = { id, scope: { teamId, installationId: scope.installationId }, action: 'change_shared_server_fleet',
-        expiresAt: stamp(clock() + 900_000), approval: 'human_step_up', blockers: details.blockers, changes: [actions[input.action]],
+        expiresAt: stamp(clock() + 900_000), approval: 'human', blockers: details.blockers, changes: [actions[input.action]],
         review: { rel: 'review', href: review.href }, integrationContribution: { namespace: 'server', integrationReleaseId: releaseId,
           detailsDigest: details.detailsDigest, details: { rel: 'fleet-review', href: review.href } } };
       const plan = { ...data, digest: runnerDocumentDigest([data, revision, linkRevision ?? null]) };
@@ -185,7 +184,7 @@ export function bindSharedFleetReviews(contract: ProductContract, context: Kerne
   async function approve(review: SharedFleetReview, operator: Operator) {
     const team = review.plan.scope.teamId;
     if (!team || !await readable(review, team, operator.person.id)) return absent;
-    if (operator.claims.clientId !== 'platfolio-web' || !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return needsApproval;
+    if (operator.claims.clientId !== 'platfolio-web') return needsApproval;
     if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message } as const;
     if (review.linkRevision && review.linkRevision !== await store.readMarketplaceLinkRevision(team, review.details.intent.consumer!.installationId)) {
       return expired;

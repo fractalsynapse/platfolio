@@ -65,6 +65,9 @@
         <option value="sign-in">Keycloak sign-in</option>
         <option value="change-password">Choose a new password</option>
         <option value="complete">First sign-in complete</option>
+        <option value="review-update">Review workspace update</option>
+        <option value="update-verified">Workspace update verified</option>
+        <option value="session-expired">Session expired</option>
         <option value="dashboard">Workspace home</option>
         <option value="public">Public home</option>
       </select></label>
@@ -121,6 +124,40 @@
     </section>
     <section data-view="disclosure" class="disclosure" hidden>
       <div class="card" id="credential-panel"></div>
+    </section>
+    <section data-view="review-update" class="stack" hidden>
+      <div>
+        <a href="#" data-view-link="ready">Studio Sandbox</a>
+        <h1>Review workspace update</h1>
+        <p class="context">Private Platfolio · Staging</p>
+      </div>
+      <article class="card">
+        <h2>Installer</h2>
+        <dl>
+          <div><dt>Installed</dt><dd>Platfolio build 8185f703</dd></div>
+          <div><dt>Proposed</dt><dd>Platfolio build 0e592121</dd></div>
+        </dl>
+        <div class="actions"><a class="button primary" href="#" data-view-link="update-verified">Approve and update</a>
+          <a class="button" href="#" data-view-link="ready">Back to workspace</a></div>
+      </article>
+    </section>
+    <section data-view="update-verified" class="stack" hidden>
+      <h1>Workspace update verified</h1>
+      <article class="card">
+        <p>Studio Sandbox is running Platfolio build 0e592121.</p>
+        <a class="button" href="#" data-view-link="ready">Workspace details</a>
+      </article>
+    </section>
+    <section data-view="session-expired" class="reference" hidden>
+      <picture>
+        <source srcset="../../../../../../realms/platfolio/protocol/openid-connect/auth/hub/compact-dark.webp" media="(max-width: 600px) and (prefers-color-scheme: dark)">
+        <source srcset="../../../../../../realms/platfolio/protocol/openid-connect/auth/hub/compact-light.webp" media="(max-width: 600px)">
+        <source srcset="../../../../../../realms/platfolio/protocol/openid-connect/auth/hub/dark.webp" media="(prefers-color-scheme: dark)">
+        <img src="../../../../../../realms/platfolio/protocol/openid-connect/auth/hub/light.webp" alt="Reviewed Keycloak hub sign-in screen">
+      </picture>
+      <nav class="review-next" aria-label="Mockup continuation">
+        <a class="button" data-view-link="review-update" href="#">Preview return to the workspace review</a>
+      </nav>
     </section>
     <section data-view="reference" class="reference" hidden>
       <picture id="keycloak-reference">

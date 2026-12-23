@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.44
+version: 0.1.45
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -52,9 +52,10 @@ bindings:
   authority: Scopes are capability grants intersected with current team membership and the operation’s role.
     Resolve environment and actor eligibility on every call. Each write request uses its own idempotency
     key. The server returns the original result on an equivalent retry.
-  approval: Preview returns an immutable plan and review URL. A human approves through the first-party UI. An
-    approval reference and digest can accompany apply. The reference grants no independent authority. There
-    is no approval tool.
+  approval: Preview returns an immutable plan and review URL. A human approves through the first-party UI
+    using a valid browser session. The seven-day browser inactivity policy does not alter delegated credentials
+    or their expiry. An approval reference and digest can accompany apply. The reference grants no independent
+    authority. There is no approval tool.
   applicablePlans:
     - planSpokeChange
     - planEnvironmentChange
@@ -120,7 +121,7 @@ bindings:
       The owner-scoped inventory may return the current enrollment deadline and generation without access material.
       Reusing an active enrollment grant with an existing owner session applies to the protected browser
       download only. Runner sign-in handoffs, exact submitted actions and resumed results stay in the owner
-      browser. MCP tools cannot create, read or redeem runner or workspace owner handoffs or satisfy fresh interactive approval.
+      browser. MCP tools cannot create, read or redeem runner or workspace owner handoffs or satisfy interactive browser approval.
       The enrolled runner's local owner setup observation is used by browser setup and is excluded from MCP.
   stagingIntegrationCandidates:
     scope: Return staging candidate reads only on the eligible hub, for the authorized team and installed release.

@@ -1,12 +1,10 @@
 import { createHash } from 'node:crypto';
 
-const recentAuthenticationMs = 5 * 60_000;
+const bootstrapAccessMs = 5 * 60_000;
 
-/** Token refresh extends the session, while the issuer's original sign-in time bounds this action. */
-export function bootstrapDisclosureExpiry(authenticatedAt: string | undefined, now: number) {
-  const authenticated = Date.parse(authenticatedAt ?? '');
-  if (!Number.isFinite(authenticated) || authenticated > now || now - authenticated >= recentAuthenticationMs) return;
-  return new Date(authenticated + recentAuthenticationMs).toISOString();
+/** Bound a credential or approval handoff to the time of its authorized action. */
+export function bootstrapAccessExpiry(now: number) {
+  return new Date(now + bootstrapAccessMs).toISOString();
 }
 
 export function bootstrapDisclosureDigest(spokeId: string, personId: string, requestKey: string) {

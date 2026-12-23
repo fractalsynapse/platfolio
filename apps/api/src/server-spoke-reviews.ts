@@ -4,7 +4,6 @@ import { validateAgainst } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { BootConfig } from '@platfolio/control-plane';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { cancelRunnerJob, queueRunnerJob, runnerJobState, runnerWorkspace, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
 import { queueFleetWorkspaceSuccessor, workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
@@ -53,8 +52,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     return !membership.ok ? 404 : membership.value.role === 'owner' ? 200 : 403;
   };
   const unavailable = { status: 409, reason: 'Choose an approved online Server runner and an admitted installer.' } as const;
-  const fresh = (operator: Operator) => operator.claims.clientId === 'platfolio-web' &&
-    Boolean(bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock()));
+  const interactive = (operator: Operator) => operator.claims.clientId === 'platfolio-web';
 
   async function preview(personId: string, teamId: string, input: Model['ServerSpokePlanInput'], key: string) {
     const access = await owner(teamId, personId);
@@ -114,7 +112,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     };
     const link = { rel: 'review', href: site + '/dashboard/changes/' + id };
     const data = { id, scope: { installationId: hubId, teamId, spokeId: prior?.intent.spokeId ?? randomUUID(), environment: 'production' },
-      approval: 'human_step_up' as const, action: input.action + '_private_workspace',
+      approval: 'human' as const, action: input.action + '_private_workspace',
       expiresAt: stamp(clock() + 15 * 60_000), blockers: [],
       changes: [input.action === 'launch' ? 'Create private workspace services and volumes on ' + runner.host.hostname :
         'Apply the reviewed release on ' + runner.host.hostname + ' using the original workspace placement.'],
@@ -133,7 +131,7 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     const { plan } = review;
     const team = plan.scope.teamId!;
     if (plan.scope.installationId !== hubId || await owner(team, operator.person.id) !== 200) return missing;
-    if (!fresh(operator)) return { status: 403 as const, code: 'verification_required' as const, reason: 'Confirm your Platfolio sign-in before approving this Server job.' };
+    if (!interactive(operator)) return { status: 403 as const, reason: 'Open this action in the Platfolio workspace.' };
     const rows = await state.read(team);
     const runnerId = plan.serverSpoke.placement.runnerId;
     const managed = plan.serverSpoke.action !== 'launch' && rows.managed.runners[runnerId];
