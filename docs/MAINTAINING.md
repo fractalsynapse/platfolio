@@ -949,10 +949,10 @@ Integration into `staging` does not close an implementation issue. When a releas
 - Prepare version and changelog updates on an issue branch with a `staging` PR. Only the maintainer
   approves and merges the release PR to `main`, and only they authorize publication. An agent may do
   that specific production merge only on express permission for that release.
-  - **Review gates are waived for the agent's own PRs while the first implementation is being built**
-    (D39). The agent merges to `staging` on green tests without waiting for a human and does not stop to
-    ask. A Production run gates a tag, and a release to `main` needs the maintainer's
-    permission for that release. Revisit when the first real platform is hosted.
+  - Give the maintainer a link when a PR is available to review for `staging`. Routine staging
+    PRs can merge and deploy after their required checks pass. Reviewing those PRs is optional.
+    A Production run gates a tag, and a release to `main` needs the maintainer's permission for
+    that exact release. Follow the locked product contract approval rule when changing the public interfaces.
 - **Cut no tag on a commit that has not passed the Production workflow on `main`.** `release.yml`
   enforces this and also requires a root license file (D18: present on `staging`, reaches `main` with
   the next production integration).
@@ -1109,9 +1109,15 @@ Configure `PLATFOLIO_STAGING_INTEGRATION_POLICY` with the exact installation
 and API origins, allowed teams, repository identity and ref, validation and
 build workflow paths, artifact base, and the public native publisher ID.
 The staging hub bootstrap policy must include a dedicated additional
-publisher for that base. The rollout requires the ordinary interactive
-staging reviewer and team-owner decisions. Keep the candidate and rollback
-bytes available throughout the rehearsal.
+publisher for that base. Keep the candidate and rollback bytes available throughout
+the rehearsal. The interactive lane uses staging reviewer and team-owner decisions.
+To enable automatic delivery, add a `delivery` object to the staging environment's
+`PLATFOLIO_STAGING_INTEGRATION_POLICY`. Set `teamId` and `fleetId` to an existing
+permitted team and native-trusted fleet. Set `spokeId` and `workspaceSite` to the
+verified Server rehearsal workspace and its HTTPS origin. This policy reconciles
+the exact successful `staging` workflow run, and its status is available in
+**Marketplace → Installed** and **Integration reviews**. SHA, runner and workspace
+readbacks are required before it reports success. [Staging rehearsal workflow](workflows.md#rehearse-a-staging-integration-candidate)
 
 Runners fetch the assigned native package and detached signature from the owning
 installation using the enrolled runner key. Keep storage credentials in the

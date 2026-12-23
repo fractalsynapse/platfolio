@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.43
+version: 0.1.44
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -129,6 +129,9 @@ bindings:
     approval: Existing activation plans can preview candidate upgrade or exact rollback. Return the browser review
       link with the resolved scope. Import, review decisions and approval or application of a candidate change
       require the interactive browser flow. A tool or API key cannot supply that approval or apply a candidate plan.
+    automaticDelivery: The staging reconciler uses verified CI evidence and the installation's configured
+      rehearsal scope. No MCP tool can start, authorize or retarget it. The serving staging hub may return
+      sanitized delivery state, operation ID and blocker through the existing team candidate read.
   browserOnly:
     - importStagingIntegrationCandidate
     - decideStagingIntegrationCandidate
@@ -668,7 +671,7 @@ tools:
             - problem
     uiRoute: team-marketplace
   platfolio_list_staging_integration_candidates:
-    description: List admitted exact integration candidates for one eligible staging hub team
+    description: List admitted exact integration candidates and their delivery state for one eligible staging hub team
     audience: product
     operationId: listStagingIntegrationCandidates
     installation: hub

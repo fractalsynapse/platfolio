@@ -56,6 +56,14 @@ keeps provider access behind that bridge.
 | Fleet update · Upgrade verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
 | Review change · Restore exact predecessor | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
 | Fleet update · Rollback verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+| Staging delivery · Runner updates | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-dark) |
+| Staging delivery · First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
+| Staging delivery · Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
+
+| Staging delivery screenshots | Desktop | 360 px |
+| --- | --- | --- |
+| First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-dark.png) |
+| Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-dark.png) |
 
 ### Integration store walkthroughs
 

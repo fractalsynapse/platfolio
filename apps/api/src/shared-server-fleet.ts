@@ -68,7 +68,9 @@ export function bindSharedServerFleet(contract: ProductContract, context: Kernel
     if (!target) return { blocker: 'The selected release has no complete signed native distribution.' } as const;
     const { managed } = await state.read(teamId);
     return reviewStagingFleetRollout(managed, target, trustedFleets, clock());
-  }, async activated(revision: IntegrationRevision, teamId: string, actor: string) {
+  }, async activated(revision: IntegrationRevision, teamId: string, actor: string | undefined,
+    rehearsal?: { fleetId: string; digest: string }) {
+    if (!actor && (!rehearsal || installation.installationRole !== 'hub')) return false;
     if (revision.package !== '@platfolio/server' || revision.state !== 'enabled' || revision.scope.kind === 'platform') return true;
     const release = await context.store.runtimeIntegrations.release(revision.releaseId);
     if (!release?.evidence.manifest.platfolioIntegration.productContribution) return true;
@@ -78,7 +80,16 @@ export function bindSharedServerFleet(contract: ProductContract, context: Kernel
       const { fleet } = binding as { fleet?: { admittedFleetRelease: typeof admittedFleetRelease; convergeFleetRelease: typeof convergeFleetRelease } };
       const desired = fleet?.admittedFleetRelease(release.id, release.evidence);
       if (!fleet || !desired) return false;
-      return await state.change(teamId, actor, ({ managed }, now) => Boolean(fleet.convergeFleetRelease(managed, scope, desired, revision.revision, now)));
+      return await state.change(teamId, actor, ({ managed }, now) => {
+        if (rehearsal) {
+          if (managed.sharedFleet?.id !== rehearsal.fleetId) return false;
+          if (managed.sharedFleet.activationRevision !== revision.revision) {
+            const review = reviewStagingFleetRollout(managed, desired, [rehearsal.fleetId], now);
+            if (!('digest' in review) || review.digest !== rehearsal.digest) return false;
+          }
+        }
+        return Boolean(fleet.convergeFleetRelease(managed, scope, desired, revision.revision, now));
+      });
     });
     return result === true;
   } };

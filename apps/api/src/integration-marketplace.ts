@@ -54,6 +54,7 @@ export interface IntegrationMarketplaceOptions {
   privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
   activated?(revision: IntegrationRevision, teamId: string, actor: string): Promise<boolean>;
   stagingCandidates?: ReturnType<typeof import('../../../packages/integration-marketplace/src/staging-candidate.ts').configuredStagingCandidates>;
+  stagingDeliveryStatus?(teamId: string, receiptId: string): Promise<Schemas['StagingDeliveryRehearsal'] | undefined>;
   observeStagingRollout?(teamId: string, revision: IntegrationRevision): Promise<
     { id: string; complete: boolean; firstBlocker?: Schemas['Issue'] | undefined } | undefined>;
   reviewStagingRollout?(teamId: string, release: IntegrationRelease, trustedFleets: readonly string[]): Promise<
@@ -457,8 +458,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
 
   const staging = role === 'hub' && options.stagingCandidates
     ? bindStagingIntegrationCandidates(contract, context, installationId, options.stagingCandidates, options.isAdministrator,
-      options.verifyNative, acceptsContribution, submissionView) : undefined;
+      options.verifyNative, acceptsContribution, submissionView, options.stagingDeliveryStatus) : undefined;
   return {
+    stagingDelivery: staging?.delivery,
     publicOperations: {
       async listIntegrations({ query }: { query: Query }) {
         const remote = await options.hubCatalog?.('/integrations', query).catch(() => undefined);

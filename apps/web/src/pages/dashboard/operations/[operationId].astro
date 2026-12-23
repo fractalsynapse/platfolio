@@ -384,8 +384,22 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 const managedReview = managed && reviewed ? reviewed.data : undefined;
+const stagingDelivery = operation.action === 'deliver_staging_integration';
+const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ link }) => link?.rel === 'staging-workspace-operation')?.link;
 ---
-{(serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
+{stagingDelivery && team ? <Workspace title="Staging delivery" {team} teams={teams ?? [team]} navigationPath={base}>
+  <WorkspaceHeading title={ready ? 'Staging delivery verified' : working ? 'Staging delivery' : 'Staging delivery paused'} />
+  <section class="workspace-block">
+    {operation.evidence[0]?.reference && <p>{operation.evidence[0].reference}</p>}
+    {operation.blockers.map(({ message }) => <p class="workspace-notice" role="status">{message}</p>)}
+    <OperationProgress {working} {revision} />
+    <div class="workspace-actions">
+      {fleetUpdate && <a class="button secondary" href={fleetUpdate.href}>Follow fleet update</a>}
+      {stagingWorkspaceUpdate && <a class="button secondary" href={stagingWorkspaceUpdate.href}>View workspace update</a>}
+      {workspacePage && <a class="button secondary" href={workspacePage}>Workspace details</a>}
+    </div>
+  </section>
+</Workspace> : (serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
   <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} {...(serverSpoke ? { description: serverSpoke.origins.site } : {})} />
   <section class="workspace-block workspace-full">
     <p><StatusChip tone={ready ? 'success' : operation.state === 'uncertain' ? 'attention' : 'info'}>{operation.state}</StatusChip></p>

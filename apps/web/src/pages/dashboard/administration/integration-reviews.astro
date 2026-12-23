@@ -25,6 +25,9 @@ if ([403, 404].includes(result?.response.status ?? entry?.response.status ?? 0))
 const submission = entry?.data;
 const status = submission?.status;
 const showCandidates = Astro.locals.gateway.stagingIntegrationCandidates;
+const delivery = submission?.candidate && await client.GET('/operations/{operationId}', {
+  params: { path: { operationId: 'staging-delivery-' + submission.candidate.receiptId } },
+}).then(({ data }) => data).catch(() => undefined);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -67,6 +70,10 @@ if (Astro.request.method === 'POST') {
   {submission ? <>
     <a href={base}>Back to review queue</a>
     <SubmissionEvidence {submission}>
+      {delivery && <div class="workspace-actions">
+        {delivery.blockers[0] && <p role="status">{delivery.blockers[0].message}</p>}
+        <a class="button secondary" href={'/dashboard/operations/' + encodeURIComponent(delivery.id)}>View staging delivery</a>
+      </div>}
       {(status === 'in_review' || status === 'published' || status === 'admitted') && <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <input type="hidden" name="expectedStatus" value={status} />

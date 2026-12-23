@@ -42,6 +42,7 @@ import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
 import { withStagingArtifactTimeout } from './staging-artifact-http.ts';
+import { stagingDeliveryJournal, stagingDeliveryReconciler } from './staging-delivery.ts';
 import { validateAgainst, validateResponse } from '@platfolio/api-contract';
 import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
@@ -467,6 +468,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             return outcome.ok ? { status: 200, body: outcome.body } : { status: outcome.status ?? 503 };
           } } : {}) }) : undefined;
       const stopFleetRelay = sharedFleetReviews && worker && customer ? sharedFleetReviews.sync(customer.teamId) : undefined;
+      const stagingSource = stagingCandidates?.delivery;
+      const deliveryJournal = stagingSource && stagingDeliveryJournal(context.store.serverRunners, id, stagingSource);
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
         role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
@@ -481,6 +484,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           observeStagingRollout: sharedServerFleet.observeStagingRollout } : {}),
         ...(nativeRunnerTrust ? { verifyNative: nativeRunnerTrust.verify } : {}),
         ...(stagingCandidates ? { stagingCandidates } : {}),
+        ...(deliveryJournal ? { stagingDeliveryStatus: deliveryJournal.status } : {}),
         verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
       });
       const serverRunners = (() => {
@@ -492,6 +496,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }
       })();
+      const stagingDelivery = stagingSource && deliveryJournal && integrationRuntime && integrations?.stagingDelivery &&
+        sharedServerFleet && serverRunners && stagingDeliveryReconciler({
+          source: stagingSource, store: context.store, journal: deliveryJournal, runtime: integrationRuntime,
+          admission: integrations.stagingDelivery, fleet: sharedServerFleet, workspace: serverRunners.stagingWorkspace,
+          installationId: id, site: siteOrigin,
+        });
       const fleetDelegationRelay = marketplaceBridgeKey && runnerSigningKey && integrationRuntime && installation.role === 'hub'
         ? bindSharedFleetDelegationRelay(contract, context, integrationRuntime, id, apiOrigin, marketplaceBridgeKey,
           configureServerRunnerKey(runnerSigningKey)) : [];
@@ -633,7 +643,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);
-        return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
+        return await stagingDelivery?.operation(personId, operationId) ??
+          await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
           await applications.readOperation(personId, operationId, operator?.claims.clientId === 'platfolio-web') ?? await health?.read(personId, operationId) ??
           (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
           (backupService ? await backupService.readOperation(personId, operationId) : undefined) ?? await recovery?.readOperation(personId, operationId) ??
@@ -762,8 +773,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();
+      let deliveryTick: Promise<void> | undefined;
+      const deliverStaging = stagingDelivery && setInterval(() => {
+        deliveryTick ??= stagingDelivery.tick().catch(() => context.logger.warn('Could not reconcile staging delivery. Will retry.'))
+          .finally(() => { deliveryTick = undefined; });
+      }, 20_000);
+      deliverStaging?.unref();
       return async () => {
         clearInterval(pruneConnections);
+        clearInterval(deliverStaging);
+        await deliveryTick;
         stopProviderRoute?.();
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
