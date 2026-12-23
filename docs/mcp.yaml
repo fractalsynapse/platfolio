@@ -191,6 +191,68 @@ bindings:
   parity: One policy path for REST, web, MCP and later mobile clients. Other REST operations can receive MCP
     exposure only after reviewing their schemas, scope, effects and explicit rationale.
 tools:
+  platfolio_list_knowledge:
+    description: Browse available Knowledge listings
+    audience: product
+    operationId: listKnowledge
+    contributionOwner: "@platfolio/treeseed"
+    installation: hub
+    policy: { actor: public, scope: public, capability: 'knowledge:read', effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      properties:
+        q: { type: string, minLength: 1, maxLength: 160 }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { q: query:q, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/KnowledgeListingPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace
+  platfolio_get_knowledge_release:
+    description: Read an exact available Knowledge release
+    audience: product
+    operationId: getKnowledgeRelease
+    contributionOwner: "@platfolio/treeseed"
+    installation: hub
+    policy: { actor: public, scope: public, capability: 'knowledge:read', effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ listingId, releaseId ]
+      properties:
+        listingId: { $ref: openapi.yaml#/components/schemas/Id }
+        releaseId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { listingId: path:listingId, releaseId: path:releaseId }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/KnowledgeRelease }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: marketplace
   platfolio_get_installation:
     description: Read the installation role and effective capabilities
     audience: product
