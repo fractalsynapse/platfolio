@@ -58,7 +58,7 @@ The sign-in and confirmation screens carry the selected light, dark, or system a
 
 On the hub, a new person registers and verifies the address they will use to sign in. Resume the intended listing, invitation, or workspace after verification. If verification opens in another browser, confirm the result and offer a direct sign-in that resumes the original task. The managed spoke defaults to local administrator-controlled access and can use an explicitly enabled public registration policy where supported. Existing sessions open the intended destination. Expired sessions go directly to sign-in. **Forgot password** sends recovery through the appropriate installation to an eligible verified address. If the spoke has no working mail relay, give the local owner a recovery explanation and a way to resolve that prerequisite. **Done when** the person is signed in to the intended installation and their access is checked there. [Account and identity design](design.md#accounts-teams-and-profiles) · [Identity](design/05-identity.md)
 
-### Proposed seven-day inactivity policy
+### Seven-day browser inactivity policy
 
 An active first-party browser session covers reviewing, approving, and applying
 workspace or app changes, fleet actions, recovery, and a scoped temporary
@@ -72,10 +72,10 @@ remains valid. If the action or approval expired, reopen the same scoped review
 with its evidence. Explicit sign-out and issuer revocation end access. Password
 changes use the identity issuer’s own verification flow.
 
-The implementation must verify the behavior with Keycloak’s real session limits.
-Renew a valid identity session through supported OIDC when possible, keep any
-renewal authority in the installation-local session store, and verify that
-password change, account disablement and sign-out revoke it. Never substitute
+Platfolio renews a valid identity session through OIDC and stores the renewal
+credential in the installation-local session store. Keycloak’s online session
+has a 30-day maximum lifetime. Password changes, account disablement and
+sign-out remain governed by the identity issuer. Never substitute
 a stored password or an agent credential for a user session. Add no production
 release or merge authority.
 

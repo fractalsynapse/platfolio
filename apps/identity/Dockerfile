@@ -4,6 +4,7 @@ FROM node:22-bookworm-slim AS private-realm
 WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
+COPY packages/web-session/src/policy.ts ./packages/web-session/src/policy.ts
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \

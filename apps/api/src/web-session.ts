@@ -2,10 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { Hono } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { createSessionStore } from '@platfolio/web-session';
-import { runnerAttachmentHeader, runnerAttachmentRequestLimit, webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessionRequestLimit,
+import { runnerAttachmentHeader, runnerAttachmentRequestLimit, webHandoffSeconds, webSessionAuthorization, webSessionCommand, webSessionIdleSeconds, webSessionRequestLimit,
   type HubBrowserClient, type WebSessionCommand } from '@platfolio/web-session/protocol';
 import { operatorIdentity } from '../../identity/src/browser-identity.ts';
-import { operatorSessionSeconds } from '../../identity/src/operator-session.ts';
 
 export function webSessionGateway(env: NodeJS.ProcessEnv, allowPrivateDomainVerification: boolean) {
   const key = env.PLATFOLIO_WEB_SESSION_KEY;
@@ -46,8 +45,8 @@ export function webSessionGateway(env: NodeJS.ProcessEnv, allowPrivateDomainVeri
       case 'take':
         return await store.takeAuthorization(command.state, command.browser) ?? null;
       case 'create':
-        return store.create(command.credentials, new Date(Date.now() + operatorSessionSeconds * 1000),
-          allowPrivateDomainVerification && !command.credentials.hub ? command.domainBinding : undefined);
+        return store.create(command.credentials, new Date(Date.now() + webSessionIdleSeconds * 1000),
+          allowPrivateDomainVerification && !command.credentials.hub ? command.domainBinding : undefined, command.subject);
       case 'active': {
         const lease = await store.active(command.handle, (previous) => {
           const renewal = identity(previous.hub).refresh(previous);
@@ -55,6 +54,10 @@ export function webSessionGateway(env: NodeJS.ProcessEnv, allowPrivateDomainVeri
         });
         return lease ? { access: lease.access, recentEnvironments: lease.recentEnvironments } : null;
       }
+      case 'touch':
+        return store.touch(command.handle, command.subject);
+      case 'expired-subject':
+        return await store.expiredSubject(command.handle) ?? null;
       case 'remember':
         await store.rememberEnvironment(command.handle, command.destination);
         return null;

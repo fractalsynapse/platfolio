@@ -3,7 +3,6 @@ import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { runnerJobState, runnerWorkspace, revokeRunner, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
 import { missing, presentRunner, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
@@ -77,7 +76,6 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       const result = page(entries, query, ['server-runner-registrations', hubId, team, person]);
       return { status: 200, body: { ...result, items: result.items.map(({ id: _id, ...registration }) => registration) } };
     }
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in before recording this decision.' };
     if (name === 'decideServerRunnerRegistration') {
       return state.decide(team, runnerId, person, body as Model['ServerRunnerRegistrationDecision'], headers.get('Idempotency-Key')!);
     }

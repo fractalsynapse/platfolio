@@ -5,7 +5,7 @@ import type { Store } from '@platfolio/contracts';
 import type { BootConfig } from '@platfolio/control-plane';
 import { privateSetupIdentity } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { bootstrapAccessExpiry } from '@platfolio/workspaces/bootstrap';
 import { presentRunner, type RunnerLedger, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { projectWorkspaceIngress } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
 import { runnerWorkspace } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
@@ -90,8 +90,8 @@ export function bindServerOwnerSetup(contract: ProductContract, context: KernelC
     if (membership.value.role !== 'owner' || claims.issuer !== config.issuer ||
         !claims.emailVerified || !claims.email) return { status: 403 };
     const now = clock();
-    const fresh = bootstrapDisclosureExpiry(claims.authenticatedAt, now);
-    if (!fresh) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in before opening owner setup.' };
+    const expiresAt = bootstrapAccessExpiry(now);
+
     const ledger = await state.read(teamId);
     if (!await originalOwner(ledger, spokeId, teamId, person.id)) return invalid;
     const work = currentPlacement(ledger, spokeId, now);
@@ -111,11 +111,11 @@ export function bindServerOwnerSetup(contract: ProductContract, context: KernelC
     const digest = runnerDocumentDigest([scope, browserChallenge, ...(credentialPurpose ? [credentialPurpose] : [])]);
     const reservation = await state.change(teamId, person.id, (rows, at) => {
       const current = currentPlacement(rows, spokeId, at);
-      if (current?.intent.id !== work.intent.id || Date.parse(fresh) <= at ||
+      if (current?.intent.id !== work.intent.id || Date.parse(expiresAt) <= at ||
           access(setupEvidence(rows, current, at)) !== 'available') return;
       const previous = rows.requests[requestKey];
       if (previous) return previous.digest === digest ? previous.reply as { id: string; issuedAt: number; expiresAt: number } : undefined;
-      const claim = { id: randomUUID(), issuedAt: at, expiresAt: Math.min(at + lifetime, Date.parse(fresh)) };
+      const claim = { id: randomUUID(), issuedAt: at, expiresAt: Math.min(at + lifetime, Date.parse(expiresAt)) };
       rows.requests[requestKey] = { digest, expiresAt: claim.expiresAt, reply: claim };
       return claim;
     });

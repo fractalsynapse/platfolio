@@ -4,7 +4,6 @@ import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
 import { customerLaunch, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { managedUpdateClient, managedUpdateSelectionDigest, readManagedUpdateCredential, updateDigest } from '@platfolio/workspaces/managed-update-proof';
 import { installationDeploymentControlVariable, managedUpdateCredentialVariable } from '../../../packages/contracts/src/installation-provider.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
@@ -153,9 +152,6 @@ export function bindWorkspaceUpdateAvailability(contract: ProductContract, conte
 
   async function canApprove(review: LocalWorkspaceUpdateReview, saved: StoredWorkspaceReview, operator: Operator) {
     if (!matches(review) || !await interactive(operator)) return { status: 404 } as const;
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, Date.now())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm local owner sign-in to approve this update.' } as const;
-    }
     const plan = await authenticatedPlan(review, saved, operator);
     if (plan.status !== 200 || plan.body.blockers.length) return { status: 422, reason: 'Resolve the review blocker before approving.' } as const;
   }
@@ -206,9 +202,6 @@ export function bindWorkspaceUpdateAvailability(contract: ProductContract, conte
     if (!peer || !matches(review) || !await interactive(operator) || !saved.approvalId || !saved.approvedAt) return { status: 403 } as const;
     if (retryKey && !saved.managedUpdateSubmission) return { status: 404 } as const;
     if (saved.managedUpdateSubmission?.rejectedAt) return { status: 409, reason: 'Open a fresh review for this workspace.' } as const;
-    if (!saved.managedUpdateSubmission && saved.approvedAt && !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, Date.now())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm local owner sign-in to approve this update.' } as const;
-    }
     const proof: Schemas['ManagedWorkspaceUpdateApproval'] = {
       digest: saved.digest, approvalId: saved.approvalId, actorRef: createHash('sha256').update(installationId + '\0' + saved.actorId).digest('hex'),
       approvedAt: saved.approvedAt, approvalExpiresAt: saved.expiresAt,

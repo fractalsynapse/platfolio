@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import type { AstroCookies } from 'astro';
 import { isOpaqueCredential, opaqueCredential, webHandoffSeconds as handoffSeconds, type RecentEnvironment, type Authorization } from '@platfolio/web-session/protocol';
+import type { SessionSubject } from '../../../../packages/web-session/src/runner-continuation.ts';
+import { isOperatorActivity } from './session-activity.ts';
 import { webSession } from './session-service.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { operatorSessionSeconds } from '../../../identity/src/operator-session.ts';
@@ -11,11 +13,12 @@ import { consumeFleetInstaller } from '../../../../integrations/server/web/downl
 
 const browserCookie = 'platfolio-authorization';
 const sessionCookie = 'platfolio-session';
+const signInRequiredCookie = 'platfolio-confirm-sign-in';
 export type FirstSignInPurpose = 'first-sign-in' | 'identity-admin' | 'server-owner-setup' | 'server-owner-credential' | 'server-admin-credential';
 const noStore = { 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' };
 
 export type RequestIdentity =
-  | { state: 'anonymous' }
+  | { state: 'anonymous'; expiredSubject?: SessionSubject }
   | { state: 'unavailable' }
   | { state: 'authenticated'; session: components['schemas']['Session']; access: string; recentEnvironments?: RecentEnvironment[] };
 
@@ -56,16 +59,34 @@ export async function resolveRequestIdentity(request: Request, cookies: AstroCoo
     const lease = await webSession({ action: 'active', handle });
     if (lease) {
       const result = await productClient(request, lease.access).GET('/account/session');
-      if (result.data) return { state: 'authenticated', session: result.data, access: lease.access,
-        ...(lease.recentEnvironments && { recentEnvironments: lease.recentEnvironments }) };
+      if (result.data) {
+        if (isOperatorActivity(request, origin)) {
+          const renewed = await webSession({ action: 'touch', handle, subject: { installationId: result.data.installationId,
+            issuer: result.data.issuer, subjectId: result.data.subjectId } }).catch(() => undefined);
+          if (renewed === false) {
+            requireSignIn(cookies, origin);
+            return { state: 'anonymous' };
+          }
+          if (renewed) cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
+        }
+        return { state: 'authenticated', session: result.data, access: lease.access,
+          ...(lease.recentEnvironments && { recentEnvironments: lease.recentEnvironments }) };
+      }
       if (![401, 403].includes(result.response.status)) return { state: 'unavailable' };
       await webSession({ action: 'revoke', handle, endIdentity: false });
     }
-    cookies.delete(sessionCookie, cookieOptions(origin));
-    return { state: 'anonymous' };
+    const expiredSubject = request.method === 'POST' && !lease
+      ? await webSession({ action: 'expired-subject', handle }).catch(() => null) : null;
+    requireSignIn(cookies, origin);
+    return { state: 'anonymous', ...(expiredSubject ? { expiredSubject } : {}) };
   } catch {
     return { state: 'unavailable' };
   }
+}
+
+function requireSignIn(cookies: AstroCookies, origin: string) {
+  cookies.delete(sessionCookie, cookieOptions(origin));
+  cookies.set(signInRequiredCookie, '1', { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
 }
 
 export async function rememberEnvironment(cookies: AstroCookies, destination: RecentEnvironment) {
@@ -120,7 +141,7 @@ export async function startSignIn(cookies: AstroCookies, origin: string, destina
       handoff: { verifier, destination, ...(hub ? { hub } : {}),
         ...(options.runnerContinuation ? { runnerContinuation: options.runnerContinuation } : {}) } });
     cookies.set(browserCookie, browser, { ...cookieOptions(origin), maxAge: handoffSeconds });
-    const force = confirm || cookies.get('platfolio-confirm-sign-in')?.value === '1';
+    const force = confirm || cookies.get(signInRequiredCookie)?.value === '1';
     const selectedTheme = cookies.get('platfolio.theme')?.value;
     const theme = selectedTheme === 'light' || selectedTheme === 'dark' ? selectedTheme : 'system';
     return redirect(operatorIdentity(origin, hub).authorize({ state, challenge, theme, hubOption: Boolean(option),
@@ -176,9 +197,11 @@ export async function finishSignIn(request: Request, cookies: AstroCookies, orig
     const previous = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(previous)) await webSession({ action: 'revoke', handle: previous, endIdentity: false });
     const binding = flow.hub ? undefined : domainSignInBinding(origin);
-    const handle = await webSession({ action: 'create', credentials, ...(binding ? { domainBinding: binding } : {}) });
+    const { installationId, issuer, subjectId } = verified.data;
+    const handle = await webSession({ action: 'create', credentials, subject: { installationId, issuer, subjectId },
+      ...(binding ? { domainBinding: binding } : {}) });
     cookies.set(sessionCookie, handle, { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
-    cookies.delete('platfolio-confirm-sign-in', cookieOptions(origin));
+    cookies.delete(signInRequiredCookie, cookieOptions(origin));
     if (pending) {
       const { resumeRunnerAction } = await import('../../../../integrations/server/web/runner-action-resume.ts');
       return resumeRunnerAction(request, cookies, origin, flow.destination, browserBinding(handle + ':' + browser, origin),
@@ -195,7 +218,7 @@ export async function endSignIn(cookies: AstroCookies, origin: string): Promise<
   try {
     const handle = cookies.get(sessionCookie)?.value;
     if (isOpaqueCredential(handle) && !await webSession({ action: 'revoke', handle, endIdentity: true })) {
-      cookies.set('platfolio-confirm-sign-in', '1', { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
+      cookies.set(signInRequiredCookie, '1', { ...cookieOptions(origin), maxAge: operatorSessionSeconds });
     }
     cookies.delete(sessionCookie, cookieOptions(origin));
     cookies.delete(browserCookie, cookieOptions(origin));

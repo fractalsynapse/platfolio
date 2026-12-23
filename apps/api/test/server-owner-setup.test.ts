@@ -30,6 +30,13 @@ test('the shared first-sign-in contract keeps Server 0.13.17 mounted during an u
   assert.notEqual(contribution.schemaDigest, manifest.platfolioIntegration.productContribution!.schemaDigest);
   assert.equal(accepts(manifest), true);
   assert.equal(accepts({ ...manifest, version: '0.13.18' }), false);
+  const earlierCandidate = { ...manifest, version: '0.0.0-staging.51402831257.1', platfolioIntegration: {
+    ...manifest.platfolioIntegration, productContribution: {
+      ...contribution, schemaDigest: 'sha256:347c25b00479e16ae4c6dbbd2d761899ba8f923dea53441ebe77312908814d46',
+    },
+  } };
+  assert.equal(accepts(earlierCandidate), true);
+  assert.equal(accepts({ ...earlierCandidate, version: '0.13.18' }), false);
   manifest.platfolioIntegration.productContribution!.operationIds.push('revealLocalServerSpokeBootstrap');
   assert.equal(accepts(manifest), false);
 });

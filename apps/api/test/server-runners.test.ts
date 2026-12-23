@@ -211,9 +211,8 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   const discoveryPath = '/teams/{teamId}/server-runner-discovery';
   const requestInstallers = { params: write(), body: { integrationReleaseId: adapterId!, count: 2 } };
   const issueDiscovery = (headers: ReturnType<typeof auth>) => rest.POST('/teams/{teamId}/server-runner-discovery/installers', { headers, ...requestInstallers });
-  assert.equal((await issueDiscovery(auth('owner', false))).response.status, 403);
   assert.equal((await issueDiscovery(auth('outsider'))).response.status, 404);
-  const issued = await issueDiscovery(owner);
+  const issued = await issueDiscovery(auth('owner', false));
   assert.equal(issued.response.status, 201, JSON.stringify(issued.error));
   assert.equal(issued.response.headers.get('Cache-Control'), 'no-store');
   assert.deepEqual((await issueDiscovery(owner)).data, { id: issued.data!.id, installers: [] });
@@ -361,7 +360,7 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
       headers, params: { path: handoffPath, header: key },
       body: { browserChallenge: runnerDigest('browser-fixture'), ...(credentialPurpose ? { credentialPurpose } : {}) },
     });
-  assert.equal((await startHandoff(auth('owner', false))).error?.code, 'verification_required');
+  assert.equal((await startHandoff(auth('owner', false))).response.status, 503);
   assert.equal((await startHandoff(auth('another-owner'))).response.status, 404);
   assert.equal((await startHandoff(owner)).response.status, 503);
   await reportSetup({ placementId: randomUUID() });
@@ -372,7 +371,7 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal((await startHandoff(owner)).response.status, 503);
   await reportSetup();
   const handoffKey = header();
-  const handoff = await startHandoff(owner, handoffKey);
+  const handoff = await startHandoff(auth('owner', false), handoffKey);
   assert.equal(handoff.response.status, 200, JSON.stringify(handoff.error));
   assert.equal(handoff.data?.setupUrl, job.reviewed.origins.site + '/setup/server-owner');
   assert.equal((await startHandoff(owner, handoffKey)).data?.ticket, handoff.data?.ticket);
@@ -381,7 +380,7 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal((await startHandoff(owner)).response.status, 409);
   assert.equal((await startHandoff(owner, header(), 'owner')).response.status, 409);
   const adminRequestKey = header();
-  const adminHandoff = await startHandoff(owner, adminRequestKey, 'identity_admin');
+  const adminHandoff = await startHandoff(auth('owner', false), adminRequestKey, 'identity_admin');
   assert.equal(adminHandoff.response.status, 200);
   assert.equal((await startHandoff(owner, adminRequestKey, 'identity_admin')).data?.ticket, adminHandoff.data?.ticket);
   assert.equal((await startHandoff(auth('another-owner'), header(), 'identity_admin')).response.status, 404);
@@ -642,26 +641,20 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const stranger = await client.GET(operation, { headers: auth('stranger', 'foreign'), params: { path } });
   assert.equal(stranger.response.status, 404);
 
-  const deniedCreation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
-  });
-  assert.equal(deniedCreation.response.status, 403);
-  assert.equal(deniedCreation.error?.code, 'verification_required');
-  assert.equal((await read()).data?.enrollment, undefined);
   const prepared = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-    headers: owner, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
   });
   assert.equal(prepared.response.status, 201, JSON.stringify(prepared.error));
   assert.equal(prepared.data!.filename, 'platfolio-runner-installer.sh');
   const download = origin + new URL(prepared.data!.download.href).pathname;
   assert.equal((await fetch(download, { headers: auth('owner', 'other-session') })).status, 404);
-  const delivered = await fetch(download, { headers: owner });
+  const delivered = await fetch(download, { headers: earlierSignIn });
   assert.equal(delivered.status, 200);
   assert.equal(delivered.headers.get('content-type'), 'application/x-sh');
   assert.equal(delivered.headers.get('content-disposition'), 'attachment; filename="platfolio-runner-installer.sh"');
   const script = await delivered.text();
   assert.equal(runnerDigest(script), prepared.data!.digest);
-  assert.equal((await fetch(download, { headers: owner })).status, 412);
+  assert.equal((await fetch(download, { headers: earlierSignIn })).status, 412);
   const repeated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
     headers: earlierSignIn, params: { path, header: header() }, body: { action: 'enroll', expectedRevision: fleet.data!.revision },
   });
@@ -706,15 +699,8 @@ test('assembled hub gates the shared fleet, protects the signed download and reu
   const enrollmentState = (await read()).data!.enrollment!;
   assert.equal(enrollmentState.registrationCount, 3);
   assert.equal(JSON.stringify(await read()).includes(credential), false);
-  const deniedRotation = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'replace_enrollment',
-      expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
-  });
-  assert.equal(deniedRotation.response.status, 403);
-  assert.equal(deniedRotation.error?.code, 'verification_required');
-  assert.equal((await read()).data?.enrollment?.generation, enrollmentState.generation);
   const rotated = await client.POST('/extensions/server/teams/{teamId}/fleet/installer', {
-    headers: owner, params: { path, header: header() }, body: { action: 'replace_enrollment',
+    headers: earlierSignIn, params: { path, header: header() }, body: { action: 'replace_enrollment',
       expectedRevision: fleet.data!.revision, expectedEnrollmentGeneration: enrollmentState.generation },
   });
   assert.equal(rotated.response.status, 201, JSON.stringify(rotated.error));

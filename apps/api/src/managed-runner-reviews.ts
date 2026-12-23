@@ -2,7 +2,6 @@ import { runnerTlsPreferenceAvailable } from './runner-dns-runtime.ts';
 import { randomUUID } from 'node:crypto';
 import { BlockList, isIP } from 'node:net';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { discoveryAcmeAuthority } from '../../../integrations/server/src/fleet/server-runner-discovery.ts';
 import { openManagedRollout } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
 import { missing, stamp, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
@@ -15,7 +14,7 @@ type NativeResolver = (scope: Model['ServerRunnerIssuerScope'], releaseId: strin
   Promise<Model['ServerRunnerNativePackage'] | undefined>;
 
 const stale = { status: 412 } as const;
-const stepUp = { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to approve this Server runner rollout.' } as const;
+const stepUp = { status: 403, reason: 'Open this action in the Platfolio workspace.' } as const;
 const certificate = { mode: 'existing_certificate', certificateSlot: 'server-cert', keySlot: 'server-key' } as const;
 
 function privateAddressInFabric(address: string, settings: Model['ServerFabricSettings']) {
@@ -41,8 +40,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
     if (!runnerTlsPreferenceAvailable(await dnsChoices?.(scope(team)) ?? [], issuer.installationRole, tls)) return false;
     return issuer.installationRole === 'hub' ? Boolean(await resolveOAuth?.(team, tls, owner)) : owner.endsWith('.' + tls.zoneName);
   }
-  const fresh = (operator: Operator) => operator.claims.clientId === 'platfolio-web' &&
-    Boolean(bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock()));
+  const interactive = (operator: Operator) => operator.claims.clientId === 'platfolio-web';
 
   function view(review: ManagedRunnerReview, rollout: Model['ServerRunnerRollout']): Model['Operation'] {
     const state = rollout.state === 'succeeded' ? 'succeeded' : rollout.state === 'cancelled' ? 'cancelled' :
@@ -99,7 +97,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
       }
       const id = randomUUID();
       const data: Omit<Model['Plan'], 'digest'> = { id, scope: { installationId: issuer.installationId, teamId: team },
-        action: 'roll_out_server_runners', approval: 'human_step_up', expiresAt: stamp(clock() + 900_000),
+        action: 'roll_out_server_runners', approval: 'human', expiresAt: stamp(clock() + 900_000),
         blockers: [], changes: ['Enroll ' + targets.length + ' Server runner targets on ' + fabric.settings.name + '.'],
         review: { rel: 'review', href: site + '/dashboard/changes/' + id },
         serverRunnerRollout: { fabricId, fabricRevision: fabric.revision, action: input.action, waves: input.waves, targets } };
@@ -110,7 +108,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
       return stored ? { status: 201, body: (stored.document as ManagedRunnerReview).plan } as const : { status: 409 } as const;
     },
     async canApprove(review: ManagedRunnerReview, operator: Operator, accepted: string[] | undefined) {
-      if (!fresh(operator)) return stepUp;
+      if (!interactive(operator)) return stepUp;
       const { teamId } = review.plan.scope;
       if (!teamId || review.plan.scope.installationId !== issuer.installationId) return missing;
       const membership = await context.store.getTeamMember(teamId, operator.person.id);
@@ -123,7 +121,7 @@ export function managedRunnerReviews(context: KernelContext, ledger: ReturnType<
       }
     },
     async apply(review: ManagedRunnerReview, operator: Operator) {
-      if (!fresh(operator)) return stepUp;
+      if (!interactive(operator)) return stepUp;
       const plan = review.plan;
       if (!plan.scope.teamId || plan.scope.installationId !== issuer.installationId) return missing;
       const actor = operator.person.id;

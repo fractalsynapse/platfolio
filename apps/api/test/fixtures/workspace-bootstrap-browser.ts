@@ -63,12 +63,21 @@ async function rotate(target: string, username: string, temporary: string, admin
     await session.clearCookies();
     await openSignIn(page, target, username, temporary);
     await page.getByText(/invalid username or password/i).waitFor();
-    await Promise.all([
+    const [, who] = await Promise.all([
       openSignIn(page, target, username, replacement),
-      ...(admin ? [page.waitForResponse(response =>
-        new URL(response.url()).pathname === '/admin/master/console/whoami' && response.ok())] : []),
+      admin ? page.waitForResponse(response =>
+        new URL(response.url()).pathname === '/admin/master/console/whoami' && response.ok()) : undefined,
     ]);
     await page.waitForURL(expected);
+    if (who) {
+      const authorization = await who.request().headerValue('authorization');
+      assert.ok(authorization);
+      const response = await fetch(new URL('/admin/realms/platfolio', target), { headers: { Authorization: authorization } });
+      assert.equal(response.status, 200);
+      const realm = await response.json() as Record<string, unknown>;
+      assert.equal(realm.ssoSessionIdleTimeout, 604800);
+      assert.equal(realm.ssoSessionIdleTimeoutRememberMe, 604800);
+    }
   } finally {
     await session.close();
   }

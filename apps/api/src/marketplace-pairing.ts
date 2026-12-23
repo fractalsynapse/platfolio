@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
+import { bootstrapAccessExpiry } from '@platfolio/workspaces/bootstrap';
 import { marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment } from '@platfolio/workspaces/marketplace-enrollment';
 import { marketplacePairingReview, pairingRegistration, verifyMarketplacePairing } from '../../../packages/contracts/src/marketplace-pairing.ts';
 import { sealServiceBindingCredential } from '../../../packages/contracts/src/service-relay-crypto.ts';
@@ -32,8 +32,8 @@ export function bindHubMarketplacePairing(contract: ProductContract, context: Ke
       if (!row || (row.approval && row.approval.teamId !== teamId)) return { status: 404 };
       const result = marketplacePairingReview(row, teamId);
       if (name === 'getMarketplacePairingReview') return { status: 200, body: result };
-      const verifiedUntil = bootstrapDisclosureExpiry(operator.claims.authenticatedAt, now);
-      if (!verifiedUntil) return { status: 403, reason: 'Confirm your hub sign-in before approving.' };
+      const verifiedUntil = bootstrapAccessExpiry(now);
+
       if (result.reviewDigest !== (body as { reviewDigest: string }).reviewDigest) return { status: 409 };
       if (!row.approval && !await repository.approve(row.id, { teamId, actorId: operator.person.id, verifiedUntil }, timestamp)) {
         return { status: 409 };

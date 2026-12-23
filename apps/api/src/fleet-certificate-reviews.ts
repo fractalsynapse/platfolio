@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { certificateSnapshotLifetime, certificateOperation as retainedOperation, type certificateOperation, type certificateSnapshot, type queueCertificateRenewals } from '../../../integrations/server/src/fleet/certificate-renewals.ts';
 import { serverRunnerState, stamp } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
@@ -98,7 +97,7 @@ export function bindFleetCertificateReviews(contract: ProductContract, context: 
       const labels = snapshot.items.filter(row => eligible.has(row.bindingId)).map(row => 'Renew ' + row.hostname + ' · expires ' + row.validUntil);
       const changes = labels.length <= 100 ? labels : [labels.length + ' certificates in the reviewed 30-day set. Show the full reviewed inventory.', ...labels.slice(0, 99)];
       const data: Omit<Model['Plan'], 'digest'> = { id, scope: { installationId: scope.installationId, teamId: team },
-        action: 'renew_server_certificates', approval: 'human_step_up', expiresAt: stamp(Math.min(asOf + certificateSnapshotLifetime, now + certificateSnapshotLifetime)),
+        action: 'renew_server_certificates', approval: 'human', expiresAt: stamp(Math.min(asOf + certificateSnapshotLifetime, now + certificateSnapshotLifetime)),
         blockers: [], changes, review: { rel: 'review', href: href.href },
         integrationContribution: { namespace: 'server', integrationReleaseId: pin.releaseId, detailsDigest: snapshot.snapshotDigest,
           details: { rel: 'certificates', href: href.href } } };
@@ -125,8 +124,8 @@ export function bindFleetCertificateReviews(contract: ProductContract, context: 
   async function approve(review: FleetCertificateReview, operator: Operator) {
     const team = review.plan.scope.teamId!;
     if (!await readable(review, team, operator.person.id)) return missing;
-    if (operator.claims.clientId !== 'platfolio-web' || !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to authorize certificate renewal.' } as const;
+    if (operator.claims.clientId !== 'platfolio-web') {
+      return { status: 403, reason: 'Open this action in the Platfolio workspace.' } as const;
     }
     if (Date.parse(review.plan.expiresAt) <= clock() || !await use(team, planName, async (_, pin) =>
       pin.revision === review.activationRevision && pin.releaseId === review.releaseId)) return stale;
