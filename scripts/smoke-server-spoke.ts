@@ -41,13 +41,13 @@ const config: ServerConfig = { hub: 'https://hub.example.test', api: 'https://hu
   listenAddress: '127.0.0.1', certificate: '/fixture/cert.pem', certificateKey: '/fixture/key.pem' };
 const compose = (...args: string[]) => composeCommand(directory, project, args);
 
-async function probe(service: string, port: number, path: string, accepts = [200]) {
+async function probe(service: string, port: number, path: string, accepts = [200], headers: Record<string, string> = {}) {
   for (let attempt = 0; attempt < 42; attempt++) {
     try {
       const address = (await compose('port', service, String(port))).trim();
       assert.match(address, /^127\.0\.0\.1:\d+$/);
       const response = await fetch('http://' + address + path, { signal: AbortSignal.timeout(3000), redirect: 'error',
-        headers: { 'X-Forwarded-Proto': 'https' } });
+        headers: { 'X-Forwarded-Proto': 'https', ...headers } });
       if (accepts.includes(response.status)) {
         return response;
       }
@@ -77,6 +77,11 @@ try {
     ['api', 8080, '/readyz', [200]], ['site', 4321, '/status', [200]], ['identity', 8080, '/realms/platfolio', [200]],
     ['worker', 8081, '/v2/', [200, 401]],
   ] as const) await (await probe(service, port, path, [...accept])).body?.cancel();
+  const credentialsPath = '/internal/server-owner-setup/credentials';
+  await (await probe('api', 8080, credentialsPath, [403])).body?.cancel();
+  const credentials = await probe('api', 8080, credentialsPath, [200], { Authorization: 'Bearer ' + secrets.session });
+  assert.equal(credentials.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await credentials.json(), { owner: 'unavailable', identity_admin: 'unavailable' });
   console.log('Verified the local Server-rendered Platfolio spoke, locked API profile, site, identity and registry');
   const sql = (statement: string) => compose('exec', '-T', 'database', 'psql', '-U', 'postgres', '-d', 'platfolio', '-At', '-c', statement);
   await sql("CREATE TABLE runner_restore_probe (value text); INSERT INTO runner_restore_probe VALUES ('before');");

@@ -756,7 +756,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const listener = stagingCandidates
         ? withStagingArtifactTimeout(contract, productListener)
         : productListener;
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(serverOwnerSetup && serverOwnerSetup.length ? ['/internal/server-owner-setup/password'] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const internalSetupPaths = (serverOwnerSetup || []).map(({ path }) => path)
+        .filter(path => path.startsWith('/internal/server-owner-setup/'));
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...internalSetupPaths, ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();
