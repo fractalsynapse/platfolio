@@ -201,6 +201,9 @@ assertion contents and browser attachments. [GitHub Actions annotations](https:/
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
+Pass `--railway-token` to verify workspace discovery, confirmation, replacement,
+disconnection and the pinned Vault grant without running the later app journeys.
+
 Pass `--shared-identity` to stop after browser verification of provider setup,
 retirement, and successor preparation. Provider setup uses the real Keycloak
 service and the spoke's OpenBao. The fixture routes the approved test issuer to

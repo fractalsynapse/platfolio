@@ -280,6 +280,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page).toHaveURL(connection + '?railway=token-saved');
   await expect(page.getByText(/Verified connection for/)).toBeVisible();
 
+  if (process.env.PLAYWRIGHT_RAILWAY_TOKEN_ONLY === '1') return;
+
   const connections = connection.slice(0, -'/railway'.length);
   const appImport = connections.slice(0, -'/connections'.length) + '/apps/new?source=github';
   await page.goto(appImport);
