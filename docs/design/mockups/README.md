@@ -1762,6 +1762,22 @@ Start at the hub team’s **Overview**. **Launch private workspace** starts a ne
 | Private Keycloak first sign-in | [Light](realms/platfolio/login-actions/authenticate/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/authenticate/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/compact-dark.webp) |
 | Required first password change | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-dark.webp) |
 
+### Shared first sign-in for private workspaces
+
+Draft · [Open the interactive review](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready) ·
+[Journey and evidence index](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md)
+
+The Server and Railway paths use the reviewed Keycloak **Choose a new password**
+screen above. This proposal replaces **Set your workspace password** in the
+normal Server journey. The **Hosting** control compares the equivalent states.
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Workspace access ready | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp) |
+| Server temporary owner password | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp) |
+| Owner credential awaiting verification | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
+| First sign-in complete | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
+
 ### Owner setup
 
 | Screen | Desktop | Compact |

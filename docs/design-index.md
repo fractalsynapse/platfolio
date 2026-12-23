@@ -4628,6 +4628,32 @@ and MCP 0.1.42. The enrolled runner confirms the local bootstrap state for the
 current verified placement so the hub can offer setup for private-network spokes. Use the existing first-sign-in layout and DNS facts on the workspace
 detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
 
+### Shared first sign-in and Identity administrator
+
+**Draft for exact maintainer review.** Sitemap 0.1.32, OpenAPI 0.1.55, and MCP
+0.1.43 propose one workspace access presentation for Railway and Server.
+From the [Private Platfolio record](#spoke), owners reveal separate temporary
+credentials for Platfolio and Keycloak. Reuse the existing disclosure,
+[Keycloak sign-in](#keycloak-sign-in), and
+[reviewed password-change design](#keycloak-update-password). Workspace
+and application launch destinations open in a new tab.
+
+The Server adapter seeds or retains only managed local bootstrap accounts
+and reports independent, fresh evidence for both. An existing Server
+deployment may use its still-active managed owner credential if the
+matching local secret is available. Seed a managed Keycloak administrator on
+an existing placement only when the account is absent. Preserve a current
+administrator and mark it unmanaged. Use the shared Keycloak theme for
+managed administrator first use. A private Site discloses the selected
+credential only after a purpose-bound, one-use hub handoff has been
+redeemed. Retire local bootstrap material after Keycloak verifies rotation. Keep Railway’s existing credential mechanism, private ingress
+for Server, and the current local setup route for already-open sessions.
+The new local disclosure is excluded from MCP. No new MCP tools are needed.
+
+[Workflow and acceptance](workflows.md#proposed-shared-first-sign-in-for-private-workspaces) ·
+[Screen inventory](design/mockups/README.md#shared-first-sign-in-for-private-workspaces) ·
+[Interactive review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready)
+
 ### Independently deployed spoke marketplace pairing
 
 The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments

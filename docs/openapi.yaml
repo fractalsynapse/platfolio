@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.54
+  version: 0.1.55
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -2435,7 +2435,7 @@ paths:
       tags: [ Spokes ]
       description: Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse
         after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or
-        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
+        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose owner.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -2470,11 +2470,13 @@ paths:
   /teams/{teamId}/spokes/{spokeId}/server-owner-setup:
     post:
       operationId: beginServerSpokeOwnerSetup
-      summary: Authorize the original hub owner to set up the private Server-hosted workspace
+      summary: Authorize first sign-in credential access at the private Server-hosted workspace
       description: >-
         Require recent interactive hub sign-in and the original verified launch owner, a verified current
-        placement, and a signed observation from its owning runner confirming that its initial credential
-        is active. Require the current runner binding, verified exact placement, and evidence received within
+        placement, and a signed observation from its owning runner confirming that the requested account's
+        managed credential can be revealed on the local Site. Bind credentialPurpose into the signed ticket and
+        idempotency reservation. Omission supports the existing direct owner-setup handshake for older pinned
+        spokes. Require the current runner binding, verified exact placement, and evidence received within
         90 seconds of both its observation and issuance. Do not connect to private workspace addresses from
         the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
         the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer.
@@ -2499,9 +2501,10 @@ paths:
               required: [ browserChallenge ]
               properties:
                 browserChallenge: { $ref: "#/components/schemas/Digest" }
+                credentialPurpose: { $ref: "#/components/schemas/SpokeBootstrapPurpose" }
       responses:
         "200":
-          description: A single-use ticket for opening private owner setup by POST
+          description: A single-use ticket for opening the selected local first sign-in handoff by POST
           headers:
             Cache-Control: { schema: { const: no-store } }
           content:
@@ -2529,10 +2532,11 @@ paths:
       description: >-
         Accept a same-origin request from the private Site and verify the ticket against the hub issuer
         trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement,
-        expiry, current placement and exact audience. Require the bootstrap credential to remain active.
-        Redeem atomically into an expiring, private-site setup session able only to set the initial local
-        password. Local verification and password change retire the bootstrap credential. Preserve any
-        current owner password. Never issue a normal session for a hub identity through this exchange.
+        expiry, current placement, credential purpose and exact audience. Require the selected bootstrap
+        credential to remain active. Redeem atomically into an expiring private-site browser session. A
+        purpose-bound session can disclose only the selected temporary credential. Older purpose-less sessions
+        can only set the initial local owner password through their existing flow. Preserve current passwords.
+        Never issue a normal session for a hub identity through this exchange.
       tags: [ Spokes ]
       x-installation: spoke
       security: []
@@ -2556,6 +2560,38 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/server-owner/credential:
+    post:
+      operationId: revealLocalServerSpokeBootstrap
+      summary: Reveal the selected account's temporary credential on the private Site
+      description: >-
+        First-party Site session only. Require an unexpired, purpose-bound, current-placement browser
+        session from exchangeServerSpokeOwnerSetup and an exact private Site origin. Recheck the
+        selected account's current local Keycloak bootstrap state and its managed verifier immediately before
+        revealing the matching temporary credential. Retain a bounded same-browser retry window for
+        lost responses. Reject retired, unavailable, unmanaged, expired, and wrong-purpose grants.
+        Use the verified Site or Identity origin for sign-in. Return no secret to the hub, runner
+        observations, agents, or generic product APIs. Never regenerate or overwrite an existing password.
+      tags: [ Spokes ]
+      x-installation: spoke
+      security: []
+      x-policy: { actor: public, scope: installation, capability: spokes:write, effect: handoff }
+      responses:
+        "200":
+          description: The credential for the single account bound to the local setup session
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/BootstrapCredential"
+                  - $ref: "#/components/schemas/IdentityAdminBootstrap"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in:
     post:
       operationId: revealSpokeIdentityAdmin
@@ -2565,7 +2601,7 @@ paths:
         browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind
         disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse
         after the first password change. The console URL uses the verified active Identity origin. Server-hosted
-        placements use local Identity setup. No MCP binding.
+        placements use beginServerSpokeOwnerSetup with credentialPurpose identity_admin. No MCP binding.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -15059,6 +15095,18 @@ components:
             state: { type: string, enum: [ draining, applying, verified, rolled_back, blocked ] }
             firstBlocker: { $ref: "#/components/schemas/Issue" }
 
+    SpokeBootstrapPurpose:
+      type: string
+      enum: [ owner, identity_admin ]
+    SpokeBootstrapAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        owner: { $ref: "#/components/schemas/SpokeBootstrapAccessState" }
+        identity_admin: { $ref: "#/components/schemas/SpokeBootstrapAccessState" }
+    SpokeBootstrapAccessState:
+      type: string
+      enum: [ available, complete, unavailable, unmanaged ]
     ServerWorkspaceOwnerSetupObservation:
       type: object
       additionalProperties: false
@@ -15068,6 +15116,9 @@ components:
         placementId: { $ref: "#/components/schemas/Id" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
         state: { type: string, enum: [ temporary_credential_active, complete ] }
+        credentialAccess:
+          $ref: "#/components/schemas/SpokeBootstrapAccess"
+          description: Independent local readback for each account. Omission gives no credential-disclosure authority.
 
     ServerFabricPlacementResources:
       type: object
@@ -16108,6 +16159,9 @@ components:
           type: string
           enum: [ waiting_for_verification, available, complete, unavailable ]
           description: Present only to the original verified launch owner.
+        credentialAccess:
+          $ref: "#/components/schemas/SpokeBootstrapAccess"
+          description: Safe states from the current verified placement. Present only to the original verified launch owner.
         rollbackRecoveryPointId:
           $ref: "#/components/schemas/Id"
           description: Latest verified compatible recovery point on this placement, when one is eligible.

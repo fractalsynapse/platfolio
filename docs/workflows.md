@@ -126,6 +126,34 @@ replay, and a lost response. Verify that setup refuses an installation whose own
 has already changed the password and that the four addresses remain correct after
 gateway handoff. Keep the ticket and passwords out of URLs, logs, and Marketplace data.
 
+### Proposed shared first sign-in for private workspaces
+
+Use one **Workspace access** section on the hub workspace record. Show
+**First sign-in** for the Platfolio owner and **Identity administrator** for
+Keycloak. Opening a verified sign-in destination opens a new tab and keeps
+the workspace record available. The initial owner signs in
+with their verified email. The administrator uses `admin`. Each has a
+separate temporary password and uses Keycloak’s normal required password
+change. The owner then continues to mail and Vault setup.
+
+The original verified owner confirms hub sign-in when needed. Both
+providers open the shared credential disclosure in a new tab and continue
+to Keycloak within that tab. Railway uses the existing first-party
+disclosure. For Server, the browser transfers the handoff by POST to
+the private Site, which presents the shared disclosure. The hub sees status
+from the current runner. Workspace credentials stay inside the private
+installation and are delivered from the private Site to the owner's browser.
+
+Show each account’s blocker and completion separately. If the managed
+credential was retired, offer ordinary sign-in instead of a reveal.
+If local proof is stale, keep the action unavailable until it is verified
+again. When an existing installation has an unmanaged administrator,
+offer its verified console and normal account recovery. Keep current
+passwords across update and rollback. Existing setup sessions may finish
+under the contract they started with.
+
+[Review explorer and testing evidence](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md)
+
 ### Complete first sign-in, mail, and vault readiness
 
 On the hub, show first sign-in as complete once the private workspace reports

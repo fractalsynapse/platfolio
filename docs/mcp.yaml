@@ -1,7 +1,7 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.42
+version: 0.1.43
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -156,6 +156,8 @@ bindings:
     - revealSpokeBootstrap
     - beginServerSpokeOwnerSetup
     - exchangeServerSpokeOwnerSetup
+    # Both provider credential handoffs require interactive browser continuity.
+    - revealLocalServerSpokeBootstrap
     - revealSpokeIdentityAdmin
     - runVaultRecovery
     - verifyMail
