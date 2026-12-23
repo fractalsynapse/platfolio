@@ -5,14 +5,34 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import { readProductContract } from '@platfolio/api-contract/product';
+import { approvedProductContribution, readProductContract } from '@platfolio/api-contract/product';
 import { MemoryStore } from '@platfolio/contracts';
 import type { BootConfig } from '@platfolio/control-plane';
+import { runtimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { runnerDigest, runnerRawKey, serverOwnerFingerprint, signServerOwnerSetup }
   from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { bindLocalServerOwnerSetup } from '../src/server-owner-setup.ts';
+import { productContributionPolicy } from '../src/product-contribution.ts';
 
 const read = (file: string) => readFileSync(new URL('../../../docs/' + file, import.meta.url), 'utf8');
+
+test('the shared first-sign-in contract keeps Server 0.13.17 mounted during an upgrade', () => {
+  const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });
+  const source = JSON.parse(readFileSync(new URL('../../../integrations/server/package.json', import.meta.url), 'utf8'));
+  const contribution = approvedProductContribution(contract, source.name)!;
+  const manifest = runtimeIntegrationManifest.parse({ ...source, version: '0.13.17', platfolioIntegration: {
+    ...source.platfolioIntegration, productContribution: {
+      ...contribution,
+      schemaDigest: 'sha256:0f2b8dd7db72060bb5aedda1bec1045042905f7348fd04e628f7f0ec0712d291',
+    },
+  } });
+  const accepts = productContributionPolicy(contract);
+  assert.notEqual(contribution.schemaDigest, manifest.platfolioIntegration.productContribution!.schemaDigest);
+  assert.equal(accepts(manifest), true);
+  assert.equal(accepts({ ...manifest, version: '0.13.18' }), false);
+  manifest.platfolioIntegration.productContribution!.operationIds.push('revealLocalServerSpokeBootstrap');
+  assert.equal(accepts(manifest), false);
+});
 
 test('Server owner setup enforces ticket scope and single use before changing the private password', async () => {
   const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });
