@@ -128,7 +128,10 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
     }
     const result = await worker.call('railway-workspace-token', { ...input, requestKey: headers.get('Idempotency-Key')! });
     if (result.ok && result.body === 'verified') return { status: 200, body: await status() };
-    if (result.body === 'refused') return { status: 422, reason: 'Use a new Railway token scoped only to the displayed workspace.' };
+    if ((result.detail as { code?: unknown } | undefined)?.code === 'integration_required') {
+      return { status: 503, reason: 'Enable Railway under Administration → Workspace integration defaults before connecting.' };
+    }
+    if (result.body === 'refused') return { status: 422, reason: 'Use a new Railway token scoped only to the selected workspace.' };
     if (result.body === 'conflict') return { status: 409, reason: 'Check the current connection. Revoke any superseded token before replacing it again.' };
     return { status: 503, reason: 'The workspace token could not be verified. Check Vault and Railway and try again.' };
   });

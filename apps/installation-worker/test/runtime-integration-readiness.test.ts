@@ -21,6 +21,12 @@ import { installationCommands } from '../src/commands.ts';
 import { installationIntegrationWorker } from '../src/runtime-integrations.ts';
 import type { InstallationRuntime } from '../src/runtime.ts';
 import { installationTransport } from '../src/transport.ts';
+import { scopedProviderDispatch } from '../src/scoped-provider-dispatch.ts';
+import { registerSetup } from '../src/commands/setup.ts';
+import { customerRailwayOAuth } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
+import type { RailwayWorkspaceGrant } from '../../../packages/deployments/src/hosting/customer-railway-workspace-token.ts';
+import { railwayWorkspaceTokenPurpose } from '../../../packages/workspaces/src/recovery-crypto.ts';
+import type { ProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 
 test('enables worker adapters only once their exact approved bundles load on the real worker route', async t => {
   const directory = await mkdtemp(join(tmpdir(), 'platfolio-integration-worker-'));
@@ -249,4 +255,75 @@ test('enables worker adapters only once their exact approved bundles load on the
   }
   assert.equal(bucketReads, 1);
   assert.equal(builtInCalls, 0);
+});
+
+test('a Server-hosted spoke uses the Railway workspace verified in Vault on its first connection', async () => {
+  const teamId = 'server-spoke-team';
+  const workspaceId = 'actual-railway-workspace';
+  const requestKey = randomUUID();
+  let grant: RailwayWorkspaceGrant | undefined;
+  let revision = 0;
+  let scopeReads = 0;
+  const makeToken = (workspace: string): ProviderCommand => ({
+    action: 'railway-workspace-token',
+    body: { workspaceId: workspace, requestKey, encryptedHandoff: 'encrypted-fixture' },
+  });
+  const mockRailway: typeof fetch = async (_url, init) => {
+    const { query, variables } = JSON.parse(String(init?.body));
+    if (query.includes(' me ')) return new Response(null, { status: 401 });
+    scopeReads++;
+    assert.equal(typeof variables.workspaceId, 'string');
+    return Response.json({ data: { apiToken: { workspaces: [{ id: workspaceId }] }, workspace: { id: workspaceId } } });
+  };
+  const bao = {
+    async status() { return 'ready'; },
+    async autoUnseal() { return; },
+    async readGrant() { return { grant, version: revision }; },
+    async writeGrant(candidate: RailwayWorkspaceGrant, expectedRevision: number) {
+      assert.equal(expectedRevision, revision);
+      grant = candidate;
+      revision++;
+    },
+    decryptHandoff(purpose: string) {
+      const expected = [workspaceId, 'unrelated-placement'].map(id => railwayWorkspaceTokenPurpose({
+        teamId, workspaceId: id, requestKey,
+      }));
+      assert.ok(expected.includes(purpose));
+      return 'fixture-railway-token';
+    },
+  };
+  const worker = {
+    team: teamId, bao, provider: { launch: {}, privateRun() {} },
+    providerOptions: { connection: { callback: 'https://spoke.example.test/api/v1/railway/callback', workspaceId: '' }, bao },
+    attachedBucket: () => undefined,
+    runWithWorkspaceProvider: (_provider: unknown, invoke: () => Promise<void>) => invoke(),
+  } as unknown as InstallationRuntime;
+  const binding = {
+    createSpoke: (options: InstallationRuntime['providerOptions']) => ({
+      oauth: customerRailwayOAuth(options.connection, options.bao, mockRailway),
+      hosting: {},
+    }),
+  };
+  const dispatch = scopedProviderDispatch(worker);
+  async function connect(workspace: string) {
+    let result: unknown;
+    await dispatch({ installation: binding }, 'approved-railway', 'installation', 'fixture-digest', makeToken(workspace),
+      (status, body) => { result = { status, body }; });
+    return result;
+  }
+  const setup = installationCommands();
+  setup.register(on => registerSetup(on, { ...worker, oauth: worker.provider.oauth }, true));
+  async function observedTarget() {
+    let target: string | undefined;
+    await setup.dispatch({ action: 'setup' }, (_, body) => { target = (body as { railwayTarget?: string }).railwayTarget; });
+    return target;
+  }
+  assert.equal(await observedTarget(), undefined);
+  assert.deepEqual(await connect('unrelated-placement'), { status: 200, body: 'refused' });
+  assert.equal(grant, undefined);
+  assert.deepEqual(await connect(workspaceId), { status: 200, body: 'verified' });
+  assert.equal(await observedTarget(), workspaceId);
+  assert.deepEqual(await connect('unrelated-placement'), { status: 200, body: 'refused' });
+  assert.equal(revision, 1);
+  assert.equal(scopeReads, 2, 'a replacement cannot probe or change the pinned workspace');
 });

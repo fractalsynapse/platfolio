@@ -48,7 +48,7 @@ const privateRailway = railway && localConnections;
 const workspaceToken = privateRailway && item.railwayAccess?.method === 'workspace_token';
 const showTokenForm = privateRailway && (!workspaceToken || item.status !== 'verified' || Astro.url.searchParams.get('replace') === '1');
 const workspaceId = privateRailway ? item.allowedResources?.[0] : undefined;
-const workerKey = showTokenForm && workspaceId
+const workerKey = showTokenForm
   ? (await client.GET('/setup/vault').catch(() => null))?.data?.workerPublicKey : undefined;
 const reauthorize = github || railway && (!localConnections || item.railwayAccess?.method === 'oauth');
 
@@ -129,7 +129,7 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
       Railway access needs attention. If you just saved a replacement, revoke the previous token in Railway after active work finishes.
       Otherwise, verify and save a fresh token.
     </p>}
-    {showTokenForm && workspaceId && workerKey ? <>
+    {showTokenForm && workerKey ? <>
       <p>Create a token in <a href="https://railway.com/account/tokens" target="_blank" rel="noreferrer">Railway token settings</a>
         and select this installation’s Railway workspace. The token grants access to that workspace’s projects.</p>
       <RailwayWorkspaceTokenForm client:load workerKey={workerKey} workspaceId={workspaceId} teamId={team.id}

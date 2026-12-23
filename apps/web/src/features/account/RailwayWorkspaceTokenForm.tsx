@@ -2,7 +2,7 @@ import { useRef, useState, type SubmitEvent } from 'react';
 import { encryptRailwayWorkspaceToken } from '@platfolio/workspaces/recovery-crypto';
 
 type Props = {
-  workerKey: string; teamId: string; workspaceId: string; requestKey: string;
+  workerKey: string; teamId: string; workspaceId: string | undefined; requestKey: string;
   replace: boolean; returnTo?: string | undefined;
 };
 
@@ -19,7 +19,17 @@ export function RailwayWorkspaceTokenForm({ workerKey, teamId, workspaceId, requ
     setWorking(true);
     setError('');
     try {
-      envelope.current.value = await encryptRailwayWorkspaceToken(workerKey, { teamId, workspaceId, requestKey }, token.current.value.trim());
+      const input = form.elements.namedItem('workspaceId');
+      if (!(input instanceof HTMLInputElement)) throw new Error('The Railway workspace field is unavailable.');
+      input.value = input.value.trim();
+      if (!/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(input.value)) {
+        setError('Enter the Railway workspace ID from your workspace settings.');
+        setWorking(false);
+        return;
+      }
+      envelope.current.value = await encryptRailwayWorkspaceToken(workerKey, {
+        teamId, workspaceId: input.value, requestKey,
+      }, token.current.value.trim());
       token.current.value = '';
       form.submit();
     } catch {
@@ -30,7 +40,10 @@ export function RailwayWorkspaceTokenForm({ workerKey, teamId, workspaceId, requ
 
   return <form method="post" className="workspace-form" aria-label="Railway workspace token" onSubmit={submit}>
     <input type="hidden" name="action" value="save-workspace-token" />
-    <input type="hidden" name="workspaceId" value={workspaceId} />
+    {workspaceId ? <input type="hidden" name="workspaceId" value={workspaceId} /> : <label>
+      <span>Railway workspace ID <span className="required-mark" aria-hidden="true">*</span></span>
+      <input name="workspaceId" maxLength={160} required />
+    </label>}
     <input type="hidden" name="requestKey" value={requestKey} />
     {returnTo && <input type="hidden" name="returnTo" value={returnTo} />}
     <input type="hidden" name="encryptedHandoff" ref={envelope} />

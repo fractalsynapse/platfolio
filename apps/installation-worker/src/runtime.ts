@@ -39,7 +39,8 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   const workspace = env.RAILWAY_WORKSPACE_ID;
   const baoSecret = env.PLATFOLIO_OPENBAO_WORKER_SECRET;
   const baoOrigin = env.PLATFOLIO_OPENBAO_URL;
-  if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !workspace || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
+  if (!directory || !workerKey || workerKey.length < 32 || !team || !callback ||
+      (!workspace && (project || env.PLATFOLIO_DEPLOY_PROFILE !== 'spoke' || env.PLATFOLIO_INTEGRATION_MARKETPLACE !== 'on')) || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
     throw new Error('Complete installation worker configuration before starting');
   }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
@@ -106,7 +107,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   const marketplaceOperations = customerMarketplaceOperations(team, marketplace, registryRetention?.retain);
   const railwaySession: RailwayAuthorizationSession = {};
   const providerOptions: Parameters<typeof railwaySpokeWorker>[0] = {
-    connection: { callback, workspaceId: workspace, session: railwaySession,
+    connection: { callback, workspaceId: workspace ?? '', session: railwaySession,
       ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) },
     directory, team, workerKey, bao, marketplace,
     sources: {
