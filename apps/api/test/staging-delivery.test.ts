@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { loadSpec, validateResponse } from '@platfolio/api-contract';
 import { MemoryStore } from '@platfolio/contracts';
 import type { IntegrationRevision, IntegrationSubmission, IntegrationSwitch } from '../../../packages/contracts/src/integration-state.ts';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -7,6 +9,7 @@ import { stagingDeliveryJournal, stagingDeliveryOperationId, stagingDeliveryReco
 
 type Model = components['schemas'];
 type Options = Parameters<typeof stagingDeliveryReconciler>[0];
+const api = loadSpec(readFileSync(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
 const packageName = '@platfolio/server';
 const commit = 'a'.repeat(40);
 const digest = 'sha256:' + 'b'.repeat(64);
@@ -42,7 +45,11 @@ async function fixture() {
   const journal = stagingDeliveryJournal(backing.serverRunners, 'staging-hub', source, () => now);
   const options: Options = {
     source, journal, installationId: 'staging-hub', site: 'https://hub.example.test', clock: () => now,
-    store: { getTeam: backing.getTeam.bind(backing), getTeamMember: backing.getTeamMember.bind(backing), runtimeIntegrations: {
+    store: { getTeam: backing.getTeam.bind(backing),
+      getTeamMember: async (teamId, personId) => teamId === target.teamId && ['staging-owner', 'staging-member'].includes(personId)
+        ? { ok: true, value: { teamId, personId, role: personId === 'staging-owner' ? 'owner' : 'member', addedAt: new Date(now).toISOString() } }
+        : backing.getTeamMember(teamId, personId),
+      runtimeIntegrations: {
       ...backing.runtimeIntegrations,
       async current() { return current; },
       async applied(change) { return applied?.changeId === change.changeId ? current : undefined; },
@@ -112,6 +119,14 @@ test('a verified staging build waits for the fleet and resumes one workspace upd
   await afterRestart.tick();
   assert.equal((await f.status())?.state, 'updating_workspace');
   await afterRestart.tick();
+  for (const operationId of [stagingDeliveryOperationId(build.receiptId), 'staging-delivery-workspace-' + build.receiptId]) {
+    const reply = await afterRestart.operation('staging-owner', operationId);
+    assert(reply);
+    assert.deepEqual(validateResponse(api, 'getOperation', reply.status, reply.body), { ok: true, errors: [] });
+    assert.equal(reply.location, reply.body.link.href);
+  }
+  assert(await afterRestart.operation('staging-member', stagingDeliveryOperationId(build.receiptId)));
+  assert.equal(await afterRestart.operation('staging-member', 'staging-delivery-workspace-' + build.receiptId), undefined);
   f.verifyWorkspace();
   await afterRestart.tick();
   assert.equal((await f.status())?.state, 'verified');

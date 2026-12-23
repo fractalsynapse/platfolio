@@ -255,13 +255,13 @@ export function stagingDeliveryReconciler(input: {
 
   return {
     tick,
-    async operation(personId: string, operationId: string): Promise<{ status: 200; body: Model['Operation'] } | undefined> {
+    async operation(personId: string, operationId: string): Promise<{ status: 202; body: Model['Operation']; location: string } | undefined> {
       const record = await journal.record(operationId);
       if (!record) {
-        if (!await journal.workspaceRecord(operationId) || !(await store.getTeamMember(teamId, personId)).ok) return;
-        const result = await workspace.observe(target, operationId);
-        if (result) return { status: 200, body: result.body };
-        return;
+        if (!await journal.workspaceRecord(operationId)) return;
+        const member = await store.getTeamMember(teamId, personId);
+        if (!member.ok || member.value.role !== 'owner') return;
+        return workspace.observe(target, operationId);
       }
       if (!(await store.getTeamMember(teamId, personId)).ok) return;
       const { status } = record;
@@ -284,7 +284,7 @@ export function stagingDeliveryReconciler(input: {
         source: 'worker', freshness: 'current', result: status.state === 'verified' ? 'verified' : status.state === 'blocked' ? 'failed' : 'pending',
         link: { rel: 'staging-workspace-operation', href: new URL('/dashboard/operations/' + record.workspaceJob, site).href },
       });
-      return { status: 200, body: { id: status.operationId, planId: status.operationId, action: 'deliver_staging_integration',
+      return { status: 202, location: operation, body: { id: status.operationId, planId: status.operationId, action: 'deliver_staging_integration',
         scope: { installationId, teamId, spokeId: target.spokeId, environment: 'staging' },
         state: status.state === 'verified' ? 'succeeded' : status.state === 'blocked' ? 'failed' : 'verifying',
         createdAt: new Date(record.started).toISOString(), updatedAt: new Date(record.updated).toISOString(),
