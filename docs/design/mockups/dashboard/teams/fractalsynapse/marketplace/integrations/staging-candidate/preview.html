@@ -10,7 +10,7 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
-  <header class="topbar"><div class="wrap"><span class="platfolio-wordmark">platfolio</span><span>Rehearsal team</span><span class="pill">Staging</span></div></header>
+  <header class="topbar"><div class="wrap"><span class="platfolio-wordmark" role="img" aria-label="Platfolio"></span><span>Rehearsal team</span><span class="pill">Staging</span></div></header>
   <main id="main" class="workspace public"><div class="wrap stack">
     <nav class="preview-states" aria-label="Mockup states">
       <a href="#installed-light" data-state="installed">Installed integrations</a>
@@ -19,6 +19,9 @@
       <a href="#verified-light" data-state="verified">Server update verified</a>
       <a href="#rollback-light" data-state="rollback">Review Server rollback</a>
       <a href="#restored-light" data-state="restored">Server rollback verified</a>
+      <a href="#scheduled-light" data-state="scheduled">Automatic delivery</a>
+      <a href="#paused-light" data-state="paused">Automatic delivery blocked</a>
+      <a href="#finished-light" data-state="finished">Automatic delivery verified</a>
       <button type="button" id="theme" class="button">Dark theme</button>
     </nav>
     <nav class="breadcrumbs" aria-label="Breadcrumb">Marketplace / Installed</nav>
@@ -60,6 +63,27 @@
     <p>The rehearsal spoke passes HTTPS at its existing address.</p></div>
   <article class="card"><h2>Active release</h2><p><code>0.0.0-staging.1</code></p></article>
     </section>
+    <section class="section" data-view="scheduled" hidden><h1>Staging delivery</h1>
+      <article class="card stack">
+        <div class="section-heading"><h2>Server</h2><span class="status info">Updating runners</span></div>
+        <dl><dt>Validated build</dt><dd><code>8e920bf</code> · Build run 42, attempt 1</dd>
+          <dt>Ready on this build</dt><dd>1 of 3 runners</dd>
+          <dt>Rehearsal workspace</dt><dd>Waiting for the fleet</dd></dl>
+        <div class="actions"><a class="button" data-next="finished">View rollout status</a></div>
+      </article>
+    </section>
+    <section class="section" data-view="paused" hidden><h1>Staging delivery paused</h1>
+      <div class="notice attention"><strong>One runner has not reported readiness</strong>
+        <p>The rehearsal workspace is still serving its previous build. Check the runner’s last observation in Fleet update.</p></div>
+      <article class="card"><h2>First blocker</h2><p>Runner cp3 · No readiness observation in the last 90 seconds.</p></article>
+    </section>
+    <section class="section" data-view="finished" hidden><h1>Staging delivery verified</h1>
+      <div class="notice success"><strong>All three runners verified</strong>
+        <p>The rehearsal workspace is serving build <code>8e920bf</code> at its existing HTTPS address.</p></div>
+      <article class="card stack"><h2>Rehearsal workspace</h2>
+        <a class="button primary" href="https://workspace.example.test" target="_blank" rel="noopener noreferrer">Open rehearsal workspace</a>
+      </article>
+    </section>
   </div></main>
   <style>
     [data-view][hidden] { display: none; }
@@ -72,7 +96,10 @@
     .preview-states [aria-current="page"], dt { font-weight: 650; }
     .breadcrumbs, dd { color: var(--muted); }
     dd { margin: 0 0 8px; }
-    @media (max-width: 480px) { .button { min-height: 44px; } }
+    @media (max-width: 480px) {
+      .button { min-height: 44px; }
+      .notice { display: block; }
+    }
   </style>
   <script>
     const views = [...document.querySelectorAll('[data-view]')];

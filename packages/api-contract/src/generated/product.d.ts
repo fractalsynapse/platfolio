@@ -5770,6 +5770,14 @@ export interface components {
             expectedManifestDigest: components["schemas"]["Digest"];
             reason: string;
         } & unknown;
+        StagingDeliveryRehearsal: {
+            operationId: components["schemas"]["Id"];
+            receiptId: components["schemas"]["Id"];
+            commit: string;
+            /** @enum {string} */
+            state: "verifying" | "updating_runners" | "updating_workspace" | "verified" | "blocked";
+            firstBlocker?: components["schemas"]["Issue"];
+        };
         /** @description Verified staging scope and build facts. Exclude storage locators and access material. */
         StagingIntegrationCandidateEvidence: {
             /** @constant */
@@ -5798,6 +5806,7 @@ export interface components {
             bundleDigest: string;
             candidate: components["schemas"]["StagingIntegrationCandidateEvidence"];
             candidateCompatibility: components["schemas"]["StagingIntegrationCandidateCompatibility"];
+            delivery?: components["schemas"]["StagingDeliveryRehearsal"];
             nativeDistribution?: components["schemas"]["IntegrationNativeDistributionEvidence"];
             productContribution?: components["schemas"]["RuntimeProductContribution"];
         };

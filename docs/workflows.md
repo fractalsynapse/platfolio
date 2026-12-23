@@ -201,6 +201,27 @@ runners, and the existing spoke meets the configured HTTPS availability
 budget. [Draft mockups](design-index.md#staging-integration-candidates-draft) ·
 [Rehearsal inputs and evidence](design/30-integration-journeys.md#configurable-three-runner-rehearsal)
 
+#### Automatic staging delivery proposal
+
+Notify the maintainer when a staging PR is available for review. A routine
+staging PR on green checks can merge and trigger its deployment immediately.
+After the exact staging workflow concludes green, the configured staging hub
+reconciles its signed candidate receipt and attestation. Reuse the verification,
+compatibility, predecessor, scope and readiness checks before admission and
+activation. The policy pins the repository, workflow, branch, installation,
+package, team, fleet, and existing rehearsal spoke. Each attempt records one
+operation. A changed target, superseded build, or failed prerequisite stops
+the attempt and shows the first blocker.
+
+The enrolled updater verifies the native and proxy pins for each runner. For
+mixed builds, advance the configured rehearsal spoke only after the fleet
+has verified and the signed workspace release matches the same commit. Check
+HTTPS and the expected workspace build after the update. Keep previous
+artifacts and report a failed update with recovery evidence. The maintainer
+gives the final decision on production PRs to `main` and production releases.
+This proposal grants the staging reconciler only the configured rehearsal
+scope. [Draft screen states](design-index.md#staging-integration-candidates-draft)
+
 ### Deliver runner updates to an enrolled host
 
 The owner approves the Server release through the existing Marketplace flow.

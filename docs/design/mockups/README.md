@@ -168,6 +168,11 @@ are fixture values. [Proposed contract](../../design-index.md#staging-integratio
 | Fleet update · Upgrade verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
 | Review change · Restore exact predecessor | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
 | Fleet update · Rollback verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+| Staging delivery · Runner updates | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-dark) |
+| Staging delivery · First blocker | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
+| Staging delivery · Verified fleet and spoke | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
+
+[Automatic delivery review and replay](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/delivery-review.md)
 
 ## Integration publisher and reviewer journeys
 

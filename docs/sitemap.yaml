@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.32
+version: 0.1.33
 governance:
   state: locked
   approval:
@@ -374,6 +374,8 @@ routes:
     description: On the configured staging hub, a reviewer can import a candidate by its attested build
       receipt and review the exact evidence for the intended team. Show the first verification blocker
       or admit the candidate to that team's Marketplace. Keep public publication decisions in the existing flow.
+      For the configured automatic rehearsal, show the recorded CI admission and verification evidence
+      as status. No review action is required to advance the configured automatic rehearsal.
   workspace-integrations:
     label: Workspace integration defaults
     path: /dashboard/administration/integrations
@@ -989,6 +991,8 @@ routes:
       Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
       update to see each host's verified release and the first blocker. Enrolled runners fetch their
       approved update through the machine bridge. There is no browser artifact or storage credential step.
+      For the configured automatic rehearsal, show the build, rollout and workspace verification status
+      and link the owner to the existing operation detail. Show the first blocker and keep exact release evidence.
   receipts:
     label: Acquisitions
     path: /dashboard/teams/{teamSlug}/marketplace/acquisitions

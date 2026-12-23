@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.55
+  version: 0.1.56
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -26,6 +26,13 @@ x-design:
       Request fields, hostnames, prerelease versions and Git ref names alone confer no eligibility. Production,
       spokes and public catalogs do not admit, list, fetch, or execute candidates. A rehearsal spoke may be a
       workload on the staging fleet. It does not acquire the candidate integration.
+    delivery: >-
+      An installation may configure automatic delivery for one bounded rehearsal lane. The protected CI
+      workflow produces evidence. The staging reconciler starts it only after the exact configured workflow
+      run concludes successfully and signed artifacts verify. Target team, fleet, rehearsal spoke, allowed
+      capabilities and verification policy resolve from installation configuration. A stale
+      build or changed target state pauses delivery. Publish readback and the first actionable blocker
+      to authorized operators. This lane grants no authority over a production install or a public release.
     evidence: design/30-integration-journeys.md#staging-integration-candidates-proposal
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
@@ -13504,6 +13511,16 @@ components:
         - if: { properties: { action: { const: withdraw } } }
           then: { properties: { expectedStatus: { const: admitted } } }
           else: { properties: { expectedStatus: { const: in_review } } }
+    StagingDeliveryRehearsal:
+      type: object
+      additionalProperties: false
+      required: [ operationId, receiptId, commit, state ]
+      properties:
+        operationId: { $ref: "#/components/schemas/Id" }
+        receiptId: { $ref: "#/components/schemas/Id" }
+        commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+        state: { type: string, enum: [ verifying, updating_runners, updating_workspace, verified, blocked ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
     StagingIntegrationCandidateEvidence:
       type: object
       additionalProperties: false
@@ -13545,6 +13562,7 @@ components:
         bundleDigest: *a4
         candidate: { $ref: "#/components/schemas/StagingIntegrationCandidateEvidence" }
         candidateCompatibility: { $ref: "#/components/schemas/StagingIntegrationCandidateCompatibility" }
+        delivery: { $ref: "#/components/schemas/StagingDeliveryRehearsal" }
         nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
         productContribution: { $ref: "#/components/schemas/RuntimeProductContribution" }
     StagingIntegrationCandidatePage:
