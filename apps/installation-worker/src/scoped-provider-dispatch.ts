@@ -7,7 +7,7 @@ import { registerHosting } from './commands/hosting.ts';
 import { registerIdentity } from './commands/identity.ts';
 import { registerSource } from './commands/source.ts';
 import { registerRegistry } from './commands/registry.ts';
-import { registerSetup } from './commands/setup.ts';
+import { railwayTokenReview, registerSetup } from './commands/setup.ts';
 import { registerWorkspace } from './commands/workspace.ts';
 import type { InstallationRuntime, SpokeHosting } from './runtime.ts';
 
@@ -37,9 +37,18 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
       createConnection?: (vault: InstallationRuntime['bao']) => InstallationRuntime['github'];
     };
     const connection = worker.providerOptions?.connection;
+    if (command.action === 'railway-token-review-prepare' || command.action === 'railway-token-review-decide' ||
+        command.action === 'railway-token-status') {
+      if (typeof picked.createSpoke !== 'function' || !connection) {
+        reply(503, { message: 'Enable Railway to verify a workspace token.' });
+        return;
+      }
+      await railwayTokenReview(worker, release + ':' + digest, command, reply);
+      return;
+    }
     let workspaceId: string | undefined = connection?.workspaceId;
     let initialWorkspace = false;
-    if (typeof picked.createSpoke === 'function' && connection && !workspaceId) {
+    if (typeof picked.createSpoke === 'function' && connection && !connection.projectId) {
       if (await worker.bao.status() !== 'ready') {
         reply(503, { message: 'Unlock the Vault before connecting Railway.' });
         return;
@@ -47,14 +56,14 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
       const { grant } = await worker.bao.readGrant();
       const pinned = grant && 'kind' in grant ? grant.workspaceId : undefined;
       if (command.action === 'railway-workspace-token') {
-        if (pinned && pinned !== command.body.workspaceId) {
+        if ((pinned || workspaceId) && (pinned || workspaceId) !== command.body.workspaceId) {
           reply(200, 'refused');
           return;
         }
         workspaceId = command.body.workspaceId;
         initialWorkspace = !pinned;
       } else {
-        workspaceId = pinned;
+        workspaceId = pinned ?? workspaceId;
         if (!workspaceId) {
           reply(503, { message: 'Connect a Railway workspace in Connections first.' });
           return;
@@ -66,7 +75,7 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
       const commands = installationCommands();
       let provider: SpokeHosting | undefined;
       if (typeof picked.createSpoke === 'function' && connection && workspaceId) {
-        const bao = connection.workspaceId ? worker.bao : {
+        const bao = connection.projectId ? worker.bao : {
           ...worker.bao,
           async readGrant() {
             const saved = await worker.bao.readGrant();

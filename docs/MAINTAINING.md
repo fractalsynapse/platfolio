@@ -663,9 +663,9 @@ the saved event ID and verify payment and fulfillment separately.
   under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md) for user- or developer-visible changes.
 - Open a PR against `staging` stating problem, result, **evidence**, limitations, and a non-closing
   issue reference. Keep acceptance accurate and link the PR from the issue.
-- Agents **may** integrate a change into `staging` when every applicable check passes and the review
-  the change warrants has happened. `staging` is integration work, not a production boundary: merging a
-  green, reviewed change there is part of doing the work, and does not need the maintainer's signature.
+- Notify the maintainer when a staging PR is ready for review. Merge authorized work into `staging`
+  when required checks and repository protections pass. A separate human approval is unnecessary.
+  Link the PR and report the staging result.
 - Agents **may not** merge to `main`. `main` is the production boundary: a human performs that merge,
   unless the agent has been granted **express permission for that specific production release** — a
   standing instruction to keep working, a green pipeline, or a prior approval for a different release

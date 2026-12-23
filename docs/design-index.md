@@ -4363,7 +4363,7 @@ The maintainer approved exact contract revision `a190e182528998ede8e2175f794e84a
 
 ### Railway workspace token discovery (draft)
 
-An owner of a private workspace can use the existing [Connection](#connection) page or enter from app hosting setup. The worker checks a token before the owner sees the workspace name and decides whether to connect. Only confirmation writes the grant to the spoke's Vault. The hub's temporary project consent uses its existing flow. [Workflow](workflows.md) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
+The maintainer approved exact contract revision `29cab1b0841391bc8b4b9192cdeaf2801028e4fa`. An owner of a private workspace can use the existing [Connection](#connection) page or enter from app hosting setup. The worker checks a token before the owner sees the workspace name and decides whether to connect. Only confirmation writes the grant to the spoke's Vault. The hub's temporary project consent uses its existing flow. [Workflow](workflows.md) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
 
 | Interface | Contract |
 | --- | --- |

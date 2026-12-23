@@ -305,6 +305,17 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     requestKey: z.string().min(16).max(160),
     encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
   })),
+  command('railway-token-review-prepare', z.strictObject({
+    installationId: z.string().min(1).max(160), session: z.string().regex(/^[a-f0-9]{64}$/),
+    action: z.enum(['connect', 'replace']), requestKey: z.string().min(16).max(160),
+    encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
+  })),
+  command('railway-token-review-decide', z.strictObject({
+    installationId: z.string().min(1).max(160), session: z.string().regex(/^[a-f0-9]{64}$/),
+    reviewId: z.uuid(), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    decision: z.enum(['confirm', 'cancel']), requestKey: z.string().min(16).max(160),
+  })),
+  command('railway-token-status', empty),
   command('railway-disconnect-target', empty),
   command('railway-disconnect', z.object({ revision: z.number().int().positive(), resource: z.string().min(1).max(256), planId: z.uuid() }).strict()),
   command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),

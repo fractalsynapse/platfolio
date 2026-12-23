@@ -5,7 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-- Document the proposed Railway token-first workspace confirmation and pinned token replacement.
+- Connect Railway on a spoke by checking a workspace token and confirming the provider’s workspace name. Keep the verified workspace pinned through replacements.
 
 - Verify Server workspace owner setup through its enrolled runner on private networks.
 
