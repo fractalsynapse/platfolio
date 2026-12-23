@@ -10,6 +10,7 @@ import type { Model } from './http.ts';
 import { verifyWorkspaceAttestation, type WorkspaceAttestation } from './workspace-provenance.ts';
 
 export const serviceNames = ['api', 'site', 'identity', 'worker'] as const;
+export const nonVaultWorkspaceServices = [...serviceNames, 'database', 'registry-storage'] as const;
 export const volumeNames = ['database', 'vault', 'registry', 'worker'] as const;
 type Job = Model['ServerRunnerJob'];
 type Installer = Model['ServerSpokeInstaller'];
@@ -232,6 +233,21 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
 export function composeCommand(directory: string, project: string, args: string[], signal?: AbortSignal) {
   return execute(docker, ['compose', '--env-file', '/dev/null', '-p', project, '-f', join(directory, 'compose.json'), ...args],
     { timeout: 300_000, maxBuffer: 16384, ...(signal ? { signal } : {}) }).then(reply => reply.stdout.trim());
+}
+
+export function applyWorkspaceCompose(directory: string, project: string, retainVault: boolean, signal: AbortSignal) {
+  return composeCommand(directory, project, ['up', '-d', '--pull', 'missing', '--quiet-pull', '--no-build',
+    '--wait', '--wait-timeout', '240', ...(retainVault ? ['--no-deps', ...nonVaultWorkspaceServices] : [])], signal);
+}
+
+export async function workspaceVaultRun(directory: string, project: string, signal: AbortSignal) {
+  const containerId = await composeCommand(directory, project, ['ps', '-q', 'vault'], signal);
+  if (!/^[a-f0-9]{12,64}$/.test(containerId)) throw new Error('The workspace Vault container is unavailable');
+  const result = await execute(docker, ['inspect', '--type=container', '--format={{.State.Running}}|{{.State.StartedAt}}', containerId],
+    { timeout: 5000, signal });
+  const [running, startedAt] = result.stdout.trim().split('|');
+  if (running !== 'true' || !startedAt || !Number.isFinite(Date.parse(startedAt))) throw new Error('The workspace Vault is not running');
+  return containerId + ':' + startedAt;
 }
 
 export function projectName(placement: string) {

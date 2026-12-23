@@ -904,6 +904,14 @@ hub’s installation signing key.
 
 - For first sign-in, the operator runs `sudo platfolio-server-runner first-login PLACEMENT_ID` at a private terminal and opens the verified spoke over the LAN or VPN. The engine keeps the temporary credential and data on that server. Complete spoke-local Vault and mail setup, then pair the marketplace. Use `runuser -u platfolio-runner -- platfolio-server-runner doctor` for preflight status. For update and rollback, review the exact release and compatible retained recovery point. A runner that loses the hub pauses new writes until the same placement has been reconciled.
 
+An in-place Server workspace update that keeps the pinned OpenBao image captures the
+database, registry and worker volumes while Vault stays running. A rollback to a
+checkpoint made this way restores those three volumes and retains the current Vault.
+The runner verifies that Vault kept the same running container through delivery.
+An older full checkpoint still restores all four volumes. An update that replaces the
+OpenBao image uses a full checkpoint and may require the owner to unseal Vault.
+Use the workspace backup and recovery procedure when Vault itself must be restored.
+
 ### First-party integration packages
 
 [Release](../.github/workflows/release.yml) records the selection and comparison base for
