@@ -24,7 +24,7 @@ function update() {
   const credential = current === 'owner' || current === 'admin';
   const reference = Object.hasOwn(references, current);
   const view = credential ? 'disclosure' : reference ? 'reference'
-    : current === 'dashboard' || current === 'public' ? current : 'record';
+    : ['dashboard', 'public', 'review-update', 'update-verified', 'session-expired'].includes(current) ? current : 'record';
 
   provider.value = choice;
   screen.value = current;

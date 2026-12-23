@@ -4670,6 +4670,13 @@ The new local disclosure is excluded from MCP. No new MCP tools are needed.
 | Owner credential awaiting verification | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
 | First sign-in complete | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
 
+### Proposed browser session and password prompts
+
+The proposed policy keeps explicit change review in the active browser session.
+The existing workspace access design covers owner and administrator reveals.
+The mockup also covers an exact workspace update and the return after session
+expiry. [Session review and evidence](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
+
 ### Independently deployed spoke marketplace pairing
 
 The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments

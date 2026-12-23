@@ -1772,6 +1772,15 @@ Start at the hub team’s **Overview**. **Launch private workspace** starts a ne
 | Private Keycloak first sign-in | [Light](realms/platfolio/login-actions/authenticate/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/authenticate/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/compact-dark.webp) |
 | Required first password change | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-dark.webp) |
 
+### Proposed browser session policy
+
+Use the existing workspace access explorer to review
+[active-session update](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/review-update),
+[verified update](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/update-verified),
+and [session expiry](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/session-expired).
+The existing responsive sign-in reference appears only on the expiry path.
+[Review and replay evidence](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
+
 ### Shared first sign-in for private workspaces
 
 Draft · [Open the interactive review](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready) ·

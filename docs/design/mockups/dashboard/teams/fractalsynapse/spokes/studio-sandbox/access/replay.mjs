@@ -85,7 +85,17 @@ try {
         const sameReview = railway.getByRole('img', { name: 'Reviewed Keycloak Choose a new password screen' });
         await sameReview.evaluate(img => img.decode());
         assert.equal(await sameReview.evaluate(img => img.currentSrc), image);
-        console.log(size, colorScheme, 'owner and administrator, blocker, new tab, shared Keycloak reference');
+        await hub.getByLabel('Screen').selectOption('review-update');
+        await hub.getByRole('link', { name: 'Approve and update' }).click();
+        await hub.getByRole('heading', { name: 'Workspace update verified' }).waitFor();
+        await capture(hub, 'update-verified', size, colorScheme);
+        await hub.getByLabel('Screen').selectOption('session-expired');
+        const sessionScreen = hub.getByRole('img', { name: 'Reviewed Keycloak hub sign-in screen' });
+        await sessionScreen.evaluate(img => img.decode());
+        await hub.getByRole('link', { name: 'Preview return to the workspace review' }).click();
+        await hub.getByRole('heading', { name: 'Review workspace update' }).waitFor();
+        await capture(hub, 'review-update', size, colorScheme);
+        console.log(size, colorScheme, 'owner and administrator, blocker, new tab, approval and expiry continuations');
       } finally {
         await context.close();
       }

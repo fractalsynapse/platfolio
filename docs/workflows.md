@@ -58,6 +58,29 @@ The sign-in and confirmation screens carry the selected light, dark, or system a
 
 On the hub, a new person registers and verifies the address they will use to sign in. Resume the intended listing, invitation, or workspace after verification. If verification opens in another browser, confirm the result and offer a direct sign-in that resumes the original task. The managed spoke defaults to local administrator-controlled access and can use an explicitly enabled public registration policy where supported. Existing sessions open the intended destination. Expired sessions go directly to sign-in. **Forgot password** sends recovery through the appropriate installation to an eligible verified address. If the spoke has no working mail relay, give the local owner a recovery explanation and a way to resolve that prerequisite. **Done when** the person is signed in to the intended installation and their access is checked there. [Account and identity design](design.md#accounts-teams-and-profiles) · [Identity](design/05-identity.md)
 
+### Proposed seven-day inactivity policy
+
+An active first-party browser session covers reviewing, approving, and applying
+workspace or app changes, fleet actions, recovery, and a scoped temporary
+password reveal. Keep the explicit owner decision where the task requires one.
+Separate provider consent still uses the selected provider’s browser.
+
+Expire the Platfolio session seven days after the last verified interactive
+activity. Background polling and worker activity do not renew it. After expiry,
+sign in once and resume the exact authorized submitted action while its review
+remains valid. If the action or approval expired, reopen the same scoped review
+with its evidence. Explicit sign-out and issuer revocation end access. Password
+changes use the identity issuer’s own verification flow.
+
+The implementation must verify the behavior with Keycloak’s real session limits.
+Renew a valid identity session through supported OIDC when possible, keep any
+renewal authority in the installation-local session store, and verify that
+password change, account disablement and sign-out revoke it. Never substitute
+a stored password or an agent credential for a user session. Add no production
+release or merge authority.
+
+[Browser and authority review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
+
 ### Create, join, and switch teams
 
 Show invitations and existing teams together on the person's first signed-in home. An invitee proves the invited address and explicitly accepts membership. Registration and invitation acceptance are distinct points of progress. A user with no team can create one and becomes its owner. Reuse the available team context when the person starts from a listing or launch. Preserve the selected task while the user creates or joins the team. On switching installation or team, offer an equivalent destination only when it exists and the user has access there. **Done when** the team, the person's role, and the next permitted action are clear. Invalid or revoked invitations lead back to the inviting owner for a new one.
@@ -96,8 +119,8 @@ The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-sh
 
 The [runner sign-in proposal](design/31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal)
 uses the current owner session to download another copy of a current fleet installer.
-When creating or replacing an enrollment grant requires fresh sign-in, the same
-browser resumes the submitted action and starts the download on return.
+Creating or replacing a grant uses the current owner session. If that session expired,
+the same browser resumes an eligible submitted action and starts the download on return.
 
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 
@@ -136,7 +159,8 @@ with their verified email. The administrator uses `admin`. Each has a
 separate temporary password and uses Keycloak’s normal required password
 change. The owner then continues to mail and Vault setup.
 
-The original verified owner confirms hub sign-in when needed. Both
+The original verified owner uses their current hub session. If it expired,
+resume the handoff after sign-in. Both
 providers open the shared credential disclosure in a new tab and continue
 to Keycloak within that tab. Railway uses the existing first-party
 disclosure. For Server, the browser transfers the handoff by POST to
