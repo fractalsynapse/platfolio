@@ -1110,9 +1110,14 @@ and API origins, allowed teams, repository identity and ref, validation and
 build workflow paths, artifact base, and the public native publisher ID.
 The staging hub bootstrap policy must include a dedicated additional
 publisher for that base. Keep the candidate and rollback bytes available throughout
-the rehearsal. The current interactive lane uses staging reviewer and team-owner
-decisions. The proposed automatic rehearsal is configured on staging for exact
-CI evidence and target scope. See [the staging rehearsal workflow](workflows.md#rehearse-a-staging-integration-candidate).
+the rehearsal. The interactive lane uses staging reviewer and team-owner decisions.
+To enable automatic delivery, add a `delivery` object to the staging environment's
+`PLATFOLIO_STAGING_INTEGRATION_POLICY`. Set `teamId` and `fleetId` to an existing
+permitted team and native-trusted fleet. Set `spokeId` and `workspaceSite` to the
+verified Server rehearsal workspace and its HTTPS origin. This policy reconciles
+the exact successful `staging` workflow run, and its status is available in
+**Marketplace → Installed** and **Integration reviews**. SHA, runner and workspace
+readbacks are required before it reports success. [Staging rehearsal workflow](workflows.md#rehearse-a-staging-integration-candidate)
 
 Runners fetch the assigned native package and detached signature from the owning
 installation using the enrolled runner key. Keep storage credentials in the

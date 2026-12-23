@@ -60,6 +60,11 @@ keeps provider access behind that bridge.
 | Staging delivery · First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
 | Staging delivery · Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
 
+| Staging delivery screenshots | Desktop | 360 px |
+| --- | --- | --- |
+| First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-dark.png) |
+| Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-dark.png) |
+
 ### Integration store walkthroughs
 
 Use the [interactive storefront](design/mockups/marketplace/integrations/preview.html#public/catalog) and [publisher preview](design/mockups/marketplace/integrations/preview.html#hub/publishing). These fixtures extend the original provider task designs with a full storefront, installed lifecycle, and publisher and reviewer decisions. [Design and authority](design/30-integration-journeys.md)

@@ -10,6 +10,8 @@ import { cancelRunnerJob, queueRunnerJob, runnerJobState, runnerWorkspace, type 
 import { queueFleetWorkspaceSuccessor, workspaceFabricRunner } from '../../../integrations/server/src/fleet/server-fabric-workspace.ts';
 import { missing, presentRunner, stamp, type serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { projectWorkspaceIngress } from '../../../integrations/server/src/fleet/workspace-ingress.ts';
+import type { StagingDeliveryTarget } from '../../../packages/integration-marketplace/src/staging-candidate.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
@@ -172,7 +174,66 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
     const body = operation(work);
     return { status: 202 as const, body, location: body.link.href };
   };
+
+  function rehearsalPlacement(rows: Awaited<ReturnType<typeof state.read>>, target: StagingDeliveryTarget, now: number) {
+    const fleet = rows.managed.sharedFleet;
+    const prior = runnerWorkspace(rows, target.spokeId);
+    const workload = fleet?.workloads[target.spokeId];
+    const reservation = workload && fleet?.placements[workload.operationId];
+    if (!fleet || fleet.id !== target.fleetId || fleet.owner.installationRole !== 'hub' ||
+        fleet.owner.installationId !== hubId || fleet.owner.teamId !== target.teamId ||
+        !prior?.intent.reviewed.installer.provenance || prior.intent.reviewed.origins.site !== target.workspaceSite ||
+        !reservation?.verified || reservation.attempt?.assignment.placementId !== prior.intent.reviewed.placement.placementId ||
+        projectWorkspaceIngress(fleet, rows.managed, now, true)?.state !== 'ready') return;
+    const { runnerId, reviewed } = prior.intent;
+    const managed = rows.managed.runners[runnerId];
+    const runner = managed && workspaceFabricRunner(managed, now);
+    if (!runner || runner.bindingRevision !== reviewed.bindingRevision) return;
+    return { prior, runner, digest: runnerDocumentDigest([prior.intent.id, reviewed.placement, runner.bindingRevision,
+      reviewed.installer.pin, reviewed.origins]) };
+  }
+
   return {
+    stagingWorkspace: {
+      async ready(target: StagingDeliveryTarget) {
+        return Boolean(rehearsalPlacement(await state.read(target.teamId), target, clock()));
+      },
+      async select(target: StagingDeliveryTarget, commit: string) {
+        const placement = rehearsalPlacement(await state.read(target.teamId), target, clock());
+        const standard = packages.standard;
+        const installer = standard && installers.get(standard.id);
+        if (!placement || !standard || config.build.commit !== commit || standard.pin.sourceCommit !== commit ||
+            !installer?.provenance || !standard.pin.images?.length) return;
+        return { predecessor: placement.digest, installer: { ...installer, pin: digestOnlySpokePin(standard.pin) } };
+      },
+      async enqueue(target: StagingDeliveryTarget, operationId: string, activationId: string,
+        selected: { predecessor: string; installer: Model['ServerSpokeInstaller'] }, fence: () => Promise<boolean>) {
+        const active = await adapter(target.teamId);
+        if (active?.revision !== activationId || !await fence()) return;
+        return state.change(target.teamId, undefined, (rows, now) => {
+          const existing = rows.jobs[operationId];
+          if (existing) return operationReply(existing);
+          const placement = rehearsalPlacement(rows, target, now);
+          if (!placement || placement.digest !== selected.predecessor) return;
+          const { prior, runner } = placement;
+          const { recoveryPoint: _previousRecovery, ...details } = prior.intent.reviewed;
+          const reviewed = { ...details, action: 'update' as const, integrationDigest: active.digest,
+            installer: selected.installer };
+          const work = queueFleetWorkspaceSuccessor(rows, { id: operationId, operationId,
+            scope: { hubId, teamId: target.teamId }, spokeId: target.spokeId, runnerId: runner.id,
+            planDigest: runnerDocumentDigest([operationId, target, selected, activationId]), approvalId: operationId,
+            reviewed, expected: prior.intent.reviewed.installer.pin }, active.revision, now, runner);
+          return work && operationReply(work);
+        });
+      },
+      async observe(target: StagingDeliveryTarget, operationId: string) {
+        const rows = await state.read(target.teamId);
+        const work = rows.jobs[operationId];
+        if (work?.intent.spokeId === target.spokeId && work.intent.reviewed.origins.site === target.workspaceSite) {
+          return operationReply(work);
+        }
+      },
+    },
     route: bindProtectedOperation(contract, context, 'planServerSpokeChange', ({ operator, path, headers, body }) => {
       if (operator.claims.clientId !== 'platfolio-web' && !operator.claims.scope.includes('spokes:plan')) {
         return Promise.resolve({ status: 403 });

@@ -172,6 +172,11 @@ are fixture values. [Proposed contract](../../design-index.md#staging-integratio
 | Staging delivery · First blocker | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
 | Staging delivery · Verified fleet and spoke | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
 
+| Staging delivery screenshots | Desktop | 360 px |
+| --- | --- | --- |
+| First blocker | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-dark.png) |
+| Verified fleet and spoke | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-dark.png) |
+
 [Automatic delivery review and replay](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/delivery-review.md)
 
 ## Integration publisher and reviewer journeys
