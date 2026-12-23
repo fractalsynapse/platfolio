@@ -3,10 +3,10 @@ import { encryptRailwayWorkspaceTokenReview } from '@platfolio/workspaces/recove
 
 type Props = {
   workerKey: string; installationId: string; teamId: string; requestKey: string;
-  replace: boolean; returnTo?: string | undefined;
+  replace: boolean; cancelTo: string; returnTo?: string | undefined;
 };
 
-export function RailwayWorkspaceTokenForm({ workerKey, installationId, teamId, requestKey, replace, returnTo }: Props) {
+export function RailwayWorkspaceTokenForm({ workerKey, installationId, teamId, requestKey, replace, returnTo, cancelTo }: Props) {
   const token = useRef<HTMLInputElement>(null);
   const envelope = useRef<HTMLInputElement>(null);
   const [working, setWorking] = useState(false);
@@ -45,6 +45,7 @@ export function RailwayWorkspaceTokenForm({ workerKey, installationId, teamId, r
       <button type="submit" className="button primary" disabled={working}>
         {working ? 'Checking token…' : 'Check token'}
       </button>
+      <a className="button secondary" href={cancelTo}>Cancel</a>
     </div>
   </form>;
 }

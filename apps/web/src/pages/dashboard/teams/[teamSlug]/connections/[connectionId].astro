@@ -2,6 +2,7 @@
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
 import { RailwayWorkspaceTokenForm } from '../../../../../features/account/RailwayWorkspaceTokenForm.tsx';
 import { hostingReadTimeout, productClient } from '../../../../../server/product.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
@@ -87,11 +88,11 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
       review = result?.data;
       if (!review) error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t check the workspace token. Try again.';
     } else {
-      const decision = form?.get('decision') === 'cancel' ? 'cancel' : 'confirm';
-      const result = await railwayClient.POST('/teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision', {
+      const decision = form?.get('decision');
+      const result = decision === 'confirm' || decision === 'cancel' ? await railwayClient.POST('/teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision', {
         params: { path: { teamId: team.id, reviewId: String(form?.get('reviewId') ?? '') }, header },
         body: { decision, digest: String(form?.get('digest') ?? '') },
-      }).catch(() => null);
+      }).catch(() => null) : null;
       if (result?.data && decision === 'confirm') return redirect(task ?? Astro.url.pathname + '?railway=token-saved');
       if (result?.response.status === 204 && decision === 'cancel') {
         return redirect(Astro.url.pathname + (task ? '?' + new URLSearchParams({ from: task }) : ''));
@@ -155,11 +156,12 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
       <input type="hidden" name="digest" value={review.digest} />
       {task && <input type="hidden" name="returnTo" value={task} />}
       <h3>Confirm Railway workspace</h3>
-      <dl class="panel">
+      <WorkspaceFacts>
+
         <div><dt>Railway workspace</dt><dd>{review.workspaceName}</dd></div>
         <div><dt>Token access</dt><dd>All resources in this Railway workspace</dd></div>
         <div><dt>Credential storage</dt><dd>This private workspace’s Vault</dd></div>
-      </dl>
+      </WorkspaceFacts>
       <div class="workspace-actions">
         <button class="button primary" type="submit" name="decision" value="confirm">
           {review.action === 'replace' ? 'Save replacement token' : 'Connect ' + review.workspaceName}
@@ -170,7 +172,8 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
       <p>In <a href="https://railway.com/account/tokens" target="_blank" rel="noopener noreferrer">Railway token settings</a>,
         select the workspace when you create the token.</p>
       <RailwayWorkspaceTokenForm client:load workerKey={workerKey} installationId={installationId} teamId={team.id}
-        requestKey={randomUUID()} replace={workspaceToken} returnTo={task} />
+        requestKey={randomUUID()} replace={workspaceToken} returnTo={task}
+        cancelTo={task ?? (workspaceToken ? Astro.url.pathname : base + '/connections')} />
     </> : showTokenForm
       ? <p>Finish <a href="/dashboard/setup">Vault setup</a> to save a Railway workspace token.</p>
       : <a class="button secondary" href={Astro.url.pathname + '?' + new URLSearchParams({

@@ -170,7 +170,7 @@ export function bindSpokeRailwayConnection(contract: ProductContract, context: K
     if (result.body === 'wrong_workspace') {
       const name = (await status()).railwayAccess?.workspaceName;
       return { status: 422, code: 'receipt_scope_mismatch',
-        reason: name ? 'Use a workspace token for ' + name + '. The saved token is still in place.'
+        reason: name && name.length <= 80 ? 'Use a workspace token for ' + name + '. The saved token is still in place.'
           : 'Use a token for the currently connected Railway workspace. The saved token is still in place.' };
     }
     if (!result.body || typeof result.body !== 'object') return unavailable;
