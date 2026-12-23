@@ -14,7 +14,7 @@ const { addresses } = Astro.props;
     {addresses.map(({ service, label, url }) => <div>
       <dt>{label}</dt>
       <dd class="workspace-actions">
-        <a class="workspace-wrap-code" id={'active-address-' + service} href={url}>{url}</a>
+        <a class="workspace-wrap-code" id={'active-address-' + service} href={url} target="_blank" rel="noopener noreferrer">{url}</a>
         <CopyText target={'active-address-' + service} label={'Copy ' + label + ' address'} text="Copy address" />
       </dd>
     </div>)}

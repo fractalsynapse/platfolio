@@ -18,7 +18,7 @@ const stateLabels: Partial<Record<components['schemas']['Spoke']['state'], strin
       <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/' + encodeURIComponent(spoke.id)}>{spoke.name}</a>
       <span class="muted">{showTeam ? team.displayName : stateLabels[spoke.state] ?? 'Launch in progress'}</span>
     </div>
-    {spoke.state === 'succeeded' && spoke.site && <a class="button secondary compact spoke-open" href={spoke.site}>Open workspace <span aria-hidden="true">↗</span></a>}
+    {spoke.state === 'succeeded' && spoke.site && <a class="button secondary compact spoke-open" href={spoke.site} target="_blank" rel="noopener noreferrer">Open workspace <span aria-hidden="true">↗</span></a>}
   </li>)}
 </ul>
 

@@ -1,9 +1,9 @@
 import { createHash, generateKeyPairSync, pbkdf2Sync, randomBytes, randomUUID, verify } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import { chmod, chown, mkdir, readFile, rename, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { installationOwnerHash } from '../../../../apps/identity/src/installation-owner-policy.ts';
-import { ownerSetupTrustSchema, runnerDocumentDigest, runnerPublicKey, serverOwnerFingerprint } from '../fleet/server-runner-wire.ts';
+import { ownerSetupTrustSchema, runnerDocumentDigest, runnerPublicKey, serverOwnerFingerprint, workspaceBootstrapMount } from '../fleet/server-runner-wire.ts';
 import { atomicFile, jsonFile, password, type ServerConfig } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';
@@ -94,7 +94,74 @@ export async function localSpokeSecrets(directory: string, allowCreate: boolean)
   return record;
 }
 
-export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, secrets: Secrets) {
+export const workspaceBootstrapDirectory = 'bootstrap-disclosure';
+type AdminBootstrap = { verifier: string; salt: string; password?: string };
+
+async function readOptional(file: string) {
+  return readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+}
+
+async function apiReadable(file: string) {
+  // The workspace API image runs as UID and GID 1000. The host placement directory remains root-only.
+  await chown(file, -1, 1000);
+  await chmod(file, 0o640);
+}
+
+export async function prepareWorkspaceBootstrap(directory: string, secrets: Secrets) {
+  const root = join(directory, workspaceBootstrapDirectory);
+  await mkdir(root, { recursive: true, mode: 0o750 });
+  await chown(root, -1, 1000);
+  await chmod(root, 0o750);
+  const owner = join(root, 'owner');
+  const previous = join(directory, 'first-login');
+  const initial = (await readOptional(previous))?.trim();
+  if (initial) {
+    const value = pbkdf2Sync(initial, Buffer.from(secrets.salt, 'base64'), installationOwnerHash.iterations,
+      installationOwnerHash.bits / 8, 'sha256').toString('base64');
+    if (value !== secrets.verifier) throw new Error('The workspace bootstrap file does not match its original owner');
+    await rename(previous, owner);
+  }
+  await apiReadable(owner).catch((error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+  });
+  const file = join(root, 'identity_admin');
+  const saved = await readOptional(file);
+  const admin = saved ? JSON.parse(saved) as AdminBootstrap : await (async () => {
+    const initial = password();
+    const salt = randomBytes(installationOwnerHash.saltBytes);
+    const verifier = pbkdf2Sync(initial, salt, installationOwnerHash.iterations,
+      installationOwnerHash.bits / 8, 'sha256').toString('base64');
+    const record = { verifier, salt: salt.toString('base64'), password: initial };
+    await jsonFile(file, record);
+    return record;
+  })();
+  await apiReadable(file);
+  return { verifier: admin.verifier, salt: admin.salt };
+}
+
+export async function retireWorkspaceBootstrap(directory: string, state: Model['SpokeBootstrapAccess']) {
+  const root = join(directory, workspaceBootstrapDirectory);
+  if (state.owner === 'complete') {
+    await unlink(join(root, 'owner')).catch((error: NodeJS.ErrnoException) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+  }
+  if (state.identity_admin === 'complete' || state.identity_admin === 'unmanaged') {
+    const file = join(root, 'identity_admin');
+    const saved = await readOptional(file);
+    if (!saved) return;
+    const { password, verifier, salt } = JSON.parse(saved) as AdminBootstrap;
+    if (password) {
+      await jsonFile(file, { verifier, salt });
+      await apiReadable(file);
+    }
+  }
+}
+
+export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, secrets: Secrets,
+    admin?: { verifier: string; salt: string }) {
   const origins = job.reviewed.origins;
   const issuer = origins.identity + '/realms/platfolio';
   const db = 'postgresql://postgres:' + secrets.database + '@database:5432/platfolio';
@@ -132,7 +199,8 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
           KC_HTTP_ENABLED: 'true', KC_HOSTNAME_STRICT: 'true', KC_DB: 'postgres', KC_DB_URL_HOST: 'database', KC_DB_URL_DATABASE: 'platfolio',
           KC_DB_SCHEMA: 'public', KC_DB_USERNAME: 'postgres', KC_DB_PASSWORD: secrets.database,
           PLATFOLIO_INSTALL_OWNER_EMAIL: settings.ownerEmail, PLATFOLIO_INSTALL_OWNER_SUBJECT: secrets.owner,
-          PLATFOLIO_INSTALL_OWNER_VERIFIER: secrets.verifier, PLATFOLIO_INSTALL_OWNER_SALT: secrets.salt, PLATFOLIO_PRIVATE_SETUP_KEY: secrets.setup } },
+          PLATFOLIO_INSTALL_OWNER_VERIFIER: secrets.verifier, PLATFOLIO_INSTALL_OWNER_SALT: secrets.salt, PLATFOLIO_PRIVATE_SETUP_KEY: secrets.setup,
+          ...(admin ? { PLATFOLIO_IDENTITY_ADMIN_VERIFIER: admin.verifier, PLATFOLIO_IDENTITY_ADMIN_SALT: admin.salt } : {}) } },
       worker: { image: images.api, restart: 'unless-stopped', user: '0', ports: ['127.0.0.1::8081'], volumes: ['worker:/launch-state'],
         networks: { default: { aliases: [privateWorker] } }, command: ['sh', '/app/apps/installation-worker/start.sh'],
         environment: { ...selection, HOST: '::', PORT: '8080', PLATFOLIO_LAUNCH_STATE_DIR: '/launch-state',
@@ -143,6 +211,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
           PLATFOLIO_REGISTRY_ORIGIN: settings.api, PLATFOLIO_MARKETPLACE_PAIRING_SITE: settings.hub,
           PLATFOLIO_MARKETPLACE_PAIRING_NAME: new URL(origins.site).hostname.split('.')[0]! } },
       api: { image: images.api, restart: 'unless-stopped', ports: ['127.0.0.1::8080'], healthcheck: health('/readyz', 8080),
+        ...(admin ? { volumes: ['./' + workspaceBootstrapDirectory + ':' + workspaceBootstrapMount + ':ro'] } : {}),
         depends_on: { database: { condition: 'service_healthy' } },
         environment: { ...selection, ...ownerSetupEnv, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
           PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_DB_URL: db, PLATFOLIO_DB_SCHEMA: 'platfolio', PLATFOLIO_DB_MIGRATE: 'true',

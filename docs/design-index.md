@@ -4628,6 +4628,40 @@ and MCP 0.1.42. The enrolled runner confirms the local bootstrap state for the
 current verified placement so the hub can offer setup for private-network spokes. Use the existing first-sign-in layout and DNS facts on the workspace
 detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
 
+### Shared first sign-in and Identity administrator
+
+The maintainer approved revision `4807e2f659512ecadc580ed66b2d56252a7187e5`
+for Sitemap 0.1.32, OpenAPI 0.1.55, and MCP 0.1.43. The revision defines one
+workspace access presentation for Railway and Server.
+From the [Private Platfolio record](#spoke), owners reveal separate temporary
+credentials for Platfolio and Keycloak. Reuse the existing disclosure,
+[Keycloak sign-in](#keycloak-sign-in), and
+[reviewed password-change design](#keycloak-update-password). Workspace
+and application launch destinations open in a new tab.
+
+The Server adapter seeds or retains only managed local bootstrap accounts
+and reports independent, fresh evidence for both. An existing Server
+deployment may use its still-active managed owner credential if the
+matching local secret is available. Seed a managed Keycloak administrator on
+an existing placement only when the account is absent. Preserve a current
+administrator and mark it unmanaged. Use the shared Keycloak theme for
+managed administrator first use. A private Site discloses the selected
+credential only after a purpose-bound, one-use hub handoff has been
+redeemed. Retire local bootstrap material after Keycloak verifies rotation. Keep Railway’s existing credential mechanism, private ingress
+for Server, and the current local setup route for already-open sessions.
+The new local disclosure is excluded from MCP. No new MCP tools are needed.
+
+[Workflow and acceptance](workflows.md#proposed-shared-first-sign-in-for-private-workspaces) ·
+[Screen inventory](design/mockups/README.md#shared-first-sign-in-for-private-workspaces) ·
+[Interactive review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Workspace access ready | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp) |
+| Server temporary owner password | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp) |
+| Owner credential awaiting verification | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
+| First sign-in complete | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
+
 ### Independently deployed spoke marketplace pairing
 
 The maintainer approved exact revision `0b94abd0c08654787e3554f1aae08ceb1888fa6c` for Sitemap 0.1.9, OpenAPI 0.1.31, and MCP 0.1.19. The first-party hub and spoke deployments

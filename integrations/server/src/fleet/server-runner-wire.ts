@@ -114,7 +114,14 @@ const ownerSetupScopeSchema = z.strictObject({
   placementId: z.string().min(1).max(160), bindingRevision: z.number().int().positive(),
   site: z.url(), api: z.url(), identity: z.url(), owner: ownerSetupDigest,
 });
+export const workspaceBootstrapMount = '/run/platfolio-bootstrap';
+export const workspaceBootstrapPurpose = z.enum(['owner', 'identity_admin']);
+export type WorkspaceBootstrapPurpose = z.infer<typeof workspaceBootstrapPurpose>;
+const bootstrapAccess = z.enum(['available', 'complete', 'unavailable', 'unmanaged']);
+export const workspaceBootstrapAccess = z.strictObject({ owner: bootstrapAccess, identity_admin: bootstrapAccess });
+
 const ownerSetupClaims = ownerSetupScopeSchema.extend({
+  credentialPurpose: workspaceBootstrapPurpose.optional(),
   browserChallenge: ownerSetupDigest, id: z.uuid(), issuedAt: z.number().int(), expiresAt: z.number().int(),
 });
 export const ownerSetupTrustSchema = ownerSetupScopeSchema.extend({
@@ -135,10 +142,10 @@ export function verifyServerOwnerSetup(input: string, trust: ServerOwnerSetupTru
   const claims = ownerSetupClaims.safeParse(envelope?.payload);
   if (!claims.success || !envelope || envelope.header.kid !== runnerFingerprint(trust.issuerKey)) return;
   const { issuerKey, ...scope } = trust;
-  const { browserChallenge, id, issuedAt, expiresAt, ...addressed } = claims.data;
+  const { browserChallenge, id, issuedAt, expiresAt, credentialPurpose, ...addressed } = claims.data;
   if (browserChallenge !== runnerDigest(verifier) || issuedAt > now || expiresAt <= now ||
       expiresAt - issuedAt > 300_000 || runnerDocumentDigest(scope) !== runnerDocumentDigest(addressed)) return;
-  if (verify(null, envelope.signed, runnerPublicKey(issuerKey), envelope.signature)) return { id, expiresAt };
+  if (verify(null, envelope.signed, runnerPublicKey(issuerKey), envelope.signature)) return { id, expiresAt, credentialPurpose };
 }
 
 export function writeRunnerProof(target: ProofTarget, scope: RunnerSchemas['ServerRunnerScope'], runner: string,

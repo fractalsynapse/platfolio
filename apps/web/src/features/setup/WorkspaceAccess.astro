@@ -1,0 +1,44 @@
+---
+interface Access {
+  state: 'available' | 'complete' | 'unavailable' | 'unmanaged';
+  action?: string;
+  destination?: string | undefined;
+}
+interface Props {
+  owner?: Access | undefined;
+  admin?: Access | undefined;
+}
+const rows = [
+  { title: 'First sign-in', access: Astro.props.owner, button: 'Show temporary password', open: 'Open private workspace' },
+  { title: 'Identity administrator', access: Astro.props.admin, button: 'Show temporary admin password', open: 'Open Identity console' },
+] as const;
+---
+<section class="panel access-panel" aria-labelledby="workspace-access">
+  <h2 id="workspace-access">Workspace access</h2>
+  {rows.map(({ title, access, button, open }) => access && <div class="access-row">
+    <div>
+      <h3>{title === 'First sign-in' && access.state === 'complete' ? 'First sign-in complete' : title}</h3>
+      <p>{access.state === 'complete' ? 'The temporary password has been replaced.'
+        : access.state === 'unmanaged' ? 'Use your existing Keycloak administrator account.'
+        : access.state === 'unavailable' ? 'Waiting for the private workspace to verify this credential.'
+        : title === 'First sign-in' ? 'Sign in with your verified email and change your temporary password.'
+        : 'Use the separate admin account to manage Keycloak.'}</p>
+    </div>
+    {access.state === 'available' && access.action ? <form method="post" target="_blank" class="workspace-actions">
+      <button class:list={['button', title === 'First sign-in' ? 'primary' : 'secondary']} name="action" type="submit" value={access.action}>{button}</button>
+    </form> : null}
+    {access.destination && (title === 'First sign-in' || access.state !== 'unavailable') &&
+      <a href={access.destination} class="button secondary" target="_blank" rel="noopener noreferrer">{open} <span aria-hidden="true">↗</span></a>}
+  </div>)}
+</section>
+
+<style>
+  .access-panel { display: grid; gap: 1rem; padding: 1rem; margin-block: 1rem; }
+  .access-panel h2, .access-panel h3, .access-panel p { margin: 0; }
+  .access-panel h3 { font-size: 1rem; }
+  .access-panel p { color: var(--muted); margin-block-start: .25rem; }
+  .access-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .75rem; }
+  .access-row + .access-row { border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
+  .access-row .workspace-actions { margin: 0; }
+  @media (max-width: 43rem) { .access-row { grid-template-columns: minmax(0, 1fr); } }
+</style>

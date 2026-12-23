@@ -45,9 +45,11 @@ test('private operator replaces a temporary password and reaches the workspace t
     await page.locator('#password').fill('temporary-local-fixture!2');
     await page.locator('#kc-login').click();
     await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
-    await page.locator('#password-new').fill('permanent-local-fixture!3');
-    await page.locator('#password-confirm').fill('permanent-local-fixture!3');
-    await page.locator('input[type=submit], button[type=submit]').first().click();
+    await expect(page.getByText(new URL(site!).host, { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.getByLabel('New password', { exact: true }).fill('permanent-local-fixture!3');
+    await page.getByLabel('Confirm new password', { exact: true }).fill('permanent-local-fixture!3');
+    await page.getByRole('button', { name: 'Save new password' }).click();
     await expect(page).toHaveURL(site + '/dashboard');
     await expect(page.getByRole('heading', { name: 'Your workspaces' })).toBeVisible();
   } finally {

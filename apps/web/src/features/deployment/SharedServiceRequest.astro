@@ -119,7 +119,7 @@ const status = binding?.state === 'requested'
   </form>
 </> : <div class="workspace-actions">
   {binding?.state === 'requested' && <a class="button secondary" href={page + '?binding=' + encodeURIComponent(binding.id)}>Refresh status</a>}
-  {binding?.environmentUrl && <a class="button primary" href={binding.environmentUrl}>Open app</a>}
+  {binding?.environmentUrl && <a class="button primary" href={binding.environmentUrl} target="_blank" rel="noopener noreferrer">Open app</a>}
   {owner && (binding?.state === 'approved' || revoke) && <form method="post">
     <input type="hidden" name="key" value={requestKey} />
     <button type="submit" class:list={['button', revoke ? 'secondary' : 'primary']} name="action"

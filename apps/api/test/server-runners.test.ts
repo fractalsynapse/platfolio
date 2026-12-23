@@ -356,9 +356,11 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
     });
   }
   const handoffPath = { ...path, spokeId: job.spokeId };
-  const startHandoff = (headers: ReturnType<typeof auth>, key = header()) => rest.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
-    headers, params: { path: handoffPath, header: key }, body: { browserChallenge: runnerDigest('browser-fixture') },
-  });
+  const startHandoff = (headers: ReturnType<typeof auth>, key = header(), credentialPurpose?: Model['SpokeBootstrapPurpose']) =>
+    rest.POST('/teams/{teamId}/spokes/{spokeId}/server-owner-setup', {
+      headers, params: { path: handoffPath, header: key },
+      body: { browserChallenge: runnerDigest('browser-fixture'), ...(credentialPurpose ? { credentialPurpose } : {}) },
+    });
   assert.equal((await startHandoff(auth('owner', false))).error?.code, 'verification_required');
   assert.equal((await startHandoff(auth('another-owner'))).response.status, 404);
   assert.equal((await startHandoff(owner)).response.status, 503);
@@ -374,8 +376,17 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal(handoff.response.status, 200, JSON.stringify(handoff.error));
   assert.equal(handoff.data?.setupUrl, job.reviewed.origins.site + '/setup/server-owner');
   assert.equal((await startHandoff(owner, handoffKey)).data?.ticket, handoff.data?.ticket);
-  await reportSetup({ state: 'complete' });
+  assert.equal((await startHandoff(owner, header(), 'identity_admin')).response.status, 503);
+  await reportSetup({ state: 'complete', credentialAccess: { owner: 'complete', identity_admin: 'available' } });
   assert.equal((await startHandoff(owner)).response.status, 409);
+  assert.equal((await startHandoff(owner, header(), 'owner')).response.status, 409);
+  const adminRequestKey = header();
+  const adminHandoff = await startHandoff(owner, adminRequestKey, 'identity_admin');
+  assert.equal(adminHandoff.response.status, 200);
+  assert.equal((await startHandoff(owner, adminRequestKey, 'identity_admin')).data?.ticket, adminHandoff.data?.ticket);
+  assert.equal((await startHandoff(auth('another-owner'), header(), 'identity_admin')).response.status, 404);
+  const safeRead = await rest.GET('/teams/{teamId}/spokes/{spokeId}', { headers: owner, params: { path: handoffPath } });
+  assert.deepEqual(safeRead.data?.serverRunner?.credentialAccess, { owner: 'complete', identity_admin: 'available' });
 
   const revoked = await rest.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', { headers: owner, params: { path: target, header: header() },
     body: { reason: 'Runner was retired', expectedBindingRevision: 1 } });

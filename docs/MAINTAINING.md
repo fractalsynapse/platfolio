@@ -166,6 +166,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
 
 ### Rehearse private owner setup
 
+To check both temporary accounts against local Keycloak, build the identity
+image and run the browser fixture. It creates isolated Server and Railway
+realms, uses Server's local credential handoff, and signs in with each new
+password after Keycloak retires the temporary one.
+
+```sh
+docker build --file apps/identity/Dockerfile --tag platfolio-workspace-identity:local .
+pnpm exec tsx apps/api/test/fixtures/workspace-bootstrap-browser.ts platfolio-workspace-identity:local
+```
+
 For an approved temporary spoke on the staging hub, run the [hosted owner setup check](../apps/web/test/browser/hosted-spoke-setup.ts). It uses the normal Hub password handoff and the spoke's own Keycloak, mail verification, and Vault recovery operations. Routine hosted checks can use a dedicated staging account that owns the rehearsal and a staging SMTP relay. Use the local Compose browser rehearsal below when checking the onboarding screens themselves.
 
 Pass an owner-only JSON file containing the verified staging spoke `record` URL, its exact `name`, `site` and `identity` origins, `hubOwner` with `username` and `password`, and `mail` with `host`, `port` (465 or 587), `username`, `password`, and `from`. Use a private state directory outside the checkout. The command generates a disposable private password and recovery files for that spoke. Marketplace enrollment is deferred so the next test can make that choice explicitly.

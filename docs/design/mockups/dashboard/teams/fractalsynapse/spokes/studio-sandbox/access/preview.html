@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Workspace access · Platfolio mockup</title>
+  <link rel="stylesheet" href="../../../../../../../../../packages/ui/src/styles/palette.css">
+  <link rel="stylesheet" href="../../../../../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
+  <link rel="stylesheet" href="../../../../../../marketplace/integrations/preview.css">
+  <script defer src="preview.js"></script>
+  <style>
+    body { background: var(--canvas); min-block-size: 100dvh; }
+    [hidden] { display: none !important; }
+    .mockup-controls { border-block-end: 1px solid var(--line); background: var(--subtle); padding-block: .65rem; }
+    .mockup-controls .wrap, .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
+    .mockup-controls label { font-weight: 600; }
+    .mockup-controls select { margin-inline-start: .4rem; }
+    .mockup-controls a { padding: .4rem; }
+    .mockup-controls :is(button, select) { min-block-size: 2.5rem; }
+    main { padding-block: 1.5rem 3rem; }
+    .stack > * { min-inline-size: 0; }
+    .shell { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 2rem; }
+    .sidebar { padding-inline: .75rem; }
+    .sidebar p { font-weight: 650; }
+    .sidebar a { display: block; padding: .55rem 0; }
+    .context { color: var(--muted); margin-block-start: .25rem; }
+    h1 { margin: 0; font-size: clamp(1.5rem, 3vw, 1.75rem); }
+    h2 { margin: 0; }
+    .card { padding: 1rem; margin: 0; }
+    .card p { max-inline-size: 68ch; }
+    .address { overflow-wrap: anywhere; }
+    .access-card { gap: .85rem; }
+    .mockup-controls label { display: grid; gap: .2rem; min-inline-size: 0; }
+    .mockup-controls select { margin: 0; }
+    .record-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 1rem; }
+    .record-line + .record-line { border-block-start: 1px solid var(--line); padding-block-start: 1rem; }
+    .status { border-radius: 4px; }
+    .record-line .button { min-block-size: 2.75rem; }
+    .disclosure { inline-size: min(100%, 30rem); margin-inline: auto; }
+    .reference { display: block; max-inline-size: 65rem; margin-inline: auto; }
+    .reference img { display: block; inline-size: 100%; border: 1px solid var(--line); border-radius: 10px; }
+    .review-next { margin-block-start: .75rem; }
+    @media (max-width: 600px) {
+      main { padding-block-start: 1rem; }
+      .shell, .record-line { grid-template-columns: minmax(0, 1fr); gap: .75rem; }
+      .sidebar { display: none; }
+      .mockup-controls .wrap { display: grid; grid-template-columns: 1fr 1fr; }
+      .mockup-controls select { inline-size: 100%; }
+      .actions > * { min-block-size: 2.75rem; }
+    }
+  </style>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <nav class="mockup-controls" aria-label="Mockup review">
+    <div class="wrap">
+      <a class="button" href="#" data-view-link="public">Public home</a>
+      <a class="button" href="#" data-view-link="dashboard">Workspace home</a>
+      <label>Hosting <select id="provider"><option value="railway">Railway</option><option value="server">Server</option></select></label>
+      <label>Screen <select id="screen">
+        <option value="ready">Workspace ready</option>
+        <option value="owner">Owner credential</option>
+        <option value="admin">Administrator credential</option>
+        <option value="blocked">First blocker</option>
+        <option value="sign-in">Keycloak sign-in</option>
+        <option value="change-password">Choose a new password</option>
+        <option value="complete">First sign-in complete</option>
+        <option value="dashboard">Workspace home</option>
+        <option value="public">Public home</option>
+      </select></label>
+      <button class="button" id="reset" type="button">Reset preview</button>
+    </div>
+  </nav>
+  <header class="topbar">
+    <div class="wrap"><a href="#" data-view-link="dashboard" aria-label="Platfolio workspace home"><span class="platfolio-wordmark" aria-hidden="true"></span></a><span id="installation">Hub</span></div>
+  </header>
+  <main id="main" class="wrap">
+    <section class="stack" data-view="public" hidden>
+      <h1>Run private Platfolio</h1>
+      <p>Manage your applications, domains, and deployment history in your own workspace.</p>
+      <div class="actions"><a class="button primary" data-view-link="dashboard" href="#">Open workspace overview</a></div>
+    </section>
+    <section class="stack" data-view="dashboard" hidden>
+      <h1>Fractal Synapse</h1>
+      <article class="card">
+        <div class="section-heading"><h2>Studio Sandbox</h2><span class="status success">Deployment verified</span></div>
+        <div class="actions"><a class="button secondary" data-view-link="ready" href="#">Workspace details</a>
+          <a class="button primary" data-view-link="sign-in" href="#" target="_blank" rel="noopener noreferrer">Open private workspace <span aria-hidden="true">↗</span></a></div>
+      </article>
+    </section>
+    <section class="shell" data-view="record">
+      <aside class="sidebar" aria-label="Team navigation">
+        <p>Fractal Synapse</p>
+        <a data-view-link="dashboard" href="#">Overview</a>
+        <a data-view-link="ready" href="#" aria-current="page">Private workspaces</a>
+      </aside>
+      <div class="stack">
+        <div>
+          <a data-view-link="dashboard" href="#">Private workspaces</a>
+          <h1>Studio Sandbox</h1>
+          <p class="context">Private Platfolio · <span data-provider></span></p>
+        </div>
+        <article class="card">
+          <div class="section-heading"><h2>Deployment</h2><span class="status success">Verified</span></div>
+          <p class="address" data-host></p>
+          <div class="actions"><a class="button" data-view-link="sign-in" href="#" target="_blank" rel="noopener noreferrer">Open private workspace <span aria-hidden="true">↗</span></a></div>
+        </article>
+        <article class="card access-card" aria-labelledby="access-heading">
+          <h2 id="access-heading">Workspace access</h2>
+          <div class="record-line">
+            <div><strong>First sign-in</strong><p data-owner-copy>Sign in with your verified email and change your temporary password.</p></div>
+            <a class="button primary" data-owner-action data-view-link="owner" href="#">Show temporary password</a>
+          </div>
+          <div class="record-line">
+            <div><strong>Identity administrator</strong><p>Use the separate admin account to manage Keycloak.</p></div>
+            <a class="button" data-admin-action data-view-link="admin" href="#">Show temporary admin password</a>
+          </div>
+          <p class="notice attention" data-blocker hidden>First sign-in is waiting for verification on the private workspace. Check again from this page once verification succeeds.</p>
+        </article>
+      </div>
+    </section>
+    <section data-view="disclosure" class="disclosure" hidden>
+      <div class="card" id="credential-panel"></div>
+    </section>
+    <section data-view="reference" class="reference" hidden>
+      <picture id="keycloak-reference">
+        <source media="(max-width: 600px) and (prefers-color-scheme: dark)">
+        <source media="(max-width: 600px)">
+        <source media="(prefers-color-scheme: dark)">
+        <img alt="Reviewed Keycloak password screen">
+      </picture>
+      <nav class="review-next" aria-label="Mockup continuation">
+        <a class="button" data-view-link="change-password" href="#" id="show-rotation">Preview required password change</a>
+        <a class="button" data-view-link="complete" href="#" id="show-complete">Preview verified outcome</a>
+      </nav>
+    </section>
+  </main>
+  <template id="credential-template">
+    <h2 id="credential-title"></h2>
+    <p class="address" data-host></p>
+    <label class="stack"><span data-account-label></span><code data-account></code></label>
+    <label class="stack">Temporary password <input type="password" readonly value="demo-credential-only" autocomplete="off"></label>
+    <p>Keycloak will ask you to choose a new password on first sign-in.</p>
+    <div class="actions">
+      <button class="button" type="button" data-copy>Copy temporary password</button>
+      <a class="button primary" data-view-link="sign-in" data-sign-in href="#">Sign in to private Platfolio</a>
+      <a class="button" data-view-link="ready" data-close href="#">Close</a>
+    </div>
+    <p role="status" data-copy-status></p>
+  </template>
+</body>
+</html>

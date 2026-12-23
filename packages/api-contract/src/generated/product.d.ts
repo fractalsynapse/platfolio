@@ -1093,7 +1093,7 @@ export interface paths {
         put?: never;
         /**
          * Reveal the new owner bootstrap secret once in the first-party browser
-         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
+         * @description Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose owner.
          */
         post: operations["revealSpokeBootstrap"];
         delete?: never;
@@ -1112,8 +1112,8 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Authorize the original hub owner to set up the private Server-hosted workspace
-         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that its initial credential is active. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
+         * Authorize first sign-in credential access at the private Server-hosted workspace
+         * @description Require recent interactive hub sign-in and the original verified launch owner, a verified current placement, and a signed observation from its owning runner confirming that the requested account's managed credential can be revealed on the local Site. Bind credentialPurpose into the signed ticket and idempotency reservation. Omission supports the existing direct owner-setup handshake for older pinned spokes. Require the current runner binding, verified exact placement, and evidence received within 90 seconds of both its observation and issuance. Do not connect to private workspace addresses from the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation, the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer. Expire it within five minutes. Return it only to this browser with no-store. Scope ticket retries to the same browser and idempotency key. Keep passwords and ticket values out of hub storage and logs.
          */
         post: operations["beginServerSpokeOwnerSetup"];
         delete?: never;
@@ -1133,9 +1133,29 @@ export interface paths {
         put?: never;
         /**
          * Exchange the browser handoff for private owner setup
-         * @description Accept a same-origin request from the private Site and verify the ticket against the hub issuer trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement, expiry, current placement and exact audience. Require the bootstrap credential to remain active. Redeem atomically into an expiring, private-site setup session able only to set the initial local password. Local verification and password change retire the bootstrap credential. Preserve any current owner password. Never issue a normal session for a hub identity through this exchange.
+         * @description Accept a same-origin request from the private Site and verify the ticket against the hub issuer trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement, expiry, current placement, credential purpose and exact audience. Require the selected bootstrap credential to remain active. Redeem atomically into an expiring private-site browser session. A purpose-bound session can disclose only the selected temporary credential. Older purpose-less sessions can only set the initial local owner password through their existing flow. Preserve current passwords. Never issue a normal session for a hub identity through this exchange.
          */
         post: operations["exchangeServerSpokeOwnerSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/setup/server-owner/credential": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reveal the selected account's temporary credential on the private Site
+         * @description First-party Site session only. Require an unexpired, purpose-bound, current-placement browser session from exchangeServerSpokeOwnerSetup and an exact private Site origin. Recheck the selected account's current local Keycloak bootstrap state and its managed verifier immediately before revealing the matching temporary credential. Retain a bounded same-browser retry window for lost responses. Reject retired, unavailable, unmanaged, expired, and wrong-purpose grants. Use the verified Site or Identity origin for sign-in. Return no secret to the hub, runner observations, agents, or generic product APIs. Never regenerate or overwrite an existing password.
+         */
+        post: operations["revealLocalServerSpokeBootstrap"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1153,7 +1173,7 @@ export interface paths {
         put?: never;
         /**
          * Reveal the spoke Identity administrator bootstrap in the owner browser
-         * @description The original verified workspace owner must confirm their hub sign-in and return in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse after the first password change. The console URL uses the verified active Identity origin. Server-hosted placements use local Identity setup. No MCP binding.
+         * @description The original verified workspace owner must confirm their hub sign-in and return in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse after the first password change. The console URL uses the verified active Identity origin. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose identity_admin. No MCP binding.
          */
         post: operations["revealSpokeIdentityAdmin"];
         delete?: never;
@@ -6693,12 +6713,22 @@ export interface components {
                 firstBlocker?: components["schemas"]["Issue"];
             };
         };
+        /** @enum {string} */
+        SpokeBootstrapPurpose: "owner" | "identity_admin";
+        SpokeBootstrapAccess: {
+            owner?: components["schemas"]["SpokeBootstrapAccessState"];
+            identity_admin?: components["schemas"]["SpokeBootstrapAccessState"];
+        };
+        /** @enum {string} */
+        SpokeBootstrapAccessState: "available" | "complete" | "unavailable" | "unmanaged";
         ServerWorkspaceOwnerSetupObservation: {
             spokeId: components["schemas"]["Id"];
             placementId: components["schemas"]["Id"];
             observedAt: components["schemas"]["Timestamp"];
             /** @enum {string} */
             state: "temporary_credential_active" | "complete";
+            /** @description Independent local readback for each account. Omission gives no credential-disclosure authority. */
+            credentialAccess?: components["schemas"]["SpokeBootstrapAccess"];
         };
         /** @description Hard reservation requirements derived from the approved service plan and any explicit operator input. Reserve compatible devices distinctly. */
         ServerFabricPlacementResources: {
@@ -7388,6 +7418,8 @@ export interface components {
              * @enum {string}
              */
             ownerSetup?: "waiting_for_verification" | "available" | "complete" | "unavailable";
+            /** @description Safe states from the current verified placement. Present only to the original verified launch owner. */
+            credentialAccess?: components["schemas"]["SpokeBootstrapAccess"];
             /** @description Latest verified compatible recovery point on this placement, when one is eligible. */
             rollbackRecoveryPointId?: components["schemas"]["Id"];
         };
@@ -12107,11 +12139,12 @@ export interface operations {
             content: {
                 "application/json": {
                     browserChallenge: components["schemas"]["Digest"];
+                    credentialPurpose?: components["schemas"]["SpokeBootstrapPurpose"];
                 };
             };
         };
         responses: {
-            /** @description A single-use ticket for opening private owner setup by POST */
+            /** @description A single-use ticket for opening the selected local first sign-in handoff by POST */
             200: {
                 headers: {
                     "Cache-Control"?: "no-store";
@@ -12159,6 +12192,32 @@ export interface operations {
                 content?: never;
             };
             400: components["responses"]["Invalid"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    revealLocalServerSpokeBootstrap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The credential for the single account bound to the local setup session */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BootstrapCredential"] | components["schemas"]["IdentityAdminBootstrap"];
+                };
+            };
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];

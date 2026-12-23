@@ -13,9 +13,9 @@ import { chmod, readdir, readFile, unlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
-import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob } from '../fleet/server-runner-wire.ts';
+import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob, workspaceBootstrapAccess } from '../fleet/server-runner-wire.ts';
 import { captureCheckpoint, restoreCheckpoint } from './checkpoints.ts';
-import { composeCommand, fetchSpokeBundle, localSpokeSecrets, projectName, serverCompose, type Bundle } from './compose.ts';
+import { composeCommand, fetchSpokeBundle, localSpokeSecrets, prepareWorkspaceBootstrap, retireWorkspaceBootstrap, projectName, serverCompose, type Bundle } from './compose.ts';
 import { jsonFile, loadConfiguration, loadManagedEngineConfiguration, paths, readIdentity, secureDirectory, type ManagedEngineConfig, type ServerConfig } from './config.ts';
 import { runnerHttp, type Model } from './http.ts';
 import { openIngress, type Destinations } from './ingress.ts';
@@ -215,6 +215,7 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     await saveJob('applying');
     await jsonFile(attemptFile, { jobId: job.id, stage: 'preparing', record: next });
     const secrets = await localSpokeSecrets(location, job.reviewed.action === 'launch');
+    const bootstrap = await prepareWorkspaceBootstrap(location, secrets);
     // Verify the rollback archive before capturing or stopping any running service.
     if (job.reviewed.action === 'rollback' && !job.reviewed.recoveryPoint) throw new Error('Missing rollback recovery point');
     fence.signal.throwIfAborted();
@@ -225,7 +226,7 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
       await restoreCheckpoint(location, project, job.reviewed.placement.placementId, job.reviewed.recoveryPoint, bundle, fence.signal);
     }
     fence.signal.throwIfAborted();
-    await jsonFile(join(location, 'compose.json'), serverCompose(bundle, job, settings, secrets));
+    await jsonFile(join(location, 'compose.json'), serverCompose(bundle, job, settings, secrets, bootstrap));
     phase = 'compose';
     await saveJob('applying');
     await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--quiet-pull', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
@@ -312,8 +313,15 @@ async function observeWorkspaceOwnerSetup() {
         if (exchange.status !== 400) return;
         await exchange.body?.cancel();
       }
+      const setup = await readRecord<{ session: string }>(join(directory, 'secrets.json'));
+      const report = setup && await fetch(local + '/internal/server-owner-setup/credentials', {
+        headers: { ...headers, Authorization: 'Bearer ' + setup.session }, redirect: 'error', signal,
+      }).catch(() => undefined);
+      const credentialAccess = report?.ok ? workspaceBootstrapAccess.safeParse(await report.json()).data : undefined;
+      if (credentialAccess) await retireWorkspaceBootstrap(directory, credentialAccess).catch(() => undefined);
       return { placementId, spokeId: record.spokeId, observedAt: new Date().toISOString(),
-        state: temporaryPasswordActive ? 'temporary_credential_active' : 'complete' } satisfies Model['ServerWorkspaceOwnerSetupObservation'];
+        state: temporaryPasswordActive ? 'temporary_credential_active' : 'complete',
+        ...(credentialAccess ? { credentialAccess } : {}) } satisfies Model['ServerWorkspaceOwnerSetupObservation'];
     } catch { return; }
   }));
   return observed.filter(evidence => evidence !== undefined);
