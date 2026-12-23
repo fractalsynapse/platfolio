@@ -16,11 +16,12 @@ export function registerSetup(on: RegisterCommand, dependencies: Dependencies, p
       ? await oauth.connectionDetails().catch(() => undefined) : undefined;
     const railway = command.body?.vaultOnly ? undefined : openBao !== 'ready' ? 'connect'
       : passiveConnection ? !grant ? 'connect' : 'disconnectedBy' in grant ? 'revoked' : 'connected' : await oauth.connection();
+    const railwayTarget = project ?? workspace ?? (grant && 'kind' in grant ? grant.workspaceId : undefined);
     const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
       await bao.identityPolicyNeedsRecovery().catch(() => false);
     reply(200, { openBao, railway: railway === 'revoked' ? 'connect' : railway, workerKey: bao.publicKey, canWipeData: !project,
       ...(railway === 'revoked' ? { railwayDisconnected: true } : {}),
-      ...(railway ? { railwayTarget: project ?? workspace } : {}),
+      ...(railway && railwayTarget ? { railwayTarget } : {}),
       ...(access ? { railwayAccess: access.details } : grant && !('disconnectedBy' in grant)
         ? { railwayAccess: { method: 'kind' in grant ? 'workspace_token' : 'oauth' } } : {}),
       ...(access && 'access' in access ? { railwayTokenAccess: access.access } : {}),
