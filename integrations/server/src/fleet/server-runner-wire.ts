@@ -107,6 +107,7 @@ function writeToken(type: string, payload: object, key: KeyObject, kid?: string,
 }
 
 const ownerSetupType = 'platfolio-server-owner-setup+jwt';
+const ownerSetupClockSkewMs = 5_000;
 const ownerSetupDigest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const ownerSetupScopeSchema = z.strictObject({
   hubSite: z.url(), hubApi: z.url(), spokeId: z.string().min(1).max(160),
@@ -143,8 +144,9 @@ export function verifyServerOwnerSetup(input: string, trust: ServerOwnerSetupTru
   if (!claims.success || !envelope || envelope.header.kid !== runnerFingerprint(trust.issuerKey)) return;
   const { issuerKey, ...scope } = trust;
   const { browserChallenge, id, issuedAt, expiresAt, credentialPurpose, ...addressed } = claims.data;
-  if (browserChallenge !== runnerDigest(verifier) || issuedAt > now || expiresAt <= now ||
-      expiresAt - issuedAt > 300_000 || runnerDocumentDigest(scope) !== runnerDocumentDigest(addressed)) return;
+  if (browserChallenge !== runnerDigest(verifier) || issuedAt > now + ownerSetupClockSkewMs ||
+      expiresAt <= now || expiresAt <= issuedAt || expiresAt - issuedAt > 300_000 ||
+      runnerDocumentDigest(scope) !== runnerDocumentDigest(addressed)) return;
   if (verify(null, envelope.signed, runnerPublicKey(issuerKey), envelope.signature)) return { id, expiresAt, credentialPurpose };
 }
 

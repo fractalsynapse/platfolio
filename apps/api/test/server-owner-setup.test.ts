@@ -88,7 +88,10 @@ test('Server owner setup enforces ticket scope and single use before changing th
   assert.equal((await redeem(issue({ expiresAt: now }))).status, 403);
   assert.equal((await redeem(issue(), verifier, workspace.hubSite)).status, 403);
 
-  const ticket = issue();
+  assert.equal((await redeem(issue({ issuedAt: now + 5_001 }))).status, 403);
+  assert.equal((await redeem(issue({ issuedAt: now + 3_000, expiresAt: now + 2_000 }))).status, 403);
+  // The private runner can be a few seconds behind the hub.
+  const ticket = issue({ issuedAt: now + 1_500 });
   const exchanges = await Promise.all([redeem(ticket), redeem(ticket)]);
   assert.deepEqual(exchanges.map(result => result.status).sort(), [204, 409]);
   const accepted = exchanges.find(result => result.ok)!;
