@@ -34,7 +34,7 @@ const notice = ready ? saved ? 'Shared Identity verified and saved' : 'Shared Id
       : setup?.origin ? 'Use a confidential service account with client management in this realm only.' : 'Check the private worker and Vault before trying again.'}
   </p>
   {setup?.origin && <WorkspaceFacts stacked>
-    <div><dt>Deployed service</dt><dd><a href={setup.origin}>{new URL(setup.origin).hostname}</a></dd></div>
+    <div><dt>Deployed service</dt><dd><a href={setup.origin} target="_blank" rel="noopener noreferrer">{new URL(setup.origin).hostname}</a></dd></div>
     {setup.issuer && <div><dt>Issuer</dt><dd><code class="workspace-wrap-code">{setup.issuer}</code></dd></div>}
     {setup.verifiedAt && <div><dt>Last verified</dt><dd><ObservationTime value={setup.verifiedAt} /></dd></div>}
   </WorkspaceFacts>}

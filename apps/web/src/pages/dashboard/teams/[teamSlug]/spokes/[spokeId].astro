@@ -222,8 +222,8 @@ if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get
     <WorkspaceFacts>
       <div><dt>Installer</dt><dd>{installer}</dd></div>
       <div><dt>Server runner</dt><dd>{owner ? <a href={base + '/connections/server-runners/' + encodeURIComponent(server.runnerId)}>{server.runnerId}</a> : server.runnerId}</dd></div>
-      {serverAddresses.map(({ label, url }) => <div><dt>{label}</dt><dd><a href={url}>{url}</a></dd></div>)}
-      {!serverAddresses.length && spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site}>{spoke.site}</a></dd></div>}
+      {serverAddresses.map(({ label, url }) => <div><dt>{label}</dt><dd><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></dd></div>)}
+      {!serverAddresses.length && spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site} target="_blank" rel="noopener noreferrer">{spoke.site}</a></dd></div>}
       {server.ingress?.dnsRecord && <div><dt>Fleet DNS record</dt><dd>
         <code>{server.ingress.dnsRecord.name} {server.ingress.dnsRecord.type} {server.ingress.dnsRecord.value}</code>
       </dd></div>}
@@ -236,10 +236,10 @@ if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get
       <input type="hidden" name="ticket" value={ownerHandoff.ticket} />
       <input type="hidden" name="browserVerifier" value={ownerHandoff.verifier} />
       <button class="button primary" type="submit">Continue to private owner setup</button>
-    </form> : ownerHandoffKey ? <form method="post" class="workspace-actions">
+    </form> : ownerHandoffKey ? <form method="post" target="_blank" class="workspace-actions">
       <button class="button primary" type="submit" name="action" value={ownerHandoffPurpose}>Open owner setup</button>
     </form> : server.ownerSetup === 'complete' && spoke.site ?
-      <a class="button primary" href={spoke.site}>Open private workspace</a> : null}
+      <a class="button primary" href={spoke.site} target="_blank" rel="noopener noreferrer">Open private workspace</a> : null}
     {server.ownerSetup === 'unavailable' && <p role="status">The private workspace’s runner has yet to verify owner setup.</p>}
     {spoke.site && owner && server.ownerSetup !== 'complete' && <details>
       <summary>Sign in from the runner console</summary>
@@ -273,15 +273,15 @@ if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get
   {owner && spoke.site && spoke.state === 'succeeded' && (firstSignInComplete ? <section class="panel workspace-highlight">
     <h2>First sign-in complete</h2>
     <p>The owner has replaced the temporary password.</p>
-    <a class="button primary" href={spoke.site}>Open private workspace</a>
-    {deploymentUrl && <a class="button secondary" href={deploymentUrl}>Continue to the selected release</a>}
+    <a class="button primary" href={spoke.site} target="_blank" rel="noopener noreferrer">Open private workspace</a>
+    {deploymentUrl && <a class="button secondary" href={deploymentUrl} target="_blank" rel="noopener noreferrer">Continue to the selected release</a>}
   </section> : <SpokeFirstSignIn site={spoke.site} {deploymentUrl} credential={firstSignIn} error={firstSignInError} {resume} />)}
   {adminSetupKey && spoke.site && <SpokeFirstSignIn site={spoke.site} purpose="identity-admin" credential={identityAdmin}
     error={identityAdminError} resume={resumeAdmin} {consoleUrl} />}
   {spoke.site && <section class="workspace-block details-section">
     <h2>Workspace address</h2>
     <WorkspaceFacts>
-      <div><dt>Current address</dt><dd><a href={spoke.site}>{new URL(spoke.site).hostname}</a></dd></div>
+      <div><dt>Current address</dt><dd><a href={spoke.site} target="_blank" rel="noopener noreferrer">{new URL(spoke.site).hostname}</a></dd></div>
       {owner && <div><dt>Custom domain</dt><dd>
         {siteCandidate && <p class="muted"><span class="workspace-wrap-code">{siteCandidate.hostname}</span> · {siteCandidate.endpoint === 'verified' ? 'Activation pending' : 'Verification pending'}</p>}
         <a href={Astro.url.pathname + '/domains'}>Manage domains</a>
@@ -298,7 +298,7 @@ if (ownerHandoffKey && server?.origins && (ownerHandoffResume || serverForm?.get
     {error && !reconnect && <p class="workspace-error" role="alert">{error}</p>}
     {updates.length > 0 && <p>A Platfolio update is available for this workspace.</p>}
     <div class="workspace-actions">
-      {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site}>Open private workspace</a>}
+      {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site} target="_blank" rel="noopener noreferrer">Open private workspace</a>}
       {owner && !removal && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
         <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
       </form>}

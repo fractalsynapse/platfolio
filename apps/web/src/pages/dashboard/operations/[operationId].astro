@@ -398,7 +398,7 @@ const managedReview = managed && reviewed ? reviewed.data : undefined;
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {ready && <p>The runner verified the site, API, identity and registry from the server. Open the workspace from the LAN or VPN.</p>}
     <div class="workspace-actions">
-      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site}>Open private workspace</a>}
+      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site} target="_blank" rel="noopener noreferrer">Open private workspace</a>}
       {serverSpoke && <a href={base + '/spokes/' + encodeURIComponent(operation.scope.spokeId!)}>Workspace details</a>}
     </div>
     {team.role === 'owner' && (operation.cancellable || operation.retryable) && <form class="workspace-actions" method="post">

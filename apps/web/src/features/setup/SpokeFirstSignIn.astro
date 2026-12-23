@@ -34,8 +34,8 @@ if (destination) signIn.searchParams.set('next', destination.pathname + destinat
       <input type="hidden" name="action" value={purpose} />
       <button class="button primary" type="submit">{button}</button>
     </form>
-    {admin ? consoleUrl && <a href={consoleUrl} rel="noreferrer">Open Identity console</a>
-      : <a href={deploymentUrl ?? site}>Open private workspace</a>}
+    {admin ? consoleUrl && <a href={consoleUrl} target="_blank" rel="noopener noreferrer">Open Identity console</a>
+      : <a href={deploymentUrl ?? site} target="_blank" rel="noopener noreferrer">Open private workspace</a>}
   </div>
   <dialog class="panel" data-first-sign-in-result open={Boolean(credential)} aria-labelledby={titleId}>
     <h3 id={titleId}>{admin ? heading : "Private workspace first sign-in"}</h3>
@@ -47,7 +47,7 @@ if (destination) signIn.searchParams.set('next', destination.pathname + destinat
       <div><CopyText target={passwordId} label="Copy temporary password" text="Copy temporary password" /></div>
       <p>{admin ? "Keycloak will retire this password after you choose a new one." : "The workspace will retire this password after you choose a new one."}</p>
       <div class="workspace-actions">
-        <a class="button primary" data-disclosure-link href={admin ? consoleUrl : signIn.href} rel="noreferrer">
+        <a class="button primary" data-disclosure-link href={admin ? consoleUrl : signIn.href} target="_blank" rel="noopener noreferrer">
           {admin ? 'Open Identity console' : 'Sign in to private Platfolio'}
         </a>
         <form method="dialog"><button class="button secondary">Close</button></form>

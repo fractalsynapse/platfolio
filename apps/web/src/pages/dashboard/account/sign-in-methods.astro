@@ -73,7 +73,7 @@ const showFederation = federationAvailable && (federation || result?.response.st
           <input type="hidden" name="requestKey" value={randomUUID()} />
           <button class="button primary" type="submit" name="action" value="link">Link hub account</button>
         </form>}
-        {!linked && federation?.enabled && local && !canonical && <a slot="action" href={new URL(signInMethodsPath, siteOrigin()).href}>Open the workspace’s original address</a>}
+        {!linked && federation?.enabled && local && !canonical && <a slot="action" href={new URL(signInMethodsPath, siteOrigin()).href} target="_blank" rel="noopener noreferrer">Open the workspace’s original address</a>}
       </SignInMethod>}
     </ul>
     {federationAvailable && (linked || federation?.enabled) && <p class="method-note">Workspace membership controls access. Linking keeps your existing access and local password.</p>}

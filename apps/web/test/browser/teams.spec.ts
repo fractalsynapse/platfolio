@@ -375,7 +375,19 @@ test('first sign-in shows the temporary password only inside the owner’s setup
   const password = page.getByLabel('Temporary password', { exact: true });
   await expect(password).toHaveAttribute('type', 'password');
   expect((await password.inputValue()).length).toBeGreaterThan(30);
-  await expect(page.getByRole('link', { name: 'Sign in to private Platfolio' })).toHaveAttribute('href', 'https://staged-fixture-site.up.railway.app/sign-in');
+  const launch = page.getByRole('link', { name: 'Sign in to private Platfolio' });
+  const target = 'https://staged-fixture-site.up.railway.app/sign-in';
+  await expect(launch).toHaveAttribute('href', target);
+  await page.context().route(target, (route) => route.fulfill({ status: 200, body: 'Private workspace sign-in fixture' }));
+  const [privateTab] = await Promise.all([page.context().waitForEvent('page'), launch.click()]);
+  try {
+    await expect(privateTab).toHaveURL(target);
+    await expect(page).toHaveURL(workspace);
+    expect(await privateTab.evaluate(() => window.opener === null)).toBe(true);
+  } finally {
+    await privateTab.close();
+    await page.context().unroute(target);
+  }
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toBeHidden();
   await expect(password).toHaveValue('');

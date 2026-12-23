@@ -36,7 +36,7 @@ const checks = [
   data-domain-pending={!ready && !failed ? 'true' : undefined}>
   <div class:list={['domain-status-banner', { ready, failed }]}>
     <div>
-      <h3>{ready ? <a href={'https://' + domain.hostname}>{domain.hostname}</a> : domain.hostname}</h3>
+      <h3>{ready ? <a href={'https://' + domain.hostname} target="_blank" rel="noopener noreferrer">{domain.hostname}</a> : domain.hostname}</h3>
       <p>{message}</p>
       {at && <small>Railway checked <ObservationTime value={at} /></small>}
     </div>
