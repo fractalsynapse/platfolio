@@ -4,6 +4,7 @@ import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src
 const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
 const serverBeforeStableInstallerFilenameDigest = 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033';
 const serverBeforeEnrolledDownloads = 'sha256:317be09b5ec6eb567d15e17bb114df284ed8cc5421aad74488d27eec7b4da804';
+const serverBeforeSharedBootstrap = 'sha256:0f2b8dd7db72060bb5aedda1bec1045042905f7348fd04e628f7f0ec0712d291';
 const serverBeforeCertificateRenewal = {
   routeIds: ['server-fleet-access', 'server-fleet-review', 'server-fleet-update', 'server-runners'],
   operationIds: ['claimSharedServerFleetWork', 'downloadSharedServerFleetInstaller', 'getDelegatedServerFleetCapacity',
@@ -35,11 +36,15 @@ export function productContributionPolicy(contract: ProductContract) {
       candidate.schemaDigest === serverBeforeStableInstallerFilenameDigest;
     const acceptsPreviousServerUpdater = manifest.name === '@platfolio/server' &&
       candidate.schemaDigest === serverBeforeEnrolledDownloads;
+    // 0.13.17 can keep reporting readiness while runners adopt the optional per-account bootstrap evidence.
+    const acceptsServerBeforeSharedBootstrap = manifest.name === '@platfolio/server' && manifest.version === '0.13.17' &&
+      candidate.schemaDigest === serverBeforeSharedBootstrap;
     const expectedOperations = acceptsPreviousServerUpdater
       ? approved?.operationIds.filter(name => name !== 'downloadSharedServerFleetUpdateArtifact')
       : approved?.operationIds;
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
-      (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater) &&
+      (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater ||
+        acceptsServerBeforeSharedBootstrap) &&
       sameNames(candidate.operationIds, expectedOperations!) &&
       sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools) && sameNames(candidate.cliCommands ?? [], approved.cliCommands ?? []));
   };
