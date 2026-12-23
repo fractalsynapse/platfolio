@@ -5,14 +5,20 @@ import { createHash, randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { runnerDocumentDigest } from '../fleet/server-runner-wire.ts';
-import { composeCommand, volumeNames, type Bundle } from './compose.ts';
+import { composeCommand, nonVaultWorkspaceServices, volumeNames, type Bundle } from './compose.ts';
 import { jsonFile, secureDirectory } from './config.ts';
 import { docker, execute } from './preflight.ts';
 import type { Model } from './http.ts';
 
 const fixedContents = '/workspace-data';
 type Checkpoint = Model['ServerRunnerRecoveryPoint'];
-type Manifest = { placementId: string; sourceReleaseId: string; capturedAt: string; parts: Record<string, string> };
+type Manifest = { placementId: string; sourceReleaseId: string; capturedAt: string; parts: Record<string, string>;
+  retainedVaultImage?: string };
+const nonVaultVolumes = volumeNames.filter(name => name !== 'vault');
+
+function stopCheckpointServices(directory: string, project: string, retainVault: boolean, signal: AbortSignal) {
+  return composeCommand(directory, project, ['stop', '-t', '45', ...(retainVault ? nonVaultWorkspaceServices : [])], signal);
+}
 
 async function fileDigest(file: string) {
   const hash = createHash('sha256');
@@ -37,17 +43,19 @@ async function archiveVolume(image: string, volume: string, file: string, restor
   await Promise.all([exit, data]);
 }
 
-export async function captureCheckpoint(directory: string, project: string, placementId: string, source: Bundle, signal: AbortSignal) {
+export async function captureCheckpoint(directory: string, project: string, placementId: string, source: Bundle,
+  retainVault: boolean, signal: AbortSignal) {
   const id = randomUUID();
   const root = join(directory, 'checkpoints');
   await secureDirectory(root);
   const pending = join(root, id + '.partial');
   await secureDirectory(pending);
   const capturedAt = new Date().toISOString();
-  const manifest: Manifest = { placementId, sourceReleaseId: source.release, capturedAt, parts: {} };
+  const manifest: Manifest = { placementId, sourceReleaseId: source.release, capturedAt, parts: {},
+    ...(retainVault ? { retainedVaultImage: source.images.openbao } : {}) };
   try {
-    await composeCommand(directory, project, ['stop', '-t', '45'], signal);
-    for (const name of volumeNames) {
+    await stopCheckpointServices(directory, project, retainVault, signal);
+    for (const name of retainVault ? nonVaultVolumes : volumeNames) {
       const archive = join(pending, name + '.tar.gz');
       await archiveVolume(source.images.database, project + '_' + name, archive, false, signal);
       manifest.parts[name] = await fileDigest(archive);
@@ -62,18 +70,33 @@ export async function captureCheckpoint(directory: string, project: string, plac
   }
 }
 
-export async function restoreCheckpoint(directory: string, project: string, placementId: string, point: Checkpoint,
+export async function prepareCheckpointRestore(directory: string, project: string, placementId: string, point: Checkpoint,
   candidate: Bundle, signal: AbortSignal) {
   if (!/^[a-f0-9-]{36}$/.test(point.id)) throw new Error('Invalid recovery point');
   const location = join(directory, 'checkpoints', point.id);
   const manifest = JSON.parse(await readFile(join(location, 'checkpoint.json'), 'utf8')) as Manifest;
   if (manifest.placementId !== placementId || manifest.sourceReleaseId !== candidate.release ||
       point.evidenceDigest !== runnerDocumentDigest(manifest)) throw new Error('Recovery point does not match this reviewed placement');
-  for (const name of volumeNames) {
-    if (await fileDigest(join(location, name + '.tar.gz')) !== manifest.parts[name]) throw new Error('Recovery archive digest mismatch');
+  const retainVault = manifest.retainedVaultImage !== undefined;
+  if (retainVault && manifest.retainedVaultImage !== candidate.images.openbao) {
+    throw new Error('The recovery point requires the original Vault image');
   }
-  await composeCommand(directory, project, ['stop', '-t', '45'], signal);
-  for (const name of volumeNames) {
-    await archiveVolume(candidate.images.database, project + '_' + name, join(location, name + '.tar.gz'), true, signal);
+  const volumes = retainVault ? nonVaultVolumes : volumeNames;
+  if (Object.keys(manifest.parts).length !== volumes.length) throw new Error('Unexpected recovery archive inventory');
+  for (const name of volumes) {
+    signal.throwIfAborted();
+    if (manifest.parts[name] !== await fileDigest(join(location, name + '.tar.gz'))) {
+      throw new Error('Recovery archive digest mismatch');
+    }
   }
+  return {
+    retainVault,
+    async apply() {
+      signal.throwIfAborted();
+      await stopCheckpointServices(directory, project, retainVault, signal);
+      for (const name of volumes) {
+        await archiveVolume(candidate.images.database, project + '_' + name, join(location, name + '.tar.gz'), true, signal);
+      }
+    },
+  };
 }

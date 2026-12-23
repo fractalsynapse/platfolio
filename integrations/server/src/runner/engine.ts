@@ -14,8 +14,9 @@ import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { runnerDocumentDigest, verifyFabricAssignment, verifyRunnerJob, workspaceBootstrapAccess } from '../fleet/server-runner-wire.ts';
-import { captureCheckpoint, restoreCheckpoint } from './checkpoints.ts';
-import { composeCommand, fetchSpokeBundle, localSpokeSecrets, prepareWorkspaceBootstrap, retireWorkspaceBootstrap, projectName, serverCompose, type Bundle } from './compose.ts';
+import { captureCheckpoint, prepareCheckpointRestore } from './checkpoints.ts';
+import { applyWorkspaceCompose, composeCommand, fetchSpokeBundle, localSpokeSecrets, prepareWorkspaceBootstrap,
+  retireWorkspaceBootstrap, projectName, serverCompose, workspaceVaultRun, type Bundle } from './compose.ts';
 import { jsonFile, loadConfiguration, loadManagedEngineConfiguration, paths, readIdentity, secureDirectory, type ManagedEngineConfig, type ServerConfig } from './config.ts';
 import { runnerHttp, type Model } from './http.ts';
 import { openIngress, type Destinations } from './ingress.ts';
@@ -25,7 +26,7 @@ type Job = Model['ServerRunnerJob'];
 type Report = Model['ServerRunnerJobReport'];
 type LocalRecord = { spokeId?: string; bundle: Bundle; installerDigest: string; profileDigest: string; origins: Model['ServerSpokeOrigins'];
   checkpoint?: Model['ServerRunnerRecoveryPoint'] };
-type Attempt = { jobId: string; stage: 'preparing' | 'writing'; record: LocalRecord };
+type Attempt = { jobId: string; stage: 'preparing' | 'writing'; record: LocalRecord; vaultRun?: string };
 type RunnerIdentity = Awaited<ReturnType<typeof readIdentity>>;
 
 async function readRecord<T>(path: string): Promise<T | undefined> {
@@ -126,6 +127,9 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
   let timer: ReturnType<typeof setInterval> | undefined;
   let started = false;
   let phase: WorkspaceJob['phase'] = 'prepare';
+  async function vaultKeptRunning(expected: string | undefined) {
+    return expected === undefined || await workspaceVaultRun(location, project, fence.signal).catch(() => undefined) === expected;
+  }
   const savedJob = job.lease.mode === 'reconcile' ? await readWorkspaceJob(location).catch(() => undefined) : undefined;
   const priorFailure = savedJob?.id === job.operationId ? savedJob : undefined;
   function saveJob(state: WorkspaceJob['state'], blocker?: WorkspaceJob['blocker'], reportedPhase = phase) {
@@ -158,8 +162,9 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
       const record = active?.installerDigest === job.reviewed.installer.installerDigest ? active : previous?.jobId === job.id ? previous.record : undefined;
       if (record) Object.assign(destinations, await localDestinations(location, project, record, fence.signal).catch(() => ({})));
       const attested = Boolean(job.reviewed.installer.provenance);
+      const vaultRun = previous?.jobId === job.id ? previous.vaultRun : undefined;
       if (attested && record?.installerDigest === job.reviewed.installer.installerDigest &&
-          await verifyLocal(location, project, record, fence.signal, true)) {
+          await verifyLocal(location, project, record, fence.signal, true) && await vaultKeptRunning(vaultRun)) {
         await refreshProxy?.();
         await report('verifying', { observed: observed(job, record) });
       }
@@ -167,7 +172,8 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
         if (!record || record.installerDigest !== job.reviewed.installer.installerDigest) return false;
         const deadline = Date.parse(job.lease.expiresAt) - 10_000;
         do {
-          if (await verifyLocal(location, project, record, fence.signal)) return true;
+          if (!await vaultKeptRunning(vaultRun)) return false;
+          if (await verifyLocal(location, project, record, fence.signal) && await vaultKeptRunning(vaultRun)) return true;
           if (!attested || Date.now() + 5000 >= deadline) return false;
           await delay(5000, undefined, { signal: fence.signal });
         } while (Date.now() < deadline);
@@ -216,31 +222,41 @@ export async function runWorkspaceJob(job: Job, settings: ServerConfig, contract
     await jsonFile(attemptFile, { jobId: job.id, stage: 'preparing', record: next });
     const secrets = await localSpokeSecrets(location, job.reviewed.action === 'launch');
     const bootstrap = await prepareWorkspaceBootstrap(location, secrets);
-    // Verify the rollback archive before capturing or stopping any running service.
-    if (job.reviewed.action === 'rollback' && !job.reviewed.recoveryPoint) throw new Error('Missing rollback recovery point');
-    fence.signal.throwIfAborted();
-    await jsonFile(attemptFile, { jobId: job.id, stage: 'writing', record: next });
-    if (active) next.checkpoint = await captureCheckpoint(location, project, job.reviewed.placement.placementId, active.bundle, fence.signal);
-    await jsonFile(attemptFile, { jobId: job.id, stage: 'writing', record: next });
-    if (job.reviewed.action === 'rollback' && job.reviewed.recoveryPoint) {
-      await restoreCheckpoint(location, project, job.reviewed.placement.placementId, job.reviewed.recoveryPoint, bundle, fence.signal);
+    const imagesKeepVault = active?.bundle.images.openbao === bundle.images.openbao;
+    let restore: Awaited<ReturnType<typeof prepareCheckpointRestore>> | undefined;
+    if (job.reviewed.action === 'rollback') {
+      if (!job.reviewed.recoveryPoint) throw new Error('Missing rollback recovery point');
+      restore = await prepareCheckpointRestore(location, project, job.reviewed.placement.placementId,
+        job.reviewed.recoveryPoint, bundle, fence.signal);
+      if (restore.retainVault && !imagesKeepVault) throw new Error('The recovery point requires an unchanged Vault image');
     }
+    const retainVault = Boolean(active && imagesKeepVault && (restore?.retainVault ?? true));
+    const vaultRun = retainVault ? await workspaceVaultRun(location, project, fence.signal) : undefined;
+    fence.signal.throwIfAborted();
+    const writing: Attempt = { jobId: job.id, stage: 'writing', record: next, ...(vaultRun ? { vaultRun } : {}) };
+    await jsonFile(attemptFile, writing);
+    if (active) next.checkpoint = await captureCheckpoint(location, project, job.reviewed.placement.placementId,
+      active.bundle, retainVault, fence.signal);
+    await jsonFile(attemptFile, writing);
+    await restore?.apply();
     fence.signal.throwIfAborted();
     await jsonFile(join(location, 'compose.json'), serverCompose(bundle, job, settings, secrets, bootstrap));
     phase = 'compose';
     await saveJob('applying');
-    await composeCommand(location, project, ['up', '-d', '--pull', 'missing', '--quiet-pull', '--no-build', '--wait', '--wait-timeout', '240'], fence.signal);
+    await applyWorkspaceCompose(location, project, retainVault, fence.signal);
     phase = 'verify';
     await saveJob('applying');
     Object.assign(destinations, await localDestinations(location, project, next, fence.signal));
     await refreshProxy?.();
     let backendReady = !job.reviewed.installer.provenance;
     for (let checks = 0; checks < 30; checks++) {
+      if (!await vaultKeptRunning(vaultRun)) throw new Error('The workspace Vault restarted during the update');
       if (!backendReady && await verifyLocal(location, project, next, fence.signal, true)) {
         await report('verifying', { observed: observed(job, next) });
         backendReady = true;
       }
       if (backendReady && await verifyLocal(location, project, next, fence.signal)) {
+        if (!await vaultKeptRunning(vaultRun)) throw new Error('The workspace Vault restarted during verification');
         await jsonFile(activeFile, next);
         await stopRenewals();
         fence.signal.throwIfAborted();
