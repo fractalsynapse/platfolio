@@ -24,6 +24,7 @@ write. Do not expose secrets through logs or diagnostic output.
 
 A command being supported does not authorize its action. Avoid bulk operations when
 only one object is in scope. Obtain the actual checks/review and applicable permission
-before integration; approval, release, deletion and publication rules come from project
-policy. Do not copy a generic command example into a live operation without verifying
+before integration. Notify the maintainer for staging review and merge when required checks and
+repository protections pass. Obtain express approval for the specific production PR merge.
+Release, deletion and publication rules come from project policy. Do not copy a generic command example into a live operation without verifying
 its repository, flags, scope and authority.

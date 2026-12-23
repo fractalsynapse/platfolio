@@ -1866,10 +1866,50 @@ export interface paths {
         get?: never;
         /**
          * Verify and save a Railway workspace token in the spoke Vault
-         * @description Only the private workspace owner can submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing credential. A failed verification preserves the previous connection. No token is returned.
+         * @description Existing explicit-ID flow for compatible browser callers. Only the private workspace owner can submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing credential. Reject a workspace ID different from the existing verified pin. A failed verification preserves the previous connection. No token is returned.
          */
         put: operations["setRailwayWorkspaceToken"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/connections/railway/workspace-token/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Identify the Railway workspace granted by a token
+         * @description The active Railway adapter in the local installation worker opens the browser-sealed token and verifies workspace-token authority and exactly one Railway workspace. Verify the exact provider ID by reading that workspace, and use its provider-returned display name. Reject account and project environment tokens, missing or ambiguous scope, and any candidate for a different pinned workspace ID. Prepare a five-minute review bound to the installation, team, owner, browser session, action, candidate credential, verified ID and name, connection revision and active adapter release. Check Vault availability before issuing the review. Retain the candidate only in the local worker until the review is consumed, canceled or expires. Preparation leaves the active connection untouched. Keep the credential and encrypted envelope out of the hub, responses, URLs, logs and audit records. Return secret_unverified for rejected token credentials or unverifiable scope and receipt_scope_mismatch for a verified token whose workspace differs from the pinned ID. Show only the existing authorized workspace name in replacement errors. Use provider_unavailable for transport failures.
+         */
+        post: operations["prepareRailwayWorkspaceTokenReview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm or cancel the verified Railway workspace
+         * @description Require the initiating owner and browser session, a fresh single-use review, and its exact digest. Use the existing owner session policy. Confirmation rechecks the reviewed scope and workspace name with Railway and promotes the candidate in the local Vault subject to the reviewed connection revision and active adapter release. Keep an existing verified workspace ID pinned even if Railway renames it. Preserve the current connection when verification or promotion fails. Return precondition_failed for a stale, expired or lost review and ask the owner to check the token again. Reconcile an uncertain response against the verified connection before offering another replacement. Cancel discards the candidate. Retry a completed decision with the same intent and idempotency key without promoting a second time. Resume the existing authorized browser continuation after confirmation.
+         */
+        post: operations["decideRailwayWorkspaceTokenReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -7766,6 +7806,8 @@ export interface components {
             railwayAccess?: {
                 /** @enum {string} */
                 method: "oauth" | "workspace_token";
+                /** @description Verified provider display name when available. The workspace ID remains the scope key. */
+                workspaceName?: string;
                 /** @enum {string} */
                 rotation?: "scheduled" | "action_needed";
                 rotationDueAt?: components["schemas"]["Timestamp"];
@@ -7783,6 +7825,29 @@ export interface components {
             workspaceId: components["schemas"]["Id"];
             /** @description Workspace token encrypted to the spoke installation worker public key from VaultStatus. */
             encryptedHandoff: string;
+        };
+        RailwayWorkspaceTokenReviewInput: {
+            /**
+             * @description Use replace when a workspace token connection already exists, including an expired token.
+             * @enum {string}
+             */
+            action: "connect" | "replace";
+            /** @description Workspace token sealed to the spoke installation worker public key from VaultStatus. Bind the envelope to the installation, team, review purpose, action and idempotent request. */
+            encryptedHandoff: string;
+        };
+        RailwayWorkspaceTokenReview: {
+            id: components["schemas"]["Id"];
+            /** @description Opaque digest of the exact review, bound to the candidate without exposing token-derived data. */
+            digest: components["schemas"]["Digest"];
+            workspaceName: string;
+            /** @enum {string} */
+            action: "connect" | "replace";
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        RailwayWorkspaceTokenReviewDecision: {
+            /** @enum {string} */
+            decision: "confirm" | "cancel";
+            digest: components["schemas"]["Digest"];
         };
         ConnectionCreate: {
             integrationId: components["schemas"]["Id"];
@@ -13746,6 +13811,89 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["Connection"];
                 };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    prepareRailwayWorkspaceTokenReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RailwayWorkspaceTokenReviewInput"];
+            };
+        };
+        responses: {
+            /** @description Workspace name and scope ready for the initiating browser to confirm. */
+            201: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RailwayWorkspaceTokenReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    decideRailwayWorkspaceTokenReview: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                reviewId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RailwayWorkspaceTokenReviewDecision"];
+            };
+        };
+        responses: {
+            /** @description Verified connection summary after confirmation. */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Connection"];
+                };
+            };
+            /** @description Review canceled and candidate discarded. */
+            204: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];

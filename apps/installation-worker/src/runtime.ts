@@ -1,3 +1,4 @@
+import { customerRailwayWorkspaceTokens } from '../../../packages/deployments/src/hosting/customer-railway-workspace-token.ts';
 import { hostingCapability } from '@platfolio/kernel';
 import { railwaySpokeWorker } from '@platfolio/deployments/hosting/railway-spoke-worker';
 import type { RailwayAuthorizationSession } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
@@ -45,6 +46,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bao = customerOpenBao(baoOrigin, baoSecret, directory);
+  const railwayWorkspaceTokens = customerRailwayWorkspaceTokens(workspace ?? '', bao, fetch);
   const attachedBucket = new AsyncLocalStorage<CheckedR2>();
   const githubRegistry = new AsyncLocalStorage<GithubRegistryPull>();
   const upstreamRegistry = customerRegistryUpstream(bao.registry, undefined,
@@ -171,7 +173,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
       release.version === selection.version && release.revision === selection.revision) ?? null;
   }
   return {
-    directory, workerKey, team, workspace, project, listenHost, localGatewayHost, gatewayPort,
+    directory, workerKey, team, workspace, project, railwayWorkspaceTokens, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
     registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands,

@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `e8e2bb6d69f92ae2`.
- * MAJOR 56.3.0 -> 57.0.0 (surface diff: 2 removed, 3 widened, 26 added, 0 reordered); acknowledged: Staging candidate review adds a separate admission lifecycle and scoped state methods to the internal integration persistence contract.
+ * Derived from the baseline digest `7b9179faaff60397`.
+ * MINOR 57.0.0 -> 57.1.0 (surface diff: 0 removed, 0 widened, 9 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '57.0.0';
+export const CONTRACT_VERSION: string = '57.1.0';

@@ -162,6 +162,7 @@ function journeyAccess(journey, id) {
     </div>`)}
     ${route.event === 'scope-mismatch' ? notice('attention', 'This access does not cover the selected task', 'Choose the original resource or return to setup to change the task scope.') : ''}
     <div class="actions"><button type="submit" class="button primary">Verify access and continue</button>
+    ${id === 'railway-hosting' ? refinementLink('railway-token', 'token-from-app', 'Connect with workspace token', 'secondary') : ''}
     ${journeyLink(id, 'setup', 'Back to task', 'secondary')}</div>
   </form>`;
 }

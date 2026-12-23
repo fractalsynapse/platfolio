@@ -1,7 +1,10 @@
 const root = document.querySelector('#app');
-const storageKey = 'platfolio-integration-marketplace-preview-v1';
+const railwayTokenReviewPrefix = 'review-railway-token/';
+const railwayTokenReview = location.hash.startsWith('#' + railwayTokenReviewPrefix);
+const storageKey = railwayTokenReview ? 'platfolio-railway-token-review-v1' : 'platfolio-integration-marketplace-preview-v1';
 const defaultState = {
-  activations: {}, connections: {}, targets: {}, imports: {}, customReleases: {},
+  activations: railwayTokenReview ? { spoke: { railway: { 'Entire workspace': { enabled: true } } } } : {},
+  connections: {}, targets: {}, imports: {}, customReleases: {},
   submissions: {}, draft: null, hidden: {}, withdrawn: {}, runners: {}, theme: 'system',
 };
 const filters = { query: '', category: '', publisher: '' };
@@ -27,7 +30,8 @@ function save() {
 Object.assign(releases, state.customReleases);
 
 function parseRoute() {
-  const [hash, query] = (location.hash.slice(1) || 'hub/catalog').split('?');
+  const start = railwayTokenReview ? railwayTokenReviewPrefix.length + 1 : 1;
+  const [hash, query] = (location.hash.slice(start) || 'hub/catalog').split('?');
   const [context, view = 'catalog', id = ''] = hash.split('/');
   const params = new URLSearchParams(query);
   return {
@@ -135,6 +139,7 @@ function render(focus = false) {
       'workspace-domains': workspaceDomainJourney,
       'dns-provider': () => route.context === 'spoke' ? dnsProviderJourney() : workspaceDomainJourney(),
       'github-sso': githubSso,
+      'railway-token': () => route.context === 'spoke' ? railwayTokenJourney() : connections(),
       'server-keys': () => route.context === 'spoke' ? serverKeys() : connections(),
       'server-runners': () => contexts[route.context].kind === 'hub' ? serverRunners() : connections(),
       'github-login': githubLogin,
@@ -374,6 +379,25 @@ root.addEventListener('submit', event => {
   const id = route.id || 'cloudflare';
   const release = releases[id];
   switch (action) {
+    case 'railway-token': {
+      const current = route.event ?? 'token';
+      const suffix = current.endsWith('-from-app') ? '-from-app' : '';
+      const replacing = ['replace', 'wrong-workspace', 'replacement-wrong-type', 'confirm-replacement'].includes(current);
+      let next;
+      if (intent === 'check') {
+        const token = String(form.get('token')).trim();
+        if (token === 'workspace-demo') next = replacing ? 'confirm-replacement' : 'confirm';
+        else if (replacing && token === 'wrong-workspace-demo') next = 'wrong-workspace';
+        else next = replacing ? 'replacement-wrong-type' : 'wrong-type';
+      } else if (intent === 'confirm') {
+        setConnection('railway', { label: 'Internal Platfolio' });
+        next = replacing ? 'replaced' : 'connected';
+      } else {
+        next = replacing ? 'connected' : 'token';
+      }
+      go('railway-token', '', route.context, next + suffix);
+      break;
+    }
     case 'server-runner':
       updateServerRunner(intent, form);
       break;
@@ -488,3 +512,5 @@ document.querySelector('.skip').addEventListener('click', event => {
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 window.addEventListener('hashchange', () => render(true));
 render();
+
+document.querySelector('#railway-token-review').hidden = !railwayTokenReview;

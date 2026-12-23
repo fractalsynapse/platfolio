@@ -201,6 +201,9 @@ assertion contents and browser attachments. [GitHub Actions annotations](https:/
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
 
+Pass `--railway-token` to verify workspace discovery, confirmation, replacement,
+disconnection and the pinned Vault grant without running the later app journeys.
+
 Pass `--shared-identity` to stop after browser verification of provider setup,
 retirement, and successor preparation. Provider setup uses the real Keycloak
 service and the spoke's OpenBao. The fixture routes the approved test issuer to
@@ -663,9 +666,9 @@ the saved event ID and verify payment and fulfillment separately.
   under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md) for user- or developer-visible changes.
 - Open a PR against `staging` stating problem, result, **evidence**, limitations, and a non-closing
   issue reference. Keep acceptance accurate and link the PR from the issue.
-- Agents **may** integrate a change into `staging` when every applicable check passes and the review
-  the change warrants has happened. `staging` is integration work, not a production boundary: merging a
-  green, reviewed change there is part of doing the work, and does not need the maintainer's signature.
+- Notify the maintainer when a staging PR is ready for review. Merge authorized work into `staging`
+  when required checks and repository protections pass. A separate human approval is unnecessary.
+  Link the PR and report the staging result.
 - Agents **may not** merge to `main`. `main` is the production boundary: a human performs that merge,
   unless the agent has been granted **express permission for that specific production release** — a
   standing instruction to keep working, a green pipeline, or a prior approval for a different release

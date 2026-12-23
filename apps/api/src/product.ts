@@ -160,7 +160,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         productCapabilities(context.gatewayProfile.profile, contract, config, env, id, siteOrigin);
       const teamBindings = bindTeamOperations(contract, context, id, siteOrigin);
       const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin));
-      const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys));
+      const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys, id));
       const spokeGithub = bind('local-connections', () => bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys));
       const providerFlow = workspace ?? (spokeRailway && spokeGithub && {
         begin: bindProtectedOperation(contract, context, 'beginConnection', (input) =>
@@ -718,7 +718,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
-        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
+        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken, spokeRailway.prepareToken, spokeRailway.decideToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
         ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
         ...(serverRunners?.routes ?? []), ...(managedServerRunners?.routes ?? []),

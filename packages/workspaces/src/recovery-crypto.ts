@@ -69,6 +69,17 @@ export function railwayWorkspaceTokenPurpose({ teamId, workspaceId, requestKey }
 export const encryptRailwayWorkspaceToken = (workerPublicKey: string, address: RailwayWorkspaceHandoff, value: string) =>
   encryptWorkerHandoff(workerPublicKey, railwayWorkspaceTokenPurpose(address), value);
 
+type RailwayWorkspaceReviewHandoff = {
+  installationId: string; teamId: string; action: 'connect' | 'replace'; requestKey: string;
+};
+
+export function railwayWorkspaceReviewPurpose({ installationId, teamId, action, requestKey }: RailwayWorkspaceReviewHandoff) {
+  return JSON.stringify(['platfolio-railway-workspace-token-review', installationId, teamId, action, requestKey]);
+}
+
+export const encryptRailwayWorkspaceTokenReview = (workerPublicKey: string, address: RailwayWorkspaceReviewHandoff, value: string) =>
+  encryptWorkerHandoff(workerPublicKey, railwayWorkspaceReviewPurpose(address), value);
+
 type RealmHandoff = { teamId: string; appId: string; environment: string; deploymentId: string; realm: string; requestKey: string };
 
 export function realmManagerPurpose({ teamId, appId, environment, deploymentId, realm, requestKey }: RealmHandoff) {

@@ -34,11 +34,12 @@ const cwd = fileURLToPath(new URL('../../../../', import.meta.url));
 const directory = await mkdtemp(join(tmpdir(), 'platfolio-private-setup-'));
 const project = 'platfolio-private-setup-' + randomBytes(4).toString('hex');
 const wholeSpoke = process.argv.includes('--whole-spoke');
+const railwayTokenOnly = process.argv.includes('--railway-token');
 const rehearseRemoval = process.argv.includes('--app-removal');
 const sharedIdentityOnly = process.argv.includes('--shared-identity');
 const hubFederationOnly = process.argv.includes('--hub-federation');
 const includeHubFederation = process.argv.includes('--with-hub-federation');
-assert.ok([wholeSpoke, rehearseRemoval, sharedIdentityOnly, hubFederationOnly, includeHubFederation].filter(Boolean).length <= 1,
+assert.ok([wholeSpoke, railwayTokenOnly, rehearseRemoval, sharedIdentityOnly, hubFederationOnly, includeHubFederation].filter(Boolean).length <= 1,
   'Choose one rehearsal mode');
 const allowed = /^(PATH|HOME|XDG_\w+|DOCKER_\w+|TERM|LANG|LC_\w+|CI|PLAYWRIGHT_BROWSERS_PATH)$/;
 const clean = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => allowed.test(name))), TMPDIR: directory };
@@ -340,6 +341,7 @@ async function rehearse() {
       ...(upstream ? { PLAYWRIGHT_UPSTREAM_REGISTRY: JSON.stringify(upstream) } : {}),
       PLAYWRIGHT_RAILWAY_RECOVERY_FILE: recoveryFile, PLAYWRIGHT_RAILWAY_REVOKED_TOKEN: revokedToken,
       PLAYWRIGHT_SUCCESSOR_PROOF: successorProof,
+      ...(railwayTokenOnly ? { PLAYWRIGHT_RAILWAY_TOKEN_ONLY: '1' } : {}),
       ...(sharedIdentityOnly ? { PLAYWRIGHT_SHARED_IDENTITY_ONLY: '1' } : {}),
       ...(hubFederationOnly ? { PLAYWRIGHT_HUB_FEDERATION_ONLY: '1' } : {}),
       ...(federationHub && federationTls ? { PLAYWRIGHT_HUB_FEDERATION: JSON.stringify({ ...federationHub, project, config }),
@@ -357,6 +359,14 @@ async function rehearse() {
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
   if (sharedIdentityOnly || hubFederationOnly) return;
+  checkpoint = 'verify the Railway grant in local Vault';
+  const bao = customerOpenBao(origin(vaultPort), workerSecret, stateDirectory);
+  const railway = await bao.readGrant();
+  assert.equal(railway.version, 4, 'Connect, replace, disconnect, and reconnect must each write once');
+  assert.ok(railway.grant && 'kind' in railway.grant, 'The reconnected workspace token remains in the local Vault');
+  assert.equal(railway.grant.workspaceId, 'local-fixture', 'The verified workspace ID is pinned');
+  assert.equal(railway.grant.workspaceName, 'Local Railway fixture', 'The provider workspace name is retained');
+  if (railwayTokenOnly) return;
   checkpoint = 'verify retained artifacts, mail, and Vault recovery';
   assert.equal(interruptPublication, false, 'The browser must exercise a lost hub read-back after publication');
   interruptedRegistry.verify();
@@ -380,15 +390,11 @@ async function rehearse() {
   assert.ok(inbox.messages.some((message) => message.Subject === subject), 'The saved relay must deliver an app notification');
   console.log('The notification transport delivered through the SMTP relay saved in setup.');
 
-  const bao = customerOpenBao(origin(vaultPort), workerSecret, stateDirectory);
   const marker = { marker: 'saved-before-restart' };
   assert.equal(await bao.status(), 'ready');
   const github = await bao.readGithubGrant();
   assert.equal(github.version, 2, 'Registration and disconnection must each update the spoke vault once');
   assert.ok(github.grant && 'disconnectedBy' in github.grant);
-  const railway = await bao.readGrant();
-  assert.equal(railway.version, 3, 'Connect, disconnect, and reconnect must each write once');
-  assert.ok(railway.grant && 'kind' in railway.grant, 'The second workspace token remains in the local Vault');
   const vaultLogin = await fetch(origin(vaultPort) + '/v1/auth/approle/login', { method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ role_id: 'platfolio-launcher', secret_id: workerSecret }),

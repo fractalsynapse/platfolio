@@ -38,6 +38,8 @@ Start at **Team → Launch private workspace** or **Marketplace → Railway → 
 
 From **App → Environment → Configuration → Hosting**, choose Railway. Reuse the authorized project or connect from the same form. In a spoke configured for project-scoped OAuth, consent once to the selected project and show that Vault holds the reusable grant. When a workspace token is the configured method, show the broader scope before encrypted save. Preview the supported target, image digest, services, domain, and volume changes. Verify the running images and health. **Domains** attaches a reviewed hostname to the Railway service. **Lifecycle** shows the eligible volume, scoped backup evidence, and recovery targets. For restore, review the exact checkpoint and destination before applying, then verify the restored data and workload separately. Only offer backup and restore when the grant and target support those operations. [Hosting and recovery mockups](../design/mockups/README.md#railway-spoke-hosting-and-recovery)
 
+For the proposed workspace-token flow, the owner pastes the token and confirms the verified Railway workspace name before the worker saves it. This uses the existing connection page from Connections or app hosting setup. The replacement review uses the current verified workspace ID and preserves the existing grant if the new token fails verification. [Railway workspace token discovery draft](../design-index.md#railway-workspace-token-discovery-draft)
+
 ## GitHub
 
 ### Import source, build, and use GHCR

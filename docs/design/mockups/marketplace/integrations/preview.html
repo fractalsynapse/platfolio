@@ -19,6 +19,29 @@
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
+  <aside id="railway-token-review" class="context" aria-label="Railway token design review" hidden>
+    <div class="wrap stack">
+      <div class="actions">
+        <a class="button secondary" href="#review-railway-token/public/catalog">Public home</a>
+        <a class="button secondary" href="#review-railway-token/spoke/catalog">Workspace home</a>
+        <a class="button primary" href="#review-railway-token/spoke/railway-token?event=token">Railway workspace token</a>
+      </div>
+      <details>
+        <summary>Screen index and sample tokens</summary>
+        <nav class="actions" aria-label="Review screens">
+          <a href="#review-railway-token/spoke/railway-token?event=token">Token entry</a>
+          <a href="#review-railway-token/spoke/railway-token?event=confirm">Confirm workspace</a>
+          <a href="#review-railway-token/spoke/railway-token?event=wrong-type">Wrong token type</a>
+          <a href="#review-railway-token/spoke/railway-token?event=connected">Verified connection</a>
+          <a href="#review-railway-token/spoke/railway-token?event=replace">Replace token</a>
+          <a href="#review-railway-token/spoke/railway-token?event=wrong-workspace">Wrong workspace</a>
+          <a href="#review-railway-token/spoke/railway-token?event=confirm-replacement">Confirm replacement</a>
+          <a href="#review-railway-token/spoke/journey/railway-hosting?event=authorize">From app setup</a>
+        </nav>
+        <p>Use <code>workspace-demo</code> to check a sample workspace token. Use <code>wrong-workspace-demo</code> to test rejection during replacement. Use these sample values only.</p>
+      </details>
+    </div>
+  </aside>
   <div id="app"></div>
   <noscript>Enable JavaScript to use the interactive mockup.</noscript>
 </body>

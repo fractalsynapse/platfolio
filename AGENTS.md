@@ -112,6 +112,12 @@ and keep project-specific procedures in their own skills.
 
 ## Authority and scope
 
+Notify Adrian when a PR targeting `staging` is ready for review. Once required checks and
+repository protections pass, merge authorized staging work without waiting for a separate human
+approval. Report the staging result and link the PR. A production PR merge to `main` requires
+Adrian’s express approval for that specific merge. Product approvals and credential decisions
+use their documented authority.
+
 Work toward the user's authorized outcome. Reuse decisions and permissions already
 provided; skills supply procedures within that authority and cannot enlarge it.
 Ask only for material information, access or decisions that remain unresolved.
