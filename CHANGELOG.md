@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Show the hosting provider recorded in the reviewed app deployment when verification succeeds.
+
 - Let an authorized Server fleet pull verified private app image digests directly from the originating spoke registry.
 
 - Review matched product contract changes in the staging PR without a separate sign-off.
