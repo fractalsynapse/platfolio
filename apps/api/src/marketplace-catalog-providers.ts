@@ -1,6 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { Client } from 'pg';
 import { z } from 'zod';
+import type { MiddlewareHandler } from 'hono';
+import { bodyLimit } from 'hono/body-limit';
 import type { KernelContext } from '@platfolio/kernel';
 import { integrationScopeKey, type IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
 import type { MarketplaceCatalogContext, MarketplaceCatalogProvider } from '../../../packages/contracts/src/marketplace-catalog-provider.ts';
@@ -13,6 +15,22 @@ import { productProblem } from './product-problem.ts';
 const scope = { kind: 'workspace' } as const;
 const packageScope = '@platfolio/';
 const settingsSchema = z.record(marketplaceCatalogId, z.record(z.string(), z.string()));
+
+const limitCatalogBody = bodyLimit({ maxSize: 8_388_608, onError: () => productProblem(400) });
+
+export const catalogRequestBody: MiddlewareHandler = (context, next) => {
+  const incoming = context.req.raw;
+  const { headers, body } = incoming;
+  if (body && (!headers.has('content-length') || headers.has('transfer-encoding'))) {
+    // The Node adapter exposes a lazy Request wrapper. Hono's limiter rebuilds
+    // requests with no declared length and needs a native Request in that path.
+    context.req.raw = new Request(incoming.url, {
+      method: incoming.method, headers, body, signal: incoming.signal, duplex: 'half',
+    });
+  }
+  return limitCatalogBody(context, next);
+};
+
 
 export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string, connectionString?: string, stagingRaw?: string) {
   const configured = settingsSchema.parse(raw ? JSON.parse(raw) as unknown : {});
