@@ -52,7 +52,7 @@ test('a Compose app with an existing private image saves a browser-readable Serv
     } } });
   assert.equal(saved.status, 'saved');
   const review = deploymentReviews(store, api, installationId, async () => ({
-    id: 'server', integrationId: 'server', status: 'verified', label: 'Server fleet', allowedResources: ['fleet'],
+    id: 'server', integrationId: 'server', teamId, status: 'verified', label: 'Server fleet', allowedResources: ['fleet'],
   }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (_target, plan) => {
     const source = fleetRecipeFor({ ...scope, teamId }, plan);
     assert.ok(source);
