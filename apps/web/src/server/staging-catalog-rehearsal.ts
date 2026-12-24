@@ -1,5 +1,4 @@
 import type { components } from '@platfolio/api-contract/product-types';
-import { stagingCatalogNamespace } from '../../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { productApiOrigin } from './product.ts';
 
 type Submission = components['schemas']['IntegrationSubmission'];
@@ -7,8 +6,9 @@ type Submission = components['schemas']['IntegrationSubmission'];
 export function stagingCatalogRehearsalTarget(enabled: boolean, submission: Submission | undefined) {
   const candidate = submission?.candidate;
   if (!enabled || submission?.status !== 'admitted' || !candidate) return;
-  const catalog = stagingCatalogNamespace(candidate.receiptId);
-  if (catalog && submission.package === '@platfolio/' + catalog &&
+  const catalog = /^@platfolio\/([a-z][a-z0-9-]{0,62})$/.exec(submission.package)?.[1];
+  const receipt = 'catalog-' + catalog + '-' + candidate.buildRunId + '-' + candidate.buildAttempt;
+  if (catalog && candidate.receiptId === receipt &&
       /^[a-z0-9][a-z0-9._~-]{0,159}$/i.test(candidate.teamId)) {
     return '/api/v2/staging/marketplace/catalogs/' + catalog + '/teams/' + candidate.teamId + '/';
   }
