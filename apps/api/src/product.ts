@@ -1,5 +1,7 @@
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
+import { fleetRegistryCheckPath, fleetRegistryToken } from '../../../packages/contracts/src/fleet-registry-pull.ts';
+import { matchesWorkerCredential } from '@platfolio/kernel';
 import { bindDelegatedFleetInputs } from './delegated-fleet-inputs.ts';
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindSharedFleetApps } from './shared-fleet-apps.ts';
@@ -197,6 +199,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan) : undefined;
         if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
           message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
+        if (selected && 'blocker' in selected) return selected;
         if (!appBucketInputs(plan).length) return selected ?? { evidence: {} };
         if (plan.provider === 'railway') {
           const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
@@ -280,7 +283,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       } : undefined;
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, async images => {
+            const response = await worker?.call('registry-fleet-verify', { images });
+            const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
+            const url = typeof value === 'string' && URL.parse(value);
+            return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
+          }) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
@@ -514,6 +522,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const fleetDelegationRelay = marketplaceBridgeKey && runnerSigningKey && integrationRuntime && installation.role === 'hub'
         ? bindSharedFleetDelegationRelay(contract, context, integrationRuntime, id, apiOrigin, marketplaceBridgeKey,
           configureServerRunnerKey(runnerSigningKey)) : [];
+
+      let delegatedRegistryCheck: ReturnType<typeof bindDelegatedFleetInputs>['authorizeRegistry'] | undefined;
       const sharedFleetBridge = (() => {
         if (!runnerSigningKey || !integrationRuntime) return [];
         try {
@@ -545,8 +555,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           } : undefined;
           const broker = customer && delegatedApps && seal
             ? bindDelegatedFleetInputs(contract, context, integrationRuntime, id, customer.teamId, apiOrigin, delegatedApps, seal) : undefined;
+          delegatedRegistryCheck = broker?.authorizeRegistry;
           return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            seal, Date.now, broker, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
+            seal, Date.now, broker?.resolve, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];
@@ -702,6 +713,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         apiOrigin, issuer: config.issuer, allowedOrigins: config.cors?.allowedOrigins ?? [], verifier, context,
       });
       const app = new Hono();
+      if (delegatedRegistryCheck && customer) app.post(fleetRegistryCheckPath, async ({ req }) => {
+        if (!matchesWorkerCredential(req.header('authorization'), customer.workerKey)) return new Response(null, { status: 404 });
+        const length = req.header('content-length');
+        if (length !== '43') return new Response(null, { status: 404 });
+        const token = fleetRegistryToken.safeParse(await req.text());
+        const pins = token.success && await delegatedRegistryCheck?.(token.data);
+        return pins ? Response.json(pins, { headers: { 'Cache-Control': 'no-store' } }) : new Response(null, { status: 404 });
+      });
+
       const webSessions = webSessionGateway(env, has('domain-sign-in'));
       if (webSessions) app.route(webSessionPath, webSessions.app);
       const session = sessionReader(contract, context, id);
@@ -779,7 +799,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         : productListener;
       const internalSetupPaths = (serverOwnerSetup || []).map(({ path }) => path)
         .filter(path => path.startsWith('/internal/server-owner-setup/'));
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...internalSetupPaths, ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...internalSetupPaths, ...(delegatedApps ? [fleetRegistryCheckPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();

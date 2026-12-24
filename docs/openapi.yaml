@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.59
+  version: 0.1.60
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5702,6 +5702,10 @@ paths:
         A reviewed Server hosting change resolves the current shared fleet grant for the exact spoke team, app
         and environment. Use the fleet executor on apply. Accept SSH-backed deployments only for existing-state
         readback, reconciliation and reviewed adoption during transition.
+        For a private spoke registry image, confirm the exact repository and digest in the spoke's retained
+        inventory and select eligible runners that support the app execution profile. Show the exact pins
+        or a sanitized first blocker. Preview issues no pull credential. A completed apply includes verified
+        image and route readback from the authorized placement.
       tags: [ Deployments ]
       description: Resolve effective provider, original Compose or release pin, public exposure, inputs, and
         dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged
@@ -7431,6 +7435,8 @@ paths:
         Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round.
         Offer creation carries the signed local apply receipt and the exact reviewed placement and recipe. Verify the
         receipt using the accepted consumer installation key. Intersect reviewed candidates with current owner eligibility.
+        For a negotiated app execution profile, bind the exact fleet and consumer integration bundle digests to the placement.
+        Verify both releases and the observed runner support for that profile before accepting a private-image lease.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -7692,7 +7698,7 @@ paths:
   /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/inputs:
     post:
       operationId: resolveSharedServerFleetInputs
-      summary: Resolve and seal only the reviewed workload inputs
+      summary: Resolve only the reviewed workload inputs and private image pulls
       description: >-
         Bind the request to the acknowledged runner lease, operation, approved recipe digest, and exact input references.
         Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host
@@ -7701,6 +7707,14 @@ paths:
         For delegated workloads the runner connects directly to the originating spoke over authorized HTTPS. The spoke
         verifies its stored local approval, the current delegation and the fleet-signed runner identity before reading
         its Vault. The fleet issuer never forwards a Vault request to the originating spoke.
+        When the reviewed recipe declares private registry services, the spoke also resolves the exact pinned images
+        from its own verified registry. Mint a separate read-only grant scoped to those repositories, image digests,
+        and their verified OCI descriptor graphs. Check the stored approval, active delegation and acknowledged lease
+        at issue and on each registry read. Use the same runner proof and ephemeral recipient key with a separate
+        authenticated payload purpose for registry authorization. The runner can request pulls even when there are
+        no application input references. Reject substituted services, digests, origins and runners. Expire access at the
+        earlier of the lease expiry and ten minutes from issue. Revalidate authority on replay. Grant issuance and
+        registry reads remain machine-only and direct between the originating spoke and the assigned runner.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -14019,6 +14033,11 @@ components:
       properties:
         descriptorDigest: { $ref: "#/components/schemas/Digest" }
         publisherKeyId: { $ref: "#/components/schemas/Id" }
+        appExecutionProfiles:
+          type: array
+          maxItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         workspaceFeatures:
           type: array
           maxItems: 2
@@ -15029,7 +15048,15 @@ components:
         nativeDescriptorDigest: { $ref: "#/components/schemas/Digest" }
         proxyDigest: { $ref: "#/components/schemas/Digest" }
         protocol: { $ref: "#/components/schemas/Id" }
-      description: Immutable admitted release evidence for the fleet. Resolve the executable runner and exact proxy image from the verified native descriptor.
+      description: Immutable admitted release evidence for the fleet. Keep the signed runner update wire format stable.
+    ServerFleetAppExecutionProfile:
+      type: string
+      const: server-app-private-registry-v1
+      description: >-
+        Digest-pinned app recipe with placement-scoped registry reads from the originating spoke. An admitted consumer
+        adapter and fleet release can use different bundle digests when they both support this exact profile.
+        The approved placement separately pins each bundle. A legacy release without an advertised profile keeps
+        existing exact-bundle matching and has no private-registry capability.
     SharedServerFleet:
       type: object
       additionalProperties: false
@@ -15387,6 +15414,15 @@ components:
         fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        appExecutionProfiles:
+          type: array
+          maxItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
+          description: Profiles supported by the exact admitted fleet release and its eligible verified runners.
+        appIngressDomain:
+          $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
+          description: Verified shared private suffix for exposed app routes.
         candidates: { $ref: "#/components/schemas/ServerFabricPlacementPlan/properties/candidates" }
       description: Eligible opaque runner IDs and their observed capacity at one fleet revision. Omit identifying GPU fields and private host detail.
     DelegatedServerFleetOfferSubmission:
@@ -15460,7 +15496,8 @@ components:
               type: string
               maxLength: 16384
               x-payload-schema: '#/components/schemas/DelegatedServerFleetInputAuthorityClaims'
-          description: Present for delegated app inputs. Resolve the exact HTTPS broker from the accepted consumer installation and live lease.
+          description: Present for delegated app inputs or private image pulls. Resolve the exact HTTPS broker from the accepted consumer installation and live lease.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
       description: The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy.
     SharedServerFleetRecipe:
       type: object
@@ -15482,6 +15519,10 @@ components:
         appId: { $ref: "#/components/schemas/Id" }
         environment: { $ref: "#/components/schemas/Slug" }
         releaseId: { $ref: "#/components/schemas/Id" }
+        appIngressDomain:
+          $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
+          description: The verified shared fleet ingress suffix bound into this reviewed application recipe.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
         services:
           type: array
           minItems: 1
@@ -15526,8 +15567,18 @@ components:
               variable: { type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }
       description: >-
         Allow only the reviewed digest-pinned services, literal settings, local volumes and private ingress targets.
-        A runner generates Compose from this data. The recipe cannot enable host mounts, arbitrary Docker options,
-        registry authentication, or credential values. The app identity and named volumes remain stable across successors.
+        A runner generates Compose from this data. Private registry services name only services pinned to images
+        verified in the originating spoke’s managed registry. The corresponding placement must select the app
+        execution profile. Image origins and pulls are derived from those immutable service pins. Keep registry
+        authorization, credentials, host mounts and arbitrary Docker options outside the recipe. The app identity
+        and named volumes remain stable across successors.
+    SharedServerPrivateRegistryServices:
+      type: array
+      minItems: 1
+      maxItems: 100
+      uniqueItems: true
+      items: { $ref: "#/components/schemas/Slug" }
+      description: The exact set of reviewed service names requiring a pull from the originating spoke’s managed registry.
     SharedServerFleetInputRequest:
       type: object
       additionalProperties: false
@@ -15536,7 +15587,11 @@ components:
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
         ephemeralPublicKey: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
         inputRefs: { $ref: "#/components/schemas/ContributionNames" }
-      description: An X25519 public key generated for this placement attempt and signed into the runner’s request proof. The work plan determines the allowed reference and service mapping.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
+      description: >-
+        An X25519 public key generated for this placement attempt and signed into the runner’s request proof.
+        Match both requested sets to the exact reviewed recipe. An empty inputRefs is valid for an image-only request.
+        The caller cannot specify a registry origin, repository, image tag, or digest.
     SharedServerFleetInputEnvelope:
       type: object
       additionalProperties: false
@@ -15550,7 +15605,20 @@ components:
           type: string
           maxLength: 262144
           description: Authenticated sealed input values with the originating scope, lease assignment ID, recipient key and exact recipe digest in the authenticated transcript.
-      description: Only the runner that generated the input key can open the payload. Retain no decrypted payload in the runner journal, fleet control plane, proxy, or logs.
+        sealedRegistryPulls:
+          type: string
+          minLength: 1
+          maxLength: 262144
+          description: >-
+            Present only for an authorized private image request. Seal the originating registry origin, exact service
+            pins, and a short-lived pull credential to the assigned runner with a registry-specific payload purpose.
+            Bind the opaque payload to the consumer team, operation, placement, assignment, runner binding, expiry
+            and recipe digest. The registry allows HEAD and GET for the exact manifest digests and their verified
+            descriptor graphs in the named repositories. Deny tag resolution, listing, writes and sibling blobs.
+      description: >-
+        Only the runner that generated the recipient key can open the payloads. Keep the pull grant in transient
+        runner-local storage for verified pulls and revoke it at completion or loss of assignment. Keep it out of
+        container inputs, recipes, retained Docker configuration, the runner journal, hub, proxy and logs.
     SharedServerFleetWorkload:
       type: object
       additionalProperties: false
@@ -15814,7 +15882,13 @@ components:
         policy: { const: first_eligible }
         resources: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
-        integrationDigest: { $ref: "#/components/schemas/Digest" }
+        integrationDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Exact fleet-owner integration bundle digest.
+        consumerIntegrationDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Exact active spoke integration bundle digest when an app execution profile is selected.
+        appExecutionProfile: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         serviceNames: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: "#/components/schemas/Slug" } }
         candidates:
           type: array
@@ -15829,7 +15903,15 @@ components:
               state: { type: string, enum: [ eligible, excluded ] }
               capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
               blocker: { $ref: "#/components/schemas/Issue" }
-      description: Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden eligibility without a new approved review.
+      allOf:
+        - if: { required: [ appExecutionProfile ] }
+          then: { required: [ consumerIntegrationDigest ] }
+        - if: { required: [ consumerIntegrationDigest ] }
+          then: { required: [ appExecutionProfile ] }
+      description: >-
+        Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden
+        eligibility without a new approved review. A change to either recorded activation or its profile requires a
+        fresh review for new work. Reconcile started work against its original placement and digest.
     ServerFabricOffer:
       type: object
       additionalProperties: false

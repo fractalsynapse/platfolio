@@ -1,10 +1,12 @@
 import { verifyBuildImages } from '@platfolio/deployments/hosting/customer-build-images';
 import { customerRegistryStatus } from '@platfolio/deployments/artifacts/customer-registry-upstream';
+import { fleetRegistryImageAt } from '../../../../packages/contracts/src/fleet-registry-pull.ts';
+import { loadArtifactGraph } from '@platfolio/deployments/artifacts/marketplace-artifacts';
 import type { RegisterCommand } from '../commands.ts';
 import type { InstallationRuntime } from '../runtime.ts';
 
 type Dependencies = Pick<InstallationRuntime,
-  'marketplaceCopy' | 'marketplace' | 'registryReleaseStatus' | 'registryRetention' | 'registryBackend' | 'gatewayOrigin' | 'team' | 'retainedUser' | 'upstreamRegistry' | 'localGatewayHost' | 'gatewayPort' | 'registryCommands'>;
+  'registryFleetApi' | 'marketplaceCopy' | 'marketplace' | 'registryReleaseStatus' | 'registryRetention' | 'registryBackend' | 'gatewayOrigin' | 'team' | 'retainedUser' | 'upstreamRegistry' | 'localGatewayHost' | 'gatewayPort' | 'registryCommands'>;
 
 export function registerRegistry(on: RegisterCommand, dependencies: Dependencies) {
   const { marketplaceCopy, marketplace, registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, team, retainedUser, upstreamRegistry, localGatewayHost, gatewayPort, registryCommands } = dependencies;
@@ -22,6 +24,24 @@ export function registerRegistry(on: RegisterCommand, dependencies: Dependencies
     if (!registryBackend || !gatewayOrigin) { reply(503, null); return; }
     const verified = await verifyBuildImages(team!, registryBackend, gatewayOrigin, command.body).catch(() => undefined);
     reply(verified ? 200 : 409, verified ?? null);
+  });
+  on('registry-fleet-verify', async ({ body }, reply) => {
+    if (!gatewayOrigin || !registryBackend || !dependencies.registryFleetApi) return reply(503, null);
+    const headers = registryBackend.authorization ? new Headers({ authorization: registryBackend.authorization }) : undefined;
+    const verified = new Set<string>();
+    try {
+      for (const reference of body.images) {
+        const image = fleetRegistryImageAt(gatewayOrigin.origin, team, reference);
+        if (!image) return reply(422, null);
+        const key = image.repo + '@' + image.digest;
+        if (verified.has(key)) continue;
+        await loadArtifactGraph(registryBackend.origin, { ...image, tag: '' }, fetch, headers);
+        verified.add(key);
+      }
+      return reply(200, { origin: gatewayOrigin.origin });
+    } catch {
+      return reply(422, null);
+    }
   });
   on('registry-status', async (_command, reply) => {
     const mode = retainedUser ? 'existing' : 'included';

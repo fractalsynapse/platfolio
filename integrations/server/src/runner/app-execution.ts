@@ -121,7 +121,8 @@ export async function readActiveFleetApps(root: string) {
 
 /** Apply one verified app recipe inside the serial, host-owned engine. Input values are never journaled. */
 export async function executeFleetApp(root: string, lease: Lease, recipe: Recipe, values: Record<string, string>,
-  signal: AbortSignal, publishIngress?: PublishIngress, runDocker: Docker = dockerRun) {
+  signal: AbortSignal, publishIngress?: PublishIngress, runDocker: Docker = dockerRun,
+  pullPrivate?: (service: Recipe['services'][number]) => Promise<void>) {
   const subject = lease.subject;
   if (!placementPattern.test(lease.placementId) || lease.mode !== 'execute' || subject.kind !== 'app_environment' ||
       recipe.kind !== 'app_environment' || recipe.scope.installationRole !== 'spoke' || runnerDocumentDigest(recipe.scope) !== runnerDocumentDigest(lease.scope) ||
@@ -167,12 +168,24 @@ export async function executeFleetApp(root: string, lease: Lease, recipe: Recipe
     }
   }
   if (previous && !await readback(root, lease.placementId, previous, signal, runDocker)) throw new Error('Reconcile the existing deployment before writing');
+  const privateServices = new Set(recipe.privateRegistryServices);
+  if (privateServices.size) {
+    if (!pullPrivate || [...privateServices].some(name => !recipe.services.some(service => service.name === name))) {
+      throw new Error('The placement has no verified private image pull authorization');
+    }
+    for (const service of recipe.services) {
+      signal.throwIfAborted();
+      if (privateServices.has(service.name)) await pullPrivate(service);
+      else await runDocker(['image', 'pull', '--quiet', service.image], { signal });
+    }
+  }
   await jsonFile(release, composeRecipe(recipe));
-  const up = ['up', '--detach', '--no-build', '--pull', 'missing', '--wait', '--wait-timeout', '180', '--remove-orphans'];
+  const up = (record: AppRecord) => ['up', '--detach', '--no-build', '--pull',
+    record.recipe.privateRegistryServices?.length ? 'never' : 'missing', '--wait', '--wait-timeout', '180', '--remove-orphans'];
   let verified;
   try {
     signal.throwIfAborted();
-    await compose(set, up, env);
+    await compose(set, up(set), env);
     verified = await readback(root, lease.placementId, set, signal, runDocker);
     if (!verified) throw new Error('The approved app images and ingress did not verify after applying');
     signal.throwIfAborted();
@@ -182,7 +195,7 @@ export async function executeFleetApp(root: string, lease: Lease, recipe: Recipe
     return verified;
   } catch (error) {
     if (previous && !signal.aborted) {
-      await compose(previous, up, previousInputs);
+      await compose(previous, up(previous), previousInputs);
       const restored = await readback(root, lease.placementId, previous, signal, runDocker);
       if (!restored) throw new Error('The previous app deployment needs reconciliation');
       await publishIngress?.(previous.recipe, restored.ports);

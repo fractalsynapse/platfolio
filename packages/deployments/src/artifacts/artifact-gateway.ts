@@ -31,6 +31,7 @@ export function artifactRegistryListener(config: ArtifactConfig, now = Date.now)
 
 type RegistryAccess = { operation: 'push'; namespace: string } |
   { operation: 'pull'; namespace: string; images: readonly ArtifactImage[] } |
+  { operation: 'fleet-pull'; images: readonly Pick<ArtifactImage, 'repo' | 'digest'>[] } |
   { operation: 'ci'; repository: string; readOnly?: boolean } |
   { operation: 'intake'; image: ArtifactImage };
 
@@ -85,28 +86,36 @@ function registryListener(config: RegistryConfig, authorize: Authorize): Request
             transferEncoding: request.headers['transfer-encoding'] })) return registryError(response, 404, 'NAME_UNKNOWN');
       return proxy(request, response, backendRequest(url), kind === 'blobs' ? reference : undefined);
     }
+    const read = request.method === 'GET' || request.method === 'HEAD';
+    if (access.operation === 'fleet-pull') {
+      if (!read || !/^sha256:[a-f0-9]{64}$/.test(reference) || url.search) return registryError(response, 404, 'NAME_UNKNOWN');
+      for (const image of access.images) {
+        if (image.repo !== repo) continue;
+        const graph = await graphFor({ ...image, tag: '' });
+        if (graph[kind].has(reference)) {
+          const current = await authorize(request.headers.authorization);
+          if (current?.operation !== 'fleet-pull' ||
+              !current.images.some(pin => pin.repo === image.repo && pin.digest === image.digest)) {
+            return registryError(response, 401, 'UNAUTHORIZED');
+          }
+          return proxy(request, response, new URL(`/v2/${repo}/${kind}/${reference}`, config.backend));
+        }
+      }
+      return registryError(response, 404, 'NAME_UNKNOWN');
+    }
     if (!writableRepository.test(repo) && !(access.operation === 'pull' && (retainedUpstreamRepository.test(repo) || approvedRegistryRepository.test(repo)))) {
       return registryError(response, 404, 'NAME_UNKNOWN');
     }
     if (access.operation === 'ci' ? repo !== access.repository : !repo.startsWith(access.namespace + '/')) {
       return registryError(response, 404, 'NAME_UNKNOWN');
     }
-    const read = request.method === 'GET' || request.method === 'HEAD';
     if (access.operation === 'ci' && access.readOnly && !read) return registryError(response, 404, 'NAME_UNKNOWN');
     if (access.operation === 'pull') {
       const image = access.images.find((candidate) => candidate.repo === repo);
       if (!read || !image) return registryError(response, 404, 'NAME_UNKNOWN');
       const selected = kind === 'manifests' && reference === image.tag ? image.digest : reference;
       if (kind !== 'manifests' || selected !== image.digest) {
-        const key = repo + '@' + image.digest;
-        let graph = graphs.get(key);
-        if (!graph) {
-          if (graphs.size >= 128) graphs.delete(graphs.keys().next().value!);
-          graph = readArtifactGraph(config.backend, image, fetch, backendHeaders);
-          graphs.set(key, graph);
-          void graph.catch(() => { if (graphs.get(key) === graph) graphs.delete(key); });
-        }
-        if (!(await graph)[kind].has(selected)) return registryError(response, 404, kind === 'manifests' ? 'MANIFEST_UNKNOWN' : 'BLOB_UNKNOWN');
+        if (!(await graphFor(image))[kind].has(selected)) return registryError(response, 404, kind === 'manifests' ? 'MANIFEST_UNKNOWN' : 'BLOB_UNKNOWN');
       }
       return proxy(request, response, new URL(`/v2/${repo}/${kind}/${selected}`, config.backend), kind === 'blobs' ? selected : undefined);
     }
@@ -118,6 +127,17 @@ function registryListener(config: RegistryConfig, authorize: Authorize): Request
     // A client may hint at a cross-repository mount. Falling back to an upload keeps the publisher
     // credential confined to the one authorized release namespace.
     return proxy(request, response, backendRequest(url), read && kind === 'blobs' ? reference : undefined);
+  }
+
+  function graphFor(image: ArtifactImage) {
+    const key = image.repo + '@' + image.digest;
+    const cached = graphs.get(key);
+    if (cached) return cached;
+    if (graphs.size >= 128) graphs.delete(graphs.keys().next().value!);
+    const graph = readArtifactGraph(config.backend, image, fetch, backendHeaders);
+    graphs.set(key, graph);
+    void graph.catch(() => { if (graphs.get(key) === graph) graphs.delete(key); });
+    return graph;
   }
 
   function backendRequest(url: URL) {

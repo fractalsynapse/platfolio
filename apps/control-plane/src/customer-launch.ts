@@ -92,7 +92,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
               : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
               : action === 'hosting-app-backups' ? 120_000
               : action === 'hosting-secret-presence' ? 3500
-              : action === 'registry-verify-build' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000
+              : action === 'registry-verify-build' || action === 'registry-fleet-verify' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000
               : action === 'registry-check-public-image' ? 40_000
               : action === 'github-starter-inspect' || action === 'github-starter-publish' ? 180_000
               : action.startsWith('github-') ? 35_000

@@ -1,4 +1,6 @@
 import { createPrivateKey, randomUUID } from 'node:crypto';
+import { fleetRegistryImageAt, fleetRegistryProfile, fleetRegistryToken } from '../../../../packages/contracts/src/fleet-registry-pull.ts';
+import { pullFleetRegistryImage } from './registry-pull.ts';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { createServiceRelayKey, openServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { readFleetTransport, runnerDocumentDigest, runnerRawKey, verifyFabricAssignment, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
@@ -32,8 +34,8 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
   const call = fleetRunnerHttp(options.api, spec, binding, key);
   const sample = runnerCapacity('/var/lib', nvidiaRunnerGpus);
   const fence = new AbortController();
+  if (lease.subject.kind !== 'app_environment') throw new Error('A fleet app lease is required');
   const app = lease.subject;
-  if (app.kind !== 'app_environment') throw new Error('A fleet app lease is required');
   let current = lease;
   let signedAssignment = '';
   let sequence = 0;
@@ -78,7 +80,8 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
       }
     }, 25_000);
     const placement = () => ({ placementId: lease.placementId, signedAssignment });
-    const advertised = await call('getSharedServerFleetExecutionPlan', 'plan', undefined, undefined, placement()) as Model['SharedServerFleetExecutionPlan'];
+    const plan = () => call('getSharedServerFleetExecutionPlan', 'plan', undefined, undefined, placement()) as Promise<Model['SharedServerFleetExecutionPlan']>;
+    const advertised = await plan();
     if (advertised.placementId !== lease.placementId || advertised.servicePlanDigest !== lease.servicePlanDigest) {
       throw new Error('The approved execution plan does not match this lease');
     }
@@ -89,11 +92,25 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
         response.recipe.appId !== app.appId || response.recipe.environment !== app.environment ||
         runnerDocumentDigest(response.recipe.scope) !== runnerDocumentDigest(lease.scope)) throw new Error('The reviewed recipe was changed');
     const values: Record<string, string> = {};
-    if (response.recipe.inputs.length) {
+    const privateServices = response.recipe.privateRegistryServices ?? [];
+    const privateImages = response.recipe.services.filter(service => privateServices.includes(service.name))
+      .map(({ name, image }) => ({ name, image }));
+    if (privateImages.length !== privateServices.length ||
+      runnerDocumentDigest((advertised.privateRegistryServices ?? []).toSorted()) !== runnerDocumentDigest(privateServices.toSorted())) {
+      throw new Error('The private images do not match this placement');
+    }
+    let registryGrant: { origin: string; credential: string; expiresAt: string } | undefined;
+    async function resolveInputsAndPulls(execution: Model['SharedServerFleetExecutionPlan']) {
+      fence.signal.throwIfAborted();
+      if (execution.placementId !== lease.placementId || execution.servicePlanDigest !== lease.servicePlanDigest) {
+        throw new Error('The approved execution plan does not match this lease');
+      }
       const recipient = await createServiceRelayKey();
       const input = { servicePlanDigest: response.servicePlanDigest, ephemeralPublicKey: recipient.public.publicKey,
-        inputRefs: response.recipe.inputs.map(input => input.ref) };
-      const broker = advertised.inputBroker;
+        inputRefs: response.recipe.inputs.map(input => input.ref),
+        ...(privateServices.length ? { privateRegistryServices: privateServices } : {}) };
+      const broker = execution.inputBroker;
+      if (privateServices.length && !broker) throw new Error('The originating spoke registry broker is missing');
       let resolveInputs = call;
       let address = placement() as ReturnType<typeof placement> & { link?: string; authority?: string };
       if (broker) {
@@ -126,8 +143,41 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
         throw new Error('The sealed app inputs do not match this placement');
       }
       Object.assign(values, accepted.values);
+      if (privateServices.length) {
+        const grant = envelope.sealedRegistryPulls && await openServiceBindingCredential(envelope.sealedRegistryPulls, recipient);
+        const binding = grant as { purpose?: string; origin?: string; credential?: string; images?: unknown;
+          installationId?: string; teamId?: string; appId?: string; environment?: string; operationId?: string;
+          placementId?: string; assignmentId?: string; runnerId?: string; bindingRevision?: number; servicePlanDigest?: string; expiresAt?: string } | undefined;
+        const origin = binding?.origin && URL.parse(binding.origin);
+        if (!binding || binding.purpose !== fleetRegistryProfile || !origin || origin.protocol !== 'https:' ||
+            origin.origin !== binding.origin || !binding.credential || !fleetRegistryToken.safeParse(binding.credential).success ||
+            binding.teamId !== lease.scope.teamId || binding.installationId !== lease.scope.installationId ||
+            binding.appId !== app.appId || binding.environment !== app.environment || binding.runnerId !== lease.runnerId ||
+            binding.bindingRevision !== lease.bindingRevision || binding.assignmentId !== lease.id || binding.placementId !== lease.placementId ||
+            binding.operationId !== lease.operationId || binding.servicePlanDigest !== lease.servicePlanDigest ||
+            binding.expiresAt !== envelope.expiresAt || Date.parse(binding.expiresAt) > Date.parse(current.expiresAt) ||
+            runnerDocumentDigest(binding.images) !== runnerDocumentDigest(privateImages) ||
+            privateImages.some(service => !fleetRegistryImageAt(origin.origin, lease.scope.teamId, service.image))) {
+          throw new Error('The sealed registry credential does not match this placement');
+        }
+        registryGrant = { origin: origin.origin, credential: binding.credential, expiresAt: binding.expiresAt };
+      }
     }
-    const result = await executeFleetApp(options.root, current, response.recipe, values, fence.signal, options.applyIngress);
+    if (response.recipe.inputs.length || privateServices.length) await resolveInputsAndPulls(advertised);
+    const pullPrivate = privateServices.length ? async (service: Model['SharedServerFleetAppRecipe']['services'][number]) => {
+      const pull = () => {
+        if (!registryGrant) throw new Error('The scoped private registry credential is unavailable');
+        return pullFleetRegistryImage(service.image, { ...registryGrant, teamId: lease.scope.teamId }, fence.signal);
+      };
+      if (!registryGrant || Date.parse(registryGrant.expiresAt) <= Date.now()) await resolveInputsAndPulls(await plan());
+      try { await pull(); }
+      catch {
+        fence.signal.throwIfAborted();
+        await resolveInputsAndPulls(await plan());
+        await pull();
+      }
+    } : undefined;
+    const result = await executeFleetApp(options.root, current, response.recipe, values, fence.signal, options.applyIngress, undefined, pullPrivate);
     clearInterval(timer);
     await renewal;
     fence.signal.throwIfAborted();

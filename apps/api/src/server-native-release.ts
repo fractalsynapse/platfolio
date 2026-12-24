@@ -41,6 +41,7 @@ export function publicNativeDistribution(manifest: RuntimeIntegrationManifest): 
   const distribution = manifest.platfolioIntegration.nativeDistribution;
   if (!distribution) return;
   return { descriptorDigest: runnerDocumentDigest(distribution), publisherKeyId: distribution.publisherKeyId,
+    ...(distribution.appExecutionProfiles ? { appExecutionProfiles: distribution.appExecutionProfiles } : {}),
     ...(distribution.workspaceFeatures ? { workspaceFeatures: distribution.workspaceFeatures } : {}),
     targets: distribution.targets.map(({ platform: target, launcherDigest, artifactDigest, protocol }) =>
       ({ target, launcherDigest, artifactDigest, protocol })) };

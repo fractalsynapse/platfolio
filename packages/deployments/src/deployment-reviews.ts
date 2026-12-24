@@ -111,6 +111,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (server) {
       changes.push(selected.placement ? 'Place the app on an eligible runner in the approved Server fleet.' :
         'Use Compose project ' + server.project + ' on the authorized Server connection.');
+      if (selected.placement?.appExecutionProfile) changes.push('Pull the reviewed private image digests using the assigned runner’s spoke registry grant.');
       if (server.ingress) changes.push('Verify HTTPS at ' + server.ingress.hostname + '.');
     }
     if (r2) changes.push('Attach the verified Cloudflare R2 bucket ' + r2.bucket + ' to ' + r2.service + ' using its Vault grant.');

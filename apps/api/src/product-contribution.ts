@@ -1,6 +1,7 @@
 import { approvedProductContribution, type ProductContract } from '@platfolio/api-contract/product';
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 
+const serverBeforePrivateRegistryPulls = 'sha256:ec7df976cb84cba7a8adb4ff7e1474051ccc8522b9f51f45cd0850d2a93c88ac';
 const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
 const serverBeforeStableInstallerFilenameDigest = 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033';
 const serverBeforeEnrolledDownloads = 'sha256:317be09b5ec6eb567d15e17bb114df284ed8cc5421aad74488d27eec7b4da804';
@@ -48,7 +49,8 @@ export function productContributionPolicy(contract: ProductContract) {
       : approved?.operationIds;
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
       (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater ||
-        acceptsServerBeforeSharedBootstrap || acceptsServerBeforeIdleSessions) &&
+        acceptsServerBeforeSharedBootstrap || acceptsServerBeforeIdleSessions ||
+        manifest.name === '@platfolio/server' && candidate.schemaDigest === serverBeforePrivateRegistryPulls) &&
       sameNames(candidate.operationIds, expectedOperations!) &&
       sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools) && sameNames(candidate.cliCommands ?? [], approved.cliCommands ?? []));
   };

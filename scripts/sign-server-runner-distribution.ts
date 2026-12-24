@@ -62,7 +62,7 @@ for (const { platform, file } of builds) {
 }
 const descriptor = serverNativeDistribution.parse({
   publisherKeyId: 'ed25519-' + runnerFingerprint(publicKey).slice('SHA256:'.length),
-  targets, workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'],
+  targets, appExecutionProfiles: ['server-app-private-registry-v1'], workspaceFeatures: ['attested_workspace_manifest', 'floating_workspace_ingress'],
   proxyImage: serverProxyImage,
 });
 await writeFile(join(output, 'server-native-distribution.json'), JSON.stringify(descriptor, null, 2) + '\n', { flag: 'wx' });

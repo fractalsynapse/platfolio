@@ -4,6 +4,7 @@ import { pluginProfileHeader } from '../../../packages/kernel/src/plugin-loader.
 import { CustomerHostingCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { installationWorkerReadiness } from '../../../packages/contracts/src/installation-runtime.ts';
 import { SharedIdentityWorkerError } from '@platfolio/deployments/hosting/customer-shared-identity';
+import { fleetRegistryCheckPath, fleetRegistryImages, fleetRegistryToken, fleetRegistryUser } from '../../../packages/contracts/src/fleet-registry-pull.ts';
 import { createRegistryGateway } from '@platfolio/deployments/artifacts/artifact-gateway';
 import { setupUnavailable, type installationCommands } from './commands.ts';
 import { spokeHosting, type InstallationRuntime } from './runtime.ts';
@@ -126,7 +127,22 @@ export function installationRegistry(runtime: InstallationRuntime): ExtensionDes
       const registry = createRegistryGateway({
         origin: gatewayOrigin.origin, backend: registryBackend.origin,
         ...(registryBackend.authorization ? { backendAuthorization: registryBackend.authorization } : {}),
-      }, registryKeys.authorize);
+      }, async authorization => {
+        const basic = authorization?.startsWith('Basic ') && authorization.length < 512
+          ? Buffer.from(authorization.slice(6), 'base64').toString('utf8') : '';
+        if (!basic.startsWith(fleetRegistryUser + ':')) return registryKeys.authorize(authorization);
+        const token = fleetRegistryToken.safeParse(basic.slice(fleetRegistryUser.length + 1));
+        const api = runtime.registryFleetApi && URL.parse(runtime.registryFleetApi);
+        if (!token.success || !api || api.origin !== runtime.registryFleetApi || !['http:', 'https:'].includes(api.protocol)) return;
+        const response = await fetch(new URL(fleetRegistryCheckPath, api.origin), {
+          method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
+          headers: { authorization: 'Bearer ' + runtime.workerKey, 'content-type': 'text/plain' },
+          body: token.data,
+        }).catch(() => undefined);
+        if (!response?.ok) { await response?.body?.cancel(); return; }
+        const images = fleetRegistryImages.safeParse(await response.json());
+        if (images.success) return { operation: 'fleet-pull', images: images.data };
+      });
       await new Promise<void>((ready, reject) => {
         registry.once('error', reject);
         registry.listen(gatewayPort, listenHost, () => {

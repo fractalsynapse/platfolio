@@ -278,6 +278,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),
+  command('registry-fleet-verify', z.strictObject({
+    images: z.array(z.string().min(1).max(768)).max(100),
+  })),
   command('registry-upstream-attach', RegistryUpstreamAttachSchema),
   command('registry-verify-build', SpokeBuildImagesSchema),
   command('registry-managed-keys', empty),

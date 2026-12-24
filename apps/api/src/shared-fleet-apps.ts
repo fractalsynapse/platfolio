@@ -51,7 +51,9 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         const { managed } = await ledger.read(teamId);
         const fleet = managed.sharedFleet;
         const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
-        if (grant) return delegated?.review(grant, target, plan, pin.bundleDigest, pin.revision);
+        if (grant && (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp) {
+          return delegated?.review(grant, target, plan, pin.bundleDigest, pin.revision);
+        }
         if (!fleet || fleet.id !== target.workspaceId || fleet.activationRevision !== pin.revision) return;
         return (binding as { fleet?: AppFleet }).fleet?.reviewFleetApp?.(fleet, managed, target, plan, pin.bundleDigest, pin.revision, Date.now());
       });
@@ -68,7 +70,9 @@ export function bindSharedFleetApps(context: KernelContext, runtime: ReturnType<
         const grant = delegated?.grants(managed).find(row => row.fleet === target.workspaceId);
         if (delegated && grant) {
           if (mode === 'observe') return delegated.observe(grant, plan, reviewed?.id, probe);
-          if (!review || reviewed?.serverFabricPlacement?.integrationDigest !== pin.bundleDigest) return;
+          const placement = reviewed?.serverFabricPlacement;
+          if (!review || (placement?.consumerIntegrationDigest ?? placement?.integrationDigest) !== pin.bundleDigest ||
+              placement?.appExecutionProfile && review.appIntegrations?.server?.vaultRevision !== pin.revision + ':0') return;
           if (mode === 'rollback-check') return review.rollbackTargetId ? true as const : undefined;
           return await delegated.submit(grant, target, review, mode === 'rollback') ? 'pending' as const : undefined;
         }
