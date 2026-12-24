@@ -186,6 +186,9 @@ export function admissibleIntegration(role: IntegrationRevision['installationRol
   const { name, platfolioIntegration } = release.evidence.manifest;
   const candidate = release.candidate;
   if (candidate && (!candidateAdmitted || role !== 'hub' || scope.kind !== 'team' || scope.teamId !== candidate.teamId)) return false;
+  if (platfolioIntegration.marketplaceCatalog) {
+    return !candidate && role === 'hub' && scope.kind === 'workspace' && publication?.placement === 'hub_and_spokes';
+  }
   return (role === 'hub'
     ? scope.kind === 'team' && name.startsWith('@platfolio/') && (candidateAdmitted && candidate || publication?.placement === 'hub_and_spokes')
     : scope.kind !== 'team') &&

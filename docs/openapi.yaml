@@ -3661,7 +3661,7 @@ paths:
       summary: Read spoke-wide integration defaults
       tags:
         - Integrations
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy:
@@ -3707,7 +3707,7 @@ paths:
         Delegated activation requires release compatibility at the fleet and changes no native host packages.
       tags:
         - Integrations
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy:
@@ -8788,6 +8788,55 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /marketplace/catalogs:
+    get:
+      operationId: listMarketplaceCatalogs
+      summary: List the marketplace catalogs active on the hub
+      tags: [ Catalog ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: catalog:read, effect: read }
+      responses:
+        "200":
+          description: Catalog directory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceCatalogDirectory" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /marketplace/catalogs/{catalogId}/read:
+    get:
+      operationId: readMarketplaceCatalog
+      summary: Read a page, a listing, or an exact release from an active catalog
+      tags: [ Catalog ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: catalog:read, effect: read }
+      parameters:
+        - in: path
+          name: catalogId
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: listingId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: releaseId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: q
+          schema: { type: string, minLength: 1, maxLength: 140 }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Catalog-defined public record or page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceCatalogRead" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Hidden" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /platforms:
     get:
@@ -20202,6 +20251,24 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/RestorePoint" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    MarketplaceCatalogDirectory:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, kind, title ]
+            properties:
+              id: { $ref: "#/components/schemas/Slug" }
+              kind: { $ref: "#/components/schemas/Slug" }
+              title: { type: string, minLength: 1, maxLength: 80 }
+    MarketplaceCatalogRead:
+      type: object
+      additionalProperties: true
     ListingPage:
       type: object
       additionalProperties: false

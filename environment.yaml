@@ -1405,6 +1405,18 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Staging hub identity, build attestation policy, allowed teams and native publisher for the private candidate lane."
+  - name: PLATFOLIO_CATALOG_INTEGRATION_SETTINGS
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "JSON object keyed by catalog package namespace. Each provider receives only its own declared settings."
+  - name: PLATFOLIO_CATALOG_INTEGRATION_SIGNERS
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Reviewed catalog package identities mapped to exact repository, workflow and tag prefix."
   - name: PLATFOLIO_STAGING_CANDIDATE_TEAM
     kind: value
     secret: false

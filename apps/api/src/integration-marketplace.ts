@@ -428,10 +428,24 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     teamPlan(String(path.teamId), operator.person.id, body as Preview, headers.get('Idempotency-Key')!));
   const defaultPlan = bindProtectedOperation(contract, context, 'planWorkspaceIntegrationDefault', ({ body, operator, headers }: OperatorInput) =>
     (async () => {
-      if (!options.workspaceTeam || !await admin(operator)) return { status: 403 };
+      if (!await admin(operator)) return { status: 403 };
       const input = body as Preview;
       if (input.platformId) return { status: 422 };
-      return preview(workspaceScope, options.workspaceTeam, operator.person.id, input, headers.get('Idempotency-Key')!);
+      let teamId = options.workspaceTeam;
+      if (role === 'hub') {
+        const current = await state.current(workspaceScope, input.package);
+        const releaseId = input.action === 'disable' ? current?.releaseId : input.releaseId ??
+          (input.action === 'rollback' ? current?.previousReleaseId : undefined);
+        const release = releaseId ? await state.publication(releaseId) : undefined;
+        if (input.action === 'disable' && current) {
+          teamId = (await store.readWorkspaceReview(current.changeId, current.actorId))?.teamId;
+        }
+        if (release?.evidence.manifest.platfolioIntegration.marketplaceCatalog && release.evidence.manifest.name === input.package) {
+          teamId = release.publisher;
+        }
+      }
+      if (!teamId) return { status: 404 };
+      return preview(workspaceScope, teamId, operator.person.id, input, headers.get('Idempotency-Key')!);
     })());
 
   async function operation(review: IntegrationReview, revision: IntegrationRevision): Promise<Schemas['Operation']> {
@@ -581,7 +595,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           : { status: 409, reason: 'The integration revision or release changed' };
         row = result.revision;
       }
-      if (options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
+      if (!(row.installationRole === 'hub' && row.scope.kind === 'workspace') &&
+          options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
         return { status: 503, reason: 'Retry this approved change to finish assigning the enabled release to its consumers.' };
       }
       const body = await operation(review, row);

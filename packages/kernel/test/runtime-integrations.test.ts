@@ -83,6 +83,49 @@ test('approved versions resolve independently per hub team and community and wit
   await store.close();
 });
 
+test('a catalog provider receives its installation settings only through an approved hub pin', async () => {
+  const store = new MemoryStore();
+  const state = store.runtimeIntegrations;
+  const name = '@platfolio/catalog-fixture';
+  const manifest = runtimeIntegrationManifest.parse({
+    name, version: '1.0.0', platfolioIntegration: {
+      format: 1, entry: './index.mjs', sdk: '1.0.0',
+      capabilities: [{ name: 'marketplace-catalog', targets: [{ role: 'hub', process: 'api' }],
+        permissions: [{ operation: 'serve-catalog', resource: 'catalog', access: 'execute' }] }],
+      marketplaceCatalog: { kind: 'fixture', title: 'Catalog fixture' },
+      settings: { subject: 'string' },
+    },
+  });
+  assert.equal(runtimeIntegrationManifest.safeParse({ ...manifest, name: 'community-fixture' }).success, false);
+  const plugin = Buffer.from(`export default ({settings}) => ({
+    'marketplace-catalog': { handle: () => Promise.resolve(new Response(settings.subject)) },
+  });`);
+  const tarball = Buffer.from('catalog fixture');
+  const release = await state.retain({ bundle: plugin, tarball, evidence: { manifest,
+    integrity: 'sha512-' + createHash('sha512').update(tarball).digest('base64'), bundleDigest: digest(plugin), tarballDigest: digest(tarball) } });
+  await approve(state, release, true);
+  const scope = { kind: 'workspace' } as const;
+  const change = { scope, package: name, releaseId: release.id, actorId, action: 'enable',
+    installationRole: 'hub', expectedRevision: 0, changeId: randomUUID() } satisfies IntegrationSwitch;
+  const driver = cordisIntegrationDriver(item => item.name === name ? { installationId: 'fixture', settings: { subject: 'first' } } : undefined);
+  const runtime = runtimeIntegrations(state, { trusted: { api: driver }, sandbox: {} }, assert.fail);
+  try {
+    assert.equal(await cordisIntegrationDriver().available({ bundle: plugin, tarball, evidence: release.evidence }), false);
+    assert.equal((await runtime.change({ ...change, scope: { kind: 'team', teamId: 'fixture-team' } })).kind, 'inadmissible');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async () => true), undefined);
+    assert.equal((await runtime.change(change)).kind, 'changed');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async binding => {
+      const { handle } = binding as { handle(): Promise<Response> };
+      return (await handle()).text();
+    }), 'first');
+    assert.equal((await runtime.change({ ...change, expectedRevision: 1, changeId: randomUUID(), action: 'disable' })).kind, 'changed');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async () => true), undefined);
+  } finally {
+    runtime.close();
+    await store.close();
+  }
+});
+
 test('Postgres persists immutable artifacts, reviews and scoped revisions', { skip: !process.env.PLATFOLIO_DB_URL }, async t => {
   const connectionString = process.env.PLATFOLIO_DB_URL!;
   const schema = 'integration_fixture_' + randomUUID().replaceAll('-', '');
