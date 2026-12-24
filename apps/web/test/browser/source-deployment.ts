@@ -293,6 +293,7 @@ async function buildAndDeploy(page: Page, draft: string, run: 'staging' | 'produ
   await expect(page.getByText(digest, { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Approve and deploy' }).click();
   await expectHeading('Deployment verified', 45_000);
+  await expect(page.getByText(`Railway reported the reviewed images running in ${environment}.`, { exact: true })).toBeVisible();
   await expect(page.getByRole('list', { name: 'Deployment verification' })).toContainText(digest);
   await page.getByRole('link', { name: 'View deployment evidence' }).click();
   if (run === 'staging') {
