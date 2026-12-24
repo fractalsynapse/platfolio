@@ -1,10 +1,11 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { RetainedCatalogReleaseSchema } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
 import { approvedArtifactCoordinates, approvedArtifactNamespace, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { promoteIntakeImage } from '../../../packages/deployments/src/artifacts/artifact-transfer.ts';
-import { artifactNamespace, readArtifactGraph, type ArtifactConfig } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
+import { artifactNamespace, issueArtifactGrant, readArtifactGraph, type ArtifactConfig } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { verifyMarketplaceExtension, type MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import { bindPublicReader, platformCatalogReaders, platformCatalogOperations, type PlatformCatalogOperation } from './public-operations.ts';
@@ -13,10 +14,12 @@ import { retainStagingPlatform } from './staging-platform-store.ts';
 import { productProblem } from './product-problem.ts';
 
 export const stagingPlatformBrowsePath = '/api/v2/bridge/extensions/staging-platforms/catalog';
+export const stagingPlatformIntakePath = '/api/v2/staging/platforms/intake';
 const candidateSchema = z.strictObject({
   apiOrigin: z.url(),
   spokeId: z.uuid(),
   release: RetainedCatalogReleaseSchema,
+  intakeKeyDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).refine(({ release }) => !release.visibility && release.descriptor.bundle?.offer === 'free' && release.platform.id.startsWith('platform-staging-') &&
   release.descriptor.installer === retainedPublicationInstaller);
 const browse = z.strictObject({
@@ -100,6 +103,26 @@ export function stagingPlatformReader(contract: ProductContract, context: Kernel
 
 function parseBrowse(raw: string): unknown {
   try { return JSON.parse(raw); } catch { return undefined; }
+}
+
+export function stagingPlatformIntake(raw: string, context: KernelContext, apiOrigin: string,
+  artifacts: ArtifactConfig | undefined, refresh: () => Promise<Preview | undefined>) {
+  const parsed = candidateSchema.safeParse(parseBrowse(raw));
+  if (!parsed.success || parsed.data.apiOrigin !== apiOrigin || !parsed.data.intakeKeyDigest || !artifacts?.r2) return [];
+  const { intakeKeyDigest, release, spokeId } = parsed.data;
+  const expected = Buffer.from(intakeKeyDigest, 'hex');
+  const namespace = artifactNamespace(release.platform.id, release.descriptor.version);
+  return (['POST', 'PUT'] as const).map(method => ({
+    method, path: stagingPlatformIntakePath,
+    async request(request: Request) {
+      const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1];
+      if (!key || !timingSafeEqual(createHash('sha256').update(key).digest(), expected) ||
+          !await context.store.readMarketplaceLinkRevision(release.platform.publisherTeamId, spokeId)) return productProblem(404);
+      if (method === 'PUT') return await refresh() ? new Response(null, { status: 204 }) :
+        productProblem(409, 'The exact staging image is not yet available.');
+      return Response.json(issueArtifactGrant(artifacts, namespace), { headers: { 'Cache-Control': 'no-store' } });
+    },
+  }));
 }
 
 export function isPlatformCatalogOperation(operation: string): operation is PlatformCatalogOperation {

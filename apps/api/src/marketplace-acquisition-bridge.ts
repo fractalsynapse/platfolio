@@ -12,7 +12,7 @@ type AcquisitionStore = Pick<Store, 'verifyMarketplaceCredential' | 'readMarketp
   'hasMarketplaceAcquisition' | 'getMarketplaceOrder' | 'acquireMarketplacePlatformRelease'>;
 
 export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { store }: { store: AcquisitionStore },
-  secret: string, origin: string, preview?: ReturnType<typeof loadStagingPlatform>) {
+  secret: string, origin: string, preview?: () => ReturnType<typeof loadStagingPlatform>) {
   const name = 'issueSpokeReceipt';
   const operation = contract.operations.get(name)!;
   const path = operationPath(contract.base, operation);
@@ -37,7 +37,7 @@ export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { st
         if (!await store.verifyMarketplaceCredential(grant.spokeId, grant.registryDigest)) return productProblem(404);
         let publication = (await store.readMarketplaceCatalogPublications()).find(({ releaseId }) => releaseId === input.releaseId);
         if (!publication) {
-          const scoped = await preview;
+          const scoped = await preview?.();
           if (scoped?.spokeId === grant.spokeId && scoped.teamId === grant.hubTeamId &&
               scoped.publication.releaseId === input.releaseId) publication = scoped.publication;
         }

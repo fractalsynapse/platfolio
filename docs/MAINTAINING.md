@@ -672,12 +672,15 @@ Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
 team, original source commit, Compose, environment inventory and service
 image pins. The bundle must be free and use the portable `retained-compose@1`
 installer. Review the setting and dispatch the staging hub workflow with
-`publish-workspace=false` to reserve the private draft. Use the normal scoped
-Platform upload grant to place the exact image in
-`releases/<listing>/<version>/<service>` in the staging hub registry. The
-same protected deployment verifies those bytes and retains the approved digest
-before it makes the staging candidate available. An already retained graph
-is reused on retry.
+`publish-workspace=false` to reserve the private draft. For an image that needs
+uploading, generate a random 32-byte base64url credential and add the hex SHA-256
+of its text to the candidate as `intakeKeyDigest`. Keep the credential with
+the release operator. Send it as a Bearer credential in a `POST` to
+`/api/v2/staging/platforms/intake` for the standard registry upload grant, then
+upload the exact image to `releases/<listing>/<version>/<service>`.
+Send `PUT` to the same endpoint to verify the retained image and activate the
+private draft. A retry returns the same release pin. Remove the intake digest
+on the next staging deployment to close the upload endpoint.
 
 A signed-in member sees the candidate in Platforms. Use the normal release
 selection, acquisition and deployment review on the designated updated

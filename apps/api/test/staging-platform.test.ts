@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createIdentityFixture, dropSchema, marketplacePlatformDescriptorDigest, PostgresStore, signToken } from '@platfolio/contracts';
+import { createIdentityFixture, dropSchema, MarketplaceArtifactGrantSchema, marketplacePlatformDescriptorDigest, PostgresStore, signToken } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { approvedArtifactNamespace, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
@@ -10,7 +10,7 @@ import { marketplaceAcquisitionPath, marketplaceCredentialDigest, marketplaceEnr
 import { parse, stringify } from 'yaml';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
 import { productGateway } from '../src/product.ts';
-import { stagingPlatformBrowsePath } from '../src/staging-platform.ts';
+import { stagingPlatformBrowsePath, stagingPlatformIntakePath } from '../src/staging-platform.ts';
 import { fixtureOciAcquisition } from './fixtures/oci-acquisition.ts';
 
 function fixtureRegistry(slug: string, version: string) {
@@ -53,6 +53,7 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
     const identity = createIdentityFixture();
     const hub = 'https://preview.fixture.test';
     const secret = randomBytes(32).toString('base64url');
+    const intakeKey = randomBytes(32).toString('base64url');
     const owner = await store.resolvePerson({ issuer: identity.issuer, subject: 'preview-owner' });
     assert.ok(owner.ok);
     const ownerId = owner.value.person.id;
@@ -101,15 +102,17 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
       PLATFOLIO_INSTALLATION_ID: 'platfolio-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub,
       PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
       PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: secret,
-      PLATFOLIO_STAGING_PLATFORM_CANDIDATE: JSON.stringify({ apiOrigin: hub, spokeId: allowed.spokeId, release }),
+      PLATFOLIO_STAGING_PLATFORM_CANDIDATE: JSON.stringify({ apiOrigin: hub, spokeId: allowed.spokeId, release,
+        intakeKeyDigest: createHash('sha256').update(intakeKey).digest('hex') }),
       HOST: '127.0.0.1', PORT: '0',
     };
     const config = configFromEnv(env);
     config.artifacts = { origin: oci.registry, backend: oci.backend, key: secret,
       r2: { origin: 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com', bucket: 'private-preview-fixture' } };
+    let imageAvailable = false;
     const request: typeof fetch = async (resource, init) => {
       const url = new URL(String(resource));
-      if (url.origin === oci.backend) return oci.read(url, init?.method);
+      if (url.origin === oci.backend) return imageAvailable ? oci.read(url, init?.method) : new Response(null, { status: 404 });
       assert.equal(url.href, identity.issuer + '/certs');
       return Response.json({ keys: [identity.jwk] });
     };
@@ -121,6 +124,17 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
     const bridge = { method: 'POST' as const, path: stagingPlatformBrowsePath, requestKey: randomUUID(), body };
     const browse = (proof: string) => fetch(local + bridge.path, { method: bridge.method, body,
       headers: { Authorization: 'Bearer ' + proof, 'Content-Type': 'application/json', 'Idempotency-Key': bridge.requestKey } });
+    const intake = (method: string, credential: string) => fetch(local + stagingPlatformIntakePath,
+      { method, headers: { Authorization: 'Bearer ' + credential } });
+    assert.equal((await intake('POST', secret)).status, 404);
+    assert.equal((await browse(allowed.proof.extensionProof(bridge))).status, 404);
+    assert.equal((await intake('PUT', intakeKey)).status, 409);
+    const upload = await intake('POST', intakeKey);
+    assert.equal(upload.status, 200);
+    assert.equal(upload.headers.get('Cache-Control'), 'no-store');
+    assert.equal(MarketplaceArtifactGrantSchema.parse(await upload.json()).namespace, `releases/${platformId}/${version}`);
+    imageAvailable = true;
+    assert.equal((await intake('PUT', intakeKey)).status, 204);
     assert.equal((await fetch(local + exactPath)).status, 404);
     const publicCatalog = await (await fetch(local + '/api/v2/platforms')).json() as components['schemas']['ListingPage'];
     assert.deepEqual(publicCatalog.items, []);

@@ -1,4 +1,4 @@
-import { isPlatformCatalogOperation, loadStagingPlatform, stagingPlatformBrowsePath, stagingPlatformReader } from './staging-platform.ts';
+import { isPlatformCatalogOperation, loadStagingPlatform, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
 import { fleetRegistryCheckPath, fleetRegistryToken } from '../../../packages/contracts/src/fleet-registry-pull.ts';
@@ -637,17 +637,26 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
-      const preview = marketplaceBridgeKey && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE &&
-        loadStagingPlatform(env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE, id, apiOrigin, context.store.config, config.artifacts, fetchKeys)
+      const previewSpec = marketplaceBridgeKey && id === 'platfolio-hub' && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE;
+      const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys)
           .catch(() => {
             context.logger.warn('Could not verify the private staging platform candidate.');
             return undefined;
-          }) || undefined;
-      const previewCatalog = marketplaceBridgeKey && preview?.then(candidate => candidate &&
+          });
+      let preview = previewSpec ? readPreview() : undefined;
+      const bindPreviewCatalog = () => marketplaceBridgeKey && preview?.then(candidate => candidate &&
         stagingPlatformReader(contract, context, candidate, marketplaceBridgeKey, apiOrigin));
+      let previewCatalog = bindPreviewCatalog();
+      const previewIntake = previewSpec ? stagingPlatformIntake(previewSpec, context, apiOrigin, config.artifacts, async () => {
+        const active = await preview;
+        if (active) return active;
+        preview = readPreview();
+        previewCatalog = bindPreviewCatalog();
+        return preview;
+      }) : [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
-          bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin, preview),
+          bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin, () => preview ?? Promise.resolve(undefined)),
           bindMarketplacePublicationBridge(contract, context.store, marketplaceBridgeKey, apiOrigin, undefined, Date.now, config.artifacts),
         ] : [];
       const pairings = marketplaceBridgeKey
@@ -825,9 +834,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const binding of operatorReaders.values()) {
         app.get(binding.path, ({ req }) => binding.request(req.raw, { path: req.param(), query: req.query() }));
       }
-      if (previewCatalog) mountRoutes([{
+      mountRoutes(previewIntake, 1024);
+      if (previewSpec) mountRoutes([{
         method: 'POST', path: stagingPlatformBrowsePath,
-        request: async request => (await previewCatalog)?.bridge(request) ?? productProblem(404),
+        request: async request => (await previewCatalog || undefined)?.bridge(request) ?? productProblem(404),
       }], 8192);
       for (const [operation, reader] of readers) {
         app.get(reader.path, async ({ req }) => {
