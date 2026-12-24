@@ -45,12 +45,15 @@ if (receiptId && !appId && !receiptResult?.data) return sessionUnavailable();
 const receipt = receiptResult?.data;
 const sourceChoice = !appId && !requestedRelease && !receipt ? Astro.url.searchParams.get('source') : null;
 const githubSource = sourceChoice === 'github';
-const editing = editId && githubSource && editEnvironment && /^[a-z0-9][a-z0-9-]{0,62}$/.test(editEnvironment)
+const composeImport = githubSource || sourceChoice === 'file';
+const editing = editId && composeImport && editEnvironment && /^[a-z0-9][a-z0-9-]{0,62}$/.test(editEnvironment)
   ? (await client.GET('/teams/{teamId}/apps/{appId}', { params: { path: { teamId: team.id, appId: editId } } }).catch(() => null))?.data
   : undefined;
 if (editId && !editing) return Astro.rewrite('/404');
 const editingHref = editing && base + '/' + encodeURIComponent(editing.slug) + '/environments/' + encodeURIComponent(editEnvironment!) + '/configuration?hosting=edit';
-const composeImport = githubSource || sourceChoice === 'file';
+const sourceHref = (kind: 'github' | 'file') => base + '/new?' + new URLSearchParams({
+  source: kind, ...(editing ? { change: editing.id, environment: editEnvironment! } : {}),
+});
 const chooseSource = !appId && !requestedRelease && !receipt && !composeImport;
 const starter = receipt?.pin.kind === 'source';
 const github = !appId && (githubSource || starter)
@@ -240,8 +243,8 @@ const choices = [
     <section class:list={[composeImport && 'panel source-pane']}>
       {composeImport && <><h2>Compose source</h2>
         <nav class="workspace-actions source-tabs" aria-label="Compose source">
-          <a href={base + '/new?source=github'} aria-current={githubSource ? 'page' : undefined}>Import from GitHub</a>
-          <a href={base + '/new?source=file'} aria-current={!githubSource ? 'page' : undefined}>Upload a file</a>
+          <a href={sourceHref('github')} aria-current={githubSource ? 'page' : undefined}>Import from GitHub</a>
+          <a href={sourceHref('file')} aria-current={!githubSource ? 'page' : undefined}>Upload a file</a>
         </nav>
       </>}
       {(githubSource || starter) && !repos.length ? <div>
@@ -255,7 +258,7 @@ const choices = [
         {editing ? <p><strong>{editing.displayName}</strong></p> : <>
         <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
         </>}
-        {(!githubSource || !composeImport) && <>
+        {!editing && (!githubSource || !composeImport) && <>
         <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}"
           aria-describedby="app-path-help" /></label>
         <p id="app-path-help" class="muted">Optional. This is the final part of the app’s address in Platfolio. Leave it blank to use a URL-friendly version of the app name.</p>

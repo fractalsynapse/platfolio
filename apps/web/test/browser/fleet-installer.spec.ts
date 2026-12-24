@@ -17,6 +17,13 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
   const session = '1'.repeat(43);
   const team = { id: 'fleet-fixture', slug: 'fleet-fixture', displayName: 'Fleet fixture', role: 'owner',
     profile: { displayName: 'Fleet fixture', handle: 'fleet-fixture', public: false } };
+  const consumer = { installationRole: 'spoke', installationId: 'rehearsal-spoke', teamId: 'rehearsal-team' };
+  const fleetOffer = { action: 'offer_delegation', expectedRevision: 5, consumer };
+  const fleetPath = '/api/v2/extensions/server/teams/' + team.id + '/fleet';
+  const offerPlan = { id: 'fleet-offer-plan', digest: 'sha256:' + 'a'.repeat(64), scope: { teamId: team.id },
+    blockers: [], changes: ['Offer scoped access to this fleet.'],
+    integrationContribution: { detailsDigest: 'sha256:' + 'b'.repeat(64) } };
+  const fleetPlans: unknown[] = [];
   const installerPath = '/api/v2/extensions/server/teams/' + team.id + '/fleet/installer';
   const downloadId = '8b8e870f-2df1-4893-8383-11869df65dff';
   const operations: unknown[] = [];
@@ -82,6 +89,16 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
     if (pathname === '/api/v2/account/profile') return reply({ displayName: 'Fleet owner', handle: 'owner', public: false });
     if (pathname === '/api/v2/teams') return reply({ items: [team] });
     if (pathname === '/api/v2/team-addresses/' + team.slug || pathname === '/api/v2/teams/' + team.id) return reply(team);
+    if (pathname === fleetPath + '/plans' && req.method === 'POST') {
+      const intent = JSON.parse(await bodyOf(req));
+      fleetPlans.push(intent);
+      return intent.consumer.installationId === consumer.installationId
+        ? reply(offerPlan, 201) : reply({ detail: 'Connect the recipient installation to this team’s Marketplace first.' }, 422);
+    }
+    if (pathname === fleetPath + '/plans/' + offerPlan.id) {
+      return reply({ intent: fleetOffer, detailsDigest: offerPlan.integrationContribution.detailsDigest, revision: 5, affectedWorkloads: [] });
+    }
+    if (pathname === '/api/v2/plans/' + offerPlan.id) return reply(offerPlan);
     if (pathname.endsWith('/fleet')) return reply({ mode: 'owner', revision: 5, servers: [], awaitingApproval: [], delegations: [],
       desiredRelease: { integrationReleaseId: 'fixture', version: '0.13.7' }, enrollment: { generation, expiresAt, registrationCount: 0 },
       ...(workspaceDnsReady === undefined ? {} : { workspaceIngress: { revision: 5, workspaceDomain: 'fleet.example.test',
@@ -147,6 +164,20 @@ test('current fleet downloads reuse sign-in and grant replacement resumes exactl
     }
 
     await page.getByRole('link', { name: 'Fleet access' }).click();
+    const fleetAccess = page.url();
+    const delegation = page.getByRole('form', { name: 'Offer fleet access' });
+    await delegation.getByLabel('Spoke installation ID').fill('unlinked-spoke');
+    await delegation.getByLabel('Spoke team ID').fill(consumer.teamId);
+    await delegation.getByRole('button', { name: 'Review a delegation' }).click();
+    await expect(page.getByRole('alert')).toContainText('Connect the recipient installation');
+    await expect(delegation.getByLabel('Spoke team ID')).toHaveValue(consumer.teamId);
+    await delegation.getByLabel('Spoke installation ID').fill(consumer.installationId);
+    await delegation.getByRole('button', { name: 'Review a delegation' }).click();
+    await expect(page.getByRole('heading', { name: 'Review Server fleet change' })).toBeVisible();
+    await expect(page.getByText(consumer.installationId + ' · ' + consumer.teamId, { exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve and apply' })).toBeVisible();
+    expect(fleetPlans).toEqual([{ ...fleetOffer, consumer: { ...consumer, installationId: 'unlinked-spoke' } }, fleetOffer]);
+    await page.goto(fleetAccess);
     await expect(page.getByRole('heading', { name: 'Runner enrollment' })).toBeVisible();
     await page.getByText('Replace enrollment grant', { exact: true }).click();
     await expect(page.getByText('Older copies will stop registering new hosts.', { exact: false })).toBeVisible();

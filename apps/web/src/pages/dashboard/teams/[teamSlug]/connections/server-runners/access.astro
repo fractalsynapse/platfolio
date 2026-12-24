@@ -24,6 +24,12 @@ if (received?.response.status === 404 && !inventory?.data) return Astro.rewrite(
 const incoming = received?.data?.items ?? [];
 const owned = inventory?.data?.mode === 'owner' ? inventory.data : undefined;
 const outgoing = owned?.delegations ?? [];
+const isHub = Astro.locals.gateway.has('workspace-launch');
+const ownScope = !isHub && Astro.locals.identity.state === 'authenticated'
+  ? { installationId: Astro.locals.identity.session.installationId, teamId: team.id } : undefined;
+const canOffer = isHub && Boolean(owned?.desiredRelease);
+const scopeId = /^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/;
+let recipient = { installationId: '', teamId: '' };
 let error = received?.response.ok ? undefined : 'Fleet offers could not be loaded.';
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => undefined);
@@ -43,8 +49,12 @@ if (Astro.request.method === 'POST') {
     const acceptance = action === 'accept' && incoming.find(row =>
       row.delegation.id === delegationId && row.delegation.state === 'awaiting_acceptance');
     const revocation = action === 'revoke' && owned && outgoing.find(row => row.id === delegationId && row.state !== 'revoked');
-    const body = acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
-      : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined;
+    recipient = { installationId: String(form?.get('installationId') ?? '').trim(), teamId: String(form?.get('consumerTeamId') ?? '').trim() };
+    const offer = action === 'offer' && canOffer && owned && scopeId.test(recipient.installationId) && scopeId.test(recipient.teamId)
+      ? { action: 'offer_delegation' as const, expectedRevision: owned.revision,
+        consumer: { installationRole: 'spoke' as const, ...recipient } } : undefined;
+    const body = offer ?? (acceptance ? { action: 'accept_delegation' as const, expectedRevision: acceptance.fleetRevision, delegationId }
+      : revocation ? { action: 'revoke_delegation' as const, expectedRevision: owned!.revision, delegationId } : undefined);
     const workspaceDomain = String(form?.get('workspaceDomain') ?? '').trim().toLowerCase();
     const floatingAddress = String(form?.get('floatingAddress') ?? '').trim().toLowerCase();
     const change = action === 'configure-ingress' && owned && workspaceDomain
@@ -56,7 +66,8 @@ if (Astro.request.method === 'POST') {
       }).catch(() => undefined);
       if (plan?.data) return redirect(base + '/reviews/' + encodeURIComponent(plan.data.id));
       error = plan?.error?.detail ?? 'Reload fleet access and review the current offer.';
-    } else error = 'Reload fleet access and review the current offer.';
+    } else error = action === 'offer' ? 'Enter the installation ID and team ID from the receiving workspace’s Fleet access page.'
+      : 'Reload fleet access and review the current offer.';
   }
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -66,6 +77,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
-    configureIngress={Boolean(owned?.desiredRelease)} servers={owned?.servers ?? []} />
+    configureIngress={Boolean(owned?.desiredRelease)} servers={owned?.servers ?? []} {canOffer} {recipient} {ownScope} />
   {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
 </Workspace>
