@@ -26,7 +26,8 @@ export function fleetAppRecipe(scope: Scope, releaseId: string, plan: InfraPlan)
   const services: Recipe['services'] = [];
   const inputs: Recipe['inputs'] = [];
   for (const service of environment.services) {
-    if (!identifier.test(service.name) || names.has(service.name) || !pinned.test(service.image) || !service.image.endsWith('@' + service.digest) ||
+    const image = service.image.includes('@') ? service.image : service.image + '@' + service.digest;
+    if (!identifier.test(service.name) || names.has(service.name) || !pinned.test(image) || !image.endsWith('@' + service.digest) ||
         !Number.isInteger(service.limits.cpu * 1000) || service.limits.cpu <= 0 || service.limits.cpu > 64 ||
         !Number.isInteger(service.limits.memoryMB) || service.limits.memoryMB <= 0 || service.replicas !== 1 ||
         service.preDeployCommand || service.bundledPostgres || service.sharedIdentity || service.references?.length ||
@@ -38,7 +39,7 @@ export function fleetAppRecipe(scope: Scope, releaseId: string, plan: InfraPlan)
     const external = domain?.service === service.name;
     if (external && (!Number.isInteger(domain.port) || domain.port < 1 || domain.port > 65535 ||
       service.healthPath && (!/^\/[^?#]*$/.test(service.healthPath) || service.healthPath.length > 512))) return;
-    services.push({ name: service.name, image: service.image, cpuMillis: service.limits.cpu * 1000,
+    services.push({ name: service.name, image, cpuMillis: service.limits.cpu * 1000,
       memoryBytes: service.limits.memoryMB * 1048576, environment: values,
       ...(service.command ? { command: service.command } : {}),
       ...(external ? { privatePort: domain.port, healthPath: service.healthPath ?? '/' } : {}),
