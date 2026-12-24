@@ -135,6 +135,11 @@ tag builds. The workflow uses the repository Railway grant to read the managed
 PostgreSQL template. It performs no installation or database write. The
 Release workflow excludes these tags.
 
+For an isolated Railway rehearsal, follow the
+[staging merge procedure](../MAINTAINING.md#official-hub-and-private-spoke-release). The reserved tag
+can check, build, and sign images directly from that integrated commit.
+The signing job verifies the candidate artifact from the same GitHub run.
+
 Use the same admission command with
 `fractalsynapse/platfolio/.github/workflows/integration.yml` as the signer
 when granting a rehearsal package to the approved staging team.

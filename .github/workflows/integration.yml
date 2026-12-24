@@ -39,8 +39,11 @@ jobs:
         run: |
           server_only=false
           rehearsal_only=false
-          if [[ "$GITHUB_REF" == 'refs/heads/staging' &&
-                "$(git log -1 --format='%(trailers:key=Staging-Delivery,valueonly)')" == 'railway-rehearsal' ]]; then
+          if [[ "$(git log -1 --format='%(trailers:key=Staging-Delivery,valueonly)')" == 'railway-rehearsal' ]]; then
+            if [[ "$GITHUB_REF" == 'refs/heads/staging' ]]; then
+              echo '::error::Use a reserved staging rehearsal tag for this commit.'
+              exit 1
+            fi
             rehearsal_only=true
           elif [[ "$GITHUB_REF" == 'refs/heads/staging' && -n "$STAGING_CANDIDATE_TEAM" &&
                 "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]] &&
@@ -58,7 +61,7 @@ jobs:
   candidate:
     name: Publish tested image candidate
     needs: checks
-    if: github.ref == 'refs/heads/staging' && needs.checks.outputs.server-only != 'true'
+    if: (github.ref == 'refs/heads/staging' && needs.checks.outputs.server-only != 'true') || needs.checks.outputs.rehearsal-only == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -73,12 +76,13 @@ jobs:
       - uses: ./.github/actions/platfolio-build
         id: build
       - name: Verify Server-hosted spoke and rollback with the candidate images
+        if: needs.checks.outputs.rehearsal-only != 'true'
         run: pnpm exec tsx scripts/smoke-server-spoke.ts release-candidate.json postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
 
   deploy:
     name: Deploy staging
     needs: [checks, candidate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.checks.outputs.rehearsal-only != 'true'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
@@ -116,8 +120,11 @@ jobs:
 
   sign-rehearsal:
     name: Sign staging spoke rehearsal package
-    needs: checks
-    if: github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag'
+    needs: [checks, candidate]
+    if: >-
+      ${{ !cancelled() && github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag' &&
+      needs.checks.result == 'success' &&
+      (needs.candidate.result == 'success' || needs.candidate.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -134,8 +141,13 @@ jobs:
         id: prior
         env:
           GH_TOKEN: ${{ github.token }}
+          REHEARSAL_CANDIDATE: ${{ needs.candidate.outputs.artifact-id }}
         run: |
           set -euo pipefail
+          if [[ -n "$REHEARSAL_CANDIDATE" ]]; then
+            printf 'run-id=%s\nartifact-id=%s\n' "$GITHUB_RUN_ID" "$REHEARSAL_CANDIDATE" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           run=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/integration.yml/runs?branch=staging&event=push&status=success&head_sha=$GITHUB_SHA" \
             --jq '.workflow_runs[0].id // empty')
           if [[ -z "$run" ]]; then
@@ -201,7 +213,7 @@ jobs:
   rehearsal_integration_packages:
     name: Test integration package rehearsal
     needs: [checks]
-    if: github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag' && startsWith(github.ref_name, '0.0.0-staging-rehearsal.')
+    if: github.repository == 'fractalsynapse/platfolio' && github.ref_type == 'tag' && startsWith(github.ref_name, '0.0.0-staging-rehearsal.') && needs.checks.outputs.rehearsal-only != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -228,7 +240,6 @@ jobs:
     needs: [checks, candidate, deploy]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
-      needs.checks.outputs.rehearsal-only != 'true' &&
       vars.PLATFOLIO_STAGING_CANDIDATE_TEAM != '' && needs.checks.result == 'success' &&
       (needs.checks.outputs.server-only == 'true' ||
       (needs.candidate.result == 'success' && needs.deploy.result == 'success')) }}
