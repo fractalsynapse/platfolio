@@ -14,18 +14,24 @@ type Reads = Pick<Store, 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 
 export const needsCheckpoint = 'The current data must be compatible with the earlier images. Select a verified recovery checkpoint in Lifecycle.';
 
 type Matched = { record: AppDeploymentRecord; review: DeploymentReview & { providerPlan: InfraPlan }; pin: NonNullable<DeploymentReview['plan']['proposed']> };
-export async function rollbackDeployment(store: Reads, address: DeploymentAddress, id: string): Promise<Matched | undefined> {
+export async function verifiedDeployment(store: Reads, address: DeploymentAddress, id: string) {
   const found = await store.readAppDeploymentEvidence({ ...address, id });
   const review = found?.review as DeploymentReview | undefined;
   const providerPlan = review?.providerPlan;
   if (!found?.record.projectId || found.record.state !== 'succeeded' || !found.record.observed?.length || !providerPlan ||
     providerPlan.teamId !== address.teamId || providerPlan.instanceId !== address.appId ||
     providerPlan.environments.length !== 1 || providerPlan.environments[0]?.name !== address.environment ||
-    review?.kind !== 'deployment' || !review.plan.proposed) return;
+    review?.kind !== 'deployment') return;
   const planned = providerPlan.environments[0].services;
   if (found.record.observed.length !== planned.length || !planned.every(({ name, digest }) =>
     found.record.observed!.some(({ service, digest: observed }) => service === name && observed === digest))) return;
-  return { record: found.record, review: { ...review, providerPlan }, pin: review.plan.proposed };
+  return { record: found.record, review: { ...review, providerPlan } };
+}
+
+export async function rollbackDeployment(store: Reads, address: DeploymentAddress, id: string): Promise<Matched | undefined> {
+  const matched = await verifiedDeployment(store, address, id);
+  const pin = matched?.review.plan.proposed;
+  if (matched && pin) return { ...matched, pin };
 }
 
 export async function rollbackCompatibility(store: Reads, app: AppDraft, installed: Matched, candidate: Matched) {

@@ -6,7 +6,7 @@ import type { Store } from '@platfolio/contracts';
 import { ServiceDraftInputSchema, type ServiceAddress, type ServiceDraft } from '../../contracts/src/service-drafts.ts';
 import { projectServiceAdvertisement, ServiceAdvertisementSchema, type ServiceAdvertisement } from '../../contracts/src/service-advertisements.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
-import { rollbackDeployment } from './image-rollback.ts';
+import { verifiedDeployment } from './image-rollback.ts';
 import { serviceContract } from './service-drafts.ts';
 
 type Types = components['schemas'];
@@ -66,9 +66,12 @@ export function servicePublications(store: Reviews, installationId: string, site
     const applied = await store.latestAppDeployment(target);
     if (!applied || !applied.observed?.length || applied.action === 'stop_keep_data' || applied.action === 'remove' ||
         await store.hasAppRemovalFence(target.appId, target.environment)) return;
-    const matched = await rollbackDeployment(store, target, applied.id);
+    const matched = await verifiedDeployment(store, target, applied.id);
     if (!matched || matched.record.revision !== applied.revision) return;
-    const releaseId = draft.input.availability === 'deploy_release' && matched.pin.kind === 'release' ? matched.pin.releaseId : undefined;
+    const { audience, availability } = draft.input;
+    const pin = matched.review.plan.proposed;
+    if (!pin && !(audience === 'workspace' && availability === 'connect_running')) return;
+    const releaseId = availability === 'deploy_release' && pin?.kind === 'release' ? pin.releaseId : undefined;
     if (draft.input.availability === 'deploy_release' && !releaseId) return;
     return { deploymentId: applied.id, deploymentRevision: applied.revision, ...(releaseId ? { releaseId } : {}) };
   }

@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Allow a workspace-only offer for a running Compose app when the provider verifies the exact reviewed images.
+
 - Review a fleet delegation from the hub’s Fleet access page and copy the recipient IDs on the spoke.
 - Replace an existing app’s Compose source with an uploaded file while keeping its environment.
 
