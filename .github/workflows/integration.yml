@@ -6,9 +6,13 @@ on:
   workflow_dispatch:
     inputs:
       staging-commit:
-        description: Exact staging commit for a hub-only deployment
+        description: Exact staging commit to deploy
         required: true
         type: string
+      publish-workspace:
+        description: Sign and publish the Server workspace installer for this staging build
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -112,12 +116,22 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify the staging Server workspace publication target
+        if: github.event_name == 'workflow_dispatch' && inputs.publish-workspace
+        env:
+          READY: ${{ vars.PLATFOLIO_DEPLOY_ENABLED == 'true' && vars.PLATFOLIO_DEPLOY_PROFILE == 'hub' &&
+            vars.PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && vars.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != '' }}
+        run: |
+          if [[ "$READY" != 'true' ]]; then
+            echo '::error::Publishing a Server workspace requires the enabled staging hub and Server integration.'
+            exit 1
+          fi
       - uses: ./.github/actions/platfolio-installation
         with:
           configuration: ${{ toJSON(vars) }}
           environment: staging
           artifact-id: ${{ needs.candidate.outputs.artifact-id }}
-          hub-only: ${{ github.event_name == 'workflow_dispatch' }}
+          hub-only: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish-workspace }}
           railway-token: ${{ secrets.RAILWAY_TOKEN }}
           owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}

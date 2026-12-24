@@ -581,6 +581,11 @@ This uses the protected staging hub environment and the normal deployment
 verification. The dispatch keeps the current Server installer inventory and
 skips Server workspace publication and Server candidate delivery.
 
+For a staging spoke update that uses the already approved Server fleet, add
+`-f publish-workspace=true` to the same dispatch. The workflow signs and
+publishes the matching Server workspace installer. Open the rehearsal spoke in
+the hub and review the workspace update using that exact build.
+
 Release verifies the production service and image identities, Keycloak discovery
 and signing keys, the browser sign-in redirect, the API session boundary,
 the MCP authorization challenge, both OCI registry workloads, registry readiness, and the anonymous OCI authentication challenge. It records checksums,
