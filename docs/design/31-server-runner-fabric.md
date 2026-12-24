@@ -338,12 +338,12 @@ proxy recipe and release artifacts. Core exposes generic Cordis lifecycle,
 contribution registration, scoped authorization, persistence, review,
 and operation status. Core renders approved page descriptions using shared
 components registered at build time. Package activation loads handlers and
-tool definitions only within the approved contract. A matched sitemap,
-OpenAPI and MCP revision must review these extension boundaries and the
-SSH workflow removal before implementation.
+tool definitions within the matched sitemap, OpenAPI and MCP contract.
+The matched revision records these extension boundaries and the SSH
+workflow removal alongside implementation.
 
-This proposal replaces the separate per-installation runner processes and
-named fabrics described below once the matched revision is approved.
+This design replaces the separate per-installation runner processes and
+named fabrics described below.
 
 ### Matched contract review
 
@@ -413,7 +413,7 @@ spoke grant would require a separately approved delegation across the two
 installations. Receipt of a temporary token on the hub never enrolls a spoke
 or transfers a grant to it.
 
-Draft for exact maintainer review. This proposal extends the [approved private
+This design extends the [reviewed private
 Server runner journey](30-integration-journeys.md#contract-review-scope). Review
 the [sitemap](../sitemap.yaml), [OpenAPI](../openapi.yaml) and [MCP](../mcp.yaml)
 at the same revision.
@@ -573,7 +573,7 @@ disable during renewal, and a second DNS adapter or delegated validation
 zone. Exercise signed telemetry, stale samples, GPU exclusions, racing
 claims, concurrent reservations, failed and uncertain starts, and verified
 placement recovery. Verify desktop and compact review, blocker and success
-states after contract approval. The single-host mockups remain the visual
+states against the matched contract. The single-host mockups remain the visual
 reference for this draft.
 
 ## Fleet certificates and the runner CLI proposal

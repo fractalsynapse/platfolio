@@ -155,9 +155,9 @@ Show **Connections** as a list of independent provider, vault, marketplace, and 
 
 ## UI, OpenAPI, and MCP design together
 
-Start each workflow at the interface. Define how a person or agent identifies a target, learns what will happen, approves the change where required, and verifies the result. Use the three locked contracts for destinations, typed operations, and MCP tools. They share operation IDs and reuse the existing permission checks, deployment journals, provider drivers, and release pins. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [UI architecture](ui-architecture.md)
+Start each workflow at the interface. Define how a person or agent identifies a target, learns what will happen, approves the change where required, and verifies the result. Use the three matched contracts for destinations, typed operations, and MCP tools. They share operation IDs and reuse the existing permission checks, deployment journals, provider drivers, and release pins. [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [UI architecture](ui-architecture.md)
 
-Version 0.1.0 governs the first public interfaces. Follow the sitemap’s human approval rule for contract changes. Implementation reuses the working backend and worker capabilities. [Backend architecture](design/02-architecture.md)
+Update affected contracts with implementation and verification through the [staging review policy](sitemap.yaml#L4). Reuse the working backend and worker capabilities. [Backend architecture](design/02-architecture.md)
 
 ## Mockup and implementation acceptance
 
