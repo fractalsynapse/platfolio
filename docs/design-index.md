@@ -317,6 +317,8 @@ The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-sh
 
 The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
 
+The [draft private registry pull contract](design/31-server-runner-fabric.md#proposed-scoped-private-registry-pulls) adds lease-bound image access to the existing Server app deployment review and progress pages.
+
 The [private fleet ingress proposal](design/31-server-runner-fabric.md#proposed-private-fleet-ingress-and-attested-workspace-releases) adds the following draft states at desktop and 360 px.
 
 | Route and state | Light | Dark |

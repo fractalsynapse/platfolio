@@ -1,6 +1,6 @@
 # Draft for exact maintainer review. The approved staging contract remains authoritative.
 contract: platfolio.sitemap
-version: 0.1.36
+version: 0.1.37
 governance:
   state: locked
   approval:
@@ -684,6 +684,8 @@ routes:
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
       A Server runner rollout or automatic fabric placement requires interactive team-owner approval at
       its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
+      A Server app deployment review shows the exact private image pins and eligible execution profile.
+      If the spoke cannot verify the image or no runner supports the profile, show the first blocker.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
@@ -889,9 +891,10 @@ routes:
     role: spoke
     access: team_member
     operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, getSharedServerFleet, planSharedServerFleetChange ]
-    description: Open app uses the resolved browser destination for this environment. Readiness comes
+    description: Open app uses the resolved browser destination for this environment in a new tab. Readiness comes
       from the applied service checks. For an unplaced Server-hosted environment, a team owner can review
-      placement in the shared Server fleet. The review checks the consumer binding and exact resource requirements.
+      placement in the shared Server fleet. The review checks the consumer binding, exact resource requirements,
+      and whether a runner can read each pinned private image from the originating spoke registry.
     mutationAccess: team_owner
   deployments:
     label: Deployments
@@ -909,7 +912,9 @@ routes:
     access: team_member
     operations: [ getDeployment, getOperation, retryOperation, cancelOperation ]
     mutationAccess: team_owner
-    description: Show the verified tag, per-service images and deployment evidence. Create release opens
+    description: Show the verified tag, per-service images and deployment evidence. For a Server deployment,
+      report a scoped image-pull blocker or verified image readback on this page and in operation status.
+      Registry authorization is handled by the spoke and runner after approval. Create release opens
       Publishing with this eligible verified deployment selected.
   configuration:
     label: Configuration
