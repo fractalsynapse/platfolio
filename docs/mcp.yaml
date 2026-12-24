@@ -1,4 +1,4 @@
-# Draft for exact maintainer review. The approved staging contract remains authoritative.
+# Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
 version: 0.1.47

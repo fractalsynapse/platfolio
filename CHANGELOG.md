@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Review matched product contract changes in the staging PR without a separate sign-off.
+
 - Preserve the reviewed image digest when preparing a Compose deployment for the Server fleet.
 
 - Bind a workspace-only running service through reviewed Cordis deployment dependencies, including repository-scoped TreeDX credentials.

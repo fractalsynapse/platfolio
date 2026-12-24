@@ -38,8 +38,7 @@ Those endpoints carry existing GitHub Actions dispatch and attestations, OAuth
 callbacks, marketplace delivery and spoke relays, signed Stripe events, and
 support-worker coordination. Their authorization and pinned payloads are enforced
 by the backend. Existing operation handlers and validation schemas remain
-available for reuse and conformance tests. A new route should be mapped to the
-approved product contract before implementation.
+available for reuse and conformance tests. Map each new route to the matching product contract in the same change.
 
 The site container provides health and build identity during the rebuild.
 The support worker invokes turn-scoped tools over the Codex App Server
