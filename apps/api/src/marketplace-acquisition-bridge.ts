@@ -4,6 +4,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { projectRelease } from '@platfolio/catalog';
 import { MarketplaceOrderSchema, matchesMarketplaceRelease, type Store } from '@platfolio/contracts';
 import { marketplaceAcquisitionPath, verifyMarketplaceAcquisition } from '@platfolio/workspaces/marketplace-enrollment';
+import type { loadStagingPlatform } from './staging-platform.ts';
 import { productProblem } from './product-problem.ts';
 import { declaredParameters, operationPath } from './public-operations.ts';
 
@@ -11,7 +12,7 @@ type AcquisitionStore = Pick<Store, 'verifyMarketplaceCredential' | 'readMarketp
   'hasMarketplaceAcquisition' | 'getMarketplaceOrder' | 'acquireMarketplacePlatformRelease'>;
 
 export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { store }: { store: AcquisitionStore },
-  secret: string, origin: string) {
+  secret: string, origin: string, preview?: () => ReturnType<typeof loadStagingPlatform>) {
   const name = 'issueSpokeReceipt';
   const operation = contract.operations.get(name)!;
   const path = operationPath(contract.base, operation);
@@ -34,7 +35,12 @@ export function bindMarketplaceAcquisitionBridge(contract: ProductContract, { st
       if (!grant) return productProblem(401);
       try {
         if (!await store.verifyMarketplaceCredential(grant.spokeId, grant.registryDigest)) return productProblem(404);
-        const publication = (await store.readMarketplaceCatalogPublications()).find(({ releaseId }) => releaseId === input.releaseId);
+        let publication = (await store.readMarketplaceCatalogPublications()).find(({ releaseId }) => releaseId === input.releaseId);
+        if (!publication) {
+          const scoped = await preview?.();
+          if (scoped?.spokeId === grant.spokeId && scoped.teamId === grant.hubTeamId &&
+              scoped.publication.releaseId === input.releaseId) publication = scoped.publication;
+        }
         if (!publication) return productProblem(404);
         const release = projectRelease(publication);
         const { descriptor } = publication;

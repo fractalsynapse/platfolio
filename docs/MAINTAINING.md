@@ -663,6 +663,33 @@ On an installed hub, the initial owner can configure the relay in
 **Administration → Mail** before verifying their email. Once the relay is
 verified, request email verification under **Account → Emails**.
 
+### Rehearse a private Platform release on preview
+
+The staging hub accepts an exact OCI bundle from the protected `staging-hub`
+environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
+the staging API origin and `spokeId` to the enrolled rehearsal workspace.
+Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
+team, original source commit, Compose, environment inventory and service
+image pins. The bundle must be free and use the portable `retained-compose@1`
+installer. Review the setting and dispatch the staging hub workflow with
+`publish-workspace=false` to reserve the private draft. For an image that needs
+uploading, generate a random 32-byte base64url credential and add the hex SHA-256
+of its text to the candidate as `intakeKeyDigest`. Keep the credential with
+the release operator. Send it as a Bearer credential in a `POST` to
+`/api/v2/staging/platforms/intake` for the standard registry upload grant, then
+upload the exact image to `releases/<listing>/<version>/<service>`.
+Send `PUT` to the same endpoint to verify the retained image and activate the
+private draft. A retry returns the same release pin. Remove the intake digest
+on the next staging deployment to close the upload endpoint.
+
+A signed-in member sees the candidate in Platforms. Use the normal release
+selection, acquisition and deployment review on the designated updated
+spoke. An unpaired spoke, an anonymous request and the public MCP catalog
+cannot see or acquire the candidate. The release stays a staging draft in
+the database. Clearing the setting and redeploying ends candidate discovery
+and new acquisitions. An existing receipt can still resolve the exact
+artifacts through the same current spoke connection.
+
 ## Stripe Checkout on a local hub
 
 Use a dedicated Stripe sandbox. Set `PLATFOLIO_STRIPE_MODE=sandbox`,

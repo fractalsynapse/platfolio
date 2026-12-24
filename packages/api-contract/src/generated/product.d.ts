@@ -3900,7 +3900,7 @@ export interface paths {
         };
         /**
          * Search, filter, and sort published platform listings
-         * @description Search title, summary, and publisher. The free filter includes a listing with a current free release. Newest orders by first public listing date. Popular orders by completed acquisitions across distinct teams. Use stable tie breakers and preserve filters in the cursor.
+         * @description Search title, summary, and publisher. The free filter includes a listing with a current free release. Newest orders by first public listing date. Popular orders by completed acquisitions across distinct teams. Use stable tie breakers and preserve filters in the cursor. A signed-in member of the designated preview team can also read its private staging candidate on the preview hub or paired spoke. Public and MCP reads stay public.
          */
         get: operations["listPlatforms"];
         put?: never;
@@ -4219,6 +4219,26 @@ export interface paths {
          * @description Requires a proof from the registered spoke key. Return pending or a sealed marketplace-only credential. A replay of the identical approved proof can retrieve the same sealed result before expiry.
          */
         post: operations["redeemMarketplacePairing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/extensions/staging-platforms/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the Platforms catalog for the designated staging spoke
+         * @description Verify a short-lived installation proof covering the exact request and verify the current marketplace link. Return the ordinary platform view with the active private staging candidate included. Hide the operation for all other installations.
+         */
+        post: operations["readStagingPlatformCatalog"];
         delete?: never;
         options?: never;
         head?: never;
@@ -18712,6 +18732,46 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readStagingPlatformCatalog: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    operation: "listPlatforms" | "getPlatform" | "listPlatformReleases" | "getPlatformRelease";
+                    path: {
+                        listingId?: components["schemas"]["Id"];
+                        releaseId?: components["schemas"]["Id"];
+                    };
+                    query: {
+                        [key: string]: string | number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The matching ordinary Platforms response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPage"] | components["schemas"]["Listing"] | components["schemas"]["ReleasePage"] | components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

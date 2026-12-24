@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -7,7 +8,9 @@ import type { VerifyAcquisition } from '@platfolio/deployments/drafts';
 import type { KernelContext } from '@platfolio/kernel';
 import { PrivateRegistryReleaseStatusSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { bindOperatorReader } from './operator-reader.ts';
-import type { RemoteCatalog } from './public-operations.ts';
+import type { Groups, PlatformCatalogOperation, RemoteCatalog } from './public-operations.ts';
+import { stagingPlatformBrowsePath } from './staging-platform.ts';
+import { identifyOperator } from './operator.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
 
@@ -34,6 +37,17 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     if (!result.ok && result.status === 404) return;
     throw new Error('The hub catalog is unavailable');
   });
+  const browsePreview = worker && (async (incoming: Request, operation: PlatformCatalogOperation, groups: Groups) => {
+    if (!incoming.headers.has('authorization')) return;
+    const actor = await identifyOperator(context, incoming);
+    if (actor.status !== 200 || !(await context.store.getTeamMember(worker.teamId, actor.operator.person.id)).ok) return;
+    const result = await worker.call('marketplace-extension-bridge', {
+      method: 'POST', path: stagingPlatformBrowsePath, requestKey: randomUUID(), body: JSON.stringify({ operation, ...groups }),
+    }).catch(() => undefined);
+    if (!result?.ok || !result.body || typeof result.body !== 'object' || !('result' in result.body)) return;
+    const { result: body } = result.body;
+    if (validateResponse(contract.api, operation, 200, body).ok) return body;
+  });
   const receipts = spokeAcquisitions(context.store, worker && ((teamId, input, requestKey) =>
     teamId === worker.teamId ? worker.call('marketplace-product-acquire', { ...input, requestKey }) :
       Promise.resolve({ ok: false, status: 404 })), browse && (async (platformId) => {
@@ -43,7 +57,7 @@ export function bindSpokeAcquisitions(contract: ProductContract, context: Kernel
     if (platform.id === platformId) return platform.title;
   }));
   return {
-    browse, verify, readOperation: retention.readOperation, retryOperation: retention.retry, readRetention: retention.read,
+    browse, browsePreview, verify, readOperation: retention.readOperation, retryOperation: retention.retry, readRetention: retention.read,
     readers: [
       bindOperatorReader(contract, context, 'listReceipts', async (personId, { path, query }) => {
         const body = await receipts.list(scope(personId, path.teamId), typeof query.limit === 'number' ? query.limit : 30,

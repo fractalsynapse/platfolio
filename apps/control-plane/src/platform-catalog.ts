@@ -68,7 +68,7 @@ async function readPlatforms(store: Pick<Store, 'listMarketplacePlatformAliases'
 
   const byPlatform = new Map<string, typeof teamReleases>();
   for (const entry of teamReleases) {
-    if (portablePublicationInstaller(entry.descriptor.installer)) continue;
+    if (portablePublicationInstaller(entry.descriptor.installer) || entry.platform.id.startsWith('platform-staging-')) continue;
     const entries = byPlatform.get(entry.platform.id) ?? [];
     entries.push(entry);
     byPlatform.set(entry.platform.id, entries);
@@ -325,9 +325,12 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
           const approved = (await store.readMarketplaceCatalogPublications()).find(({ descriptor }) =>
             portablePublicationInstaller(descriptor.installer) && descriptor.platformId === acquired.release.platformId &&
             descriptor.version === acquired.release.version);
-          const legacy = approved ? undefined : (await readPlatforms(store)).find(({ platform }) => platform.id === acquired.release.platformId);
-          const variant = approved?.platform.variant ?? legacy?.platform.variant;
-          const descriptor = approved?.descriptor ?? legacy?.descriptors.find(({ version }) => version === acquired.release.version);
+          const { platformId, version } = acquired.release;
+          const preview = platformId.startsWith('platform-staging-') && await store.getMarketplacePublisherPlatform(acquired.receipt.teamId, platformId);
+          const legacy = approved || preview ? undefined : (await readPlatforms(store)).find(({ platform }) => platform.id === platformId);
+          const variant = approved?.platform.variant ?? (preview ? preview.variant : legacy?.platform.variant);
+          const descriptor = approved?.descriptor ?? (preview ? await store.getMarketplacePublisherRelease(acquired.receipt.teamId, platformId, version)
+            : legacy?.descriptors.find(item => item.version === version));
           if (!variant || !descriptor || marketplacePlatformDescriptorDigest(descriptor) !== acquired.release.descriptorDigest) {
             return notFound('marketplace receipt', '');
           }

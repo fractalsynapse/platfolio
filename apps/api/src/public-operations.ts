@@ -14,12 +14,12 @@ type Outcome = { status: 200; body: object } | { status: 400 | 404 | 503; body: 
 
 export type RemoteCatalog = (path: string, query: Groups['query']) => Promise<object | undefined>;
 
-export function publicReaders(context: KernelContext, installation: Installation, remoteCatalog?: RemoteCatalog): Record<string, Reader> {
-  const catalog = async () => publicCatalog(await context.store.readMarketplaceCatalogPublications());
+export const platformCatalogOperations = ['listPlatforms', 'getPlatform', 'listPlatformReleases', 'getPlatformRelease'] as const;
+export type PlatformCatalogOperation = typeof platformCatalogOperations[number];
+
+export function platformCatalogReaders(publications: KernelContext['store']['readMarketplaceCatalogPublications'], remoteCatalog?: RemoteCatalog): Record<PlatformCatalogOperation, Reader> {
+  const catalog = async () => publicCatalog(await publications());
   return {
-    getInstallation: async () => installation,
-    listIntegrations: async ({ query }) => integrationCatalog.list(query),
-    getIntegration: async ({ path }) => integrationCatalog.get(String(path.integrationId)),
     listPlatforms: async ({ query }) => remoteCatalog ? remoteCatalog('/platforms', query) : (await catalog()).listPlatforms(query),
     getPlatform: async ({ path, query }) => remoteCatalog ? remoteCatalog('/platforms/' + path.listingId, query)
       : (await catalog()).getPlatform(String(path.listingId)),
@@ -28,6 +28,15 @@ export function publicReaders(context: KernelContext, installation: Installation
     getPlatformRelease: async ({ path, query }) => remoteCatalog
       ? remoteCatalog('/platforms/' + path.listingId + '/releases/' + path.releaseId, query)
       : (await catalog()).getPlatformRelease(String(path.listingId), String(path.releaseId)),
+  };
+}
+
+export function publicReaders(context: KernelContext, installation: Installation, remoteCatalog?: RemoteCatalog): Record<string, Reader> {
+  return {
+    getInstallation: async () => installation,
+    listIntegrations: async ({ query }) => integrationCatalog.list(query),
+    getIntegration: async ({ path }) => integrationCatalog.get(String(path.integrationId)),
+    ...platformCatalogReaders(() => context.store.readMarketplaceCatalogPublications(), remoteCatalog),
     getPublicTeam: async ({ path }) => {
       const handle = String(path.teamSlug);
       const profile = await context.store.readPublicTeamPresentation(handle);
