@@ -18,7 +18,6 @@ import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSche
 import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
 import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
 import { dependencyPlacement } from './deployment-dependency-placement.ts';
-import { treeDxPlacement } from './treedx-placement.ts';
 import { oidcPlacement } from './shared-dependency-placement.ts';
 
 import { MarketplaceListingWorkerCommandSchema } from './marketplace-coverage.ts';
@@ -114,13 +113,10 @@ export const ReviewedRedeploySchema = boundEnvironment.extend({
   plan: InfraPlanSchema.optional(),
   checkOnly: z.literal(true).optional(),
   configuration: reviewedConfiguration.optional(),
-  // Preserve the old command shape so a newer worker can return an explicit stale result.
-  treeDxRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
-    placements: treeDxPlacement.array().min(1).max(32) }).optional(),
   dependencyRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
     placements: dependencyPlacement.array().min(1).max(32) }).optional(),
-}).refine(({ configuration, service, treeDxRenewal, dependencyRenewal, plan }) =>
-  (!configuration || Boolean(service)) && (!(dependencyRenewal || treeDxRenewal) || Boolean(plan && !service && !configuration)));
+}).refine(({ configuration, service, dependencyRenewal, plan }) =>
+  (!configuration || Boolean(service)) && (!dependencyRenewal || Boolean(plan && !service && !configuration)));
 export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain', 'pending']),
   z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
@@ -361,7 +357,6 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     target: HostingTargetSchema, plan: InfraPlanSchema,
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema,
-    treeDx: treeDxPlacement.array().min(1).max(32).optional(),
     oidc: z.strictObject({ operatorIssuer: z.string().url(), placements: oidcPlacement.array().min(1).max(32) }).optional(),
     dependencies: z.strictObject({ operatorIssuer: z.string().url(), placements: dependencyPlacement.array().min(1).max(32) }).optional() }).strict()),
   command('hosting-app-domains', appDomainTarget),

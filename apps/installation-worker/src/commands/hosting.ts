@@ -92,7 +92,6 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     }
   });
   on('hosting-redeploy-reviewed', async (command, reply) => {
-    if (command.body.treeDxRenewal) return reply(200, 'stale');
     reply(200, await hosting.redeployReviewed(command.body, renewDependencies));
   });
   on(['hosting-retained-lifecycle', 'hosting-environment-removal'], async (command, reply) => {
@@ -120,7 +119,7 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     'hosting-draft-secret-save',
     'hosting-secret-place',
   ], async (command, reply) => {
-    if (command.action === 'hosting-apply' && (command.body.treeDx || command.body.oidc)) {
+    if (command.action === 'hosting-apply' && command.body.oidc) {
       return reply(422, { message: 'Review the current Cordis deployment dependency bindings.' });
     }
     if (command.action === 'hosting-apply' && command.body.dependencies) {

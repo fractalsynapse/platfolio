@@ -87,7 +87,7 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
       { id: 'database', capability: 'postgresql@1', modes: ['managed'], inputs: [{ service: 'web', input: 'PGHOST', output: 'host' }] },
       { id: 'identity', capability: 'oidc@1', modes: ['shared'], callbackPaths: ['/auth/callback'],
         inputs: [{ service: 'web', input: 'OIDC_ISSUER', output: 'issuer' }] },
-      { id: 'storage', capability: 'treedx@1', modes: ['shared'], inputs: [{ service: 'web', input: 'REPOSITORY_ID', output: 'repository' }] },
+      { id: 'storage', capability: 'storage@1', modes: ['shared'], inputs: [{ service: 'web', input: 'REPOSITORY_ID', output: 'repository' }] },
     ];
     source['x-platfolio'] = { dependencies };
     source.services.web.environment = { PGHOST: '${PGHOST}', OIDC_ISSUER: '${OIDC_ISSUER}', REPOSITORY_ID: '${REPOSITORY_ID}' };

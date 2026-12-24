@@ -23,7 +23,7 @@ test('a same-spoke running service can be offered from an exact reviewed Compose
   };
   let draft: ServiceDraft = {
     id: randomUUID(), installationId: address.installationId, teamId: address.teamId, appId: address.appId, environment: address.environment,
-    input: { name: 'TreeDX', capability: 'treedx', version: '1.0.0', audience: 'workspace', availability: 'connect_running' },
+    input: { name: 'Shared storage', capability: 'storage', version: '1.0.0', audience: 'workspace', availability: 'connect_running' },
   };
   store.latestAppDeployment = async () => record;
   store.readAppDeploymentEvidence = async () => ({

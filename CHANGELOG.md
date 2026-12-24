@@ -5,6 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
 - Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.
 
 ## [0.13.18]

@@ -32,13 +32,11 @@
     "./artifacts/*": "./src/artifacts/*.ts"
   },
   "dependencies": {
-    "@noble/hashes": "2.0.1",
     "@platfolio/api-contract": "workspace:*",
     "@platfolio/contracts": "workspace:*",
     "@platfolio/kernel": "workspace:*",
     "@platfolio/manifest": "workspace:*",
     "@platfolio/workspaces": "workspace:*",
-    "@treeseed/treedx": "0.3.0-rc.18",
     "jose": "6.2.16",
     "yaml": "^2.7.0",
     "zod": "^4.6.7"
