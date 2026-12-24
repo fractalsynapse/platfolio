@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let an authorized Server fleet pull verified private app image digests directly from the originating spoke registry.
+
 - Review matched product contract changes in the staging PR without a separate sign-off.
 
 - Preserve the reviewed image digest when preparing a Compose deployment for the Server fleet.

@@ -466,9 +466,9 @@ export async function startManagedServerEngine(contract: SpecDocument) {
     if (!service) return;
     const port = ports[service.name];
     if (!port) throw new Error('The reviewed app ingress did not bind');
-    const host = fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, config.settings.domain);
+    const host = fleetAppHostname(recipe.scope, recipe.appId, recipe.environment, recipe.appIngressDomain ?? config.settings.domain);
     destinations[host] = port;
-    return { host, healthPath: service.healthPath ?? '/' };
+    return { host, port, healthPath: service.healthPath ?? '/' };
   }
   if (fleetId) for (const { recipe, ports } of await readActiveFleetApps(apps)) appDestination(recipe, ports);
   const peer = fleetId && runnerId && bindingRevision
@@ -540,12 +540,22 @@ export async function startManagedServerEngine(contract: SpecDocument) {
       return { job, run: () => runFleetAppWork(contract, binding, { lease, initial, api: config.settings.api, issuerKey: config.settings.jobKey,
         privateKey: config.privateKey, proxy: readProxy, root: apps,
         async applyIngress(recipe, ports) {
+          if (recipe.appIngressDomain && current?.configuration.workspaceIngress?.workspaceDomain !== recipe.appIngressDomain) {
+            throw new Error('The approved shared app domain is unavailable on this runner');
+          }
           const target = appDestination(recipe, ports);
           if (!target) return;
           await queue(async () => {
             try {
               await refresh();
-              await verifyFleetAppIngress(config.settings, target.host, target.healthPath);
+              if (recipe.appIngressDomain) {
+                const result = await fetch('http://127.0.0.1:' + target.port + target.healthPath,
+                  { headers: { host: target.host }, redirect: 'error', signal: AbortSignal.timeout(5000) });
+                await result.body?.cancel();
+                if (!result.ok) throw new Error('The shared fleet app backend is unhealthy');
+              } else {
+                await verifyFleetAppIngress(config.settings, target.host, target.healthPath);
+              }
             } catch (error) {
               delete destinations[target.host];
               await refresh().catch(() => undefined);

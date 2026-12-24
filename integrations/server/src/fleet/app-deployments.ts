@@ -45,7 +45,8 @@ export function reviewFleetApp(fleet: SharedServerFleetJournal, managed: Managed
 }
 
 export function reviewFleetAppCandidates(recipe: Recipe, capacity: Pick<Model['DelegatedServerFleetCapacity'],
-  'fleetId' | 'fleetRevision' | 'candidates' | 'desiredRelease'>, revision: number, domain?: string) {
+  'fleetId' | 'fleetRevision' | 'candidates' | 'desiredRelease'>, revision: number, domain?: string,
+  consumer?: { bundleDigest: string; profile: Model['ServerFleetAppExecutionProfile'] }) {
   const { fleetId, fleetRevision, desiredRelease, candidates } = capacity;
   if (!candidates.some(row => row.state === 'eligible')) return;
   const servicePlanDigest = runnerDocumentDigest(recipe);
@@ -58,7 +59,8 @@ export function reviewFleetAppCandidates(recipe: Recipe, capacity: Pick<Model['D
   const placement: Placement = { fabricId: fleetId, fabricRevision: fleetRevision, subject: {
     kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId,
   }, policy: 'first_eligible', resources, servicePlanDigest, integrationDigest: desiredRelease.bundleDigest,
-  candidates, serviceNames: recipe.services.map(service => service.name) };
+  candidates, serviceNames: recipe.services.map(service => service.name),
+  ...(consumer ? { consumerIntegrationDigest: consumer.bundleDigest, appExecutionProfile: consumer.profile } : {}) };
   return { placement, evidence: { server: { targetId: fleetId, project: fleetAppWorkloadId(recipe), vaultRevision: revision + ':0',
     planDigest: servicePlanDigest, bundleDigest: desiredRelease.bundleDigest,
     ...(exposed && domain && exposed.privatePort ? { ingress: { service: exposed.name, port: exposed.privatePort,

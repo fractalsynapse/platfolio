@@ -1,3 +1,4 @@
+import { fleetRegistryImageAt, fleetRegistryProfile } from '../../../packages/contracts/src/fleet-registry-pull.ts';
 import type { KeyObject } from 'node:crypto';
 import { validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -14,7 +15,16 @@ type Exchange = (input: MarketplaceExtensionRequest) => Promise<{ status: number
 const equal = (left: unknown, right: unknown) => runnerDocumentDigest(left) === runnerDocumentDigest(right);
 
 export function createDelegatedFleetApps(contract: ProductContract, { store }: KernelContext,
-  scope: Model['ServerRunnerIssuerScope'], api: string, signingKey: KeyObject, exchange: Exchange) {
+  scope: Model['ServerRunnerIssuerScope'], api: string, signingKey: KeyObject, exchange: Exchange,
+  verifyRegistry?: (images: string[]) => Promise<string | undefined>) {
+  function recipeFor(plan: InfraPlan, origin?: string): Model['SharedServerFleetAppRecipe'] | undefined {
+    const recipe = fleetRecipeFor(scope, plan);
+    if (!recipe || !origin) return recipe;
+    try {
+      const selected = recipe.services.filter(service => fleetRegistryImageAt(origin, scope.teamId, service.image));
+      return selected.length ? { ...recipe, privateRegistryServices: selected.map(service => service.name) } : recipe;
+    } catch { return; }
+  }
   function grants(managed: ManagedServerRunners) {
     return Object.values(managed.fleetDelegationInbox ?? {}).flatMap(row => {
       const { offer, acceptance, revocation } = row;
@@ -47,7 +57,13 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       review.plan.id !== deployment.id || review.plan.digest !== saved.digest || !review.providerPlan ||
       review.plan.scope.installationId !== scope.installationId || review.plan.scope.teamId !== scope.teamId ||
       review.plan.scope.appId !== deployment.appId || review.plan.scope.environment !== deployment.environment) return;
-    const recipe = fleetRecipeFor(scope, review.providerPlan);
+    const profiled = review.plan.serverFabricPlacement?.appExecutionProfile === fleetRegistryProfile;
+    const origin = profiled ? await verifyRegistry?.([]) : undefined;
+    if (profiled && !origin) return;
+    const source = recipeFor(review.providerPlan, origin);
+    const host = profiled && review.appIntegrations?.server?.ingress?.hostname;
+    const suffix = host && host.split('.').slice(1).join('.');
+    const recipe = source && suffix ? { ...source, appIngressDomain: suffix } : source;
     const digest = recipe && runnerDocumentDigest(recipe);
     if (!recipe || review.plan.serverFabricPlacement?.servicePlanDigest !== digest || review.appIntegrations?.server?.planDigest !== digest) return;
     return { approvalId: saved.approvalId, recipe, review, deployment };
@@ -60,22 +76,41 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
   }
 
   return {
-    grants, workload, approvedRecipe,
+    grants, workload, approvedRecipe, verifyRegistry,
     async connection(managed: ManagedServerRunners, bundleDigest: string) {
       const [grant, other] = grants(managed);
       if (!grant || other) return;
       const view = await capacity(grant);
-      return view?.desiredRelease.bundleDigest === bundleDigest ? grant.fleet : undefined;
+      return view && (view.desiredRelease.bundleDigest === bundleDigest ||
+        view.appExecutionProfiles?.includes(fleetRegistryProfile) && await verifyRegistry?.([])) ? grant.fleet : undefined;
     },
     async review(grant: Grant, target: HostingTarget, plan: InfraPlan, bundleDigest: string, revision: number) {
-      const recipe = fleetRecipeFor(scope, plan);
-      if (!recipe || recipe.appId !== target.id) return;
       const current = await capacity(grant);
-      if (current?.desiredRelease.bundleDigest !== bundleDigest) return;
+      if (!current) return;
+      const profileAvailable = Boolean(current.appExecutionProfiles?.includes(fleetRegistryProfile));
+      const registry = await verifyRegistry?.([]);
+      if (verifyRegistry && !registry) return { blocker: { code: 'provider_unavailable',
+        message: 'The spoke registry could not verify image access. Check the registry service and retry the review.' } } as const;
+      const base = recipeFor(plan, registry);
+      if (!base || base.appId !== target.id) return;
+      const scopedPull = Boolean(base.privateRegistryServices?.length);
+      const exposed = base.services.some(service => service.privatePort);
+      const suffix = scopedPull && exposed ? current.appIngressDomain : undefined;
+      const recipe = suffix ? { ...base, appIngressDomain: suffix } : base;
+      if (scopedPull) {
+        if (!profileAvailable) return { blocker: { code: 'unsupported_capability',
+          message: 'Update the Server fleet to a release that supports scoped private registry pulls.' } } as const;
+        if (exposed && !suffix) return { blocker: { code: 'precondition_failed',
+          message: 'Verify the fleet private DNS endpoint and certificate before placing this web app.' } } as const;
+        const images = recipe.services.filter(service => recipe.privateRegistryServices?.includes(service.name)).map(service => service.image);
+        if (await verifyRegistry?.(images) !== registry) return { blocker: { code: 'precondition_failed',
+          message: 'The spoke registry could not verify the pinned private images. Check that their manifests and layers are available.' } } as const;
+      } else if (current.desiredRelease.bundleDigest !== bundleDigest) return;
       const serving = await workload(grant, fleetAppWorkloadId(recipe));
       const candidates = serving?.placement.runnerId
         ? current.candidates.filter(row => row.runnerId === serving.placement.runnerId) : current.candidates;
-      return reviewFleetAppCandidates(recipe, { ...current, candidates }, revision);
+      return reviewFleetAppCandidates(recipe, { ...current, candidates }, revision, suffix,
+        scopedPull ? { bundleDigest, profile: fleetRegistryProfile } : undefined);
     },
     async submit(grant: Grant, target: HostingTarget, review: DeploymentReview, rollback: boolean) {
       const approved = await approvedRecipe(review.plan.id);
@@ -102,10 +137,13 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       return Boolean(await call<Model['Operation']>(grant, 'submitSharedServerFleetOffer', '/offers', { offer, placement, recipe, signedApproval }, id));
     },
     async observe(grant: Grant, plan: InfraPlan, operation: string | undefined, probe: (origin: string, healthPath: string) => Promise<boolean>) {
-      const recipe = fleetRecipeFor(scope, plan);
-      if (!recipe) return;
-      const status = await workload(grant, fleetAppWorkloadId(recipe));
+      const preliminary = fleetRecipeFor(scope, plan);
+      if (!preliminary) return;
+      const status = await workload(grant, fleetAppWorkloadId(preliminary));
       if (!status || operation && status.operationId !== operation || status.placement.state === 'blocked') return;
+      const saved = await approvedRecipe(status.operationId, true);
+      const recipe = saved?.recipe ?? preliminary;
+      if (recipe.releaseId !== preliminary.releaseId) return 'pending' as const;
       if (status.placement.state !== 'verified' || !status.placement.placementId ||
         status.verifiedServicePlanDigest !== runnerDocumentDigest(recipe)) return 'pending' as const;
       const publicService = recipe.services.find(service => service.privatePort);

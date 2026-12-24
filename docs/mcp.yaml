@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
-# Delegated capacity, signed workload submission and sealed App Vault input delivery are machine operations. They add no MCP tools.
-version: 0.1.47
+# Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
+version: 0.1.48
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -105,6 +105,11 @@ bindings:
     authorization: Exact fleet runner proof for work, placement and observations. Verified installation delegation for workload submission and readback.
     contributions: Only tools in the approved product manifest can be advertised. Resolve the active package and scoped role for each tool invocation. Bootstrap installers, runner state changes, consent, update assignments and fleet apply use their own interactive or machine bindings.
     execution: Recipe bytes and sealed application inputs require the exact runner placement lease and stay off MCP. The existing deployment preview and approval workflows keep their existing operator boundaries.
+    privateRegistryPulls: >-
+      Existing deployment preview and operation reads may show a sanitized profile or private image blocker and the
+      verified image digest. Resolve registry authorization through resolveSharedServerFleetInputs using the runner’s
+      acknowledged placement lease and the originating spoke’s approved recipe. MCP cannot request a pull grant,
+      read sealed payloads or registry credentials, or fetch registry image bytes. Approval and apply stay interactive.
     updateArtifacts: downloadSharedServerFleetUpdateArtifact is a machine-only HTTP read. The enrolled
       runner presents proof for its exact assignment and native package. Product tools retain current
       preview and status access. They cannot fetch bytes, sign runner proofs, or read storage grants.

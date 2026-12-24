@@ -365,6 +365,46 @@ never grants deployment or credential authority.
 
 [Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml)
 
+## Scoped private registry pulls
+
+This workflow covers an app deployed by a spoke through an active fleet delegation. The repository image
+is verified by digest in that spoke's private container registry. The fleet's app deployment review shows
+the selected private images and the first blocker on the existing review page. The review creates no
+registry access. The existing owner approval starts placement, and shared operation status shows image
+pull and verified deployment evidence. Open app uses the verified HTTPS destination in a new tab.
+
+1. The spoke reads capacity through the accepted installation link. The spoke negotiates `server-app-private-registry-v1` only with an admitted adapter
+   exposing the delegated app operation, a reachable local registry broker and a fleet release advertising
+   the profile in its verified native descriptor. The profile travels with capacity rather than the
+   installed release object so older updaters can accept the signed replacement.
+   A review stores both exact bundle digests independently and restricts placement to runners verified
+   on the profile. This lets a staging fleet candidate and the spoke's approved integration work together
+   when their adapters support the same profile. A change to either reviewed activation fences new work.
+2. The recipe contains the immutable image references and names of services using the originating spoke's
+   registry. An exposed app binds the verified fleet DNS suffix into the recipe. The runner verifies
+   its local backend, and the spoke verifies the final shared HTTPS route before declaring deployment complete.
+   A verified runner acknowledges the exact placement lease and contacts the spoke's existing
+   input broker over HTTPS. The spoke checks the saved owner approval, the live delegation and lease, the
+   runner's proof, and that the requested set matches the verified images. It resolves the registry origin
+   and image descriptors from the saved scope and recipe.
+3. The spoke issues a read-only credential limited to HEAD and GET on those manifest digests and their
+   verified descriptor graphs in the approved repositories. It seals the credential to the runner's
+   ephemeral recipient key using a separate registry payload purpose. The grant expires with the lease
+   or after ten minutes, whichever comes first. Completion, revocation or loss of assignment ends access.
+   The hub receives placement status and digests. Registry credentials stay within the spoke and the
+   assigned runner's transient pull process, outside Compose, containers, saved Docker configuration and logs.
+4. Continue only after the exact pulls verify. A retry checks the same authorization again. Rollback
+   keeps the original placement and obtains a fresh grant for its reviewed predecessor pin. An older
+   release can continue its existing public-image workflow under exact-bundle matching. A private pull
+   waits for a compatible runner and never falls back to a general registry credential.
+
+Acceptance covers lease expiry, delegation revocation, plaintext and token absence in hub evidence,
+sibling repository and manifest denial, denial of tag resolution and writes, one retry after interruption,
+and rollback to the exact prior digest. The staging rehearsal must use the locally built Starter Web image
+already in the private registry, verify the live HTTPS health endpoint through the fleet, and open app
+links in new tabs. MCP keeps its existing preview and authorized status tools and carries only sanitized
+blockers and image digest evidence. [Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml)
+
 ## Bootstrap with temporary DNS authorization
 
 The hub persists no DNS provider credentials. A hub owner can authorize one

@@ -1,6 +1,7 @@
 # @platfolio/server changes
 
 ## Unreleased
+- Pull reviewed private spoke images with a short-lived runner lease and preserve the exact image pins for rollback.
 
 - Use the reviewed digest when converting Compose image references to Server fleet recipes, and reject conflicting pins.
 

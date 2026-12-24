@@ -181,6 +181,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     directory, workerKey, team, workspace, project, railwayWorkspaceTokens, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
+    registryFleetApi: env.PLATFOLIO_INTERNAL_API_ORIGIN,
     registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands, teamIdentity,
     runWithWorkspaceProvider: workspaceProvider.run.bind(workspaceProvider),
     runWithBucket: attachedBucket.run.bind(attachedBucket),

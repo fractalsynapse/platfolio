@@ -18,5 +18,6 @@ export function admittedFleetRelease(releaseId: string, evidence: IntegrationPac
   const release: Model['SharedServerFleetRelease'] = { integrationReleaseId: releaseId, version: serverRunnerBuildVersion(manifest.version), bundleDigest,
     nativeDescriptorDigest: descriptorDigest, proxyDigest: nativeDistribution.proxyImage.split('@')[1]!,
     protocol: runnerDiscoveryProtocol };
-  return { release, ...(release.version !== manifest.version ? { stagingCandidate: true as const } : {}), workspaceFeatures: nativeDistribution.workspaceFeatures, native: Object.fromEntries(targets.map(target => [target.platform, target])) };
+  return { release, ...(release.version !== manifest.version ? { stagingCandidate: true as const } : {}), workspaceFeatures: nativeDistribution.workspaceFeatures,
+    appExecutionProfiles: nativeDistribution.appExecutionProfiles, native: Object.fromEntries(targets.map(target => [target.platform, target])) };
 }
