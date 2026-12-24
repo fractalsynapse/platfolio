@@ -1,4 +1,3 @@
-import { postgresKnowledgeMarketplace } from './postgres-knowledge-marketplace.ts';
 import { postgresServerRunners } from './server-runner-store.ts';
 import { postgresIntegrationState } from './postgres-integration-state.ts';
 import { postgresSpokePackages } from './postgres-spoke-packages.ts';
@@ -137,7 +136,6 @@ interface Row { [column: string]: unknown }
 
 export class PostgresStore implements Store {
   readonly runtimeIntegrations: Store['runtimeIntegrations'];
-  readonly knowledgeMarketplace: Store['knowledgeMarketplace'];
   readonly spokePackages: Store['spokePackages'];
   readonly appCheckpoints: Store['appCheckpoints'];
   readonly registryHandovers: Store['registryHandovers'];
@@ -177,10 +175,6 @@ export class PostgresStore implements Store {
     const recordActivity: WriteTeamActivity = async (client, event) => {
       if (event && !(await this.appendAuditRecord(client, event)).ok) throw new Error('Cannot record team activity');
     };
-    this.knowledgeMarketplace = postgresKnowledgeMarketplace(this.pool, {
-      grants: this.q('knowledge_publisher_grants'), listings: this.q('knowledge_listings'), publications: this.q('knowledge_publications'),
-      requests: this.q('knowledge_publication_requests'),
-    });
     this.runtimeIntegrations = postgresIntegrationState(this.pool, {
       artifacts: this.q('integration_artifacts'), publications: this.q('integration_publications'), revisions: this.q('integration_revisions'),
       validations: this.q('integration_validations'), submissions: this.q('integration_submissions'), decisions: this.q('integration_decisions'),

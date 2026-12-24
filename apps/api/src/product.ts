@@ -9,8 +9,8 @@ import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
 import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
 import { bindSharedServerFleet } from './shared-server-fleet.ts';
 import { productContributionPolicy } from './product-contribution.ts';
-import { bindKnowledgeMarketplace } from './knowledge-marketplace.ts';
-import { configuredKnowledgeStorage } from './knowledge-storage.ts';
+import { configureMarketplaceCatalogs, marketplaceCatalogProviders } from './marketplace-catalog-providers.ts';
+import { bodyLimit } from 'hono/body-limit';
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
@@ -33,7 +33,7 @@ import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { stagingArtifactReader } from '../../../packages/integration-marketplace/src/staging-artifact-read.ts';
 import { configuredStagingCandidates, stagingCandidatePolicy } from '../../../packages/integration-marketplace/src/staging-candidate.ts';
-import { githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
+import { catalogSigners, githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
 import { productCapabilities } from './gateway-capabilities.ts';
 import { createProductMcp } from './product-mcp.ts';
 import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
@@ -259,19 +259,24 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The staging integration candidate policy is invalid.');
         }
       })();
+      const catalogConfig = (() => {
+        if (installation.role !== 'hub') return;
+        try {
+          return { settings: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id),
+            signers: catalogSigners.parse(JSON.parse(env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '{}')) };
+        } catch {
+          context.logger.warn('Invalid configuration for marketplace catalog providers.');
+        }
+      })();
       const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
-        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(), ...(customer ? {
+        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(catalogConfig?.settings), ...(customer ? {
           'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
           artifact => acceptsProductContribution(artifact.evidence.manifest), stagingCandidates?.allows) : undefined;
-      const knowledgeStorage = (() => {
-        if (!integrationRuntime || installation.role !== 'hub') return;
-        try { return configuredKnowledgeStorage(env, id); }
-        catch { context.logger.warn('The Knowledge TreeDX service configuration is invalid.'); }
-      })();
-      const knowledge = knowledgeStorage && integrationRuntime && bindKnowledgeMarketplace(contract, context, integrationRuntime, knowledgeStorage);
+      const catalogProviders = integrationRuntime && installation.role === 'hub'
+        ? marketplaceCatalogProviders(context, integrationRuntime) : undefined;
       const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const exchange = worker ? async (input: MarketplaceExtensionRequest) => {
         const outcome = await worker.call('marketplace-extension-bridge', input);
@@ -480,7 +485,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stagingSource = stagingCandidates?.delivery;
       const deliveryJournal = stagingSource && stagingDeliveryJournal(context.store.serverRunners, id, stagingSource);
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
-        role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys, knowledgeStorageConfigured: Boolean(knowledgeStorage),
+        role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
         async isAdministrator({ claims, person }) {
           if (claims.issuer !== config.issuer) return false;
@@ -494,7 +499,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(nativeRunnerTrust ? { verifyNative: nativeRunnerTrust.verify } : {}),
         ...(stagingCandidates ? { stagingCandidates } : {}),
         ...(deliveryJournal ? { stagingDeliveryStatus: deliveryJournal.status } : {}),
-        verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
+        verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys, catalogConfig?.signers),
       });
       const serverRunners = (() => {
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
@@ -662,7 +667,21 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = hostsApps ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
-      Object.assign(publicOperations, integrations?.publicOperations, knowledge ? knowledge.publicOperations : undefined);
+      Object.assign(publicOperations, integrations?.publicOperations);
+      if (catalogProviders) {
+        publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();
+        publicOperations.readMarketplaceCatalog = async ({ path, query }) => {
+          const args = new URLSearchParams();
+          for (const key of ['listingId', 'releaseId', 'cursor', 'q', 'limit']) {
+            if (query[key] !== undefined) args.set(key, String(query[key]));
+          }
+          const request = new Request(new URL('/?' + args, apiOrigin));
+          const reply = await catalogProviders.handle(String(path.catalogId), request, '/read');
+          if (!reply.ok) return;
+          const result: unknown = await reply.json();
+          if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+        };
+      }
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -740,7 +759,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
-      if (knowledge) mountRoutes(knowledge.routes);
       mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
@@ -771,6 +789,16 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           } });
         });
       }
+      if (catalogProviders) {
+        const base = contract.base + '/marketplace/catalogs';
+        app.all(base + '/:catalogId/*', bodyLimit({ maxSize: 8_388_608, onError: () => productProblem(400) }), ({ req }) => {
+          const id = req.param('catalogId');
+          const firstSlash = req.path.indexOf('/', base.length + 1);
+          if (!id || firstSlash === -1) return productProblem(404);
+          const localPath = req.path.slice(firstSlash);
+          return catalogProviders.handle(id, req.raw, localPath);
+        });
+      }
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const productListener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
@@ -797,7 +825,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
         await runnerOAuth?.close();
-        if (knowledge) await knowledge.close();
+        await catalogProviders?.close();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

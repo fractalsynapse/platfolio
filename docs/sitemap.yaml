@@ -104,7 +104,7 @@ routes:
     parent: home
     role: hub
     access: public
-    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases, listKnowledge, getKnowledgeRelease ]
+    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases, listMarketplaceCatalogs, readMarketplaceCatalog ]
     query: [ q, kind, publisher, topic, technology, price, sort, view ]
   marketplace-listing:
     label: Platform

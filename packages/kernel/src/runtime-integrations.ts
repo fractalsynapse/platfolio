@@ -8,7 +8,8 @@ import {
   admissibleIntegration, effectiveIntegration, integrationScopeKey,
   type IntegrationRelease, type IntegrationRevision, type IntegrationScope, type IntegrationState, type IntegrationSwitch, type IntegrationSwitchResult,
 } from '../../contracts/src/integration-state.ts';
-import { knowledgeMarketplaceCapability, type RuntimeIntegrationCapability, type IntegrationPackageArtifact } from '../../contracts/src/runtime-integration.ts';
+import { marketplaceCatalogCapability, type RuntimeIntegrationCapability, type IntegrationPackageArtifact } from '../../contracts/src/runtime-integration.ts';
+import type { MarketplaceCatalogContext } from '../../contracts/src/marketplace-catalog-provider.ts';
 import type { PluginProcess, PluginRole } from '../../contracts/src/plugin-profile.ts';
 
 type Target = { role: PluginRole; process: PluginProcess };
@@ -216,9 +217,12 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
 }
 
 /** Call this driver only for a release whose trusted attestation has been verified by the hub. */
-export function cordisIntegrationDriver(): IntegrationDriver {
+export function cordisIntegrationDriver(catalogContext?: (manifest: IntegrationPackageArtifact['evidence']['manifest']) => MarketplaceCatalogContext | undefined): IntegrationDriver {
   return {
-    async available() { return true; },
+    async available(artifact) {
+      const manifest = artifact?.evidence.manifest;
+      return !manifest?.platfolioIntegration.marketplaceCatalog || Boolean(catalogContext?.(manifest));
+    },
     async start(input) {
       if (digest(input.artifact.bundle) !== input.artifact.evidence.bundleDigest) {
         throw new Error('The retained integration bundle failed verification');
@@ -229,18 +233,21 @@ export function cordisIntegrationDriver(): IntegrationDriver {
       let fiber: ReturnType<Context['plugin']> | undefined;
       try {
         await writeFile(entry, input.artifact.bundle, { flag: 'wx', mode: 0o600 });
-        const { default: factory } = await import(pathToFileURL(entry).href) as { default?: () => unknown };
+        const { default: factory } = await import(pathToFileURL(entry).href) as { default?: (context?: MarketplaceCatalogContext) => unknown };
         if (typeof factory !== 'function') throw new Error('Integration factory is missing');
         let bindings: Bindings = {};
         fiber = ctx.plugin(async () => {
-          const contribution = await factory();
+          const manifest = input.artifact.evidence.manifest;
+          const catalog = manifest.platfolioIntegration.marketplaceCatalog ? catalogContext?.(manifest) : undefined;
+          if (manifest.platfolioIntegration.marketplaceCatalog && !catalog) throw new Error('Catalog settings are unavailable');
+          const contribution = await factory(catalog);
           if (!contribution || typeof contribution !== 'object') throw new Error('Missing integration bindings');
           const selected = contribution as Bindings;
           for (const capability of input.capabilities) {
             const binding = selected[capability];
             if (!binding || typeof binding !== 'object') throw new Error('Missing ' + capability + ' binding');
-            if (capability === knowledgeMarketplaceCapability && typeof (binding as { project?: unknown }).project !== 'function') {
-              throw new Error('Missing Knowledge collection projection');
+            if (capability === marketplaceCatalogCapability && typeof (binding as { handle?: unknown }).handle !== 'function') {
+              throw new Error('Missing catalog request handler');
             }
           }
           bindings = Object.fromEntries(input.capabilities.map(capability => [capability, selected[capability]]));

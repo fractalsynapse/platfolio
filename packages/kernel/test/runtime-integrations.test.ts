@@ -83,46 +83,47 @@ test('approved versions resolve independently per hub team and community and wit
   await store.close();
 });
 
-test('Knowledge has a hub-wide pin independent of an existing team integration', async () => {
+test('a catalog provider receives its installation settings only through an approved hub pin', async () => {
   const store = new MemoryStore();
   const state = store.runtimeIntegrations;
-  const dns = await retain(state, '@platfolio/dns-fixture', '1.0.0');
-  await approve(state, dns, true);
-  const workspace = { kind: 'workspace' } as const;
-  const team = { kind: 'team', teamId: 'east' } as const;
-  const runtime = runtimeIntegrations(state, { trusted: { api: cordisIntegrationDriver() }, sandbox: {} }, assert.fail);
-  const knowledgeBundle = Buffer.from('export default () => ({ "knowledge-marketplace": { project: () => [] } });');
-  const tarball = Buffer.from('treeseed-fixture');
+  const name = '@platfolio/catalog-fixture';
   const manifest = runtimeIntegrationManifest.parse({
-    name: '@platfolio/treeseed', version: '1.0.0', platfolioIntegration: {
-      format: 1, sdk: '1.0.0', entry: './index.mjs', capabilities: [{
-        name: 'knowledge-marketplace', targets: [{ role: 'hub', process: 'api' }],
-        permissions: [{ operation: 'project-knowledge', resource: 'collection-export', access: 'read' }],
-      }], productContribution: {
-        namespace: 'treeseed', sdk: '1.0.0', schemaDigest: digest(knowledgeBundle), routeIds: [], operationIds: ['listKnowledge'], tools: [],
-      },
+    name, version: '1.0.0', platfolioIntegration: {
+      format: 1, entry: './index.mjs', sdk: '1.0.0',
+      capabilities: [{ name: 'marketplace-catalog', targets: [{ role: 'hub', process: 'api' }],
+        permissions: [{ operation: 'serve-catalog', resource: 'catalog', access: 'execute' }] }],
+      marketplaceCatalog: { kind: 'fixture', title: 'Catalog fixture' },
+      settings: { subject: 'string' },
     },
   });
-  const knowledge = await state.retain({ bundle: knowledgeBundle, tarball, evidence: {
-    manifest, bundleDigest: digest(knowledgeBundle), tarballDigest: digest(tarball),
-    integrity: 'sha512-' + createHash('sha512').update(tarball).digest('base64'),
-  } });
-  const enable = { actorId, installationRole: 'hub', expectedRevision: 0, action: 'enable' } as const;
-  assert.equal((await runtime.change({ ...enable, scope: team, package: dns.evidence.manifest.name, releaseId: dns.id, changeId: randomUUID() })).kind, 'changed');
-  const activate = { ...enable, package: manifest.name, releaseId: knowledge.id };
-  assert.equal((await runtime.change({ ...activate, scope: workspace, changeId: randomUUID() })).kind, 'inadmissible');
-  await state.retainPublication({ ...knowledge, placement: 'hub_and_spokes', publisher: 'east', publishedAt: new Date().toISOString() });
-  assert.equal((await runtime.change({ ...activate, scope: team, changeId: randomUUID() })).kind, 'inadmissible');
-  assert.equal((await runtime.change({ ...activate, scope: workspace, changeId: randomUUID() })).kind, 'changed');
-  assert.equal(await runtime.use(workspace, manifest.name, 'api', 'knowledge-marketplace', (binding, pin) => {
-    assert.equal(typeof (binding as { project?: unknown }).project, 'function');
-    return Promise.resolve(pin.releaseId);
-  }), knowledge.id);
-  assert.equal((await runtime.change({ ...activate, scope: workspace, action: 'disable', expectedRevision: 1, changeId: randomUUID() })).kind, 'changed');
-  assert.equal(await runtime.use(workspace, manifest.name, 'api', 'knowledge-marketplace', async () => assert.fail('disabled integration ran')), undefined);
-  assert.equal(await runtime.use(team, dns.evidence.manifest.name, 'api', 'dns', async (_binding, pin) => pin.releaseId), dns.id);
-  runtime.close();
-  await store.close();
+  assert.equal(runtimeIntegrationManifest.safeParse({ ...manifest, name: 'community-fixture' }).success, false);
+  const plugin = Buffer.from(`export default ({settings}) => ({
+    'marketplace-catalog': { handle: () => Promise.resolve(new Response(settings.subject)) },
+  });`);
+  const tarball = Buffer.from('catalog fixture');
+  const release = await state.retain({ bundle: plugin, tarball, evidence: { manifest,
+    integrity: 'sha512-' + createHash('sha512').update(tarball).digest('base64'), bundleDigest: digest(plugin), tarballDigest: digest(tarball) } });
+  await approve(state, release, true);
+  const scope = { kind: 'workspace' } as const;
+  const change = { scope, package: name, releaseId: release.id, actorId, action: 'enable',
+    installationRole: 'hub', expectedRevision: 0, changeId: randomUUID() } satisfies IntegrationSwitch;
+  const driver = cordisIntegrationDriver(item => item.name === name ? { installationId: 'fixture', settings: { subject: 'first' } } : undefined);
+  const runtime = runtimeIntegrations(state, { trusted: { api: driver }, sandbox: {} }, assert.fail);
+  try {
+    assert.equal(await cordisIntegrationDriver().available({ bundle: plugin, tarball, evidence: release.evidence }), false);
+    assert.equal((await runtime.change({ ...change, scope: { kind: 'team', teamId: 'fixture-team' } })).kind, 'inadmissible');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async () => true), undefined);
+    assert.equal((await runtime.change(change)).kind, 'changed');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async binding => {
+      const { handle } = binding as { handle(): Promise<Response> };
+      return (await handle()).text();
+    }), 'first');
+    assert.equal((await runtime.change({ ...change, expectedRevision: 1, changeId: randomUUID(), action: 'disable' })).kind, 'changed');
+    assert.equal(await runtime.use(scope, name, 'api', 'marketplace-catalog', async () => true), undefined);
+  } finally {
+    runtime.close();
+    await store.close();
+  }
 });
 
 test('Postgres persists immutable artifacts, reviews and scoped revisions', { skip: !process.env.PLATFOLIO_DB_URL }, async t => {
