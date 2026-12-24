@@ -1486,7 +1486,7 @@ tools:
   platfolio_set_hosting_mappings:
     description: Save reviewed Compose service placement, managed database references, readiness, dependency
       selections and other hosting settings in an app environment draft. Shared OIDC uses the spoke's team
-      application issuer by default. A shared TreeDX selection
+      application issuer by default. A shared service selection
       references an approved request for the same consumer environment.
     audience: product
     operationId: setHostingMappings

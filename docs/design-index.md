@@ -12,8 +12,8 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 ## Platform deployment dependencies
 
 The [dependency contract draft](design/platform-deployment-dependencies.md)
-covers the backend workflow for provisioning PostgreSQL and binding shared
-identity and shared or bundled TreeDX. It uses the existing Platforms
+covers provisioning managed PostgreSQL and binding shared identity or
+services through capability adapters. It uses the existing Platforms
 publication, app configuration, and deployment review routes.
 
 ## Marketplace integration journeys

@@ -2262,7 +2262,7 @@ export interface paths {
         get: operations["getHostingMappings"];
         /**
          * Save separate hosting mappings for one app environment
-         * @description Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a recipe declaring shared OIDC, omitting an explicit OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an approved service request for this consumer environment. Reviewed execution rechecks the approval and provider deployment before provisioning or delivering credentials.
+         * @description Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a recipe declaring shared OIDC, omitting an explicit OIDC service selection uses the spoke's configured team application issuer. A shared service selection names an approved service request for this consumer environment. Reviewed execution rechecks the approval and provider deployment before provisioning or delivering credentials.
          */
         put: operations["setHostingMappings"];
         post?: never;

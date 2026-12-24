@@ -934,7 +934,7 @@ routes:
       A maintainer hosting file is pinned with the selected Compose source. Show detected defaults and workspace
       overrides together, with an option to use the file's defaults for an overridden setting.
       Show required dependencies and their eligible provisioning or binding choices. Shared OIDC can use the default
-      team application issuer. Shared TreeDX uses an approved request for the app environment. Review the exact
+      team application issuer. Shared services use approved requests for the app environment. Review the exact
       selected placement with the deployment plan. Credential delivery stays in the private worker.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
       to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
