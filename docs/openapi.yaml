@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.60
+  version: 0.1.61
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -29,8 +29,8 @@ x-design:
   stagingIntegrationCandidates:
     policy: >-
       The staging hub must have an explicit deployment policy for the source workflow and artifact origin,
-      allowed packages, installation and target teams. Candidates are private to their bound staging hub team
-      and its eligible fleet. Staging qualification is derived from trusted configuration and verified evidence.
+      allowed packages, installation and target teams. Candidates are private to their bound staging hub team.
+      Native candidates may also target an eligible fleet. Staging qualification is derived from trusted configuration and verified evidence.
       Request fields, hostnames, prerelease versions and Git ref names alone confer no eligibility. Production,
       spokes and public catalogs do not admit, list, fetch, or execute candidates. A rehearsal spoke may be a
       workload on the staging fleet. It does not acquire the candidate integration.
@@ -41,6 +41,12 @@ x-design:
       capabilities and verification policy resolve from installation configuration. A stale
       build or changed target state pauses delivery. Publish readback and the first actionable blocker
       to authorized operators. This lane grants no authority over a production install or a public release.
+    catalogPreview: >-
+      An interactive reviewer may upload a signed catalog receipt and its exact package to the existing candidate
+      queue. Successful review permits team-scoped activation through Cordis. Catalog preview routes under
+      /staging/marketplace/catalogs/{catalogId} require staging team membership or a separate rehearsal key.
+      Publisher operations still enforce the catalog provider's own authorization. Public browsing and MCP
+      continue to use only installed public catalog releases.
     evidence: design/30-integration-journeys.md#staging-integration-candidates-proposal
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
@@ -13680,6 +13686,14 @@ components:
           $ref: "#/components/schemas/Id"
           description: Opaque receipt from the configured candidate workflow. It binds the intended installation and team.
         expectedManifestDigest: { $ref: "#/components/schemas/Digest" }
+        catalog:
+          type: object
+          additionalProperties: false
+          required: [ manifest, tarball ]
+          description: Exact Actions artifact files for the configured staging catalog build.
+          properties:
+            manifest: { type: string, minLength: 2, maxLength: 8192 }
+            tarball: { type: string, minLength: 4, maxLength: 1398104, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
     StagingIntegrationCandidateDecision:
       type: object
       additionalProperties: false

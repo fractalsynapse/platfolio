@@ -1,8 +1,11 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import type { KernelContext } from '@platfolio/kernel';
+import type { IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
 import type { MarketplaceCatalogContext, MarketplaceCatalogProvider } from '../../../packages/contracts/src/marketplace-catalog-provider.ts';
 import { marketplaceCatalogCapability, marketplaceCatalogId, type RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { stagingCatalogNamespace } from '../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { identifyOperator } from './operator.ts';
 import { productProblem } from './product-problem.ts';
 
@@ -21,14 +24,22 @@ export function configureMarketplaceCatalogs(raw: string | undefined, installati
   };
 }
 
-export function marketplaceCatalogProviders(context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>) {
+export function marketplaceCatalogProviders(context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>,
+  staging?: { teamId: string; catalogs: readonly string[]; accessKey: string | undefined }) {
   const state = context.store.runtimeIntegrations;
+  const rehearsal = staging && { kind: 'team' as const, teamId: staging.teamId };
+  const hashKey = (value: string) => createHash('sha256').update(value).digest();
+  const rehearsalKey = staging?.accessKey && hashKey(staging.accessKey);
 
-  async function use<T>(id: string, invoke: (binding: MarketplaceCatalogProvider, catalog: { kind: string; title: string }) => Promise<T>) {
+  async function use<T>(id: string, invoke: (binding: MarketplaceCatalogProvider, catalog: { kind: string; title: string }) => Promise<T>,
+    target: IntegrationScope = scope) {
     if (!marketplaceCatalogId.safeParse(id).success) return;
-    return runtime.use(scope, packageScope + id, 'api', marketplaceCatalogCapability, async (binding, pin) => {
-      const catalog = (await state.release(pin.releaseId))?.evidence.manifest.platfolioIntegration.marketplaceCatalog;
-      if (catalog) return invoke(binding as MarketplaceCatalogProvider, catalog);
+    return runtime.use(target, packageScope + id, 'api', marketplaceCatalogCapability, async (binding, pin) => {
+      const release = await state.release(pin.releaseId);
+      const catalog = release?.evidence.manifest.platfolioIntegration.marketplaceCatalog;
+      if (catalog && (target.kind === 'workspace' ? !release?.candidate : stagingCatalogNamespace(release?.candidate?.receiptId) === id)) {
+        return invoke(binding as MarketplaceCatalogProvider, catalog);
+      }
     });
   }
 
@@ -49,6 +60,11 @@ export function marketplaceCatalogProviders(context: KernelContext, runtime: Ret
     for (const id of await installed()) {
       await use(id, async provider => provider.reconcile?.()).catch(() => {
         context.logger.warn('Could not reconcile a marketplace catalog provider.');
+      });
+    }
+    if (rehearsal) for (const id of staging?.catalogs ?? []) {
+      await use(id, async provider => provider.reconcile?.(), rehearsal).catch(() => {
+        context.logger.warn('Could not reconcile a staging marketplace catalog provider.');
       });
     }
   }
@@ -74,6 +90,25 @@ export function marketplaceCatalogProviders(context: KernelContext, runtime: Ret
       try {
         return await use(id, provider => provider.handle({ request, path,
           authorizeTeamOwner: teamId => authorize(request, teamId) })) ?? productProblem(404);
+      } catch {
+        return productProblem(503);
+      }
+    },
+    async handleStaging(id: string, request: Request, path: string) {
+      if (!rehearsal || !staging?.catalogs.includes(id)) return productProblem(404);
+      const provided = request.headers.get('X-Platfolio-Staging-Catalog-Key');
+      const member = await identifyOperator(context, request).then(identity =>
+        identity.status === 200 && context.store.getTeamMember(rehearsal.teamId, identity.operator.person.id).then(value => value.ok));
+      if (!member && !(provided && rehearsalKey && timingSafeEqual(rehearsalKey, hashKey(provided)))) {
+        return productProblem(404);
+      }
+      const headers = new Headers(request.headers);
+      headers.delete('X-Platfolio-Staging-Catalog-Key');
+      try {
+        const forwarded = new Request(request.url, { method: request.method, headers, body: request.body, duplex: 'half' });
+        return await use(id, provider => provider.handle({ request: forwarded, path,
+          authorizeTeamOwner: teamId => teamId === rehearsal.teamId ? authorize(request, teamId) : Promise.resolve(404) }), rehearsal) ??
+          productProblem(404);
       } catch {
         return productProblem(503);
       }

@@ -1417,6 +1417,18 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Reviewed catalog package identities mapped to exact repository, workflow and tag prefix."
+  - name: PLATFOLIO_STAGING_CATALOG_POLICY
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Exact staging hub, rehearsal team and reviewed CI signer for each private catalog candidate."
+  - name: PLATFOLIO_STAGING_CATALOG_ACCESS_KEY
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Optional scoped rehearsal access to private catalog routes. Provider and team owner checks still apply."
   - name: PLATFOLIO_STAGING_CANDIDATE_TEAM
     kind: value
     secret: false
