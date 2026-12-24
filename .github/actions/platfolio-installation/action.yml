@@ -26,6 +26,8 @@ inputs:
     description: Read-only access key for the staging candidate bucket
   candidate-read-secret-key:
     description: Read-only secret key for the staging candidate bucket
+  catalog-integration-settings:
+    description: Private settings supplied to declared marketplace catalog integrations
   smtp-password:
     description: SMTP password for the selected hub environment
   stripe-api-key:
@@ -167,6 +169,8 @@ runs:
         PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_INTEGRATION_POLICY || '' }}
         PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-access-key || '' }}
         PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-secret-key || '' }}
+        PLATFOLIO_CATALOG_INTEGRATION_SIGNERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '' }}
+        PLATFOLIO_CATALOG_INTEGRATION_SETTINGS: ${{ inputs.environment == 'staging' && inputs.catalog-integration-settings || '' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
         GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}

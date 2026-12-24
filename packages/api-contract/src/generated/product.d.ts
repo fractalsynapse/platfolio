@@ -3857,6 +3857,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/marketplace/catalogs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List the marketplace catalogs active on the hub */
+        get: operations["listMarketplaceCatalogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/marketplace/catalogs/{catalogId}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read a page, a listing, or an exact release from an active catalog */
+        get: operations["readMarketplaceCatalog"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/platforms": {
         parameters: {
             query?: never;
@@ -9607,6 +9641,16 @@ export interface components {
         RestorePointPage: {
             items: components["schemas"]["RestorePoint"][];
             nextCursor?: components["schemas"]["Cursor"];
+        };
+        MarketplaceCatalogDirectory: {
+            items: {
+                id: components["schemas"]["Slug"];
+                kind: components["schemas"]["Slug"];
+                title: string;
+            }[];
+        };
+        MarketplaceCatalogRead: {
+            [key: string]: unknown;
         };
         ListingPage: {
             items: components["schemas"]["Listing"][];
@@ -17852,6 +17896,59 @@ export interface operations {
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listMarketplaceCatalogs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog directory */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceCatalogDirectory"];
+                };
+            };
+            404: components["responses"]["Hidden"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readMarketplaceCatalog: {
+        parameters: {
+            query?: {
+                listingId?: components["schemas"]["Id"];
+                releaseId?: components["schemas"]["Id"];
+                q?: string;
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                catalogId: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Catalog-defined public record or page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MarketplaceCatalogRead"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
             503: components["responses"]["Unavailable"];
         };
     };
