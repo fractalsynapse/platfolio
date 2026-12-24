@@ -116,7 +116,6 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
           ['PLATFOLIO_STAGING_CATALOG_SETTINGS', stagingCatalogCredentials?.settings],
         ] as const) {
           if (stagingCatalogPolicy && configured) manifest.spec.services.api!.secrets.push({ name, source: 'preserve' });
-          else manifest.spec.services.api!.env[name] = '';
         }
       }
       const vault = manifest.spec.services.openbao!;
