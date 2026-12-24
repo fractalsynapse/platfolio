@@ -5,6 +5,7 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test } from 'node:test';
 import type { KernelContext } from '@platfolio/kernel';
+import { validateResponse } from '@platfolio/api-contract';
 import { readProductContract } from '@platfolio/api-contract/product';
 import { MemoryStore } from '../../../packages/contracts/src/memory-store.ts';
 import { fleetRegistryProfile, fleetRegistryUser } from '../../../packages/contracts/src/fleet-registry-pull.ts';
@@ -13,6 +14,8 @@ import { registryTeamNamespace } from '../../../packages/contracts/src/spoke-reg
 import { createRegistryGateway } from '../../../packages/deployments/src/artifacts/artifact-gateway.ts';
 import { runnerDocumentDigest, runnerRawKey, signFabricAssignment, signFleetTransport, writeFleetRunnerProof,
   type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { deploymentReviews, type DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
+import { fleetRecipeFor, reviewFleetAppCandidates } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import { bindDelegatedFleetInputs } from '../src/delegated-fleet-inputs.ts';
 
 const document = (name: string) => readFileSync(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8');
@@ -22,6 +25,61 @@ const api = 'https://api.spoke.example.test';
 const scope = { installationId: 'spoke', installationRole: 'spoke', teamId: 'app-team' } as const;
 const hash = (data: Uint8Array) => 'sha256:' + createHash('sha256').update(data).digest('hex');
 const digest = 'sha256:' + '0'.repeat(64);
+
+test('a Compose app with an existing private image saves a browser-readable Server deployment review', async () => {
+  const store = new MemoryStore();
+  const person = await store.resolvePerson({ issuer: api, subject: 'owner' });
+  assert.ok(person.ok);
+  const personId = person.value.person.id;
+  const team = await store.createTeam({ name: 'app-team' });
+  assert.ok(team.ok);
+  const teamId = team.value.id;
+  const { installationId } = scope;
+  assert.ok((await store.putTeamMember({ teamId, personId, role: 'owner' })).ok);
+  const appId = randomUUID();
+  const imageDigest = hash(Buffer.from('fixture image'));
+  const image = new URL(origin).host + '/' + registryTeamNamespace(teamId) + '/projects/starter-web/web:local@' + imageDigest;
+  const text = 'services:\n  web:\n    image: ' + image + '\n    expose: [8080]\n';
+  const definitionDigest = hash(Buffer.from(text));
+  assert.ok(await store.reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: personId,
+    slug: 'starter-web', displayName: 'Starter Web', kind: 'hosted_application', requestDigest: digest, inputDigest: digest,
+    createdAt: new Date().toISOString(), compose: { filename: 'compose.yaml', text, digest: definitionDigest } }));
+  const environment = 'staging';
+  const saved = await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
+    draft: { teamId, appId, name: environment, revision: '1', mappings: {
+      definitionDigest, connectionId: 'server', services: [{ service: 'web', runtime: 'container', exposure: 'https',
+        containerPort: 8080, healthPath: '/healthz', inputs: [], volumes: [] }],
+    } } });
+  assert.equal(saved.status, 'saved');
+  const review = deploymentReviews(store, api, installationId, async () => ({
+    id: 'server', integrationId: 'server', status: 'verified', label: 'Server fleet', allowedResources: ['fleet'],
+  }), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, async (_target, plan) => {
+    const source = fleetRecipeFor({ ...scope, teamId }, plan);
+    assert.ok(source);
+    assert.equal(source.services[0]?.image, image);
+    const domain = 'fleet.example.test';
+    return reviewFleetAppCandidates({ ...source, appIngressDomain: domain, privateRegistryServices: ['web'] }, {
+      fleetId: 'fleet', fleetRevision: 2, candidates: [{ runnerId: 'runner', bindingRevision: 1, state: 'eligible' }],
+      desiredRelease: { integrationReleaseId: 'release', bundleDigest: digest, nativeDescriptorDigest: digest, proxyDigest: digest,
+        version: '0.13.17', protocol: '1.0.0' },
+    }, 1, domain, { bundleDigest: digest, profile: fleetRegistryProfile })!;
+  });
+  const result = await review({ teamId, personId, appId, environment }, { action: 'deploy' }, randomUUID());
+  assert.equal(result.status, 201);
+  assert.ok('body' in result);
+  const stored = await store.readWorkspaceReview(result.body.id, personId);
+  const plan = (stored?.document as DeploymentReview | undefined)?.plan;
+  assert.ok(plan);
+  assert.deepEqual(plan.blockers, []);
+  assert.deepEqual(plan.proposed?.images, [{ service: 'web', digest: imageDigest }]);
+  assert.equal(plan.serverFabricPlacement?.appExecutionProfile, fleetRegistryProfile);
+  for (const [operation, status] of [['planEnvironmentChange', 201], ['getPlan', 200]] as const) {
+    const checked = validateResponse(contract.api, operation, status, plan);
+    assert.ok(checked.ok, checked.errors.join('\n'));
+  }
+  assert.equal(validateResponse(contract.api, 'getPlan', 200, { ...plan, action: 'place_new_server_workload' }).ok, false);
+  assert.equal(validateResponse(contract.api, 'getPlan', 200, { ...plan, scope: { installationId, teamId } }).ok, false);
+});
 
 test('the assigned runner receives only its verified image graph and registry authorization ends with the lease', async t => {
   const repository = registryTeamNamespace(scope.teamId) + '/projects/starter-web/web';

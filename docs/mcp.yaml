@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.48
+version: 0.1.49
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -2754,6 +2754,8 @@ tools:
   platfolio_plan_deployment:
     description: Review deployment, saved configuration, release, or app lifecycle changes. For a staging
       schema upgrade, pass the original applied digest, exact candidate release, and scoped restore point.
+      Server app deploy, redeploy, and image rollback may include a fleet placement and exact image pins
+      in the app review. Show its existing browser review link for approval.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke
