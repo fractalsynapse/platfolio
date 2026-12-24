@@ -20,6 +20,8 @@ interface HubOptions {
   integrationReviewer?: string | undefined;
   stagingIntegrationPolicy?: string | undefined;
   catalogSigners?: string | undefined;
+  stagingCatalogPolicy?: string | undefined;
+  stagingCatalogCredentials?: { settings: boolean; accessKey: boolean } | undefined;
   mail?: HubMailSettings | undefined;
 }
 type HubMailSettings = Record<'PLATFOLIO_SMTP_HOST' | 'PLATFOLIO_SMTP_PORT' | 'PLATFOLIO_SMTP_USER' | 'PLATFOLIO_EMAIL_FROM', string>;
@@ -44,7 +46,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
 spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer,
-    stagingIntegrationPolicy, serverRunner, catalogSigners }: HubOptions = {}) {
+    stagingIntegrationPolicy, serverRunner, catalogSigners, stagingCatalogPolicy, stagingCatalogCredentials }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
   if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
@@ -70,7 +72,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   if (stagingIntegrationPolicy && (target !== 'staging' || runtimeIntegrations !== 'on')) {
     throw new Error('Staging integration candidates require a staging hub with runtime integrations enabled.');
   }
-  if (catalogSigners && (target !== 'staging' || runtimeIntegrations !== 'on')) {
+  if ((catalogSigners || stagingCatalogPolicy) && (target !== 'staging' || runtimeIntegrations !== 'on')) {
     throw new Error('Catalog integrations require a staging hub with runtime integrations enabled.');
   }
   const integrationSettings = runtimeIntegrations ? { PLATFOLIO_INTEGRATION_MARKETPLACE: runtimeIntegrations,
@@ -103,9 +105,18 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
           { name: 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY', source: 'preserve' },
         );
       }
+      if (catalogSigners) manifest.spec.services.api!.env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS = catalogSigners;
       if (catalogSigners) {
-        manifest.spec.services.api!.env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS = catalogSigners;
         manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS', source: 'preserve' });
+      }
+      if (target === 'staging') {
+        for (const service of ['api', 'site']) manifest.spec.services[service]!.env.PLATFOLIO_STAGING_CATALOG_POLICY = stagingCatalogPolicy ?? '';
+        for (const [name, configured] of [
+          ['PLATFOLIO_STAGING_CATALOG_ACCESS_KEY', stagingCatalogCredentials?.accessKey],
+          ['PLATFOLIO_STAGING_CATALOG_SETTINGS', stagingCatalogCredentials?.settings],
+        ] as const) {
+          if (stagingCatalogPolicy && configured) manifest.spec.services.api!.secrets.push({ name, source: 'preserve' });
+        }
       }
       const vault = manifest.spec.services.openbao!;
       const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';

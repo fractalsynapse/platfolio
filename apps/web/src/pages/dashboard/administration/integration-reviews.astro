@@ -1,5 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
 import SubmissionList from '../../../features/integrations/SubmissionList.astro';
@@ -25,18 +25,38 @@ if ([403, 404].includes(result?.response.status ?? entry?.response.status ?? 0))
 const submission = entry?.data;
 const status = submission?.status;
 const showCandidates = Astro.locals.gateway.stagingIntegrationCandidates;
-const delivery = submission?.candidate && await client.GET('/operations/{operationId}', {
+const showCatalogCandidates = Astro.locals.gateway.stagingCatalogCandidates;
+const delivery = submission?.candidate && !submission.candidate.receiptId.startsWith('catalog-') && await client.GET('/operations/{operationId}', {
   params: { path: { operationId: 'staging-delivery-' + submission.candidate.receiptId } },
 }).then(({ data }) => data).catch(() => undefined);
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
   const value = (key: string) => String(form?.get(key) ?? '').trim();
-  const reviewingCandidate = showCandidates && (value('action') === 'import_candidate' || Boolean(submission?.candidate));
+  const reviewingCandidate = showCandidates || showCatalogCandidates;
   const reviewer = productClient(Astro.request, identity.access, reviewingCandidate ? 155_000 : 110_000);
   const header = { 'Idempotency-Key': value('requestKey') };
   const reason = value('reason');
-  if (!submissionId && showCandidates && value('action') === 'import_candidate') {
+  if (!submissionId && showCatalogCandidates && value('action') === 'import_catalog_candidate') {
+    const manifest = form?.get('candidateManifest');
+    const archive = form?.get('candidateArchive');
+    if (manifest instanceof File && archive instanceof File && manifest.size > 0 && manifest.size <= 8192 &&
+        archive.size > 0 && archive.size <= 1024 * 1024) {
+      const bytes = Buffer.from(await manifest.arrayBuffer());
+      const text = bytes.toString('utf8');
+      const metadata: { package?: string; runId?: string; attempt?: number } | null = await Promise.resolve().then(() => JSON.parse(text)).catch(() => null);
+      const receiptId = 'catalog-' + metadata?.package?.split('/').at(-1) + '-' + metadata?.runId + '-' + metadata?.attempt;
+      const result = await reviewer.POST('/administration/integration-reviews/staging-candidates', {
+        params: { header },
+        body: { receiptId, expectedManifestDigest: 'sha256:' + createHash('sha256').update(bytes).digest('hex'),
+          catalog: { manifest: text, tarball: Buffer.from(await archive.arrayBuffer()).toString('base64') } },
+      }).catch(() => undefined);
+      if (result?.data) return redirect(base + '?submission=' + encodeURIComponent(result.data.id));
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t verify the signed catalog build.';
+    } else {
+      error = 'Choose the candidate receipt and package from the same staging build.';
+    }
+  } else if (!submissionId && showCandidates && value('action') === 'import_candidate') {
     const imported = await reviewer.POST('/administration/integration-reviews/staging-candidates', {
       params: { header }, body: { receiptId: value('receiptId'), expectedManifestDigest: value('expectedManifestDigest') },
     }).catch(() => undefined);
@@ -65,7 +85,7 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <InstallationAdministration title="Integration reviews">
-  <WorkspaceHeading title="Integration reviews" description={showCandidates ? "Review marketplace releases and staging candidates." : "Review exact npm releases for the marketplace."} />
+  <WorkspaceHeading title="Integration reviews" description={showCandidates || showCatalogCandidates ? "Review marketplace releases and staging candidates." : "Review exact npm releases for the marketplace."} />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {submission ? <>
     <a href={base}>Back to review queue</a>
@@ -94,6 +114,15 @@ if (Astro.request.method === 'POST') {
       </form>}
     </SubmissionEvidence>
   </> : result?.data ? <>
+    {showCatalogCandidates && <details class="workspace-block panel panel-body">
+      <summary>Import signed catalog candidate</summary>
+      <form class="workspace-form" method="post" enctype="multipart/form-data">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <label>Signed build receipt <input name="candidateManifest" type="file" accept=".json" required /></label>
+        <label>Package archive <input name="candidateArchive" type="file" accept=".tgz" required /></label>
+        <div class="workspace-actions"><button class="button primary" name="action" value="import_catalog_candidate">Verify catalog candidate</button></div>
+      </form>
+    </details>}
     {showCandidates && <details class="workspace-block panel panel-body">
       <summary>Import staging candidate</summary>
       <form class="workspace-form" method="post">

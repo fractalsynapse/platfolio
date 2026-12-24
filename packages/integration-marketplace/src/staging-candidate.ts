@@ -94,8 +94,8 @@ function artifactOrigin(value: string) {
   return url;
 }
 
-async function githubAttestation(policy: StagingCandidatePolicy,
-  manifest: Pick<CandidateManifest, 'commit' | 'buildRunId' | 'buildAttempt'>, bytes: Buffer, bundle: Buffer) {
+export async function verifyStagingBuild(policy: Pick<StagingCandidatePolicy, 'repository' | 'repositoryId' | 'sourceRef' | 'buildWorkflow'>,
+  manifest: Pick<CandidateManifest, 'commit' | 'buildRunId' | 'buildAttempt'>, bytes: Buffer, bundle: Buffer, trigger: 'push' | 'workflow_dispatch') {
   const dir = await mkdtemp(join(tmpdir(), 'platfolio-staging-candidate-'));
   try {
     const subject = join(dir, 'candidate.json');
@@ -111,7 +111,7 @@ async function githubAttestation(policy: StagingCandidatePolicy,
     return Array.isArray(verified) && verified.some(item =>
       item?.verificationResult?.signature?.certificate?.sourceRepositoryIdentifier === policy.repositoryId &&
       item?.verificationResult?.signature?.certificate?.runInvocationURI === build &&
-      item?.verificationResult?.signature?.certificate?.buildTrigger === 'push');
+      item?.verificationResult?.signature?.certificate?.buildTrigger === trigger);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
@@ -122,7 +122,8 @@ class CandidateUnavailable extends Error {}
 export { CandidateInvalid, CandidateUnavailable };
 
 export function configuredStagingCandidates(policy: StagingCandidatePolicy, request: typeof fetch = fetch,
-  attest = githubAttestation) {
+  attest = (policy: StagingCandidatePolicy, manifest: Pick<CandidateManifest, 'commit' | 'buildRunId' | 'buildAttempt'>, bytes: Buffer, bundle: Buffer) =>
+    verifyStagingBuild(policy, manifest, bytes, bundle, 'push')) {
   const base = artifactOrigin(policy.artifactBase);
   const allows = (evidence: Pick<StagingIntegrationEvidence, 'installationId' | 'teamId'>) =>
     evidence.installationId === policy.installationId && policy.teams.includes(evidence.teamId);

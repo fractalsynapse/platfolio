@@ -17,10 +17,12 @@
     "@platfolio/web-session": "workspace:*",
     "@platfolio/workspaces": "workspace:*",
     "hono": "4.13.23",
+    "pg": "^8.23.1",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@modelcontextprotocol/client": "2.4.0",
-    "@platfolio/ui": "workspace:*"
+    "@platfolio/ui": "workspace:*",
+    "@types/pg": "^8.23.1"
   }
 }

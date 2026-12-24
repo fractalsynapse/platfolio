@@ -26,7 +26,7 @@ interface MountInput {
 type Mount = { bindings: Bindings; dispose(): Promise<void> };
 
 export interface IntegrationDriver {
-  available(artifact?: IntegrationPackageArtifact): Promise<boolean>;
+  available(artifact?: IntegrationPackageArtifact, scope?: IntegrationScope): Promise<boolean>;
   start(input: MountInput): Promise<Mount>;
 }
 export type RuntimeIntegrationDrivers = {
@@ -140,7 +140,7 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
       const targets = mountsFor(artifact, role);
       const selected = trusted ? drivers.trusted : drivers.sandbox;
       return targets.size > 0 && (await Promise.all([...targets.keys()].map(async process => {
-        return await selected[process]?.available(artifact).catch(() => false) ?? false;
+        return await selected[process]?.available(artifact, scope).catch(() => false) ?? false;
       }))).every(Boolean);
     },
     async change(change: IntegrationSwitch, authorize?: () => Promise<boolean>): Promise<ChangeResult> {
@@ -217,11 +217,15 @@ export function runtimeIntegrations(state: IntegrationState, drivers: RuntimeInt
 }
 
 /** Call this driver only for a release whose trusted attestation has been verified by the hub. */
-export function cordisIntegrationDriver(catalogContext?: (manifest: IntegrationPackageArtifact['evidence']['manifest']) => MarketplaceCatalogContext | undefined): IntegrationDriver {
+type IntegrationManifest = IntegrationPackageArtifact['evidence']['manifest'];
+export function cordisIntegrationDriver(
+  catalogContext?: (manifest: IntegrationManifest, scope?: IntegrationScope) => MarketplaceCatalogContext | undefined,
+  prepareCatalog?: (manifest: IntegrationManifest, scope: IntegrationScope) => Promise<void>,
+): IntegrationDriver {
   return {
-    async available(artifact) {
+    async available(artifact, scope) {
       const manifest = artifact?.evidence.manifest;
-      return !manifest?.platfolioIntegration.marketplaceCatalog || Boolean(catalogContext?.(manifest));
+      return !manifest?.platfolioIntegration.marketplaceCatalog || Boolean(catalogContext?.(manifest, scope));
     },
     async start(input) {
       if (digest(input.artifact.bundle) !== input.artifact.evidence.bundleDigest) {
@@ -238,8 +242,9 @@ export function cordisIntegrationDriver(catalogContext?: (manifest: IntegrationP
         let bindings: Bindings = {};
         fiber = ctx.plugin(async () => {
           const manifest = input.artifact.evidence.manifest;
-          const catalog = manifest.platfolioIntegration.marketplaceCatalog ? catalogContext?.(manifest) : undefined;
+          const catalog = manifest.platfolioIntegration.marketplaceCatalog ? catalogContext?.(manifest, input.revision.scope) : undefined;
           if (manifest.platfolioIntegration.marketplaceCatalog && !catalog) throw new Error('Catalog settings are unavailable');
+          if (catalog) await prepareCatalog?.(manifest, input.revision.scope);
           const contribution = await factory(catalog);
           if (!contribution || typeof contribution !== 'object') throw new Error('Missing integration bindings');
           const selected = contribution as Bindings;

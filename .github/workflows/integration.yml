@@ -126,6 +126,8 @@ jobs:
           candidate-read-access-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY }}
           candidate-read-secret-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY }}
           catalog-integration-settings: ${{ secrets.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS }}
+          staging-catalog-settings: ${{ secrets.PLATFOLIO_STAGING_CATALOG_SETTINGS }}
+          staging-catalog-key: ${{ secrets.PLATFOLIO_STAGING_CATALOG_ACCESS_KEY }}
           smtp-password: ${{ secrets.PLATFOLIO_SMTP_PASSWORD }}
           stripe-api-key: ${{ secrets.PLATFOLIO_STRIPE_KEY }}
           stripe-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}

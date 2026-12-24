@@ -1,8 +1,12 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
+import { Client } from 'pg';
 import { z } from 'zod';
 import type { KernelContext } from '@platfolio/kernel';
+import { integrationScopeKey, type IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
 import type { MarketplaceCatalogContext, MarketplaceCatalogProvider } from '../../../packages/contracts/src/marketplace-catalog-provider.ts';
 import { marketplaceCatalogCapability, marketplaceCatalogId, type RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
+import { stagingCatalogNamespace } from '../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { identifyOperator } from './operator.ts';
 import { productProblem } from './product-problem.ts';
 
@@ -10,25 +14,70 @@ const scope = { kind: 'workspace' } as const;
 const packageScope = '@platfolio/';
 const settingsSchema = z.record(marketplaceCatalogId, z.record(z.string(), z.string()));
 
-export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string) {
+export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string, connectionString?: string, stagingRaw?: string) {
   const configured = settingsSchema.parse(raw ? JSON.parse(raw) as unknown : {});
-  return (manifest: RuntimeIntegrationManifest): MarketplaceCatalogContext | undefined => {
+  const staged = settingsSchema.parse(stagingRaw ? JSON.parse(stagingRaw) as unknown : {});
+  const hostDatabase = 'platfolio:database';
+  function resolve(manifest: RuntimeIntegrationManifest, target: IntegrationScope = scope) {
     const namespace = manifest.name.slice(packageScope.length);
-    const settings = Object.hasOwn(configured, namespace) ? configured[namespace]! : {};
-    const declared = Object.keys(manifest.platfolioIntegration.settings);
-    if (declared.some(key => !Object.hasOwn(settings, key) || settings[key] === '')) return;
-    return { installationId, settings: Object.freeze(Object.fromEntries(declared.map(key => [key, settings[key]!])) ) };
+    const settingsByPackage = target.kind === 'team' ? staged : configured;
+    const selected = Object.hasOwn(settingsByPackage, namespace) ? settingsByPackage[namespace]! : {};
+    const settings: Record<string, string> = {};
+    let schema: string | undefined;
+    for (const [key, type] of Object.entries(manifest.platfolioIntegration.settings)) {
+      const value = Object.hasOwn(selected, key) && selected[key];
+      if (!value) return;
+      if (value === hostDatabase) {
+        if (type !== 'credentialRef' || !connectionString) return;
+        schema = 'catalog_' + createHash('sha256').update(JSON.stringify([installationId, namespace, integrationScopeKey(target)]))
+          .digest('hex').slice(0, 40);
+        const scoped = new URL(connectionString);
+        if (!['postgres:', 'postgresql:'].includes(scoped.protocol)) return;
+        const options = scoped.searchParams.get('options');
+        scoped.searchParams.set('options', (options ? options + ' ' : '') + '-csearch_path=' + schema);
+        settings[key] = scoped.href;
+      } else {
+        settings[key] = value;
+      }
+    }
+    const context: MarketplaceCatalogContext = { installationId, settings: Object.freeze(settings) };
+    return { context, schema };
+  }
+  return {
+    settings: (manifest: RuntimeIntegrationManifest, target?: IntegrationScope) => resolve(manifest, target)?.context,
+    async prepare(manifest: RuntimeIntegrationManifest, target: IntegrationScope) {
+      const schema = resolve(manifest, target)?.schema;
+      if (!schema) return;
+      const client = new Client({ connectionString, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
+      try {
+        await client.connect();
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', ['platfolio.catalog', schema]);
+        await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+        await client.query('COMMIT');
+      } finally {
+        await client.end();
+      }
+    },
   };
 }
 
-export function marketplaceCatalogProviders(context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>) {
+export function marketplaceCatalogProviders(context: KernelContext, runtime: ReturnType<typeof runtimeIntegrations>,
+  staging?: { teamId: string; catalogs: readonly string[]; accessKey: string | undefined }) {
   const state = context.store.runtimeIntegrations;
+  const rehearsal = staging && { kind: 'team' as const, teamId: staging.teamId };
+  const hashKey = (value: string) => createHash('sha256').update(value).digest();
+  const rehearsalKey = staging?.accessKey && hashKey(staging.accessKey);
 
-  async function use<T>(id: string, invoke: (binding: MarketplaceCatalogProvider, catalog: { kind: string; title: string }) => Promise<T>) {
+  async function use<T>(id: string, invoke: (binding: MarketplaceCatalogProvider, catalog: { kind: string; title: string }) => Promise<T>,
+    target: IntegrationScope = scope) {
     if (!marketplaceCatalogId.safeParse(id).success) return;
-    return runtime.use(scope, packageScope + id, 'api', marketplaceCatalogCapability, async (binding, pin) => {
-      const catalog = (await state.release(pin.releaseId))?.evidence.manifest.platfolioIntegration.marketplaceCatalog;
-      if (catalog) return invoke(binding as MarketplaceCatalogProvider, catalog);
+    return runtime.use(target, packageScope + id, 'api', marketplaceCatalogCapability, async (binding, pin) => {
+      const release = await state.release(pin.releaseId);
+      const catalog = release?.evidence.manifest.platfolioIntegration.marketplaceCatalog;
+      if (catalog && (target.kind === 'workspace' ? !release?.candidate : stagingCatalogNamespace(release?.candidate?.receiptId) === id)) {
+        return invoke(binding as MarketplaceCatalogProvider, catalog);
+      }
     });
   }
 
@@ -49,6 +98,11 @@ export function marketplaceCatalogProviders(context: KernelContext, runtime: Ret
     for (const id of await installed()) {
       await use(id, async provider => provider.reconcile?.()).catch(() => {
         context.logger.warn('Could not reconcile a marketplace catalog provider.');
+      });
+    }
+    if (rehearsal) for (const id of staging?.catalogs ?? []) {
+      await use(id, async provider => provider.reconcile?.(), rehearsal).catch(() => {
+        context.logger.warn('Could not reconcile a staging marketplace catalog provider.');
       });
     }
   }
@@ -74,6 +128,25 @@ export function marketplaceCatalogProviders(context: KernelContext, runtime: Ret
       try {
         return await use(id, provider => provider.handle({ request, path,
           authorizeTeamOwner: teamId => authorize(request, teamId) })) ?? productProblem(404);
+      } catch {
+        return productProblem(503);
+      }
+    },
+    async handleStaging(id: string, request: Request, path: string) {
+      if (!rehearsal || !staging?.catalogs.includes(id)) return productProblem(404);
+      const provided = request.headers.get('X-Platfolio-Staging-Catalog-Key');
+      const member = await identifyOperator(context, request).then(identity =>
+        identity.status === 200 && context.store.getTeamMember(rehearsal.teamId, identity.operator.person.id).then(value => value.ok));
+      if (!member && !(provided && rehearsalKey && timingSafeEqual(rehearsalKey, hashKey(provided)))) {
+        return productProblem(404);
+      }
+      const headers = new Headers(request.headers);
+      headers.delete('X-Platfolio-Staging-Catalog-Key');
+      try {
+        const forwarded = new Request(request.url, { method: request.method, headers, body: request.body, duplex: 'half' });
+        return await use(id, provider => provider.handle({ request: forwarded, path,
+          authorizeTeamOwner: teamId => teamId === rehearsal.teamId ? authorize(request, teamId) : Promise.resolve(404) }), rehearsal) ??
+          productProblem(404);
       } catch {
         return productProblem(503);
       }

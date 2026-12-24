@@ -14,6 +14,7 @@ import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway
 import { managedInstallerDatabase, renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
 import { resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
 import { stagingArtifactReader } from '../packages/integration-marketplace/src/staging-artifact-read.ts';
+import { stagingCatalogPolicy } from '../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { stagingCandidatePolicy } from '../packages/integration-marketplace/src/staging-candidate.ts';
 import { catalogSigners } from '../packages/integration-marketplace/src/release-provenance.ts';
 import { artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
@@ -152,6 +153,13 @@ async function main() {
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
   const catalogSignerConfig = process.env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS?.trim();
   const catalogSettings = process.env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS?.trim();
+  const stagingCatalog = process.env.PLATFOLIO_STAGING_CATALOG_POLICY?.trim();
+  const stagingCatalogKey = process.env.PLATFOLIO_STAGING_CATALOG_ACCESS_KEY?.trim();
+  const stagingCatalogSettings = process.env.PLATFOLIO_STAGING_CATALOG_SETTINGS?.trim();
+  if (stagingCatalogKey && !/^[a-zA-Z0-9_-]{43,128}$/.test(stagingCatalogKey)) throw new Error('Use a scoped random staging catalog key.');
+  const approvedStagingCatalog = stagingCatalog && stagingCatalogPolicy.parse(JSON.parse(stagingCatalog));
+  if (approvedStagingCatalog && (target !== 'staging' || approvedStagingCatalog.installationId !== hubTargets.staging.installation ||
+      approvedStagingCatalog.apiOrigin !== 'https://' + api)) throw new Error('The staging catalog policy must match this staging hub.');
   if (values.apply && !values['prepare-workspace'] && Boolean(catalogSignerConfig) !== Boolean(catalogSettings)) {
     throw new Error('Configure catalog signer policy and settings together.');
   }
@@ -208,7 +216,9 @@ async function main() {
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
   { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer,
-    stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners, mail: mail?.settings });
+    stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners,
+    stagingCatalogPolicy: approvedStagingCatalog ? JSON.stringify(approvedStagingCatalog) : undefined,
+    stagingCatalogCredentials: { settings: Boolean(stagingCatalogSettings), accessKey: Boolean(stagingCatalogKey) }, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!registry) return;
@@ -261,6 +271,8 @@ async function main() {
       : target === 'staging' && service === 'api' && name === 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY'
         ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
       : service === 'api' && name === 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS' ? catalogSettings
+      : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_SETTINGS' ? stagingCatalogSettings
+      : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_ACCESS_KEY' ? stagingCatalogKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
