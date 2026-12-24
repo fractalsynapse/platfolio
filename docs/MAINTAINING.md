@@ -941,15 +941,6 @@ The publish job records unpublished names that need this first publication. Each
 checks any existing version against the attested bytes before treating it as published.
 Hub marketplace admission has a separate review.
 
-The TreeSeed repository builds and attests `@platfolio/treeseed` for the
-Knowledge marketplace. The staging hub's API needs a private TreeDX tenant
-for retaining exact Knowledge releases. Set
-`PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN` to the TreeDX HTTPS origin and set
-`PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN` as a secret in the staging deployment
-environment. Admit the attested package through the integration marketplace,
-then review its installation-level activation. Grant publishing access
-separately to each eligible team and TreeSeed hub.
-
 For a release limited to npm integrations, create the stable repository tag as an
 annotated tag with the trailer `Platfolio-Release-Scope: integrations-only`. The
 tag opts into the same protected npm publish job and skips the production hosting

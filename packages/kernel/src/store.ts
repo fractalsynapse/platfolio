@@ -29,7 +29,6 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   static Config = StoreConfigSchema;
 
   readonly inner: Store;
-  get knowledgeMarketplace() { return this.inner.knowledgeMarketplace; }
   get runtimeIntegrations() { return this.inner.runtimeIntegrations; }
   private readonly feedback: Store & SupportAgentStore & ProposalVotingStore & ProposalDeliveryStore;
   readonly supportWorkerStorage?: SupportAgentStore & AgentJournal & Pick<Store, 'ping'>;
