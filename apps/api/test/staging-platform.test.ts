@@ -80,6 +80,7 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
     const oci = fixtureRegistry(slug, version);
     const { acquisition } = fixtureOciAcquisition({ platformId, version, image: oci.reference });
     const { descriptorDigest: _, ...original } = acquisition.release;
+    assert.ok(original.bundle);
     const source = parse(original.bundle.compose);
     const dependencies = [
       { id: 'database', capability: 'postgresql@1', modes: ['managed'], inputs: [{ service: 'web', input: 'PGHOST', output: 'host' }] },
