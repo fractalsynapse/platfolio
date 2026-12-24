@@ -396,10 +396,15 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   const preview = { ...staging, event: 'workflow_dispatch', ref: 'refs/heads/feat/test' };
   const production = { ...staging, ref: 'refs/tags/1.2.3' };
   verifyHubApplyTarget('staging', staging, commit, null);
-  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'workflow_dispatch' }, commit, null), /cannot deploy/);
+  const dispatch = { ...staging, event: 'workflow_dispatch' };
+  verifyHubApplyTarget('staging', dispatch, commit, null, true);
+  assert.throws(() => verifyHubApplyTarget('staging', dispatch, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', staging, commit, null, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...dispatch, ref: 'refs/heads/main' }, commit, null, true), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, ref: 'refs/heads/main' }, commit, null), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('preview', preview, commit, null), /cannot deploy/);
   verifyHubApplyTarget('production', production, commit, '1.2.3');
+  assert.throws(() => verifyHubApplyTarget('production', production, commit, '1.2.3', true), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('production', staging, commit, '1.2.3'), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('production', { ...production, ref: 'refs/tags/1.2.3-rc.1' }, commit, '1.2.3-rc.1'), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('preview', { ...preview, ref: 'refs/tags/1.2.3' }, commit, null), /cannot deploy/);

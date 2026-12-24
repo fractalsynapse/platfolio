@@ -51,11 +51,12 @@ const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
   actions: string | undefined; event: string | undefined; ref: string | undefined; commit: string | undefined;
-}, sourceCommit: string, releaseTag: string | null) {
+}, sourceCommit: string, releaseTag: string | null, hubOnly = false) {
   if (ci.actions !== 'true' || ci.commit !== sourceCommit) throw new Error('Apply the hub from CI using this job’s exact source commit.');
-  if (target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
+  if (!hubOnly && target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
       ci.ref === 'refs/tags/' + releaseTag) return;
-  if (target === 'staging' && ci.event === 'push' && ci.ref === 'refs/heads/staging' && !releaseTag) return;
+  if (target === 'staging' && ci.event === (hubOnly ? 'workflow_dispatch' : 'push') &&
+      ci.ref === 'refs/heads/staging' && !releaseTag) return;
   throw new Error('This CI event and ref cannot deploy the selected hub target.');
 }
 
@@ -111,6 +112,7 @@ async function main() {
     'site-host': { type: 'string' }, 'api-host': { type: 'string' }, 'auth-host': { type: 'string' },
     'owner-email': { type: 'string' }, apply: { type: 'boolean' },
     'prepare-workspace': { type: 'string' }, 'attested-workspace': { type: 'string' }, 'workspace-attestation': { type: 'string' },
+    'hub-only': { type: 'boolean' },
   } });
   if (!values.target || !Object.hasOwn(hubTargets, values.target)) throw new Error('Select staging, preview or production.');
   const target = values.target as HubTarget;
@@ -129,7 +131,7 @@ async function main() {
   if (values.apply) verifyHubApplyTarget(target, {
     actions: process.env.GITHUB_ACTIONS, event: process.env.GITHUB_EVENT_NAME,
     ref: process.env.GITHUB_REF, commit: process.env.GITHUB_SHA,
-  }, candidate.sourceCommit, candidate.releaseTag);
+  }, candidate.sourceCommit, candidate.releaseTag, values['hub-only']);
   const oauth = process.env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
   const template = process.env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
   if ((oauth && !/^[a-zA-Z0-9._-]+$/.test(oauth)) || (template && !/^[a-zA-Z0-9_-]{6,64}$/.test(template))) {
@@ -167,12 +169,13 @@ async function main() {
   const prepared = values['prepare-workspace'];
   const attested = values['attested-workspace'];
   const provenancePath = values['workspace-attestation'];
-  const stageWorkspaces = target === 'staging' && values.apply && runtimeIntegrations === 'on' && runnerBootstrap;
+  const stageWorkspaces = !values['hub-only'] && target === 'staging' && values.apply && runtimeIntegrations === 'on' && runnerBootstrap;
   if ((prepared || attested || provenancePath) && !stageWorkspaces) throw new Error('Workspace publication is scoped to the staging hub.');
   const installer = attested ? JSON.parse(readFileSync(join(attested, 'railway.json'), 'utf8')) as Awaited<ReturnType<typeof renderRailwayInstaller>>
     : oauth && template && values.apply ? await renderRailwayInstaller(candidateFile, 'https://' + hubHostname(api),
       await databaseTemplate(), 'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined) : undefined;
-  let runnerInstallers = process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
+  // Omit this variable from the merge-only Railway update so the current inventory survives.
+  let runnerInstallers = values['hub-only'] ? undefined : process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
   if (stageWorkspaces) {
     if (!installer || !candidate.pluginProfileDigest) throw new Error('Prepare the reviewed Railway installer and plugin profile before Server publication.');
     const bundle = serverWorkspaceRelease(installer, candidate.pluginProfileDigest, candidate.sourceCommit);
