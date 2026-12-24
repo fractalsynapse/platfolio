@@ -137,6 +137,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       [resourceId(worker)]: service(worker, image(plan.worker), {
         ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: plan.worker.volume,
           PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: secret, PLATFOLIO_OPENBAO_WORKER_SECRET: secret,
+          PLATFOLIO_INTERNAL_API_ORIGIN: runtime.site.PLATFOLIO_INTERNAL_API_ORIGIN,
           ...(releaseOptions?.useEnvironmentIdentity ? { PLATFOLIO_INSTALLATION_ID: installationId } : {}),
           PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200',
           PLATFOLIO_TEAM_OIDC_SECRET: reference(identity, 'PLATFOLIO_TEAM_OIDC_SECRET'),

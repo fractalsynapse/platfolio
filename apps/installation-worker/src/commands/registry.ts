@@ -26,7 +26,7 @@ export function registerRegistry(on: RegisterCommand, dependencies: Dependencies
     reply(verified ? 200 : 409, verified ?? null);
   });
   on('registry-fleet-verify', async ({ body }, reply) => {
-    if (!gatewayOrigin || !registryBackend || !dependencies.registryFleetApi) return reply(503, null);
+    if (!gatewayOrigin || !registryBackend || body.images.length && !dependencies.registryFleetApi) return reply(503, null);
     const headers = registryBackend.authorization ? new Headers({ authorization: registryBackend.authorization }) : undefined;
     const verified = new Set<string>();
     try {
