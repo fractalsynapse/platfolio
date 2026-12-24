@@ -11,9 +11,8 @@ import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
 import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
 import { bindSharedServerFleet } from './shared-server-fleet.ts';
 import { productContributionPolicy } from './product-contribution.ts';
-import { configureMarketplaceCatalogs, marketplaceCatalogProviders } from './marketplace-catalog-providers.ts';
+import { catalogRequestBody, configureMarketplaceCatalogs, marketplaceCatalogProviders } from './marketplace-catalog-providers.ts';
 import { catalogImportBodyLimit, configuredStagingCatalogs, stagingCatalogNamespace, stagingCatalogPolicy } from '../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
-import { bodyLimit } from 'hono/body-limit';
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
@@ -828,7 +827,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       if (catalogProviders) {
         const base = contract.base + '/marketplace/catalogs';
-        app.all(base + '/:catalogId/*', bodyLimit({ maxSize: 8_388_608, onError: () => productProblem(400) }), ({ req }) => {
+        app.all(base + '/:catalogId/*', catalogRequestBody, ({ req }) => {
           const id = req.param('catalogId');
           const firstSlash = req.path.indexOf('/', base.length + 1);
           if (!id || firstSlash === -1) return productProblem(404);
@@ -837,7 +836,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         });
         if (stagingCatalogs) {
           const stagingBase = contract.base + '/staging/marketplace/catalogs';
-          app.all(stagingBase + '/:catalogId/*', bodyLimit({ maxSize: 8_388_608, onError: () => productProblem(400) }), ({ req }) => {
+          app.all(stagingBase + '/:catalogId/*', catalogRequestBody, ({ req }) => {
             const id = req.param('catalogId');
             const firstSlash = req.path.indexOf('/', stagingBase.length + 1);
             if (!id || firstSlash === -1) return productProblem(404);
