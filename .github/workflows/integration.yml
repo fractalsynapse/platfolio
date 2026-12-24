@@ -3,6 +3,12 @@ on:
   push:
     branches: [staging]
     tags: ['0.0.0-staging-rehearsal.*']
+  workflow_dispatch:
+    inputs:
+      staging-commit:
+        description: Exact staging commit for a hub-only deployment
+        required: true
+        type: string
 
 permissions:
   contents: read
@@ -26,6 +32,11 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: 0
+      - name: Verify the requested staging commit
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          STAGING_COMMIT: ${{ inputs.staging-commit }}
+        run: test "$GITHUB_REF" = refs/heads/staging && test "$GITHUB_SHA" = "$STAGING_COMMIT"
       - name: Check the rehearsal tag and staging ancestry
         if: github.ref_type == 'tag'
         run: |
@@ -76,13 +87,13 @@ jobs:
       - uses: ./.github/actions/platfolio-build
         id: build
       - name: Verify Server-hosted spoke and rollback with the candidate images
-        if: needs.checks.outputs.rehearsal-only != 'true'
+        if: github.event_name == 'push' && needs.checks.outputs.rehearsal-only != 'true'
         run: pnpm exec tsx scripts/smoke-server-spoke.ts release-candidate.json postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
 
   deploy:
     name: Deploy staging
     needs: [checks, candidate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    if: github.ref == 'refs/heads/staging'
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
@@ -106,6 +117,7 @@ jobs:
           configuration: ${{ toJSON(vars) }}
           environment: staging
           artifact-id: ${{ needs.candidate.outputs.artifact-id }}
+          hub-only: ${{ github.event_name == 'workflow_dispatch' }}
           railway-token: ${{ secrets.RAILWAY_TOKEN }}
           owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}
