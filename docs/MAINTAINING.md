@@ -1157,7 +1157,12 @@ Send tests to `/api/v2/staging/marketplace/catalogs/{catalogId}` with team
 operator authorization or the optional `X-Platfolio-Staging-Catalog-Key`
 header. The key reaches the private catalog transport. Each provider still
 checks publisher and team owner authority, and the public directory and MCP
-keep their ordinary release visibility. Withdraw the admission or disable the
+keep their ordinary release visibility. Signed-in team owners who can review the
+admitted candidate can also use **Rehearse catalog operation** on its review
+page. Enter a team-relative catalog operation and the JSON body for a POST.
+The catalog receives the operator session and applies its normal authorization.
+Successful JSON responses download directly to the operator. Treat responses
+with publisher credentials as secrets. Withdraw the admission or disable the
 pin to end access.
 
 ### Rehearse Server through the staging candidate lane

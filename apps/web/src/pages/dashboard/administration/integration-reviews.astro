@@ -7,6 +7,7 @@ import SubmissionEvidence from '../../../features/integrations/SubmissionEvidenc
 import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
+import { runStagingCatalogRehearsal, stagingCatalogRehearsalTarget } from '../../../server/staging-catalog-rehearsal.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -26,6 +27,7 @@ const submission = entry?.data;
 const status = submission?.status;
 const showCandidates = Astro.locals.gateway.stagingIntegrationCandidates;
 const showCatalogCandidates = Astro.locals.gateway.stagingCatalogCandidates;
+const rehearsalTarget = stagingCatalogRehearsalTarget(showCatalogCandidates, submission);
 const delivery = submission?.candidate && !submission.candidate.receiptId.startsWith('catalog-') && await client.GET('/operations/{operationId}', {
   params: { path: { operationId: 'staging-delivery-' + submission.candidate.receiptId } },
 }).then(({ data }) => data).catch(() => undefined);
@@ -37,7 +39,13 @@ if (Astro.request.method === 'POST') {
   const reviewer = productClient(Astro.request, identity.access, reviewingCandidate ? 155_000 : 110_000);
   const header = { 'Idempotency-Key': value('requestKey') };
   const reason = value('reason');
-  if (!submissionId && showCatalogCandidates && value('action') === 'import_catalog_candidate') {
+  if (value('action') === 'rehearse_catalog') {
+    if (!rehearsalTarget || !form || Astro.request.headers.get('Origin') !== Astro.locals.browserOrigin) return Astro.rewrite('/404');
+    const response = await runStagingCatalogRehearsal(rehearsalTarget, form, identity.access, Astro.request.signal).catch(() => undefined);
+    if (response?.status === 204) return redirect(base + '?submission=' + encodeURIComponent(submissionId ?? '') + '&rehearsal=complete');
+    if (response?.ok) return response;
+    error = response ? 'The catalog declined the operation (HTTP ' + response.status + ').' : 'Check the catalog operation and its JSON payload.';
+  } else if (!submissionId && showCatalogCandidates && value('action') === 'import_catalog_candidate') {
     const manifest = form?.get('candidateManifest');
     const archive = form?.get('candidateArchive');
     if (manifest instanceof File && archive instanceof File && manifest.size > 0 && manifest.size <= 8192 &&
@@ -112,6 +120,17 @@ if (Astro.request.method === 'POST') {
           </>}
         </div>
       </form>}
+      {rehearsalTarget && <details class="workspace-block panel panel-body">
+        <summary>Rehearse catalog operation</summary>
+        {Astro.url.searchParams.get('rehearsal') === 'complete' && <p role="status">Catalog operation completed.</p>}
+        <form class="workspace-form" method="post">
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <label>Method <select name="method"><option>POST</option><option>DELETE</option></select></label>
+          <label>Team-relative operation <input name="operation" maxlength="640" required /></label>
+          <label>JSON payload <textarea name="payload" maxlength="16384"></textarea></label>
+          <div class="workspace-actions"><button class="button secondary" name="action" value="rehearse_catalog">Run catalog operation</button></div>
+        </form>
+      </details>}
     </SubmissionEvidence>
   </> : result?.data ? <>
     {showCatalogCandidates && <details class="workspace-block panel panel-body">
