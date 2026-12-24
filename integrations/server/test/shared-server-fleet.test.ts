@@ -680,6 +680,14 @@ test('the browser and MCP capability declarations are locked to the approved ope
   const check = verify(contract);
   assert.equal(check(manifest), true);
   assert.ok(contribution.cliCommands?.includes('runner.doctor'));
+  const scopedPullCandidate = { ...manifest, version: '0.0.0-staging.51516463414.1',
+    platfolioIntegration: { ...manifest.platfolioIntegration, productContribution: {
+      ...contribution, schemaDigest: 'sha256:9af213d8cb4444dec891947f3c07fd753a2557be21a91b21f2a2268a55cf1033',
+    } } };
+  assert.equal(check(scopedPullCandidate), true);
+  assert.equal(check({ ...scopedPullCandidate, version: '0.13.18' }), false);
+  assert.equal(check({ ...scopedPullCandidate, platfolioIntegration: { ...scopedPullCandidate.platfolioIntegration,
+    productContribution: { ...scopedPullCandidate.platfolioIntegration.productContribution, operationIds: [] } } }), false);
   const previousContribution = { ...contribution,
     schemaDigest: 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033' };
   const previousManifest = { ...manifest, version: '0.13.7',
