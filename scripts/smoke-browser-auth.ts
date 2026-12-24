@@ -8,7 +8,7 @@ import { smokeIdentityVerifier } from './smoke-identity-verifier.ts';
 import { API_CLIENT_ID, LOGIN_SCOPES, LOOPBACK_UI_ORIGIN, PKCE_CHALLENGE_ATTRIBUTE, PKCE_METHOD, REQUIRED_SCOPE, WEB_CLIENT_ID, browserClientMappers, codeChallenge, createPkcePair, endSessionUrl, isPkceVerifier, refreshSkewSeconds } from './browser-auth.ts';
 import { isLoopback } from './identity-credentials.ts';
 import { OPERATOR_DISPLAY_NAME_ATTRIBUTE } from '../apps/identity/src/operator-profile.ts';
-import { operatorSessionSeconds } from '../apps/identity/src/operator-session.ts';
+import { operatorSessionSeconds, operatorSessionSettings } from '../apps/identity/src/operator-session.ts';
 
 const { values: flags } = parseArgs({
   options: {
@@ -282,9 +282,10 @@ if (focusedSignIn) {
   if (typeof accessToken !== 'string' || token.status !== 200) report();
   if (persistentSession) {
     const refreshSeconds = Number(token.j.refresh_expires_in);
-    check('The persistent session has a 30-day refresh window and short-lived access tokens',
-      Math.abs(refreshSeconds - operatorSessionSeconds) <= 5 && Number(token.j.expires_in) <= 1800,
-      `refresh_expires_in=${refreshSeconds}, expires_in=${Number(token.j.expires_in)}`);
+    const accessSeconds = Number(token.j.expires_in);
+    check('The persistent session follows the configured idle window and uses short-lived access tokens',
+      Math.abs(refreshSeconds - operatorSessionSettings.ssoSessionIdleTimeoutRememberMe) <= 5 && accessSeconds > 0 && accessSeconds <= 1800,
+      `refresh_expires_in=${refreshSeconds}, expires_in=${accessSeconds}`);
     // A reopened browser has no in-memory tokens or login flow cookies.
     for (const name of jar.keys()) if (!identityCookie.test(name)) jar.delete(name);
     const resumed = await authorize({ silent: true });
