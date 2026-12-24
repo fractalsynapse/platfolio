@@ -9,7 +9,7 @@ import test from 'node:test';
 import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import type { HostingTarget } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { fleetAppHostname } from '../src/fleet/app-recipe.ts';
-import { canRollbackFleetApp, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
+import { canRollbackFleetApp, fleetRecipeFor, observeFleetApp, queueFleetApp, reviewFleetApp } from '../src/fleet/app-deployments.ts';
 import { applyFleetReview, reviewFleetChange } from '../src/fleet/review.ts';
 import { currentIngressBinding, projectWorkspaceIngress, workspaceIngressProfile } from '../src/fleet/workspace-ingress.ts';
 import { managedServerRunners } from '../src/fleet/managed-server-runners.ts';
@@ -436,7 +436,7 @@ test('the spoke reviews, leases, and rolls back an exact app recipe on the servi
   const { fleet, state } = enrolled(spoke);
   const appId = randomUUID();
   const snapshots = [
-    { image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('1'), digest: digest('1') },
+    { image: 'ghcr.io/platfolio-fixtures/starter-web:rehearsal.1', digest: digest('1') },
     { image: 'ghcr.io/platfolio-fixtures/starter-web@' + digest('2'), digest: digest('2') },
   ];
   const initial = samplePlan().environments[1]!;
@@ -451,6 +451,12 @@ test('the spoke reviews, leases, and rolls back an exact app recipe on the servi
     const plan = samplePlan({ provider: 'server', teamId: spoke.teamId, instanceId: appId, planHash: 'revision-' + revision, environments: [{
       ...initial, databases: [], services: [{ ...initial.services[0]!, ...image, secrets: [{ name: 'WEBHOOK_KEY', source: 'customer-held' }] }],
     }] });
+    const pinnedImage = image.image.split('@')[0] + '@' + image.digest;
+    const combined = structuredClone(plan);
+    combined.environments[0]!.services[0]!.image = pinnedImage;
+    assert.deepEqual(fleetRecipeFor(spoke, plan), fleetRecipeFor(spoke, combined));
+    combined.environments[0]!.services[0]!.image = image.image.split('@')[0] + '@' + digest('f');
+    assert.equal(fleetRecipeFor(spoke, combined), undefined);
     const selected = reviewFleetApp(fleet, state, target, plan, previous.release.bundleDigest, 1, time);
     assert.ok(selected);
     const approved = { id: randomUUID(), digest: digest('4'), proposed: { kind: 'source' as const, digest: image.digest, sourceCommit: String(revision + 1).repeat(40), composeDigest: digest('b') },
@@ -473,7 +479,7 @@ test('the spoke reviews, leases, and rolls back an exact app recipe on the servi
     assert.equal(readFleetRecipe(fleet, state, runnerId, started.placementId, wrong, time).status, 412);
     const recipe = readFleetRecipe(fleet, state, runnerId, started.placementId, started, time);
     assert.ok('body' in recipe);
-    assert.equal(recipe.body.recipe.services[0]?.image, image.image);
+    assert.equal(recipe.body.recipe.services[0]?.image, pinnedImage);
     assert.deepEqual(recipe.body.recipe.inputs.map(input => input.variable), ['WEBHOOK_KEY']);
     const report = { ...sample, deployment: { assignmentId: started.id, sequence: 2, state: 'verified' as const,
       observedDigest: started.servicePlanDigest } };

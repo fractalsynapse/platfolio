@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Preserve the reviewed image digest when preparing a Compose deployment for the Server fleet.
+
 - Bind a workspace-only running service through reviewed Cordis deployment dependencies, including repository-scoped TreeDX credentials.
 - Build an isolated Railway staging rehearsal candidate from an explicitly marked staging merge.
 
