@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.58
+  version: 0.1.59
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -18,6 +18,14 @@ x-design:
   governanceRef: sitemap.yaml#/governance
   sitemap: sitemap.yaml
   mcp: mcp.yaml
+  platformRecipeExtensions:
+    x-platfolio.dependencies:
+      type: array
+      maxItems: 32
+      description: Optional dependency requirements in the exact portable Compose text covered by the recipe digest.
+        Dependency-backed inventory entries match declared consumer mappings. Publication carries no selected provider,
+        runtime output, credential or private connection.
+      items: { $ref: "#/components/schemas/AppDependency" }
   stagingIntegrationCandidates:
     policy: >-
       The staging hub must have an explicit deployment policy for the source workflow and artifact origin,
@@ -5266,8 +5274,12 @@ paths:
     put:
       operationId: setHostingMappings
       summary: Save separate hosting mappings for one app environment
-      description: Save draft mappings against the exact Compose digest and revision. Resolve scoped connections
-        and validate each service and named input. This operation does not deploy, change Compose, or deliver credentials.
+      description: Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each
+        service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a
+        recipe declaring shared OIDC, omitting an explicit
+        OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an
+        approved service request for this consumer environment. Reviewed execution rechecks the approval and provider
+        deployment before provisioning or delivering credentials.
       tags: [ Apps ]
       x-installation: spoke
       security:
@@ -6309,6 +6321,8 @@ paths:
     post:
       operationId: requestBinding
       summary: Request access to a specific service and contract version
+      description: Eligible workspace offers for running services on the same spoke use a local request and owner
+        decision. The spoke records the exact publication, contract and consumer environment.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -6355,6 +6369,9 @@ paths:
     post:
       operationId: decideBindingRequest
       summary: Approve or decline the named consumer request
+      description: When approving a same-spoke dependency request, the spoke checks the current publication and
+        verified provider deployment. The decision authorizes provisioning for the named consumer environment
+        during reviewed deployment.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -17238,6 +17255,11 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         releaseId: { $ref: "#/components/schemas/Id" }
+        dependencies:
+          type: array
+          maxItems: 32
+          description: Resource and shared-service requirements pinned by this Compose definition or exact acquired release.
+          items: { $ref: "#/components/schemas/AppDependency" }
         services:
           type: array
           maxItems: 100
@@ -17407,10 +17429,80 @@ components:
           $ref: "#/components/schemas/Digest"
           description: Digest of the inspected Compose text or pinned deployment recipe
         connectionId: { $ref: "#/components/schemas/Id" }
+        dependencies:
+          type: array
+          maxItems: 32
+          description: Owner-selected placement for dependencies in the exact definition and target environment.
+          items: { $ref: "#/components/schemas/AppDependencySelection" }
         services:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/ServiceHostingMapping" }
+    AppDependencyId:
+      type: string
+      maxLength: 63
+      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+    AppDependencyMode:
+      type: string
+      enum: [ managed, shared, bundled ]
+      description: Provision through the selected hosting provider, bind an approved shared service, or place a pinned companion service from the release.
+    AppDependency:
+      type: object
+      additionalProperties: false
+      required: [ id, capability, modes, inputs ]
+      description: A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs
+        must be unique within their scope. Capability output names are resolved by a registered adapter. Release
+        metadata contains names and requirements only.
+      properties:
+        id: { $ref: "#/components/schemas/AppDependencyId" }
+        capability: { type: string, maxLength: 80, pattern: '^[a-z][a-z0-9-]*@[1-9][0-9]*$' }
+        modes:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/AppDependencyMode" }
+        bundledService:
+          $ref: "#/components/schemas/ComposeServiceName"
+          description: A companion service in the exact release image map with its own reviewed storage and runtime settings.
+        callbackPaths:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          description: For an OIDC dependency, exact rooted redirect paths on the reviewed consumer HTTPS origin.
+          items: { type: string, maxLength: 200, pattern: '^/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+$' }
+        inputs:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, input, output ]
+            properties:
+              service: { $ref: "#/components/schemas/ComposeServiceName" }
+              input: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' }
+              output: { $ref: "#/components/schemas/AppDependencyId" }
+      allOf:
+        - if: { properties: { modes: { contains: { const: bundled } } } }
+          then: { required: [ bundledService ] }
+          else: { not: { required: [ bundledService ] } }
+    AppDependencySelection:
+      type: object
+      additionalProperties: false
+      required: [ id, mode ]
+      properties:
+        id: { $ref: "#/components/schemas/AppDependencyId" }
+        mode: { $ref: "#/components/schemas/AppDependencyMode" }
+        serviceRequestId:
+          $ref: "#/components/schemas/Id"
+          description: Exact approved shared-service request for this app and environment. The request pins the provider,
+            service and contract version. Recheck its availability and scope at apply time.
+      allOf:
+        - if: { properties: { mode: { const: shared } } }
+          then: { required: [ serviceRequestId ] }
+          else: { not: { required: [ serviceRequestId ] } }
     EnvironmentHostingMappings:
       type: object
       additionalProperties: false

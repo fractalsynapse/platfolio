@@ -9,6 +9,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 - Route operations come from the sitemap or shared surface. Related API operations include installation, worker, and provider handoffs. MCP associations come from explicit tool bindings and UI route references. Each invocation uses the authorization policy in the MCP contract.
 - Mockup paths show the concrete example and state. Suffixes in those paths may represent dialog states, fixture IDs, or a provider flow. Use the sitemap pattern for routing. Use the approved images for the corresponding state, theme, and viewport when implementing or testing the route. A dash indicates an unlisted binding or an unavailable mockup variant.
 
+## Platform deployment dependencies
+
+The [dependency contract draft](design/platform-deployment-dependencies.md)
+covers the backend workflow for provisioning PostgreSQL and binding shared
+identity and shared or bundled TreeDX. It uses the existing Platforms
+publication, app configuration, and deployment review routes.
+
 ## Marketplace integration journeys
 
 This design places integration packages in **Marketplace → Integrations** alongside platforms. **Installed** shows exact releases and activation scopes. **Connections** owns provider authorization and reuse. The same marketplace detail leads to a scoped enable review from discovery, or back to the task that needs the capability. The [interactive preview](design/mockups/marketplace/integrations/preview.html#hub/connections?event=setup) starts at hub Connections and shows the transition into the private workspace. Its header context switcher opens the public view, a second hub team, the private workspace, or the hub review queue.
