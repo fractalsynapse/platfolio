@@ -11,8 +11,6 @@ import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
 import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
 import { bindSharedServerFleet } from './shared-server-fleet.ts';
 import { productContributionPolicy } from './product-contribution.ts';
-import { bindKnowledgeMarketplace } from './knowledge-marketplace.ts';
-import { configuredKnowledgeStorage } from './knowledge-storage.ts';
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
@@ -269,12 +267,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
           artifact => acceptsProductContribution(artifact.evidence.manifest), stagingCandidates?.allows) : undefined;
-      const knowledgeStorage = (() => {
-        if (!integrationRuntime || installation.role !== 'hub') return;
-        try { return configuredKnowledgeStorage(env, id); }
-        catch { context.logger.warn('The Knowledge TreeDX service configuration is invalid.'); }
-      })();
-      const knowledge = knowledgeStorage && integrationRuntime && bindKnowledgeMarketplace(contract, context, integrationRuntime, knowledgeStorage);
       const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const exchange = worker ? async (input: MarketplaceExtensionRequest) => {
         const outcome = await worker.call('marketplace-extension-bridge', input);
@@ -488,7 +480,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const stagingSource = stagingCandidates?.delivery;
       const deliveryJournal = stagingSource && stagingDeliveryJournal(context.store.serverRunners, id, stagingSource);
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
-        role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys, knowledgeStorageConfigured: Boolean(knowledgeStorage),
+        role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
         async isAdministrator({ claims, person }) {
           if (claims.issuer !== config.issuer) return false;
@@ -673,7 +665,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = hostsApps ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
-      Object.assign(publicOperations, integrations?.publicOperations, knowledge ? knowledge.publicOperations : undefined);
+      Object.assign(publicOperations, integrations?.publicOperations);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -760,7 +752,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(acquisitions?.routes ?? []), ...(handover?.routes ?? []), ...(registry?.routes ?? []), ...(checkpoints ? [checkpoints.request] : []),
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
-      if (knowledge) mountRoutes(knowledge.routes);
       mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
@@ -817,7 +808,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
         await runnerOAuth?.close();
-        if (knowledge) await knowledge.close();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { knowledgeMarketplaceCapability, treeSeedIntegrationPackage, type IntegrationPackageArtifact, type IntegrationPackageEvidence } from './runtime-integration.ts';
+import type { IntegrationPackageArtifact, IntegrationPackageEvidence } from './runtime-integration.ts';
 
 export interface StagingIntegrationEvidence {
   channel: 'staging_candidate';
@@ -185,11 +185,6 @@ export function admissibleIntegration(role: IntegrationRevision['installationRol
   release: IntegrationRelease, publication: PublishedIntegrationRelease | undefined, candidateAdmitted = false) {
   const { name, platfolioIntegration } = release.evidence.manifest;
   const candidate = release.candidate;
-  if (name === treeSeedIntegrationPackage) {
-    return !candidate && role === 'hub' && scope.kind === 'workspace' && publication?.placement === 'hub_and_spokes' &&
-      platfolioIntegration.capabilities.some(({ name, targets }) => name === knowledgeMarketplaceCapability &&
-        targets.some(target => target.role === 'hub' && target.process === 'api' && !target.optional));
-  }
   if (candidate && (!candidateAdmitted || role !== 'hub' || scope.kind !== 'team' || scope.teamId !== candidate.teamId)) return false;
   return (role === 'hub'
     ? scope.kind === 'team' && name.startsWith('@platfolio/') && (candidateAdmitted && candidate || publication?.placement === 'hub_and_spokes')
@@ -204,8 +199,7 @@ export function nextIntegrationRevision(change: IntegrationSwitch, current: Inte
   if (candidate && (change.installationRole !== 'hub' || change.scope.kind !== 'team' ||
       change.scope.teamId !== candidate.teamId || change.candidate?.installationId !== candidate.installationId ||
       change.candidate.manifestDigest !== candidate.manifestDigest)) return { kind: 'inadmissible' };
-  if ((change.package === treeSeedIntegrationPackage && (change.scope.kind !== 'workspace' || change.installationRole !== 'hub')) ||
-      release.evidence.manifest.name !== change.package ||
+  if (release.evidence.manifest.name !== change.package ||
       (change.action !== 'disable' && !admissibleIntegration(change.installationRole, change.scope, release, publication, candidateAdmitted))) {
     return { kind: 'inadmissible' };
   }

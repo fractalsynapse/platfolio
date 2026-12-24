@@ -8,7 +8,7 @@ import {
   admissibleIntegration, effectiveIntegration, integrationScopeKey,
   type IntegrationRelease, type IntegrationRevision, type IntegrationScope, type IntegrationState, type IntegrationSwitch, type IntegrationSwitchResult,
 } from '../../contracts/src/integration-state.ts';
-import { knowledgeMarketplaceCapability, type RuntimeIntegrationCapability, type IntegrationPackageArtifact } from '../../contracts/src/runtime-integration.ts';
+import type { RuntimeIntegrationCapability, IntegrationPackageArtifact } from '../../contracts/src/runtime-integration.ts';
 import type { PluginProcess, PluginRole } from '../../contracts/src/plugin-profile.ts';
 
 type Target = { role: PluginRole; process: PluginProcess };
@@ -239,9 +239,6 @@ export function cordisIntegrationDriver(): IntegrationDriver {
           for (const capability of input.capabilities) {
             const binding = selected[capability];
             if (!binding || typeof binding !== 'object') throw new Error('Missing ' + capability + ' binding');
-            if (capability === knowledgeMarketplaceCapability && typeof (binding as { project?: unknown }).project !== 'function') {
-              throw new Error('Missing Knowledge collection projection');
-            }
           }
           bindings = Object.fromEntries(input.capabilities.map(capability => [capability, selected[capability]]));
           const lifecycle = contribution as { ready?: (target: Target) => Promise<void>; dispose?: () => Promise<void> };

@@ -16,7 +16,3 @@ export type { IntegrationRpcValue, IntegrationBrokerRequest, ScopedIntegrationBr
 export type {
   RunnerDnsBinding, RunnerDnsBroker, RunnerDnsChallengeAdapter, RunnerDnsChallengeRecord,
 } from '../../contracts/src/runner-dns-challenge.ts';
-
-export type {
-  KnowledgeDescriptor, KnowledgeEdition, KnowledgeMarketplaceBinding, KnowledgePublicationInput,
-} from '../../contracts/src/knowledge-marketplace.ts';

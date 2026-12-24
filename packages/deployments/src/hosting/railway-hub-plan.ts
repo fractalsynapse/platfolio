@@ -19,7 +19,6 @@ interface HubOptions {
   serverRunner?: { installers?: string; bootstrap: string; dnsOAuth?: string } | undefined;
   integrationReviewer?: string | undefined;
   stagingIntegrationPolicy?: string | undefined;
-  knowledgeTreeDxOrigin?: string | undefined;
   mail?: HubMailSettings | undefined;
 }
 type HubMailSettings = Record<'PLATFOLIO_SMTP_HOST' | 'PLATFOLIO_SMTP_PORT' | 'PLATFOLIO_SMTP_USER' | 'PLATFOLIO_EMAIL_FROM', string>;
@@ -43,8 +42,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
   site: string; api: string; identity: string; artifacts?: string;
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
-spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer,
-  stagingIntegrationPolicy, serverRunner, knowledgeTreeDxOrigin }: HubOptions = {}) {
+spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer, stagingIntegrationPolicy, serverRunner }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
   if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
@@ -69,15 +67,6 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
   if (publisherTeam && !/^[\w-]{1,128}$/.test(publisherTeam)) throw new Error('Supply an approved hub publisher team ID.');
   if (stagingIntegrationPolicy && (target !== 'staging' || runtimeIntegrations !== 'on')) {
     throw new Error('Staging integration candidates require a staging hub with runtime integrations enabled.');
-  }
-  if (knowledgeTreeDxOrigin && (target !== 'staging' || runtimeIntegrations !== 'on')) {
-    throw new Error('Configure Knowledge TreeDX on the staging hub with runtime integrations enabled.');
-  }
-  if (knowledgeTreeDxOrigin) {
-    const url = URL.canParse(knowledgeTreeDxOrigin) ? new URL(knowledgeTreeDxOrigin) : undefined;
-    if (url?.protocol !== 'https:' || url.origin !== knowledgeTreeDxOrigin) {
-      throw new Error('Use an exact HTTPS origin for Knowledge TreeDX.');
-    }
   }
   const integrationSettings = runtimeIntegrations ? { PLATFOLIO_INTEGRATION_MARKETPLACE: runtimeIntegrations,
     ...(stagingIntegrationPolicy ? { PLATFOLIO_STAGING_INTEGRATION_POLICY: stagingIntegrationPolicy } : {}),
@@ -108,10 +97,6 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
           { name: 'PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY', source: 'preserve' },
           { name: 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY', source: 'preserve' },
         );
-      }
-      if (knowledgeTreeDxOrigin) {
-        manifest.spec.services.api!.env.PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN = knowledgeTreeDxOrigin;
-        manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN', source: 'preserve' });
       }
       const vault = manifest.spec.services.openbao!;
       const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
