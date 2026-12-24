@@ -151,6 +151,9 @@ export interface RailwayProviderOptions {
   releaseHealthFetch?: typeof fetch;
   /** Configure services, database references and volumes before the first service deployment. */
   deployAfterResources?: boolean;
+  /** Services whose health is required before a dependent source is attached. */
+  deploymentPrerequisites?: ReadonlyMap<string, ReadonlySet<string>>;
+  refreshDeploymentDependencies?: boolean;
   /** First-party CI can supply an initial value for a declared, absent provider variable. */
   initialSecret?: (input: { environment: string; service: string; name: string }) => string | undefined;
   /** The private worker can restore a declared runtime value from its own Vault. */
@@ -239,6 +242,8 @@ export class RailwayInfraProvider implements InfraProvider {
   private readonly secretReferences: readonly RailwaySecretReference[];
   private readonly workerReportVariables: RailwayProviderOptions['workerReportVariables'];
   private readonly deployAfterResources: boolean;
+  private readonly deploymentPrerequisites: RailwayProviderOptions['deploymentPrerequisites'];
+  private readonly refreshDeploymentDependencies: boolean;
   private readonly transport: RailwayTransport;
   private readonly workspaceId: string;
   private readonly project: RailwayProviderOptions['project'];
@@ -264,6 +269,8 @@ export class RailwayInfraProvider implements InfraProvider {
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
+    this.deploymentPrerequisites = options.deploymentPrerequisites;
+    this.refreshDeploymentDependencies = options.refreshDeploymentDependencies ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
     this.workspaceId = options.workspaceId;
     this.project = options.project;
@@ -387,7 +394,7 @@ export class RailwayInfraProvider implements InfraProvider {
       !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error('An existing volume no longer matches the app, environment, service and mount in the review.');
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
+    const deployAfterResources = this.deployAfterResources || Boolean(this.deploymentPrerequisites?.size) || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) ||
       plan.environments.some((environment) => hasPreDeploy(environment) || environment.services.some(({ bundledPostgres }) => bundledPostgres)) ||
       Boolean(this.project && plan.environments.some(({ services }) => services.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0]!.name);
@@ -414,7 +421,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // A marker therefore earns a coverage check rather than a certificate: every environment the plan declares
     // must exist, every service in it must be placed, every domain in it must be bound. Anything missing resumes
     // the apply, and the resume is reported instead of being silent.
-    if (previousHash === plan.planHash) {
+    if (previousHash === plan.planHash && !this.refreshDeploymentDependencies) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const sourcesMatch = this.matchesWorkloads(plan, state.services, false, false);
@@ -481,10 +488,11 @@ export class RailwayInfraProvider implements InfraProvider {
     const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment) : []);
     // Stage the runtime configuration before attaching a source that Railway could start automatically.
     const postgresServices = new Set(environment.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
-    const deployOrder = postgresServices.size
-      ? [...environment.services.filter(({ name }) => postgresServices.has(name)), ...environment.services.filter(({ name }) => !postgresServices.has(name))]
+    const prerequisites = new Set([...postgresServices, ...[...(this.deploymentPrerequisites?.values() ?? [])].flatMap(names => [...names])]);
+    const deployOrder = prerequisites.size
+      ? [...environment.services.filter(({ name }) => prerequisites.has(name)), ...environment.services.filter(({ name }) => !prerequisites.has(name))]
       : environment.services;
-    const deferSource = hasPreDeploy(environment) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
+    const deferSource = hasPreDeploy(environment) || prerequisites.size > 0 || Boolean(this.project && (reporting.size || environment.services.some(({ secrets }) => secrets.length > 0)));
 
     const placed = await this.environmentInstances(projectId, environmentId, token);
     const projectServices = await this.listServices(projectId, workspaceCredential);
@@ -631,23 +639,28 @@ export class RailwayInfraProvider implements InfraProvider {
       }
       await this.wireBundledPostgres(projectId, environmentId, environment, serviceIds, physical, token, failures);
       if (failures.length > previousFailures) return;
-      if (deferSource && !postgresServices.size) {
+      if (deferSource && !prerequisites.size) {
         for (const service of deployOrder) {
           await this.updateService(serviceIds.get(`${environment.name}/${service.name}`)!, environmentId, service, token);
         }
       }
-      const readyPostgres = new Set<string>();
+      const ready = new Set<string>();
       for (const service of deployOrder) {
         const serviceId = serviceIds.get(`${environment.name}/${service.name}`);
         if (!serviceId) continue;
-        if (service.bundledPostgres && !readyPostgres.has(service.bundledPostgres.service)) {
+        if (service.bundledPostgres && !ready.has(service.bundledPostgres.service)) {
           failures.push({ step: `services.${service.name}.bundledPostgres`, code: 'database-not-deployed',
             message: 'The bundled PostgreSQL deployment is not healthy.' });
           continue;
         }
-        if (postgresServices.size) await this.updateService(serviceId, environmentId, service, token);
+        if ([...(this.deploymentPrerequisites?.get(service.name) ?? [])].some(name => !ready.has(name))) {
+          failures.push({ step: `services.${service.name}.dependencies`, code: 'dependency-not-deployed',
+            message: 'The required companion did not verify its deployment.' });
+          continue;
+        }
+        if (prerequisites.size) await this.updateService(serviceId, environmentId, service, token);
         const outcome = await deployService(service, physical.get(service.name) ?? service.name, serviceId);
-        if (postgresServices.has(service.name) && outcome === 'live') readyPostgres.add(service.name);
+        if (prerequisites.has(service.name) && outcome === 'live') ready.add(service.name);
       }
     }
 
@@ -1939,7 +1952,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // `budgetSkipped` and `refused` are where the remainder lives, so no name is ever dropped silently.
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
 
-    const configurationDeploymentId = configuration && verified ? after.get(wanted[0]!) : undefined;
+    const configurationDeploymentId = (configuration || attachedInputs !== undefined) && verified ? after.get(wanted[0]!) : undefined;
     return { instanceId: input.instanceId, environment: input.environment, services, refused, budgetSkipped, verified,
       ...(configurationDeploymentId ? { configurationDeploymentId } : {}) };
   }

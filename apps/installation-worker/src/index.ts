@@ -1,3 +1,4 @@
+import { platformDeploymentDependencies } from '@platfolio/deployments/hosting/platform-dependencies';
 import { privateIntegrationNpm } from './integration-npm.ts';
 import { installationIntegrationWorker } from './runtime-integrations.ts';
 import { runWorker, type KernelOptions } from '@platfolio/kernel';
@@ -22,6 +23,7 @@ async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<Kern
   return {
     provider: provider.hosting.describe().provider,
     infrastructure: [{ ...provider.hosting, capabilities: new Map([spokeHosting.bind(provider)]) }, ...plugins.hosting],
+    deploymentDependencies: [...platformDeploymentDependencies, ...plugins.deploymentDependencies],
     requiredServices: ['infra', 'server', 'extensions'],
     server: { host: runtime.listenHost, port: runtime.port, requestTimeoutMs: 10_000, socketTimeoutMs: 0 },
     extensions: [
@@ -35,8 +37,8 @@ async function configureInstallationWorker(env: NodeJS.ProcessEnv): Promise<Kern
         registerSetup(register, { ...runtime, ...spokeHosting.require(infra) }, Boolean(integrations)), ['infra']),
       commands.group('spoke-workspace', (register, { infra }) =>
         registerWorkspace(register, { ...runtime, ...spokeHosting.require(infra) }), ['infra']),
-      commands.group('spoke-hosting', (register, { infra }) => registerHosting(register, { ...runtime, ...spokeHosting.require(infra) },
-        target => infra.forInstance(target)), ['infra']),
+      commands.group('spoke-hosting', (register, { infra, deploymentDependencies }) => registerHosting(register, { ...runtime, ...spokeHosting.require(infra), deploymentDependencies },
+        target => infra.forInstance(target)), ['infra', 'deploymentDependencies']),
       ...installationRegistry(runtime),
       ...(integrations ? [integrations, privateIntegrationNpm(runtime)] : []),
       installationTransport(runtime, commands, plugins.digest, integrations),

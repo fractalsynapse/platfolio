@@ -10,9 +10,10 @@ import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
 export function bindSpokeServiceRequests(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, apiOrigin: string,
-  { teamId, workspaceName, worker }: { teamId: string; workspaceName: string; worker: ReturnType<typeof customerLaunch> }) {
+  { teamId, workspaceName, worker }: { teamId: string; workspaceName: string; worker: ReturnType<typeof customerLaunch> }, crossSpoke = true) {
   const service = serviceRequests(context.store, installationId, teamId, siteOrigin, apiOrigin, workspaceName, {
     async prepare(input) {
+      if (!crossSpoke) return { status: 404 };
       const reply = await worker.call('marketplace-prepare-service-message', input);
       if (reply.ok) {
         const prepared = PreparedServiceRelaySchema.safeParse(reply.body).data;
@@ -21,6 +22,7 @@ export function bindSpokeServiceRequests(contract: ProductContract, context: Ker
       return { status: reply.status === 404 ? 404 : 503 };
     },
     async send(message) {
+      if (!crossSpoke) return { status: 503 };
       const reply = await worker.call('marketplace-send-service-message', message);
       if (reply.ok) {
         const receipt = ServiceRelayReceiptSchema.safeParse(reply.body).data;
@@ -29,6 +31,7 @@ export function bindSpokeServiceRequests(contract: ProductContract, context: Ker
       return { status: reply.status === 422 ? 422 : 503 };
     },
     async read(cursor) {
+      if (!crossSpoke) return;
       const reply = await worker.call('marketplace-read-service-messages', { limit: 30, ...(cursor ? { cursor } : {}) });
       if (reply.ok) return ReceivedServiceRelayPageSchema.safeParse(reply.body).data;
     },

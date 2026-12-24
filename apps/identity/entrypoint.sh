@@ -70,6 +70,16 @@ if [ "${1:-}" = start-private ]; then
   fi
   mkdir -p /opt/keycloak/data/import
   cp "/opt/keycloak/platfolio-private/$realm.json" /opt/keycloak/data/import/platfolio-realm.json
+  if [ "${PLATFOLIO_DEPLOY_PROFILE:-}" = spoke ] && [ -n "${PLATFOLIO_TEAM_OIDC_SECRET:-}" ]; then
+    case "$PLATFOLIO_TEAM_OIDC_SECRET" in
+      *[!a-zA-Z0-9_-]*) echo 'Use a generated URL-safe team identity credential' >&2; exit 1 ;;
+    esac
+    if [ "${#PLATFOLIO_TEAM_OIDC_SECRET}" -lt 32 ]; then
+      echo 'Use a generated team identity credential of at least 32 characters' >&2
+      exit 1
+    fi
+    cp /opt/keycloak/platfolio-private/platfolio-apps-realm.json /opt/keycloak/data/import/platfolio-apps-realm.json
+  fi
   exec /opt/keycloak/bin/kc.sh start --import-realm \
     --spi-events-listener--platfolio-operator-profile-migration--migrate=true \
     --spi-events-listener--platfolio-operator-profile-migration--private-installation=true "$@"

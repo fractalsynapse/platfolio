@@ -1,3 +1,4 @@
+import type { DeploymentDependencyService } from '../../../packages/kernel/src/deployment-dependencies.ts';
 import type { ProviderCommand } from '../../../packages/contracts/src/scoped-provider-command.ts';
 import type { RuntimeIntegrationCapability } from '../../../packages/contracts/src/runtime-integration.ts';
 import { customerRegistryUpstream, type GithubRegistryPull } from '@platfolio/deployments/artifacts/customer-registry-upstream';
@@ -11,7 +12,7 @@ import { railwayTokenReview, registerSetup } from './commands/setup.ts';
 import { registerWorkspace } from './commands/workspace.ts';
 import type { InstallationRuntime, SpokeHosting } from './runtime.ts';
 
-export function scopedProviderDispatch(worker: InstallationRuntime) {
+export function scopedProviderDispatch(worker: InstallationRuntime, deploymentDependencies: DeploymentDependencyService) {
   const dispatchers = new WeakMap<object, { workspaceId?: string; commands: ReturnType<typeof installationCommands>; provider?: SpokeHosting }>();
   return async (bindings: Readonly<Partial<Record<RuntimeIntegrationCapability, object>>>, release: string, capability: RuntimeIntegrationCapability, digest: string,
     command: ProviderCommand, reply: Reply) => {
@@ -88,7 +89,7 @@ export function scopedProviderDispatch(worker: InstallationRuntime) {
         const selected = picked.createSpoke({ ...worker.providerOptions, bao,
           connection: { ...connection, workspaceId, release } });
         provider = selected;
-        commands.register(on => registerHosting(on, { ...worker, hosting: selected.hosting }, target => selected.hosting.bindInstance?.(target)));
+        commands.register(on => registerHosting(on, { ...worker, hosting: selected.hosting, deploymentDependencies }, target => selected.hosting.bindInstance?.(target)));
         commands.register(on => registerIdentity(on, selected));
         commands.register(on => registerSetup(on, { ...worker, oauth: selected.oauth }));
         commands.register(on => registerWorkspace(on, { ...worker, oauth: selected.oauth, sourceHosting: selected.sourceHosting,

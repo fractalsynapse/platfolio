@@ -22,8 +22,8 @@ export function checkPluginLock(lock: PluginLock) {
   const used = new Set<string>();
   const available = {
     'hub/api': ['installation', 'extension'],
-    'spoke/api': ['hosting', 'extension'],
-    'spoke/installation-worker': ['hosting', 'extension'],
+    'spoke/api': ['hosting', 'extension', 'deployment-dependencies'],
+    'spoke/installation-worker': ['hosting', 'extension', 'deployment-dependencies'],
     'spoke/support-worker': ['extension'],
     'hub/ci': ['installation'],
     'spoke/ci': ['installation'],
@@ -114,12 +114,13 @@ export async function loadPlugins(role: PluginRole, process: PluginProcess, snap
     const capabilities = {
       hosting: contribution?.hosting, installation: contribution?.installation,
       runner: contribution?.runner, extension: contribution?.start,
+      'deployment-dependencies': contribution?.deploymentDependencies,
     };
     const actual = Object.entries(capabilities).filter(([, value]) => value !== undefined).map(([name]) => name).sort();
     if (digestJson(actual) !== digestJson([...manifest.platfolio.capabilities].sort())) {
       throw new Error('Plugin contributions do not match the manifest for ' + id);
     }
-    return { id, context, contribution };
+    return { id, context, contribution, moduleDigest };
   }));
   function collect<K extends keyof PluginContribution>(key: K): NonNullable<PluginContribution[K]>[] {
     return loaded.flatMap(({ contribution }) => {
@@ -146,7 +147,8 @@ export async function loadPlugins(role: PluginRole, process: PluginProcess, snap
   });
   return {
     digest, hosting: collect('hosting'), installation: collect('installation'),
-    runners: collect('runner'), extensions,
+    runners: collect('runner'), deploymentDependencies: loaded.flatMap(({ contribution, moduleDigest }) =>
+      (contribution?.deploymentDependencies ?? []).map(dependency => ({ dependency, moduleDigest }))), extensions,
   };
 }
 

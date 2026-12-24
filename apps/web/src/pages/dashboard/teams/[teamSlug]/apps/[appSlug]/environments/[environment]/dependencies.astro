@@ -91,14 +91,14 @@ const candidates = choosingSuccessor ? await Promise.all((candidatePage?.data?.i
     if (item && (item.capability === 'identity' || item.capability === 'oidc')) return { id: item.id, name: item.name, version: item.version };
   })) : [];
 const successors = candidates.filter((item) => item !== undefined);
-if (requestId && (service?.availability !== 'connect_running' || service.audience === 'workspace')) return Astro.rewrite('/404');
+if (requestId && service?.availability !== 'connect_running') return Astro.rewrite('/404');
 const capability = Astro.url.searchParams.get('capability')?.trim().slice(0, 120) ?? '';
 const serviceCursor = Astro.url.searchParams.get('serviceCursor');
 const found = discovering ? await client.GET('/shared-services', { params: { query: { teamId: team.id,
   ...(capability ? { capability } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}) } } }).catch(() => null) : null;
 if (found?.response.status === 400 && serviceCursor) return redirect(page + '?discover=1');
 let discoveryBindings = bindings?.data;
-if (found?.data?.items.some((entry) => entry.availability === 'connect_running' && entry.audience !== 'workspace') && discoveryBindings?.nextCursor) {
+if (found?.data?.items.some((entry) => entry.availability === 'connect_running') && discoveryBindings?.nextCursor) {
   // A later page can hold the existing approval for a service shown here.
   const collected = [...discoveryBindings.items];
   let next: string | undefined = discoveryBindings.nextCursor;
@@ -273,7 +273,7 @@ const reviewDestination = (next: string) => routes.environment(next) + '/depende
             <button type="submit" class="button primary" name="action" value="publication-review">Review publication</button>
           </form>}
           {canReview && service.publicationState !== 'draft' && <div class="workspace-actions">
-            {service.audience !== 'workspace' && service.availability === 'connect_running' && <a href={page + '?' + new URLSearchParams({ requests: service.id,
+            {service.availability === 'connect_running' && <a href={page + '?' + new URLSearchParams({ requests: service.id,
               ...(cursor ? { cursor } : {}) })}>View access requests</a>}
             {service.publicationState === 'published' && <form method="post">
               <input type="hidden" name="key" value={randomUUID()} />

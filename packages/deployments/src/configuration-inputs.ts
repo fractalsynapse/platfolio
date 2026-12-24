@@ -3,6 +3,7 @@ import { enabledEnvironments, inspectComposeSource, inventoryValueLooksSensitive
 import { appDraftDefinitionDigest, composeRuntimeSource, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
+import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
 
 type Release = ReturnType<typeof acquiredDeployment>;
 type Input = { name: string; service: string; kind: 'variable' | 'secret' | 'managed' };
@@ -11,11 +12,19 @@ export function withDiscoveredInputs(draft: AppEnvironmentDraft, app: AppDraft,
   missing?: ReturnType<typeof inspectComposeSource>['missingInputs']): AppEnvironmentDraft {
   if (!app.compose || app.acquisition || draft.mappings.definitionDigest !== appDraftDefinitionDigest(app)) return draft;
   const discovered = missing ?? inspectComposeSource(composeRuntimeSource(app.compose)).missingInputs;
+  const dependencyInputs = new Set<string>();
+  try {
+    for (const { inputs } of composeDependencies(composeRuntimeSource(app.compose))) {
+      for (const { service, input } of inputs) dependencyInputs.add(JSON.stringify([service, input]));
+    }
+  } catch {
+    // Compose inspection reports malformed declarations and review blocks them.
+  }
   const services = draft.mappings.services.map((mapping) => {
     if (mapping.runtime !== 'container' || mapping.placement) return mapping;
     const assigned = new Set(mapping.inputs.map(({ input }) => input));
     const inferred = (discovered.get(mapping.service) ?? []).flatMap(({ name, reference }) => {
-      if (name === 'DATABASE_URL' || assigned.has(name)) return [];
+      if (name === 'DATABASE_URL' || assigned.has(name) || dependencyInputs.has(JSON.stringify([mapping.service, name]))) return [];
       const credential = inventoryValueLooksSensitive(name) || Boolean(reference && inventoryValueLooksSensitive(reference));
       return [{ input: name, name, source: credential ? 'secret' as const : 'variable' as const }];
     });

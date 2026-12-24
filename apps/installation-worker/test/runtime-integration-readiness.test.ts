@@ -5,7 +5,7 @@ import { createServer, type RequestListener } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
-import type { KernelContext } from '@platfolio/kernel';
+import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
 import { MemoryStore } from '@platfolio/contracts';
 import type { RuntimeIntegrationCapability } from '../../../packages/contracts/src/runtime-integration.ts';
 import { inspectIntegrationTarball } from '../../../packages/integration-marketplace/src/index.ts';
@@ -257,7 +257,7 @@ test('enables worker adapters only once their exact approved bundles load on the
   assert.equal(builtInCalls, 0);
 });
 
-test('a Server-hosted spoke uses the Railway workspace verified in Vault on its first connection', async () => {
+test('a Server-hosted spoke uses the Railway workspace verified in Vault on its first connection', async t => {
   const teamId = 'server-spoke-team';
   const workspaceId = 'actual-railway-workspace';
   const requestKey = randomUUID();
@@ -304,7 +304,9 @@ test('a Server-hosted spoke uses the Railway workspace verified in Vault on its 
       hosting: {},
     }),
   };
-  const dispatch = scopedProviderDispatch(worker);
+  const kernel = await createKernel();
+  t.after(() => disposeKernel(kernel));
+  const dispatch = scopedProviderDispatch(worker, kernel.deploymentDependencies);
   async function connect(workspace: string) {
     let result: unknown;
     await dispatch({ installation: binding }, 'approved-railway', 'installation', 'fixture-digest', makeToken(workspace),

@@ -9,6 +9,7 @@ import type { PreparedServiceMessage, SpokeServiceRequest } from '../../contract
 import type { ServiceRelayReceipt } from '../../contracts/src/service-relay.ts';
 import { incomingServiceRequestId } from '../../contracts/src/service-binding-peer.ts';
 import { bindingConsumerTarget } from './service-binding-target.ts';
+import { localDependencyService } from './dependency-request.ts';
 
 type Types = components['schemas'];
 type Input = ReturnType<typeof ServiceRelayPrepareSchema.parse>;
@@ -60,7 +61,7 @@ function providerRequest(record: SpokeServiceRequest): Types['ServiceRequest'] {
     ...(record.bindingAccess ? { callback: record.bindingAccess.callback } : {}),
     evidence: { source: 'platfolio', freshness: 'current',
     observedAt: receipt?.acceptedAt ?? deliveryFailedAt ?? decision?.at ?? record.startedAt,
-    result: deliveryFailedAt ? 'failed' : !decision || receipt ? 'verified' : 'pending',
+    result: deliveryFailedAt ? 'failed' : !decision || receipt || record.peerId === record.scope.installationId ? 'verified' : 'pending',
     reference: decision?.messageId ?? record.acceptedMessage ?? id } };
 }
 
@@ -82,9 +83,9 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
     return { status: 200, app } as const;
   }
 
-  async function providerScope(serviceId: string, version?: string) {
+  async function providerScope(serviceId: string, version?: string, local?: boolean) {
     const draft = await store.serviceDrafts.publishedService(installationId, serviceId);
-    if (draft && draft.teamId === teamId && draft.input.audience !== 'workspace' && draft.input.availability === 'connect_running' &&
+    if (draft && draft.teamId === teamId && (local === undefined || (draft.input.audience === 'workspace') === local) && draft.input.availability === 'connect_running' &&
         (version === undefined || draft.input.version === version)) return draft;
   }
 
@@ -107,7 +108,7 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
     if (route.recipientInstallationId !== installationId || payload.purpose !== route.purpose || peerId === installationId) return false;
     if (payload.purpose === 'request') {
       if (payload.consumer.installationId !== peerId) return false;
-      const provider = await providerScope(route.serviceId, route.contractVersion);
+      const provider = await providerScope(route.serviceId, route.contractVersion, false);
       if (!provider) return false;
       if (provider.retirement) return true;
       const id = incomingServiceRequestId(installationId, peerId, route.requestId);
@@ -185,6 +186,15 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       const respond = async (record: SpokeServiceRequest) => {
         if (record.direction !== 'outgoing' || !sameServiceEnvironment(record.scope, consumer) || record.serviceId !== serviceId ||
             record.contractVersion !== contractVersion) return conflict;
+        if (record.peerId === installationId) {
+          const local = await localDependencyService(store, consumer, serviceId, contractVersion);
+          if (!local) return { status: 404 } as const;
+          const id = incomingServiceRequestId(installationId, installationId, record.id);
+          const incoming = await records.reserve({ ...record, id, key: id, direction: 'incoming', scope: {
+            installationId, teamId, appId: local.service.appId, environment: local.service.environment,
+          } }, address.personId);
+          if (!incoming || incoming.requestId !== record.id) return conflict;
+        }
         location.searchParams.set('binding', record.id);
         return { status: 201, body: binding(await deliver(record), siteOrigin), location: location.href } as const;
       };
@@ -193,6 +203,13 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       const id = randomUUID();
       const appName = allowed.app.displayName;
       const teamName = team.profile.displayName;
+      const local = await localDependencyService(store, consumer, serviceId, contractVersion);
+      if (local) {
+        const saved = await records.reserve({ id, requestId: id, key, direction: 'outgoing', scope: consumer, consumer,
+          serviceId, contractVersion, peerId: installationId, appName, teamName, workspaceName,
+          startedAt: currentTime() }, address.personId);
+        return saved ? respond(saved) : { status: 404 } as const;
+      }
       const callback = (await bindingConsumerTarget(store, address))?.callback;
       const encrypted = await relay.prepare({ id, requestId: id, serviceId, contractVersion,
         ...(callback ? { bindingCallback: callback } : {}),
@@ -211,9 +228,32 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       if (allowed.status !== 200) return allowed;
       const prior = await records.get({ installationId, id });
       if (!prior || prior.direction !== 'incoming' || prior.serviceId !== serviceId || !sameServiceEnvironment(prior.scope, address)) return { status: 404 } as const;
-      const provider = await providerScope(serviceId, prior.contractVersion);
-      if (!provider || !sameServiceEnvironment(provider, address) || !prior.peerKey) return { status: 404 } as const;
+      const local = prior.peerId === installationId;
+      const provider = await providerScope(serviceId, prior.contractVersion, local);
+      if (!provider || !sameServiceEnvironment(provider, address) || !local && !prior.peerKey) return { status: 404 } as const;
       const decisionDigest = digest([input.decision, input.note ?? null]);
+      if (local) {
+        const saved = await store.withAppDeploymentExecution(address.appId, async () => {
+          const outgoing = await records.get({ installationId, id: prior.requestId });
+          if (!outgoing || outgoing.direction !== 'outgoing' || outgoing.peerId !== installationId ||
+              outgoing.serviceId !== serviceId || outgoing.contractVersion !== prior.contractVersion ||
+              !sameServiceEnvironment(outgoing.scope, prior.consumer)) return;
+          const current = prior.decision ? undefined : await localDependencyService(store, prior.consumer, serviceId, prior.contractVersion);
+          if (!prior.decision && (!current || !sameServiceEnvironment(current.service, address))) return;
+          const incoming = await records.update({ installationId, id }, address.personId, row => {
+            if (row.decision) return row.decision.digest === decisionDigest ? row : undefined;
+            if (!current) return;
+            return { ...row, decision: { choice: input.decision, messageId: randomUUID(), at: currentTime(), digest: decisionDigest,
+              ...(input.decision === 'approve' ? { providerDeployment: { id: current.deployment.id, revision: current.deployment.revision },
+                providerPublicationId: current.publicationId } : {}) } };
+          });
+          if (!incoming?.decision) return;
+          const updated = await records.update({ installationId, id: outgoing.id }, address.personId, row =>
+            !row.decision || row.decision.messageId === incoming.decision!.messageId ? { ...row, decision: incoming.decision! } : undefined);
+          if (updated) return incoming;
+        });
+        return saved ? { status: 200, body: providerRequest(saved) } as const : conflict;
+      }
       if (prior.decision) return prior.decision.choice === input.decision && prior.decision.digest === decisionDigest
         ? { status: 200, body: providerRequest(await deliver(prior)) } as const : conflict;
       if (provider.retirement) return { status: 409, reason: 'This service has closed access to new consumers.' } as const;
@@ -230,13 +270,13 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
       }
       const messageId = randomUUID();
       const encrypted = await relay.prepare({ id: messageId, requestId: prior.requestId, serviceId, contractVersion: prior.contractVersion,
-        recipient: { installationId: prior.peerId, key: prior.peerKey }, payload: { purpose: 'decision', consumer: prior.consumer, ...input,
+        recipient: { installationId: prior.peerId, key: prior.peerKey! }, payload: { purpose: 'decision', consumer: prior.consumer, ...input,
           ...(input.decision === 'approve' && prior.bindingAccess ? { providerApiOrigin: apiOrigin } : {}) } });
       if (encrypted.status !== 200) return unavailable;
       const { prepared } = encrypted;
       if (prepared.id !== messageId || prepared.envelope.requestId !== prior.requestId || prepared.envelope.serviceId !== serviceId ||
           prepared.envelope.contractVersion !== prior.contractVersion || prepared.envelope.purpose !== 'decision' ||
-          prepared.envelope.recipientInstallationId !== prior.peerId || prepared.envelope.recipientKeyId !== prior.peerKey.id) return unavailable;
+          prepared.envelope.recipientInstallationId !== prior.peerId || prepared.envelope.recipientKeyId !== prior.peerKey!.id) return unavailable;
       const saved = await store.withAppDeploymentExecution(address.appId, async () => {
         const current = await providerScope(serviceId, prior.contractVersion);
         if (!current || current.retirement || !sameServiceEnvironment(current, address)) return;

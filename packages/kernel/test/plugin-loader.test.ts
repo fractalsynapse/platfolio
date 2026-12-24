@@ -109,6 +109,39 @@ test('a locked external adapter registers through the same hosting service in CI
   await assert.rejects(loadPlugins('hub', 'ci', input), /unsupported in hub/);
 });
 
+test('a locked spoke plugin contributes typed deployment inputs through Cordis', async () => {
+  const input = snapshot(`export default () => ({
+    deploymentDependencies: [{
+      capability: 'fixture-queue@1', modes: ['managed'],
+      outputs: { endpoint: 'value', credential: 'secret' },
+    }],
+  });`);
+  const { selection, manifest } = input.lock.plugins[0]!;
+  selection.processes = manifest.platfolio.processes = ['api', 'installation-worker'];
+  manifest.platfolio.capabilities = ['deployment-dependencies'];
+  const api = await loadPlugins('spoke', 'api', input);
+  const worker = await loadPlugins('spoke', 'installation-worker', input);
+  assert.deepEqual(api.deploymentDependencies, worker.deploymentDependencies);
+  assert.deepEqual((await loadPlugins('hub', 'api', input)).deploymentDependencies, []);
+
+  const declared = new Map([['app', new Set(['QUEUE_ENDPOINT', 'QUEUE_CREDENTIAL'])]]);
+  const endpoint = { service: 'app', input: 'QUEUE_ENDPOINT', output: 'endpoint' };
+  const credential = { service: 'app', input: 'QUEUE_CREDENTIAL', output: 'credential' };
+  await withHosting({ deploymentDependencies: worker.deploymentDependencies }, async ({ deploymentDependencies }) => {
+    const map = deploymentDependencies.inputs.bind(deploymentDependencies, 'fixture-queue@1');
+    assert.deepEqual(map('managed', [endpoint, credential], declared), [
+      { ...endpoint, kind: 'value' }, { ...credential, kind: 'secret' },
+    ]);
+    assert.throws(() => map('shared', [endpoint], declared), /Unavailable deployment dependency/);
+    assert.throws(() => map('managed', [{ ...endpoint, output: 'constructor' }], declared), /Unsupported dependency output/);
+    assert.throws(() => map('managed', [{ ...endpoint, input: 'UNDECLARED' }], declared), /declared dependency input/);
+    assert.throws(() => map('managed', [endpoint, endpoint], declared), /declared dependency input once/);
+  });
+
+  const duplicate = [...api.deploymentDependencies, ...worker.deploymentDependencies];
+  await assert.rejects(withHosting({ deploymentDependencies: duplicate }, async () => {}), /Duplicate deployment dependency/);
+});
+
 test('command line packs a local package, verifies the lock offline and rejects moved Git tags', async (t) => {
   const directory = mkdtempSync(resolve(tmpdir(), 'platfolio-plugin-test-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));

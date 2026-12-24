@@ -130,8 +130,8 @@ var MintingRailwayCredentials = class {
 };
 
 // packages/contracts/src/railway-template-service.ts
-function templateReference(service, variable) {
-  return "${{" + service + "." + variable + "}}";
+function templateReference(service, variable2) {
+  return "${{" + service + "." + variable2 + "}}";
 }
 
 // packages/contracts/src/workload-evidence.ts
@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "57.1.0";
+var CONTRACT_VERSION = "57.2.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -20229,7 +20229,7 @@ function planIssues(plan) {
       const connection = service.bundledPostgres;
       if (connection) {
         const source = services.get(connection.service);
-        if (!source || source === service || source.bundledPostgres || source.replicas !== 1 || source.command || source.preDeployCommand || source.port !== 5432 || source.env.some(({ name }) => ["PGPORT", "POSTGRES_HOST_AUTH_METHOD", "POSTGRES_INITDB_ARGS", "POSTGRES_PASSWORD_FILE"].includes(name)) || env.domains.some(({ service: exposed }) => exposed === source.name) || !source.secrets.some(({ name, source: custody }) => name === "POSTGRES_PASSWORD" && (custody === "preserve" || custody === "customer-held")) || (source.env.find(({ name }) => name === "POSTGRES_USER")?.literal ?? "postgres") !== connection.username || (source.env.find(({ name }) => name === "POSTGRES_DB")?.literal ?? connection.username) !== connection.database || service.env.some(({ name }) => name === "DATABASE_URL") || service.secrets.some(({ name }) => name === "DATABASE_URL") || service.references?.some(({ variable }) => variable === "DATABASE_URL")) {
+        if (!source || source === service || source.bundledPostgres || source.replicas !== 1 || source.command || source.preDeployCommand || source.port !== 5432 || source.env.some(({ name }) => ["PGPORT", "POSTGRES_HOST_AUTH_METHOD", "POSTGRES_INITDB_ARGS", "POSTGRES_PASSWORD_FILE"].includes(name)) || env.domains.some(({ service: exposed }) => exposed === source.name) || !source.secrets.some(({ name, source: custody }) => name === "POSTGRES_PASSWORD" && (custody === "preserve" || custody === "customer-held")) || (source.env.find(({ name }) => name === "POSTGRES_USER")?.literal ?? "postgres") !== connection.username || (source.env.find(({ name }) => name === "POSTGRES_DB")?.literal ?? connection.username) !== connection.database || service.env.some(({ name }) => name === "DATABASE_URL") || service.secrets.some(({ name }) => name === "DATABASE_URL") || service.references?.some(({ variable: variable2 }) => variable2 === "DATABASE_URL")) {
           issues.push({
             path: ["environments", env.name, "services", service.name, "bundledPostgres"],
             code: "invalid-postgres-dependency",
@@ -21806,6 +21806,8 @@ var RailwayInfraProvider = class {
   secretReferences;
   workerReportVariables;
   deployAfterResources;
+  deploymentPrerequisites;
+  refreshDeploymentDependencies;
   transport;
   workspaceId;
   project;
@@ -21829,6 +21831,8 @@ var RailwayInfraProvider = class {
     this.secretReferences = options.secretReferences ?? [];
     this.workerReportVariables = options.workerReportVariables;
     this.deployAfterResources = options.deployAfterResources ?? false;
+    this.deploymentPrerequisites = options.deploymentPrerequisites;
+    this.refreshDeploymentDependencies = options.refreshDeploymentDependencies ?? false;
     this.transport = options.transport ?? new HttpRailwayTransport();
     this.workspaceId = options.workspaceId;
     this.project = options.project;
@@ -21953,14 +21957,14 @@ var RailwayInfraProvider = class {
     if (pinned.length && (plan.environments.length !== 1 || !this.project || !existing || !this.ownsBoundProject(existing) || !await this.volumeSelectionsMatch(existing.id, pinned, workspaceCredential))) {
       throw new Error("An existing volume no longer matches the app, environment, service and mount in the review.");
     }
-    const deployAfterResources = this.deployAfterResources || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some((environment2) => hasPreDeploy(environment2) || environment2.services.some(({ bundledPostgres }) => bundledPostgres)) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
+    const deployAfterResources = this.deployAfterResources || Boolean(this.deploymentPrerequisites?.size) || pinned.length > 0 || this.secretReferences.length > 0 || Boolean(this.workerReportVariables) || plan.environments.some((environment2) => hasPreDeploy(environment2) || environment2.services.some(({ bundledPostgres }) => bundledPostgres)) || Boolean(this.project && plan.environments.some(({ services: services2 }) => services2.some(({ secrets }) => secrets.length > 0)));
     const projectId = existing ? existing.id : await this.createProject(name, plan.environments[0].name);
     this.lastProjectId = projectId;
     const previousHash = this.markerOf(existing?.description);
     if (!bound || previousHash !== plan.planHash) {
       await this.writeMarker(projectId, plan.planHash, workspaceCredential, existing?.description);
     }
-    if (previousHash === plan.planHash) {
+    if (previousHash === plan.planHash && !this.refreshDeploymentDependencies) {
       const coverage = await this.coverageOf(projectId, parsed.data.environments, workspaceCredential);
       const state = await this.snapshot(projectId);
       const sourcesMatch = this.matchesWorkloads(plan, state.services, false, false);
@@ -22030,8 +22034,9 @@ var RailwayInfraProvider = class {
     const token = await this.credentials.forEnvironment(projectId, environment2.name);
     const reporting = new Set(this.workerReportVariables ? reportableWorkerServices(environment2) : []);
     const postgresServices = new Set(environment2.services.flatMap(({ bundledPostgres }) => bundledPostgres ? [bundledPostgres.service] : []));
-    const deployOrder = postgresServices.size ? [...environment2.services.filter(({ name }) => postgresServices.has(name)), ...environment2.services.filter(({ name }) => !postgresServices.has(name))] : environment2.services;
-    const deferSource = hasPreDeploy(environment2) || postgresServices.size > 0 || Boolean(this.project && (reporting.size || environment2.services.some(({ secrets }) => secrets.length > 0)));
+    const prerequisites = /* @__PURE__ */ new Set([...postgresServices, ...[...this.deploymentPrerequisites?.values() ?? []].flatMap((names) => [...names])]);
+    const deployOrder = prerequisites.size ? [...environment2.services.filter(({ name }) => prerequisites.has(name)), ...environment2.services.filter(({ name }) => !prerequisites.has(name))] : environment2.services;
+    const deferSource = hasPreDeploy(environment2) || prerequisites.size > 0 || Boolean(this.project && (reporting.size || environment2.services.some(({ secrets }) => secrets.length > 0)));
     const placed = await this.environmentInstances(projectId, environmentId, token);
     const projectServices = await this.listServices(projectId, workspaceCredential);
     const physical = physicalNames(
@@ -22146,16 +22151,16 @@ var RailwayInfraProvider = class {
       }
       await this.wireBundledPostgres(projectId, environmentId, environment2, serviceIds, physical, token, failures);
       if (failures.length > previousFailures) return;
-      if (deferSource && !postgresServices.size) {
+      if (deferSource && !prerequisites.size) {
         for (const service of deployOrder) {
           await this.updateService(serviceIds.get(`${environment2.name}/${service.name}`), environmentId, service, token);
         }
       }
-      const readyPostgres = /* @__PURE__ */ new Set();
+      const ready = /* @__PURE__ */ new Set();
       for (const service of deployOrder) {
         const serviceId = serviceIds.get(`${environment2.name}/${service.name}`);
         if (!serviceId) continue;
-        if (service.bundledPostgres && !readyPostgres.has(service.bundledPostgres.service)) {
+        if (service.bundledPostgres && !ready.has(service.bundledPostgres.service)) {
           failures.push({
             step: `services.${service.name}.bundledPostgres`,
             code: "database-not-deployed",
@@ -22163,9 +22168,17 @@ var RailwayInfraProvider = class {
           });
           continue;
         }
-        if (postgresServices.size) await this.updateService(serviceId, environmentId, service, token);
+        if ([...this.deploymentPrerequisites?.get(service.name) ?? []].some((name) => !ready.has(name))) {
+          failures.push({
+            step: `services.${service.name}.dependencies`,
+            code: "dependency-not-deployed",
+            message: "The required companion did not verify its deployment."
+          });
+          continue;
+        }
+        if (prerequisites.size) await this.updateService(serviceId, environmentId, service, token);
         const outcome = await deployService(service, physical.get(service.name) ?? service.name, serviceId);
-        if (postgresServices.has(service.name) && outcome === "live") readyPostgres.add(service.name);
+        if (prerequisites.has(service.name) && outcome === "live") ready.add(service.name);
       }
     }
     for (const domain2 of environment2.domains) {
@@ -22683,7 +22696,7 @@ var RailwayInfraProvider = class {
       const required3 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name),
-        ...(service.references ?? []).map(({ variable }) => variable),
+        ...(service.references ?? []).map(({ variable: variable2 }) => variable2),
         ...bindingVariables[service.name] ?? []
       ];
       const row = saved.workloads.find(({ name }) => name === service.name);
@@ -22768,7 +22781,7 @@ var RailwayInfraProvider = class {
       const required3 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name }) => name),
         ...service.secrets.map(({ name }) => name),
-        ...(service.references ?? []).map(({ variable }) => variable),
+        ...(service.references ?? []).map(({ variable: variable2 }) => variable2),
         ...bound
       ];
       return { id: id6, image, name: service.name, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required: required3 };
@@ -22804,7 +22817,7 @@ var RailwayInfraProvider = class {
         }
         if (Object.hasOwn(staging.bindingVariables, name)) {
           const configured = await this.configVariableNames(project.id, stagedEnvironment.id, id6, true);
-          if (staging.bindingVariables[name].some((variable) => !configured.includes(variable))) throw new ReleaseSwitchBlocked("staging-changed");
+          if (staging.bindingVariables[name].some((variable2) => !configured.includes(variable2))) throw new ReleaseSwitchBlocked("staging-changed");
         }
       }
     }
@@ -23319,7 +23332,7 @@ var RailwayInfraProvider = class {
       }
     }
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    const configurationDeploymentId = configuration && verified ? after.get(wanted[0]) : void 0;
+    const configurationDeploymentId = (configuration || attachedInputs !== void 0) && verified ? after.get(wanted[0]) : void 0;
     return {
       instanceId: input2.instanceId,
       environment: input2.environment,
@@ -26639,6 +26652,114 @@ var InfraService = class extends Service {
   }
 };
 
+// packages/contracts/src/deployment-dependency.ts
+var outputName = external_exports.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+var dependencyVariable = external_exports.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+var capabilityName = external_exports.string().max(80).regex(/^[a-z][a-z0-9-]*@[1-9][0-9]*$/);
+var dependencyMode = external_exports.enum(["managed", "shared", "bundled"]);
+var modes = external_exports.array(dependencyMode).min(1).max(3).refine((values) => new Set(values).size === values.length);
+var dependencyInput = external_exports.strictObject({ service: outputName, input: dependencyVariable, output: outputName });
+var deploymentDependencyCapability = external_exports.strictObject({
+  capability: capabilityName,
+  modes,
+  outputs: external_exports.record(outputName, external_exports.enum(["value", "secret"])).refine((outputs) => Object.keys(outputs).length > 0 && Object.keys(outputs).length <= 100)
+});
+var appDependency = external_exports.strictObject({
+  id: outputName,
+  capability: capabilityName,
+  modes,
+  bundledService: outputName.optional(),
+  callbackPaths: external_exports.array(external_exports.string().max(200).regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/)).min(1).max(8).refine((values) => new Set(values).size === values.length).optional(),
+  inputs: external_exports.array(dependencyInput).min(1).max(100)
+}).refine((value) => value.modes.includes("bundled") === Boolean(value.bundledService)).transform(({ bundledService, callbackPaths, ...value }) => ({
+  ...value,
+  ...bundledService === void 0 ? {} : { bundledService },
+  ...callbackPaths === void 0 ? {} : { callbackPaths }
+}));
+var dependencySelections = external_exports.array(external_exports.strictObject({
+  id: outputName,
+  mode: dependencyMode,
+  serviceRequestId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional()
+}).refine((value) => value.mode === "shared" === Boolean(value.serviceRequestId))).max(32).refine((values) => new Set(values.map((value) => value.id)).size === values.length);
+var appDependencies = external_exports.array(appDependency).max(32).superRefine((values, context) => {
+  const ids = /* @__PURE__ */ new Set();
+  const inputs = /* @__PURE__ */ new Set();
+  const companions = /* @__PURE__ */ new Set();
+  for (const value of values) {
+    if (ids.has(value.id) || value.bundledService && companions.has(value.bundledService)) {
+      context.addIssue({ code: "custom", message: "Each dependency and bundled service must be unique." });
+    }
+    ids.add(value.id);
+    if (value.bundledService) companions.add(value.bundledService);
+    for (const mapping of value.inputs) {
+      const key = JSON.stringify([mapping.service, mapping.input]);
+      if (inputs.has(key)) context.addIssue({ code: "custom", message: "Each dependency input must have one owner." });
+      inputs.add(key);
+    }
+  }
+});
+
+// packages/kernel/src/deployment-dependencies.ts
+var variable = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+var nativePostgres = {
+  capability: "postgresql@1",
+  modes: ["managed"],
+  outputs: { "connection-url": "secret", host: "value", port: "value", database: "value", username: "value", password: "secret" }
+};
+var DeploymentDependencyService = class extends Service {
+  static provide = "deploymentDependencies";
+  capabilities = /* @__PURE__ */ new Map();
+  adapters = /* @__PURE__ */ new Map();
+  constructor(context, registered) {
+    super(context, "deploymentDependencies");
+    for (const registration of [nativePostgres, ...registered]) {
+      const candidate = "dependency" in registration ? registration.dependency : registration;
+      const capability = deploymentDependencyCapability.parse({
+        capability: candidate.capability,
+        modes: candidate.modes,
+        outputs: candidate.outputs
+      });
+      if ("prepare" in candidate) {
+        const { prepare, providers: providers2, callback, renewable, defaultShared } = candidate;
+        if (!("moduleDigest" in registration) || typeof prepare !== "function" || !Array.isArray(providers2) || !providers2.length || providers2.some((provider) => typeof provider !== "string") || callback !== void 0 && callback !== true || renewable !== void 0 && renewable !== true || defaultShared !== void 0 && (defaultShared !== true || !capability.modes.includes("shared"))) {
+          throw new Error("Invalid deployment dependency adapter " + capability.capability);
+        }
+        this.adapters.set(capability.capability, {
+          digest: registration.moduleDigest,
+          adapter: { ...capability, prepare, providers: providers2, ...callback ? { callback } : {}, ...renewable ? { renewable } : {}, ...defaultShared ? { defaultShared } : {} }
+        });
+      }
+      if (this.capabilities.has(capability.capability)) {
+        throw new Error("Duplicate deployment dependency capability " + capability.capability);
+      }
+      this.capabilities.set(capability.capability, capability);
+    }
+  }
+  adapter(capabilityId, provider, mode) {
+    const selected = this.adapters.get(capabilityId);
+    if (provider && selected?.adapter.providers.includes(provider) && selected.adapter.modes.includes(mode)) return selected;
+  }
+  inputs(capabilityId, mode, mappings, declared) {
+    const capability = this.capabilities.get(capabilityId);
+    if (!capability?.modes.includes(mode)) {
+      throw new Error("Unavailable deployment dependency " + capabilityId + " in mode " + mode);
+    }
+    const used = /* @__PURE__ */ new Set();
+    return mappings.map((mapping) => {
+      const { service, input: input2, output: output2 } = mapping;
+      const key = JSON.stringify([service, input2]);
+      if (!variable.test(input2) || !declared.get(service)?.has(input2) || used.has(key)) {
+        throw new Error("Map each declared dependency input once for " + service + "." + input2);
+      }
+      if (!Object.hasOwn(capability.outputs, output2)) {
+        throw new Error("Unsupported dependency output " + capabilityId + "." + output2);
+      }
+      used.add(key);
+      return { ...mapping, kind: capability.outputs[output2] };
+    });
+  }
+};
+
 // packages/kernel/src/hosting.ts
 async function installHosting(ctx, options) {
   const config2 = ProviderConfigSchema.parse({ provider: options.provider ?? "fake", contract: options.contract });
@@ -26653,6 +26774,7 @@ async function installHosting(ctx, options) {
     ...options.providerAliases ? { aliases: options.providerAliases } : {},
     ...options.installationDeployment ? { installationDeployment: options.installationDeployment } : {}
   });
+  await ctx.plugin(DeploymentDependencyService, options.deploymentDependencies ?? []);
 }
 async function withHosting(options, run) {
   const ctx = new Context();
@@ -26690,7 +26812,7 @@ var pluginManifest = external_exports.strictObject({
     id: id5,
     sdk: external_exports.string().min(1),
     entry: external_exports.string().regex(/^\.\/(?:[\w.-]+\/)*[\w.-]+\.(?:js|mjs)$/),
-    capabilities: external_exports.array(external_exports.enum(["hosting", "installation", "runner", "extension"])).min(1),
+    capabilities: external_exports.array(external_exports.enum(["hosting", "installation", "runner", "extension", "deployment-dependencies"])).min(1),
     config: external_exports.record(id5, external_exports.enum(["string", "number", "boolean", "credentialRef"])).default({}),
     ...targets
   })
@@ -26723,8 +26845,8 @@ function checkPluginLock(lock) {
   const used = /* @__PURE__ */ new Set();
   const available = {
     "hub/api": ["installation", "extension"],
-    "spoke/api": ["hosting", "extension"],
-    "spoke/installation-worker": ["hosting", "extension"],
+    "spoke/api": ["hosting", "extension", "deployment-dependencies"],
+    "spoke/installation-worker": ["hosting", "extension", "deployment-dependencies"],
     "spoke/support-worker": ["extension"],
     "hub/ci": ["installation"],
     "spoke/ci": ["installation"],
@@ -26797,13 +26919,14 @@ async function loadPlugins(role, process2, snapshot = readPluginSnapshot()) {
       hosting: contribution?.hosting,
       installation: contribution?.installation,
       runner: contribution?.runner,
-      extension: contribution?.start
+      extension: contribution?.start,
+      "deployment-dependencies": contribution?.deploymentDependencies
     };
     const actual = Object.entries(capabilities).filter(([, value]) => value !== void 0).map(([name]) => name).sort();
     if (digestJson(actual) !== digestJson([...manifest.platfolio.capabilities].sort())) {
       throw new Error("Plugin contributions do not match the manifest for " + id6);
     }
-    return { id: id6, context, contribution };
+    return { id: id6, context, contribution, moduleDigest };
   }));
   function collect(key) {
     return loaded.flatMap(({ contribution }) => {
@@ -26836,6 +26959,7 @@ async function loadPlugins(role, process2, snapshot = readPluginSnapshot()) {
     hosting: collect("hosting"),
     installation: collect("installation"),
     runners: collect("runner"),
+    deploymentDependencies: loaded.flatMap(({ contribution, moduleDigest }) => (contribution?.deploymentDependencies ?? []).map((dependency) => ({ dependency, moduleDigest }))),
     extensions
   };
 }

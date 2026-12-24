@@ -242,6 +242,23 @@ const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name
   ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
 const buildRepository = definition.compose?.repository;
 const canBuild = editHosting && owner && buildRepository && definition.services.some(({ source }) => source === 'build');
+const approvedBindings: { id: string; capability: string; version: string; name: string }[] = [];
+if (editHosting && owner && definition.dependencies?.some(({ modes }) => modes.includes('shared'))) {
+  const approvals = new Map<string, string>();
+  let cursor: string | undefined;
+  do {
+    const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings',
+      { params: { path, query: { limit: 100, ...(cursor ? { cursor } : {}) } } }).catch(() => null);
+    for (const binding of result?.data?.items ?? []) {
+      if (binding.state === 'approved' || binding.state === 'ready') approvals.set(binding.id, binding.serviceId);
+    }
+    cursor = result?.data?.nextCursor;
+  } while (cursor);
+  for (const [id, serviceId] of approvals) {
+    const result = await client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+    if (result?.data) approvedBindings.push({ ...result.data, id });
+  }
+}
 const buildTags = canBuild ? await readGithubTags(client, team.id, buildRepository) : undefined;
 const openAppEnvironment = loadedEnvironment?.data;
 const domains = owner && !showAppAccess && openAppEnvironment?.applied && openAppEnvironment.state !== 'stopped'
@@ -320,6 +337,24 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         <p>Server uses an operator-authorized Compose project for this app environment.</p>}
       {definition.sourceKind !== 'acquisition' &&
         <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
+      {definition.dependencies?.map(({ id, capability, modes }) => {
+        const selection = proposed.dependencies?.find((item) => item.id === id);
+        const [name, version] = capability.split('@');
+        const approved = approvedBindings.filter((entry) => entry.capability === capability ||
+          entry.capability === name && entry.version.split('.')[0] === version);
+        return modes.length === 1 && modes[0] === 'managed' ? <p>{id} · Managed</p> : <label>
+          {id}
+          <select name={'dependency-' + id}>
+            <option value="">{capability === 'oidc@1' ? 'Default team identity' : 'Select placement'}</option>
+            {modes.includes('managed') && <option value="managed" selected={selection?.mode === 'managed'}>Managed</option>}
+            {modes.includes('bundled') && <option value="bundled" selected={selection?.mode === 'bundled'}>Bundled</option>}
+            {modes.includes('shared') && approved.map(({ id: requestId, name: label }) =>
+              <option value={'shared:' + requestId} selected={selection?.serviceRequestId === requestId}>{label}</option>)}
+          </select>
+        </label>;
+      })}
+      {definition.dependencies?.some(({ modes }) => modes.includes('shared')) &&
+        <p><a href={routes.environment(environment) + '/dependencies?discover=1'}>Find shared services</a></p>}
       <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
         releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
         recipeAvailable={Boolean(recipe?.data)} allowR2={Astro.locals.gateway.runtimeIntegrations} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} origins={read.data.settingOrigins} />

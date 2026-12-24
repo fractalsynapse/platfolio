@@ -2262,7 +2262,7 @@ export interface paths {
         get: operations["getHostingMappings"];
         /**
          * Save separate hosting mappings for one app environment
-         * @description Save draft mappings against the exact Compose digest and revision. Resolve scoped connections and validate each service and named input. This operation does not deploy, change Compose, or deliver credentials.
+         * @description Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a recipe declaring shared OIDC, omitting an explicit OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an approved service request for this consumer environment. Reviewed execution rechecks the approval and provider deployment before provisioning or delivering credentials.
          */
         put: operations["setHostingMappings"];
         post?: never;
@@ -2670,7 +2670,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Request access to a specific service and contract version */
+        /**
+         * Request access to a specific service and contract version
+         * @description Eligible workspace offers for running services on the same spoke use a local request and owner decision. The spoke records the exact publication, contract and consumer environment.
+         */
         post: operations["requestBinding"];
         delete?: never;
         options?: never;
@@ -2687,7 +2690,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Approve or decline the named consumer request */
+        /**
+         * Approve or decline the named consumer request
+         * @description When approving a same-spoke dependency request, the spoke checks the current publication and verified provider deployment. The decision authorizes provisioning for the named consumer environment during reviewed deployment.
+         */
         post: operations["decideBindingRequest"];
         delete?: never;
         options?: never;
@@ -8012,6 +8018,8 @@ export interface components {
             availableProfiles?: string[];
             profiles?: string[];
             releaseId?: components["schemas"]["Id"];
+            /** @description Resource and shared-service requirements pinned by this Compose definition or exact acquired release. */
+            dependencies?: components["schemas"]["AppDependency"][];
             services: components["schemas"]["DetectedComposeService"][];
             issues: components["schemas"]["Issue"][];
         };
@@ -8101,8 +8109,37 @@ export interface components {
             /** @description Digest of the inspected Compose text or pinned deployment recipe */
             definitionDigest: components["schemas"]["Digest"];
             connectionId?: components["schemas"]["Id"];
+            /** @description Owner-selected placement for dependencies in the exact definition and target environment. */
+            dependencies?: components["schemas"]["AppDependencySelection"][];
             services: components["schemas"]["ServiceHostingMapping"][];
         };
+        AppDependencyId: string;
+        /**
+         * @description Provision through the selected hosting provider, bind an approved shared service, or place a pinned companion service from the release.
+         * @enum {string}
+         */
+        AppDependencyMode: "managed" | "shared" | "bundled";
+        /** @description A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs must be unique within their scope. Capability output names are resolved by a registered adapter. Release metadata contains names and requirements only. */
+        AppDependency: {
+            id: components["schemas"]["AppDependencyId"];
+            capability: string;
+            modes: components["schemas"]["AppDependencyMode"][];
+            /** @description A companion service in the exact release image map with its own reviewed storage and runtime settings. */
+            bundledService?: components["schemas"]["ComposeServiceName"];
+            /** @description For an OIDC dependency, exact rooted redirect paths on the reviewed consumer HTTPS origin. */
+            callbackPaths?: string[];
+            inputs: {
+                service: components["schemas"]["ComposeServiceName"];
+                input: string;
+                output: components["schemas"]["AppDependencyId"];
+            }[];
+        } & unknown;
+        AppDependencySelection: {
+            id: components["schemas"]["AppDependencyId"];
+            mode: components["schemas"]["AppDependencyMode"];
+            /** @description Exact approved shared-service request for this app and environment. The request pins the provider, service and contract version. Recheck its availability and scope at apply time. */
+            serviceRequestId?: components["schemas"]["Id"];
+        } & unknown;
         EnvironmentHostingMappings: {
             revision: components["schemas"]["HostingMappingRevision"];
             mappings: components["schemas"]["HostingMappings"];

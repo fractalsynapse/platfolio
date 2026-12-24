@@ -47,6 +47,11 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bao = customerOpenBao(baoOrigin, baoSecret, directory);
   const railwayWorkspaceTokens = customerRailwayWorkspaceTokens(workspace ?? '', bao, fetch);
+  const identityOrigin = env.PLATFOLIO_TEAM_OIDC_ORIGIN;
+  const identitySecret = env.PLATFOLIO_TEAM_OIDC_SECRET;
+  const teamIdentity = identityOrigin && identitySecret && identitySecret.length >= 32 &&
+    URL.canParse(identityOrigin) && new URL(identityOrigin).origin === identityOrigin
+    ? { origin: identityOrigin, secret: identitySecret } : undefined;
   const attachedBucket = new AsyncLocalStorage<CheckedR2>();
   const githubRegistry = new AsyncLocalStorage<GithubRegistryPull>();
   const upstreamRegistry = customerRegistryUpstream(bao.registry, undefined,
@@ -176,7 +181,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
     directory, workerKey, team, workspace, project, railwayWorkspaceTokens, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
-    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands,
+    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands, teamIdentity,
     runWithWorkspaceProvider: workspaceProvider.run.bind(workspaceProvider),
     runWithBucket: attachedBucket.run.bind(attachedBucket),
     attachedBucket: attachedBucket.getStore.bind(attachedBucket),

@@ -153,7 +153,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
 
   return {
     id: 'product-gateways',
-    requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra'],
+    requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra', 'deploymentDependencies'],
     onBoot(context) {
       const { has, bind, permits, hostsMarketplace, launchesWorkspaces, hostsApps, localHosting,
         hubBridgeKey, marketplaceBridgeKey, customDomainsEnabled, backupsEnabled, sharedServicesEnabled, installation } =
@@ -339,10 +339,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
         integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
-        checkVolumes, serverApp,
+        checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
-        async apply(target, plan) {
-          const response = await worker.call('hosting-apply', { target, plan });
+        async apply(target, plan, placements) {
+          const response = await worker.call('hosting-apply', { target, plan,
+            ...(placements?.length ? { dependencies: { operatorIssuer: config.issuer, placements } } : {}) });
           if (response.ok) return ApplyResultSchema.safeParse(response.body).data;
         },
         async redeploy(input) {
@@ -587,7 +588,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       })();
       const fleetCertificates = runnerSigningKey && integrationRuntime ? bindFleetCertificateReviews(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,

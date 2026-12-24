@@ -19,7 +19,7 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
   reviewIntegrations?: Parameters<typeof deploymentReviews>[12]) {
   const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained,
     checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle,
-    (provider) => context.infra.forProvider(provider), reviewIntegrations);
+    (provider) => context.infra.forProvider(provider), reviewIntegrations, context.deploymentDependencies);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),
@@ -38,7 +38,7 @@ export function bindAppEnvironments(contract: ProductContract, context: KernelCo
   listVolumes?: Parameters<typeof appEnvironments>[4], secretWorker?: AppSecretWorker,
   domains?: Pick<ReturnType<typeof appDomains>, 'activeWebAddress' | 'activeServiceAddress'>) {
   const environments = appEnvironments(context.store, inspect, hostingConnected, checkVolumes, listVolumes,
-    domains?.activeWebAddress, domains?.activeServiceAddress);
+    domains?.activeWebAddress, domains?.activeServiceAddress, context.deploymentDependencies);
   const configuration = appConfiguration(context.store, secretWorker);
   const app = (personId: string, path: Record<string, unknown>) =>
     ({ personId, teamId: String(path.teamId), appId: String(path.appId) });
