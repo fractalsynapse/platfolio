@@ -299,6 +299,8 @@ async function checkCommittedProjects(): Promise<string[]> {
       for (const match of line.matchAll(ORG_REF)) {
         const name = match[1]!;
         if (REAL_PROJECTS.has(name) || PUBLISHED_IMAGES.has(name)) continue;
+        // The TreeSeed repository is an independently reviewed integration signer.
+        if (name === 'treeseed' && f === 'packages/integration-marketplace/src/release-provenance.ts') continue;
         findings.push(`${f}:${String(i + 1)} names fractalsynapse/${name} in executable files -- D49 allows the four real projects (${[...REAL_PROJECTS].join(', ')}) and the published images; a fixture belongs under platfolio-fixtures/, and a fifth project belongs deleted`);
       }
     }

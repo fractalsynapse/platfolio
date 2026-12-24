@@ -229,6 +229,9 @@ importers:
       '@platfolio/workspaces':
         specifier: workspace:*
         version: link:../../packages/workspaces
+      '@treeseed/treedx':
+        specifier: 0.3.0-rc.18
+        version: 0.3.0-rc.18
       hono:
         specifier: 4.13.23
         version: 4.13.23

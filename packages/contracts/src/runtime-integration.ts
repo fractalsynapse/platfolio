@@ -10,9 +10,11 @@ export const integrationVersion = z.string().max(80).regex(new RegExp(
 ));
 export const integrationPackageName = z.string().max(214)
   .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
+export const treeSeedIntegrationPackage = '@platfolio/treeseed';
+export const knowledgeMarketplaceCapability = 'knowledge-marketplace';
 export const integrationCapability = z.enum([
   'hosting', 'installation', 'volume-backup', 'source-control', 'workflow', 'workload-identity',
-  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime', 'support-issues',
+  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime', 'support-issues', knowledgeMarketplaceCapability,
 ]);
 
 const target = z.strictObject({ role: pluginRole, process: pluginProcess, optional: z.literal(true).optional() })
@@ -83,6 +85,15 @@ export const runtimeIntegrationManifest = z.object({
   const product = platfolioIntegration.productContribution;
   if (product && name !== '@platfolio/' + product.namespace) context.addIssue({
     code: 'custom', path: ['platfolioIntegration', 'productContribution'], message: 'Product contributions require their official package namespace',
+  });
+  const knowledge = platfolioIntegration.capabilities.find(({ name }) => name === knowledgeMarketplaceCapability);
+  if ((name === treeSeedIntegrationPackage || knowledge) && (
+    name !== treeSeedIntegrationPackage || !product || platfolioIntegration.nativeDistribution ||
+    platfolioIntegration.capabilities.length !== 1 || knowledge?.targets.length !== 1 ||
+    knowledge.targets[0]?.role !== 'hub' || knowledge.targets[0].process !== 'api'
+  )) context.addIssue({
+    code: 'custom', path: ['platfolioIntegration', 'capabilities'],
+    message: 'The TreeSeed contribution supplies only the hub API Knowledge marketplace capability',
   });
   const names = platfolioIntegration.capabilities.map(({ name }) => name);
   if (new Set(names).size !== names.length) context.addIssue({

@@ -34,6 +34,42 @@ This design places integration packages in **Marketplace → Integrations** alon
 
 **Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
+### Knowledge marketplace backend
+
+The maintainer approved exact contract revision
+`0ca1a565bdcaa520053e894b719a13c35c6c2e72`, which covers the backend catalogs
+and their generated client types.
+
+Knowledge adds a hub catalog for exact TreeSeed collection exports. The TreeSeed
+application uses the existing Platforms workflow. The separate `@platfolio/treeseed`
+package uses the trusted Cordis runtime and supplies the Knowledge operations. A
+hub administrator reviews an installation-wide package pin. Publisher grants
+bind one TreeSeed installation and HTTPS origin to one publisher team. The
+activation plan uses the existing approval and application flow. Public Knowledge
+operations are available only under an enabled pin. Publisher grants and release
+records survive integration disable and rollback.
+
+The owner of a publisher team creates or revokes its source-specific grant. The
+source selects an exact public collection XML export, records its approval, and
+submits the descriptor before uploading the corresponding bytes. The hub
+validates the declared source, digest, edition order, format, and size. TreeDX
+read-back and a verified search index precede public visibility. Stable listings
+are scoped to publisher team, source installation, and source collection. An
+exact source release is immutable within that listing. The same approved
+request can reconcile after an interrupted upload or response. The publication
+status and exact release ID provide the evidence of completion.
+
+A destination pins an available exact release. Content remains available during
+source downtime. Explicit withdrawal by the source or the owning publisher
+ends catalog, download, and search access for that release. The exact release
+record and local import provenance remain available to authorized operators.
+Knowledge uses the existing Marketplace route as the MCP destination during
+backend delivery. Dedicated browser states will receive their own review.
+
+Verify that Knowledge and Server retain independent pins through activation,
+disable, and rollback.
+[OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [Sitemap](sitemap.yaml)
+
 ### Staging integration candidates (draft)
 
 On the configured staging hub, Administration imports and reviews a candidate
