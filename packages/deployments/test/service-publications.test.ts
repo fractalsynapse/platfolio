@@ -18,7 +18,7 @@ test('a same-spoke running service can be offered from an exact reviewed Compose
   let record: AppDeploymentRecord = {
     id: randomUUID(), actorId: personId, teamId: address.teamId, appId: address.appId, environment: address.environment,
     action: 'deploy', state: 'succeeded', attempts: 1, revision: 1, createdAt: time, updatedAt: time,
-    projectId: 'fixture-project', providerHostname: 'fixture-provider.up.railway.app',
+    projectId: 'fixture-project', providerHostname: 'fixture-provider.example.test',
     observed: [{ service: 'tree', digest: imageDigest, deploymentId: 'fixture-deployment' }],
   };
   let draft: ServiceDraft = {
