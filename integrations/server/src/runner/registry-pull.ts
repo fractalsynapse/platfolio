@@ -1,5 +1,4 @@
 import { request } from 'node:http';
-import { createInterface } from 'node:readline';
 import { fleetRegistryImageAt, fleetRegistryUser } from '../../../../packages/contracts/src/fleet-registry-pull.ts';
 
 export async function pullFleetRegistryImage(reference: string, scope: { origin: string; teamId: string; credential: string },
@@ -22,18 +21,26 @@ export async function pullFleetRegistryImage(reference: string, scope: { origin:
     stream.destroy();
     throw new Error('Docker refused the reviewed private image pull');
   }
-  const lines = createInterface({ input: stream, crlfDelay: Infinity });
+  function checkEvent(line: string) {
+    if (!line.trim()) return;
+    const event = JSON.parse(line) as { error?: unknown; errorDetail?: unknown };
+    if (event.error || event.errorDetail) throw new Error('Docker could not pull the reviewed private image');
+  }
+
+  let pending = '';
+  stream.setEncoding('utf8');
   try {
-    for await (const line of lines) {
+    for await (const chunk of stream) {
       signal.throwIfAborted();
-      if (!line) continue;
-      const event = JSON.parse(line) as { error?: unknown; errorDetail?: unknown };
-      if (event.error || event.errorDetail) throw new Error('Docker could not pull the reviewed private image');
+      const events = (pending + chunk).split('\n');
+      pending = events.pop()!;
+      if (pending.length > 65_536) throw new Error('Docker returned oversized private pull progress');
+      for (const event of events) checkEvent(event);
     }
+    checkEvent(pending);
     signal.throwIfAborted();
     if (!stream.complete) throw new Error('Docker did not complete the private image pull');
   } finally {
-    lines.close();
     stream.destroy();
   }
 }
