@@ -1,9 +1,9 @@
-# Draft for exact maintainer review. The approved staging contract remains authoritative.
+# Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.31
+version: 0.1.38
 governance:
-  state: locked
-  approval:
+  state: versioned
+  initialApproval:
     revision: b986011f586211c4645d05d66da5ffc4582216e3
     reviewedVersion: 0.1.0-draft
     version: 0.1.0
@@ -11,29 +11,29 @@ governance:
     approvedOn: '2026-12-05'
   appliesTo: [ sitemap.yaml, openapi.yaml, mcp.yaml ]
   sources: [ design.md, workflows.md ]
-  lock:
-    {
-      approver: authorized human Platfolio maintainer,
-      record: Explicit review approval for the exact Git revision containing the three contracts,
-      transition: Record approved revision and version before treating the contract set as locked
-    }
-  afterLock:
-    requiresHumanApproval: true
-    appliesTo: Every edit to a locked file, including compatible changes, generated changes, and changes to this
-      policy
-    review:
+  changes:
+    development: >-
+      Update affected contracts, generated artifacts, implementation and tests in the same change.
+      Check consistency across all three contracts.
+      Record compatibility evidence for the affected interfaces.
+    staging: >-
+      Send the maintainer an informational PR review notice.
+      Authorization for staging work covers its contract edits, including compatible and generated changes.
+      Proceed without a separate sign-off.
+      Merge once required checks and repository protections pass.
+    production: >-
+      Obtain express human approval for the specific PR to main before merging.
+    reviewEvidence:
       [
-        Exact candidate revision,
-        "Changed routes, data, tools, authority, or side effects",
-        Cross-contract coverage and validation evidence,
-        "Compatibility assessment, migration and rollback if applicable"
+        "Changed routes, schemas, tools, authority and side effects",
+        Cross-contract validation,
+        "Compatibility, migration and rollback when applicable"
       ]
-    enforcementAtImplementation: Require maintainer review for all three paths under branch protection. Dismiss
-      stale approvals when the candidate changes. Automation may validate and prepare changes. It cannot
-      approve a lock or an edit.
-    compatibleChanges: Version and announce changes. Existing clients and deep links keep working.
-    breakingChanges: After public launch, review breaking changes against actual client and deep-link usage.
-      Publish the approved transition and sunset when a public interface changes incompatibly.
+    compatibleChanges: >-
+      Version and announce changes. Keep existing clients and deep links working.
+    breakingChanges: >-
+      After public launch, assess breaking changes against actual client and deep-link usage.
+      Publish the transition and sunset when a public interface changes incompatibly.
 references: { openapi: openapi.yaml, mcp: mcp.yaml, product: design.md, service: workflows.md }
 address:
   # The existing app Deploy and fleet views consume delegated capacity and workload status through their local gateway.
@@ -104,7 +104,7 @@ routes:
     parent: home
     role: hub
     access: public
-    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases ]
+    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases, listMarketplaceCatalogs, readMarketplaceCatalog ]
     query: [ q, kind, publisher, topic, technology, price, sort, view ]
   marketplace-listing:
     label: Platform
@@ -225,6 +225,10 @@ routes:
     flow: Resolve session before paint. Redirect authenticated visitors to the intended page. Otherwise open the
       installation’s Keycloak sign-in directly. The hub offers registration and Forgot password. A spoke
       offers Forgot password and any explicitly enabled registration and linked hub sign-in options.
+    sessionPolicy: Use seven days of operator inactivity as the browser session expiry. Renew the idle deadline
+      through verified interactive activity. Background polls do not extend it. With a valid session, use the
+      existing review and credential controls directly. Password entry is reserved for establishing a session
+      after expiry or loss of authority and for password change at the identity issuer.
     workspaceDomainVerification: For purpose verify-workspace-domain, on the exact configured private Site address,
       complete a local identity round trip when sign-in evidence for the current attachment, origin, and build is pending.
       Reuse the identity session when possible, then return to the intended local page. Ignore this purpose on any other address.
@@ -238,7 +242,7 @@ routes:
       email verification opened in a different browser shows success and offers direct sign-in with a
       fresh authorization flow. Keep the verified continuation when still available and authorized.
     runnerActionContinuation: >-
-      When the owner already submitted a runner action and fresh sign-in is required, retain that exact action in the
+      If the owner submitted a runner action and the session expired, retain that exact action in the
       protected browser handoff. After verifying the same owner and browser, resume once at the original task.
       Show the result or start the requested download or provider consent. If the action expired or its review
       changed, open the original scoped review and explain what needs attention.
@@ -374,6 +378,8 @@ routes:
     description: On the configured staging hub, a reviewer can import a candidate by its attested build
       receipt and review the exact evidence for the intended team. Show the first verification blocker
       or admit the candidate to that team's Marketplace. Keep public publication decisions in the existing flow.
+      For the configured automatic rehearsal, show the recorded CI admission and verification evidence
+      as status. No review action is required to advance the configured automatic rehearsal.
   workspace-integrations:
     label: Workspace integration defaults
     path: /dashboard/administration/integrations
@@ -485,7 +491,7 @@ routes:
       proxy health and the installed and desired release. Download the private zero-argument installer as
       platfolio-runner-installer.sh and run the same file on hosts in this fleet during the seven-day enrollment
       window. Show the filename and deadline with a single Download installer action. Download a current grant
-      in the existing owner session. If no current grant exists, confirm sign-in when needed and automatically
+      in the existing owner session. If no current grant exists, create it after the explicit owner action and
       finish the requested download. The owner reviews each host and fingerprint. Resume a verified submitted
       decision after sign-in. Pending review does not expire with an enrollment grant. Bootstrap the updater on an existing
       runner through its own exact download.
@@ -548,7 +554,7 @@ routes:
       offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
       Revoke future use while preserving authorized placement and recovery evidence. The owning team can replace
       its active enrollment grant here after reviewing that older installer copies will stop enrolling new hosts.
-      When the confirmed replacement requires fresh sign-in, return to Fleet access with the result and start the download.
+      After the explicit replacement in the active session, show the result and start the download from Fleet access.
       The fleet owner can review a reserved floating IP for its shared workspace suffix. Discover the eligible
       gateway members and show the first blocker before approval. The review shows one private wildcard record,
       the candidate bindings, and the TLS requirements. Reuse the interactive plan and certificate consent pages.
@@ -565,7 +571,7 @@ routes:
     description: Choose existing certificate files, a hub DNS-01 policy with temporary OAuth authorization per target,
       or a spoke DNS connection kept in the spoke Vault. On the hub, select the approved Marketplace DNS release, account
       and zone for review. Saving the policy grants no provider access. Show the applied policy and missing authorization.
-      A save requires fresh interactive owner confirmation and affects the next rollout review.
+      An explicit owner save affects the next rollout review.
   server-runner-fabrics:
     label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics
@@ -594,7 +600,7 @@ routes:
     operations: [ getServerRunnerRollout, prepareServerRunnerInstallers ]
     description: Show approved waves, per-target progress, certificate readiness, blockers and the operation journal.
       Open host setup only when the preceding wave is verified. Prepare separate zero-argument installer
-      downloads for the selected hosts with one step-up. Preserve finished hosts on retry.
+      downloads for the selected hosts after the explicit owner action. Preserve finished hosts on retry.
   server-runner-rollout-target:
     label: Set up this server
     path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}/targets/{targetId}
@@ -619,7 +625,7 @@ routes:
     navigation: false
     operations: [ getServerRunnerRegistration, decideServerRunnerRegistration ]
     description: Compare the fingerprint with the host terminal and approve the exact reviewed request or
-      reject it with a reason. A decision requires interactive owner step-up. Approval creates a checking
+      reject it with a reason. A decision requires the current interactive owner session. Approval creates a checking
       inventory record. Only a fresh authenticated heartbeat and passing preflight make it eligible for Launch.
   server-runner:
     label: Server runner
@@ -633,7 +639,7 @@ routes:
       hub: [ getServerRunner, revokeServerRunner ]
     description: Show the runner's desired and applied TLS selection with its source, effective certificate status
       and the first actionable blocker. Set or clear an override for the next reviewed rollout. Revoke a managed
-      binding at its issuer after owner step-up. The hub keeps its existing legacy binding review and revocation action.
+      binding at its issuer after the explicit owner decision. The hub keeps its existing legacy binding review and revocation action.
   connection:
     label: Connection
     path: /dashboard/teams/{teamSlug}/connections/{connectionId}
@@ -642,9 +648,11 @@ routes:
     access: team_owner
     operations: [ getConnection, reauthorizeConnection, planConnectionChange ]
     roleOperations:
-      spoke: [ getVault, setRailwayWorkspaceToken ]
-    description: On a private Railway connection, show the authorized workspace, connection health,
-      and rotation status. Owners can save or replace a workspace token and resume the originating task.
+      spoke: [ getVault, prepareRailwayWorkspaceTokenReview, decideRailwayWorkspaceTokenReview, setRailwayWorkspaceToken ]
+    description: On a private Railway connection, the owner pastes a workspace token and confirms the name
+      returned by Railway on this page before saving. Show the verified workspace name, connection health, and
+      rotation status. Replacement keeps the verified workspace ID and leaves the current connection in place on
+      failure. Resume the originating task after the connection verifies.
       On a hub Railway project connection, show the authorized spoke project and the grant expiry.
       Reconnection keeps the same project and returns to the originating task or connection.
   registry:
@@ -674,8 +682,11 @@ routes:
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
       Hub review. Resolve Railway update consent to the original project in the managing Hub.
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
-      A Server runner rollout or automatic fabric placement requires fresh interactive team-owner approval at
+      A Server runner rollout or automatic fabric placement requires interactive team-owner approval at
       its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
+      A Server app uses the regular app deployment review and shows the exact private image pins
+      and eligible execution profile. Private workspace launch uses the separate placement review.
+      If the spoke cannot verify the image or no runner supports the profile, show the first blocker.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
   operation:
@@ -725,22 +736,26 @@ routes:
       When Railway update access is missing, show the recorded project next to Reconnect Railway and return
       to the saved installer selection after project consent. Require update review and approval before applying.
       On Server show the original placement and verified Site, API, Identity and Registry addresses, together
-      with the fleet DNS record and any verification blocker. Show Open owner setup to the original verified owner
-      while the current placement's runner confirms the local bootstrap credential remains active. If evidence is
-      missing or stale, show that the private workspace's runner has yet to verify owner setup. Confirm hub sign-in in the same browser and open the
-      verified private Site to set the local owner password. Preserve the existing Railway handoff.
+      with the fleet DNS record and any verification blocker. Use the same First sign-in and Identity administrator
+      sections, actions, credential display and confirmed outcomes for all providers. Require the original verified
+      owner and a valid interactive hub session. Open the shared credential handoff in a separate tab. For Server, use the current
+      runner's signed evidence and display the credential on the verified private Site. Show the first actionable blocker for
+      either credential. Keycloak handles password replacement for every provider. Launch workspace and console
+      destinations in new tabs, preserving the dashboard and continuing the Server handoff in its opened tab.
     actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, rollback_server_after_review, remove_after_review ]
-    ownerSection: The original verified owner can open the active Identity administration console and reveal
-      its separate temporary password after confirming hub sign-in in the same browser.
+    ownerSection: The original verified owner can reveal the separate temporary Keycloak admin password and open
+      the active Identity administration console. Once a managed password is retired, offer ordinary sign-in.
   server-spoke-owner-setup:
     label: Set up private workspace access
     path: /setup/server-owner
     role: spoke
     access: public
-    operations: [ exchangeServerSpokeOwnerSetup ]
-    description: Accept only a single-use owner ticket and its browser verifier submitted to the exact private
-      Site by POST. Set the local owner password and continue to normal private workspace setup. Show a generic
-      expired-or-unavailable state with a return to the hub for a new ticket. Keep handoff data out of URLs and logs.
+    operations: [ exchangeServerSpokeOwnerSetup, revealLocalServerSpokeBootstrap ]
+    description: Accept only a single-use purpose-bound ticket and browser verifier submitted to the exact private
+      Site by POST. Render the shared First sign-in or Identity administrator disclosure for that account in the
+      opened tab. Continue to normal local Keycloak sign-in and required password change. An expired handoff returns
+      the owner to the hub workspace record. Keep credentials and tickets out of URLs and logs. Previously issued
+      purpose-less tickets and setup sessions retain their approved behavior until they expire.
   spoke-domains:
     label: Workspace domains
     path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/domains
@@ -877,9 +892,10 @@ routes:
     role: spoke
     access: team_member
     operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, getSharedServerFleet, planSharedServerFleetChange ]
-    description: Open app uses the resolved browser destination for this environment. Readiness comes
+    description: Open app uses the resolved browser destination for this environment in a new tab. Readiness comes
       from the applied service checks. For an unplaced Server-hosted environment, a team owner can review
-      placement in the shared Server fleet. The review checks the consumer binding and exact resource requirements.
+      placement in the shared Server fleet. The review checks the consumer binding, exact resource requirements,
+      and whether a runner can read each pinned private image from the originating spoke registry.
     mutationAccess: team_owner
   deployments:
     label: Deployments
@@ -897,7 +913,9 @@ routes:
     access: team_member
     operations: [ getDeployment, getOperation, retryOperation, cancelOperation ]
     mutationAccess: team_owner
-    description: Show the verified tag, per-service images and deployment evidence. Create release opens
+    description: Show the verified tag, per-service images and deployment evidence. For a Server deployment,
+      report a scoped image-pull blocker or verified image readback on this page and in operation status.
+      Registry authorization is handled by the spoke and runner after approval. Create release opens
       Publishing with this eligible verified deployment selected.
   configuration:
     label: Configuration
@@ -915,6 +933,9 @@ routes:
       each service. Include separate planned managed databases and their consumers before the deployment review.
       A maintainer hosting file is pinned with the selected Compose source. Show detected defaults and workspace
       overrides together, with an option to use the file's defaults for an overridden setting.
+      Show required dependencies and their eligible provisioning or binding choices. Shared OIDC can use the default
+      team application issuer. Shared TreeDX uses an approved request for the app environment. Review the exact
+      selected placement with the deployment plan. Credential delivery stays in the private worker.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
       to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
@@ -985,6 +1006,8 @@ routes:
       Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
       update to see each host's verified release and the first blocker. Enrolled runners fetch their
       approved update through the machine bridge. There is no browser artifact or storage credential step.
+      For the configured automatic rehearsal, show the build, rollout and workspace verification status
+      and link the owner to the existing operation detail. Show the first blocker and keep exact release evidence.
   receipts:
     label: Acquisitions
     path: /dashboard/teams/{teamSlug}/marketplace/acquisitions

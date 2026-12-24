@@ -1,5 +1,7 @@
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
+import { fleetRegistryCheckPath, fleetRegistryToken } from '../../../packages/contracts/src/fleet-registry-pull.ts';
+import { matchesWorkerCredential } from '@platfolio/kernel';
 import { bindDelegatedFleetInputs } from './delegated-fleet-inputs.ts';
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindSharedFleetApps } from './shared-fleet-apps.ts';
@@ -9,6 +11,8 @@ import { sharedServerInstallerRoutes } from './shared-server-installer.ts';
 import { sharedServerFleetBridge } from './shared-server-fleet-bridge.ts';
 import { bindSharedServerFleet } from './shared-server-fleet.ts';
 import { productContributionPolicy } from './product-contribution.ts';
+import { catalogRequestBody, configureMarketplaceCatalogs, marketplaceCatalogProviders } from './marketplace-catalog-providers.ts';
+import { catalogImportBodyLimit, configuredStagingCatalogs, stagingCatalogNamespace, stagingCatalogPolicy } from '../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { cloudflareRunnerOAuth } from './cloudflare-runner-oauth.ts';
 import { marketplaceDnsChoices, runnerDnsRuntime } from './runner-dns-runtime.ts';
 import { runnerDnsVault } from './runner-dns-vault.ts';
@@ -31,7 +35,7 @@ import { bindIntegrationMarketplace } from './integration-marketplace.ts';
 import { cordisIntegrationDriver, runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { stagingArtifactReader } from '../../../packages/integration-marketplace/src/staging-artifact-read.ts';
 import { configuredStagingCandidates, stagingCandidatePolicy } from '../../../packages/integration-marketplace/src/staging-candidate.ts';
-import { githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
+import { catalogSigners, githubIntegrationProvenance } from '../../../packages/integration-marketplace/src/release-provenance.ts';
 import { productCapabilities } from './gateway-capabilities.ts';
 import { createProductMcp } from './product-mcp.ts';
 import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
@@ -42,6 +46,7 @@ import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
 import { getRequestListener } from '@hono/node-server';
 import { withStagingArtifactTimeout } from './staging-artifact-http.ts';
+import { stagingDeliveryJournal, stagingDeliveryReconciler } from './staging-delivery.ts';
 import { validateAgainst, validateResponse } from '@platfolio/api-contract';
 import { accountProfiles } from '@platfolio/accounts';
 import { avatarAssetPrefix } from '@platfolio/api-contract/avatars';
@@ -152,14 +157,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
 
   return {
     id: 'product-gateways',
-    requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra'],
+    requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra', 'deploymentDependencies'],
     onBoot(context) {
       const { has, bind, permits, hostsMarketplace, launchesWorkspaces, hostsApps, localHosting,
         hubBridgeKey, marketplaceBridgeKey, customDomainsEnabled, backupsEnabled, sharedServicesEnabled, installation } =
         productCapabilities(context.gatewayProfile.profile, contract, config, env, id, siteOrigin);
       const teamBindings = bindTeamOperations(contract, context, id, siteOrigin);
       const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin));
-      const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys));
+      const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys, id));
       const spokeGithub = bind('local-connections', () => bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys));
       const providerFlow = workspace ?? (spokeRailway && spokeGithub && {
         begin: bindProtectedOperation(contract, context, 'beginConnection', (input) =>
@@ -194,6 +199,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan) : undefined;
         if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
           message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
+        if (selected && 'blocker' in selected) return selected;
         if (!appBucketInputs(plan).length) return selected ?? { evidence: {} };
         if (plan.provider === 'railway') {
           const railway = await worker?.call('hosting-app-provider', { adapter: 'railway', mode: 'preview', target, plan });
@@ -256,13 +262,38 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('The staging integration candidate policy is invalid.');
         }
       })();
+      const catalogConfig = (() => {
+        if (installation.role !== 'hub') return;
+        try {
+          return { catalog: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id,
+            context.store.config.connectionString, env.PLATFOLIO_STAGING_CATALOG_SETTINGS),
+            signers: catalogSigners.parse(JSON.parse(env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '{}')) };
+        } catch {
+          context.logger.warn('Invalid configuration for marketplace catalog providers.');
+        }
+      })();
+      const stagingCatalogs = (() => {
+        if (installation.role !== 'hub' || !env.PLATFOLIO_STAGING_CATALOG_POLICY) return;
+        try {
+          const policy = stagingCatalogPolicy.parse(JSON.parse(env.PLATFOLIO_STAGING_CATALOG_POLICY));
+          if (policy.installationId === id && policy.apiOrigin === apiOrigin) return configuredStagingCatalogs(policy, fetchKeys);
+        } catch {
+          context.logger.warn('Invalid staging marketplace catalog policy.');
+        }
+      })();
       const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
-        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(), ...(customer ? {
+        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(catalogConfig?.catalog.settings, catalogConfig?.catalog.prepare), ...(customer ? {
           'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
           () => context.logger.warn('Could not dispose a runtime integration binding.'),
-          artifact => acceptsProductContribution(artifact.evidence.manifest), stagingCandidates?.allows) : undefined;
+          artifact => acceptsProductContribution(artifact.evidence.manifest),
+          candidate => stagingCatalogNamespace(candidate.receiptId) ? stagingCatalogs?.allows(candidate) === true : stagingCandidates?.allows(candidate) === true) : undefined;
+      const catalogProviders = integrationRuntime && installation.role === 'hub'
+        ? marketplaceCatalogProviders(context, integrationRuntime, stagingCatalogs && {
+          teamId: stagingCatalogs.policy.teamId, catalogs: Object.keys(stagingCatalogs.policy.signers),
+          accessKey: env.PLATFOLIO_STAGING_CATALOG_ACCESS_KEY,
+        }) : undefined;
       const runnerSigningKey = env.PLATFOLIO_SERVER_RUNNER_SIGNING_KEY;
       const exchange = worker ? async (input: MarketplaceExtensionRequest) => {
         const outcome = await worker.call('marketplace-extension-bridge', input);
@@ -271,7 +302,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       } : undefined;
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, async images => {
+            const response = await worker?.call('registry-fleet-verify', { images });
+            const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
+            const url = typeof value === 'string' && URL.parse(value);
+            return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
+          }) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
@@ -338,10 +374,11 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
         integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
-        checkVolumes, serverApp,
+        checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
-        async apply(target, plan) {
-          const response = await worker.call('hosting-apply', { target, plan });
+        async apply(target, plan, placements) {
+          const response = await worker.call('hosting-apply', { target, plan,
+            ...(placements?.length ? { dependencies: { operatorIssuer: config.issuer, placements } } : {}) });
           if (response.ok) return ApplyResultSchema.safeParse(response.body).data;
         },
         async redeploy(input) {
@@ -467,6 +504,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             return outcome.ok ? { status: 200, body: outcome.body } : { status: outcome.status ?? 503 };
           } } : {}) }) : undefined;
       const stopFleetRelay = sharedFleetReviews && worker && customer ? sharedFleetReviews.sync(customer.teamId) : undefined;
+      const stagingSource = stagingCandidates?.delivery;
+      const deliveryJournal = stagingSource && stagingDeliveryJournal(context.store.serverRunners, id, stagingSource);
       const integrations = integrationRuntime && bindIntegrationMarketplace(contract, context, {
         role: installation.role, installationId: id, siteOrigin, runtime: integrationRuntime, hubCatalog: acquisitions?.browse, registryRequest: fetchKeys,
         ...(customer ? { workspaceTeam: customer.teamId, privateIntake: privateIntegrationNpmIntake(customer, fetchKeys) } : {}),
@@ -481,7 +520,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           observeStagingRollout: sharedServerFleet.observeStagingRollout } : {}),
         ...(nativeRunnerTrust ? { verifyNative: nativeRunnerTrust.verify } : {}),
         ...(stagingCandidates ? { stagingCandidates } : {}),
-        verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys),
+        ...(stagingCatalogs ? { stagingCatalogs } : {}),
+        ...(deliveryJournal ? { stagingDeliveryStatus: deliveryJournal.status } : {}),
+        verifyProvenance: githubIntegrationProvenance(context.store.runtimeIntegrations, integrationAttestationToken, fetchKeys, catalogConfig?.signers),
       });
       const serverRunners = (() => {
         if (installation.role !== 'hub' || !integrationRuntime || !runnerSigningKey) return;
@@ -492,9 +533,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           context.logger.warn('Server runner configuration is invalid. Server runner routes are unavailable.');
         }
       })();
+      const stagingDelivery = stagingSource && deliveryJournal && integrationRuntime && integrations?.stagingDelivery &&
+        sharedServerFleet && serverRunners && stagingDeliveryReconciler({
+          source: stagingSource, store: context.store, journal: deliveryJournal, runtime: integrationRuntime,
+          admission: integrations.stagingDelivery, fleet: sharedServerFleet, workspace: serverRunners.stagingWorkspace,
+          installationId: id, site: siteOrigin,
+        });
       const fleetDelegationRelay = marketplaceBridgeKey && runnerSigningKey && integrationRuntime && installation.role === 'hub'
         ? bindSharedFleetDelegationRelay(contract, context, integrationRuntime, id, apiOrigin, marketplaceBridgeKey,
           configureServerRunnerKey(runnerSigningKey)) : [];
+
+      let delegatedRegistryCheck: ReturnType<typeof bindDelegatedFleetInputs>['authorizeRegistry'] | undefined;
       const sharedFleetBridge = (() => {
         if (!runnerSigningKey || !integrationRuntime) return [];
         try {
@@ -526,8 +575,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           } : undefined;
           const broker = customer && delegatedApps && seal
             ? bindDelegatedFleetInputs(contract, context, integrationRuntime, id, customer.teamId, apiOrigin, delegatedApps, seal) : undefined;
+          delegatedRegistryCheck = broker?.authorizeRegistry;
           return sharedServerFleetBridge(contract, context, integrationRuntime, id, apiOrigin, configureServerRunnerKey(runnerSigningKey),
-            seal, Date.now, broker, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
+            seal, Date.now, broker?.resolve, nativeRunnerTrust && { publishers: nativeRunnerTrust.publishers, request: nativeArtifactRequest });
         } catch {
           context.logger.warn('Shared Server fleet machine routes are unavailable.');
           return [];
@@ -577,7 +627,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       })();
       const fleetCertificates = runnerSigningKey && integrationRuntime ? bindFleetCertificateReviews(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
@@ -633,7 +683,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);
-        return await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
+        return await stagingDelivery?.operation(personId, operationId) ??
+          await setupJournal.read(personId, operationId) ?? (builds ? await builds.read(personId, operationId) : undefined) ??
           await applications.readOperation(personId, operationId, operator?.claims.clientId === 'platfolio-web') ?? await health?.read(personId, operationId) ??
           (checkpointService ? await checkpointService.readOperation(personId, operationId) : undefined) ??
           (backupService ? await backupService.readOperation(personId, operationId) : undefined) ?? await recovery?.readOperation(personId, operationId) ??
@@ -643,6 +694,20 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       Object.assign(publicOperations, integrations?.publicOperations);
+      if (catalogProviders) {
+        publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();
+        publicOperations.readMarketplaceCatalog = async ({ path, query }) => {
+          const args = new URLSearchParams();
+          for (const key of ['listingId', 'releaseId', 'cursor', 'q', 'limit']) {
+            if (query[key] !== undefined) args.set(key, String(query[key]));
+          }
+          const request = new Request(new URL('/?' + args, apiOrigin));
+          const reply = await catalogProviders.handle(String(path.catalogId), request, '/read');
+          if (!reply.ok) return;
+          const result: unknown = await reply.json();
+          if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+        };
+      }
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -682,6 +747,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         apiOrigin, issuer: config.issuer, allowedOrigins: config.cors?.allowedOrigins ?? [], verifier, context,
       });
       const app = new Hono();
+      if (delegatedRegistryCheck && customer) app.post(fleetRegistryCheckPath, async ({ req }) => {
+        if (!matchesWorkerCredential(req.header('authorization'), customer.workerKey)) return new Response(null, { status: 404 });
+        const length = req.header('content-length');
+        if (length !== '43') return new Response(null, { status: 404 });
+        const token = fleetRegistryToken.safeParse(await req.text());
+        const pins = token.success && await delegatedRegistryCheck?.(token.data);
+        return pins ? Response.json(pins, { headers: { 'Cache-Control': 'no-store' } }) : new Response(null, { status: 404 });
+      });
+
       const webSessions = webSessionGateway(env, has('domain-sign-in'));
       if (webSessions) app.route(webSessionPath, webSessions.app);
       const session = sessionReader(contract, context, id);
@@ -707,7 +781,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       mountRoutes([teamBindings.update, ...invitationRoutes(contract, context, siteOrigin),
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
-        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
+        ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken, spokeRailway.prepareToken, spokeRailway.decideToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
         ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
         ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
         ...(serverRunners?.routes ?? []), ...(managedServerRunners?.routes ?? []),
@@ -721,6 +795,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
       mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
+      if (integrations?.stagingIntake) mountRoutes([integrations.stagingIntake], stagingCatalogs ? catalogImportBodyLimit : undefined);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);
       mountRoutes(serviceRelay, 40_960);
@@ -750,22 +825,52 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           } });
         });
       }
+      if (catalogProviders) {
+        const base = contract.base + '/marketplace/catalogs';
+        app.all(base + '/:catalogId/*', catalogRequestBody, ({ req }) => {
+          const id = req.param('catalogId');
+          const firstSlash = req.path.indexOf('/', base.length + 1);
+          if (!id || firstSlash === -1) return productProblem(404);
+          const localPath = req.path.slice(firstSlash);
+          return catalogProviders.handle(id, req.raw, localPath);
+        });
+        if (stagingCatalogs) {
+          const stagingBase = contract.base + '/staging/marketplace/catalogs';
+          app.all(stagingBase + '/:catalogId/*', catalogRequestBody, ({ req }) => {
+            const id = req.param('catalogId');
+            const firstSlash = req.path.indexOf('/', stagingBase.length + 1);
+            if (!id || firstSlash === -1) return productProblem(404);
+            return catalogProviders.handleStaging(id, req.raw, req.path.slice(firstSlash));
+          });
+        }
+      }
       app.get(MCP_METADATA_PATH, (request) => request.json(mcp.metadata));
       app.all(MCP_PATH, (request) => mcp.handle(request.req.raw));
       const productListener = getRequestListener(app.fetch, { overrideGlobalObjects: false });
       const listener = stagingCandidates
         ? withStagingArtifactTimeout(contract, productListener)
         : productListener;
-      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...(serverOwnerSetup && serverOwnerSetup.length ? ['/internal/server-owner-setup/password'] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
+      const internalSetupPaths = (serverOwnerSetup || []).map(({ path }) => path)
+        .filter(path => path.startsWith('/internal/server-owner-setup/'));
+      const dispose = [contract.base, avatarAssetPrefix, MCP_PATH, MCP_METADATA_PATH, ...(webSessions ? [webSessionPath] : []), ...internalSetupPaths, ...(delegatedApps ? [fleetRegistryCheckPath] : []), ...(providerFlow ? [providerFlow.callbackAlias] : [])]
         .map((prefix) => context.server.mountGateway(prefix, listener));
       const pruneConnections = workspace && setInterval(() => workspace.connections?.prune(), 30_000);
       pruneConnections?.unref();
+      let deliveryTick: Promise<void> | undefined;
+      const deliverStaging = stagingDelivery && setInterval(() => {
+        deliveryTick ??= stagingDelivery.tick().catch(() => context.logger.warn('Could not reconcile staging delivery. Will retry.'))
+          .finally(() => { deliveryTick = undefined; });
+      }, 20_000);
+      deliverStaging?.unref();
       return async () => {
         clearInterval(pruneConnections);
+        clearInterval(deliverStaging);
+        await deliveryTick;
         stopProviderRoute?.();
         stopRailway?.();
         if (stopGithubMarketplace) stopGithubMarketplace();
         await runnerOAuth?.close();
+        await catalogProviders?.close();
         integrationRuntime?.close();
         launch?.close();
         providerFlow?.close();

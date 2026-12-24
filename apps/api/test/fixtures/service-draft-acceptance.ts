@@ -5,7 +5,8 @@ import type { createProductClient } from '@platfolio/ui/sdk';
 import type { Client } from '@modelcontextprotocol/client';
 
 export async function verifyServiceDrafts(client: ReturnType<typeof createProductClient>,
-  scope: { teamId: string; appId: string; environment: string }, auth: (subject: string, clientId?: string) => { Authorization: string }, mcp: Client,
+  scope: { teamId: string; appId: string; environment: string }, consumer: typeof scope,
+  auth: (subject: string, clientId?: string) => { Authorization: string }, mcp: Client,
   setRemote: (catalog: components['schemas']['ServiceContractPage'] | undefined) => void, submissions: unknown[]) {
   const route = '/teams/{teamId}/apps/{appId}/environments/{environment}/services' as const;
   const header = { 'Idempotency-Key': randomUUID() };
@@ -89,6 +90,33 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
     { ok: true, result: contract.data });
   assert.deepEqual((await mcp.callTool({ name: 'platfolio_get_operation', arguments: { operationId: plan.id } })).structuredContent,
     { ok: true, result: published.data });
+
+  const requestHeader = { 'Idempotency-Key': randomUUID() };
+  const requestLocal = () => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
+    params: { path: consumer, header: requestHeader }, headers: auth('draft-owner'),
+    body: { serviceId, contractVersion: '1.0' },
+  });
+  const requested = await requestLocal();
+  assert.equal(requested.response.status, 201, JSON.stringify(requested.error));
+  assert.equal(requested.data?.state, 'requested');
+  assert.deepEqual((await requestLocal()).data, requested.data);
+  const localRequests = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests', {
+    params: { path: { ...scope, serviceId } }, headers: auth('draft-owner'),
+  });
+  assert.equal(localRequests.response.status, 200, JSON.stringify(localRequests.error));
+  assert.equal(localRequests.data?.items.length, 1);
+  const requestId = localRequests.data!.items[0]!.id;
+  const approvedLocal = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
+    params: { path: { ...scope, serviceId, requestId }, header: { 'Idempotency-Key': randomUUID() } },
+    headers: auth('draft-owner'), body: { decision: 'approve' },
+  });
+  assert.equal(approvedLocal.response.status, 200, JSON.stringify(approvedLocal.error));
+  assert.equal(approvedLocal.data?.state, 'approved');
+  const localBindings = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
+    params: { path: consumer }, headers: auth('draft-owner'),
+  });
+  assert.equal(localBindings.data?.items.find(({ id }) => id === requested.data?.id)?.state, 'approved');
+  assert.deepEqual(submissions, []);
 
   const advertised: components['schemas']['ServiceContract'] = { id: 'advertised-identity', name: 'Advertised Identity',
     version: '1.0', capability: 'identity', audience: 'allowed_teams', availability: 'connect_running', publicationState: 'published' };

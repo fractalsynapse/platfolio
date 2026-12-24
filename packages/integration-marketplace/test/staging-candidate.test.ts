@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import test from 'node:test';
 import { packIntegration } from '../../../scripts/integration-release.ts';
 import { stagingArtifactReader, stagingR2Base } from '../src/staging-artifact-read.ts';
-import { candidateDigest, configuredStagingCandidates, type CandidateManifest, type StagingCandidatePolicy } from '../src/staging-candidate.ts';
+import { candidateDigest, configuredStagingCandidates, stagingCandidatePolicy, type CandidateManifest, type StagingCandidatePolicy } from '../src/staging-candidate.ts';
 
 test('candidate intake binds the receipt, attestation, validation run and exact integration bytes', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'stage-candidate-test-'));
@@ -82,4 +82,56 @@ test('the staging read grant signs only a GET for an object under its exact priv
   assert.throws(() => read(new URL('server-42-1/nested/package.tgz', base)), /exact staging candidate artifact/);
   assert.throws(() => stagingArtifactReader(base, 'b'.repeat(32), undefined, request), /read-only grant/);
   assert.equal(calls.length, 4);
+});
+
+test('automatic delivery checks the completed staging attempt, branch head and signed workspace inventory', async () => {
+  const sha = 'a'.repeat(40);
+  const repository = 'platfolio-fixtures/candidate';
+  const workflow = '.github/workflows/integration.yml';
+  const policy = stagingCandidatePolicy.parse({ repository, repositoryId: '2026', sourceRef: 'refs/heads/staging',
+    buildWorkflow: workflow, validationWorkflow: workflow, artifactBase: 'https://artifacts.example.invalid/staging/',
+    apiOrigin: 'https://hub.example.invalid', installationId: 'stage-hub', teams: ['stage-team'],
+    nativePublisherKeyId: 'public-key-fixture', trustedFleets: ['stage-fleet'],
+    delivery: { teamId: 'stage-team', fleetId: 'stage-fleet', spokeId: 'fixture-spoke', workspaceSite: 'https://spoke.example.test' } });
+  assert.equal(stagingCandidatePolicy.safeParse({ ...policy, sourceRef: 'refs/heads/release' }).success, false);
+  assert.equal(stagingCandidatePolicy.safeParse({ ...policy, delivery: { ...policy.delivery, fleetId: 'other-fleet' } }).success, false);
+  const digest = 'sha256:' + 'c'.repeat(64);
+  const installer = { packageReleaseId: 'spoke-fixture', profileDigest: digest, provenance: { sourceRef: policy.sourceRef },
+    artifact: 'https://raw.githubusercontent.com/' + repository + '/' + sha + '/manifests/spoke-fixture.json' };
+  const pin = { sourceCommit: sha, digest };
+  const bytes = Buffer.from(JSON.stringify({ sourceRef: policy.sourceRef, attestation: {},
+    payload: Buffer.from(JSON.stringify({ release: installer.packageReleaseId, profileDigest: digest, pin })).toString('base64url') }));
+  let conclusion = 'success';
+  let buildRepository = 2026;
+  let head = sha;
+  let verified = true;
+  const request: typeof fetch = async target => {
+    const url = new URL(String(target));
+    if (url.pathname.endsWith('/integration.yml/runs')) return Response.json({ workflow_runs: [{
+      id: 42, run_attempt: 1, head_sha: sha, path: workflow, event: 'push', head_branch: 'staging',
+      status: 'completed', conclusion, head_repository: { id: buildRepository },
+    }] });
+    if (url.pathname.endsWith('/heads/staging')) return Response.json({ ref: policy.sourceRef, object: { sha: head } });
+    if (url.pathname.endsWith('/jobs')) return Response.json({ jobs: [{ name: 'Deploy staging', conclusion: 'success' }] });
+    if (url.href === installer.artifact) return new Response(new Uint8Array(bytes));
+    throw new Error('Unexpected source');
+  };
+  const source = configuredStagingCandidates(policy, request, async (_policy, evidence) =>
+    verified && evidence.commit === sha && evidence.buildRunId === '42' && evidence.buildAttempt === 1).delivery!;
+  const build = (await source.latest())!;
+  assert.equal(build.receiptId, 'server-42-1');
+  assert.equal(await source.current(build), true);
+  assert.equal(await source.workspaceRequired(build), true);
+  const pinned = { ...installer, installerDigest: candidateDigest(bytes) };
+  await source.workspace(build, pinned, pin);
+  verified = false;
+  await assert.rejects(() => source.workspace(build, pinned, pin), /does not attest/);
+  await assert.rejects(() => source.workspace(build, { ...pinned, artifact: 'https://other.example/manifest.json' }, pin), /outside/);
+  head = 'b'.repeat(40);
+  assert.equal(await source.current(build), false);
+  conclusion = 'failure';
+  assert.equal(await source.latest(), undefined);
+  conclusion = 'success';
+  buildRepository++;
+  assert.equal(await source.latest(), undefined);
 });

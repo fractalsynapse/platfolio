@@ -35,7 +35,10 @@ function runnerOperationsKeys() {
 }
 export type RunnerAction = z.infer<typeof runnerAction>;
 
+export const sessionSubject = z.strictObject({ installationId: segment, subjectId: segment, issuer: z.url().max(512) });
+export type SessionSubject = z.infer<typeof sessionSubject>;
+
 export const runnerContinuation = z.strictObject({
-  session: z.strictObject({ installationId: segment, subjectId: segment, issuer: z.url().max(512) }),
+  session: sessionSubject,
   intent: runnerAction,
 });

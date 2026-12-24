@@ -46,7 +46,8 @@ export interface BootConfig {
   installation?: { configuration: RailwayInstallationConfig; returnTo: string };
   installationProvider?: { provider: InstallationProvider; returnTo: string };
   starterLaunch?: StarterLaunch;
-  plugins?: Pick<Awaited<ReturnType<typeof import('../../../packages/kernel/src/plugin-loader.ts').loadPlugins>>, 'digest' | 'hosting' | 'installation'>;
+  plugins?: Pick<Awaited<ReturnType<typeof import('../../../packages/kernel/src/plugin-loader.ts').loadPlugins>>, 'digest' | 'hosting' | 'installation'> &
+    Partial<Pick<Awaited<ReturnType<typeof import('../../../packages/kernel/src/plugin-loader.ts').loadPlugins>>, 'deploymentDependencies'>>;
   infrastructure?: readonly import('@platfolio/kernel').HostingPlugin[];
   customerLaunch?: CustomerLaunchConfig;
   hubIdentity?: HubSignInTrust;
@@ -386,6 +387,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   const defaultProvider = infrastructure[0]?.describe().provider;
   const ctx = await createKernel({
     ...(profile ? { gatewayProfile: profile } : {}),
+    ...(config.plugins?.deploymentDependencies ? { deploymentDependencies: config.plugins.deploymentDependencies } : {}),
     ...(!launchesWorkspaces && infrastructure.length === 0 && config.infrastructure === undefined && !storeUrl
       ? { provider: 'fake', providerAliases: { railway: 'fake' } }
       : { ...(defaultProvider ? { provider: defaultProvider } : {}), infrastructure }),

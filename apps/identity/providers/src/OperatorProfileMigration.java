@@ -33,7 +33,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
     private static final String REALM = "platfolio";
     private static final String LOGIN_THEME = "platfolio";
     private static final String MIGRATION = "platfolio.operatorProfile";
-    private static final String SESSION_MIGRATION = "platfolio.operatorSession";
+    private static final String SESSION_MIGRATION = "platfolio.operatorSessionIdleV2";
     private static final int VERSION = 2;
     private boolean migrate;
     private boolean privateInstallation;
@@ -41,7 +41,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
     public record Policy(String apiClientId, String apiRole, String webClientId, String callbackPath, String accountClientId,
             String accountRole, ProtocolMapperRepresentation apiScope,
             List<ProtocolMapperRepresentation> accountMappers, UPAttribute displayName, UPAttribute avatar,
-            int sessionSeconds) {}
+            int idleSessionSeconds, int maxSessionSeconds) {}
 
     @Override
     public String getId() {
@@ -121,7 +121,7 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         }
         applyDeploymentPolicy(session, realm, provider, operator, selfService);
         if (privateInstallation) PrivateBrowserOrigins.apply(web, policy.callbackPath());
-        applySessionMigration(realm, policy.sessionSeconds());
+        applySessionMigration(realm, policy.idleSessionSeconds(), policy.maxSessionSeconds());
         if (realm.getAttribute(MIGRATION, 0) >= VERSION) return false;
 
         var desiredScope = policy.apiScope();
@@ -168,14 +168,14 @@ public final class OperatorProfileMigration implements EventListenerProviderFact
         if (realm != null && !LOGIN_THEME.equals(realm.getLoginTheme())) realm.setLoginTheme(LOGIN_THEME);
     }
 
-    private static void applySessionMigration(RealmModel realm, int seconds) {
+    private static void applySessionMigration(RealmModel realm, int idle, int max) {
         if (realm.getAttribute(SESSION_MIGRATION, false)) return;
-        if (seconds <= 0) throw new IllegalStateException("The Platfolio operator session lifetime must be positive");
+        if (idle <= 0 || max < idle) throw new IllegalStateException("The Platfolio operator session lifetime must be positive");
         realm.setRememberMe(true);
-        realm.setSsoSessionIdleTimeout(seconds);
-        realm.setSsoSessionMaxLifespan(seconds);
-        realm.setSsoSessionIdleTimeoutRememberMe(seconds);
-        realm.setSsoSessionMaxLifespanRememberMe(seconds);
+        realm.setSsoSessionIdleTimeout(idle);
+        realm.setSsoSessionMaxLifespan(max);
+        realm.setSsoSessionIdleTimeoutRememberMe(idle);
+        realm.setSsoSessionMaxLifespanRememberMe(max);
         realm.setAttribute(SESSION_MIGRATION, "true");
     }
 

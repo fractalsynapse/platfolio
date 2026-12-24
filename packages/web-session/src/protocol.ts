@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { runnerContinuation } from './runner-continuation.ts';
+import { runnerContinuation, sessionSubject, type SessionSubject } from './runner-continuation.ts';
 export { runnerAction, runnerOperations, type RunnerAction } from './runner-continuation.ts';
 
 export const webSessionPath = '/internal/web-session';
@@ -8,6 +8,7 @@ export const webSessionRequestLimit = 48 * 1024;
 export const runnerAttachmentRequestLimit = 256 * 1024;
 export const runnerAttachmentHeader = 'x-platfolio-runner-attachment';
 export const webHandoffSeconds = 15 * 60;
+export { webSessionIdleSeconds } from './policy.ts';
 const opaquePattern = /^[a-zA-Z0-9_-]{43}$/;
 const opaque = z.string().regex(opaquePattern);
 const domainBinding = z.string().regex(/^[a-f0-9]{64}$/);
@@ -37,8 +38,10 @@ export type RecentEnvironment = z.infer<typeof recent>;
 export const webSessionCommand = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('begin'), state: opaque, browser: opaque, handoff }),
   z.strictObject({ action: z.literal('take'), state: opaque, browser: opaque }),
-  z.strictObject({ action: z.literal('create'), credentials, domainBinding: domainBinding.optional() }),
+  z.strictObject({ action: z.literal('create'), credentials, domainBinding: domainBinding.optional(), subject: sessionSubject.optional() }),
   z.strictObject({ action: z.literal('active'), handle: opaque }),
+  z.strictObject({ action: z.literal('touch'), handle: opaque, subject: sessionSubject.optional() }),
+  z.strictObject({ action: z.literal('expired-subject'), handle: opaque }),
   z.strictObject({ action: z.literal('revoke'), handle: opaque, endIdentity: z.boolean() }),
   z.strictObject({ action: z.literal('remember'), handle: opaque, destination: recent }),
   z.strictObject({ action: z.literal('verify-domain'), binding: domainBinding }),
@@ -49,6 +52,8 @@ export type WebSessionResults = {
   take: Authorization | null;
   create: string;
   active: { access: string; recentEnvironments?: RecentEnvironment[] } | null;
+  touch: boolean;
+  'expired-subject': SessionSubject | null;
   revoke: boolean;
   remember: null;
   'verify-domain': boolean;

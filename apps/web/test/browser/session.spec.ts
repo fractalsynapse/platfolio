@@ -31,7 +31,7 @@ test('registration verification opened in another browser can proceed to sign-in
     await expect(verification.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
     await verification.locator('#password-new').fill(password);
     await verification.locator('#password-confirm').fill(password);
-    await verification.getByRole('button', { name: /submit|save password/i }).click();
+    await verification.getByRole('button', { name: 'Save new password', exact: true }).click();
     await verification.goto(site + '/sign-in?next=%2Fdocs');
     if (new URL(verification.url()).origin === identity) {
       await verification.locator('#username').fill(email);
@@ -52,7 +52,7 @@ test('registration verification opened in another browser can proceed to sign-in
     }
     await verification.locator('#password-new').fill(changed);
     await verification.locator('#password-confirm').fill(changed);
-    await verification.getByRole('button', { name: /submit|save password/i }).click();
+    await verification.getByRole('button', { name: 'Save new password', exact: true }).click();
     await verification.goto(site + '/sign-in?next=%2Fdocs');
     if (new URL(verification.url()).origin === identity) {
       await verification.locator('#username').fill(email);

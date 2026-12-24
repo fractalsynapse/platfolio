@@ -113,6 +113,35 @@ test('a production-only plan creates exactly one production environment', async 
   assert.deepEqual(serviceNames(mock), ['api-production']);
 });
 
+test('a required storage service reaches health before Railway attaches the app image', async () => {
+  const plan = planWith(candidate => {
+    candidate.environments = candidate.environments.filter(({ name }) => name === 'production');
+    const placement = candidate.environments[0]!;
+    placement.services.push({ ...placement.services[0]!, name: 'treedx', port: 4000, healthPath: '/api/v1/ready' });
+  });
+  for (const outcome of ['SUCCESS', 'FAILED'] as const) {
+    const mock = new RailwayMock({ outcome });
+    const provider = new RailwayInfraProvider({
+      credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20,
+      deploymentPrerequisites: new Map([['api', new Set(['treedx'])]]),
+      deployTimeoutMs: 2000, pollIntervalMs: 1, sleep: async () => {},
+    });
+    const result = await provider.applyPlan(plan);
+    const id = environmentId(mock, 'production');
+    const storage = mock.instances.get(id + ':' + serviceByNames(mock, 'treedx-production')!.id);
+    const app = mock.instances.get(id + ':' + serviceByNames(mock, 'api-production')!.id);
+    assert.equal(storage?.deploymentId, 'dep-1');
+    if (outcome === 'SUCCESS') {
+      assert.equal(app?.deploymentId, 'dep-2');
+      assert.equal(result.verified, true);
+    } else {
+      assert.equal(app?.deploymentId, undefined);
+      assert.equal(app?.image, '');
+      assert.ok(result.failures.some(({ code }) => code === 'dependency-not-deployed'));
+    }
+  }
+});
+
 /**
  * The re-apply is the case the observational rule existed to serve: it must not rename, replace or duplicate
  * anything. Determinism makes that a property of the rule rather than of the read.

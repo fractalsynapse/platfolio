@@ -9,6 +9,9 @@ import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
+import type { DependencyCapabilities } from './deployment-dependencies.ts';
+import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
+import { approvedDependencyRequest } from './dependency-request.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { buildImageName, buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts';
@@ -27,7 +30,7 @@ export type DeploymentAddress = AppDraftScope & { appId: string; environment: st
 type Address = DeploymentAddress;
 export type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
   'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'readAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'>;
+  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type ReadConnection = (scope: AppDraftScope & { appId?: string }, connectionId?: string) => Promise<Connection | undefined>;
 
 export type ReviewAppIntegrations = (target: HostingTarget, plan: InfraPlan) => Promise<{
@@ -41,6 +44,7 @@ export type DeploymentReview = {
   plan: Plan;
   providerPlan?: InfraPlan;
   providerTarget?: string;
+  dependencyPlacements?: DependencyPlacement[];
   appIntegrations?: AppIntegrationEvidence | undefined;
   buildId?: string;
   artifactReceiptId?: string;
@@ -79,7 +83,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   checkImageChange?: (review: DeploymentReview, personId: string) => Promise<Plan['blockers'][number] | undefined>, checkVolumes?: CheckVolumes,
   checkRollback?: (review: DeploymentReview, personId: string) => Promise<{ witness: ImageRollbackResult['witness'] } | { blocker: Plan['blockers'][number] }>,
   checkRestore?: CheckRestore, inspectRetainedLifecycle?: InspectRetainedLifecycle,
-  providers?: (provider: string) => { validatePlan(plan: InfraPlan): Issue[]; nameGeneratedDomains?: GeneratedDomainNamer } | undefined, reviewIntegrations?: ReviewAppIntegrations) {
+  providers?: (provider: string) => { validatePlan(plan: InfraPlan): Issue[]; nameGeneratedDomains?: GeneratedDomainNamer } | undefined,
+  reviewIntegrations?: ReviewAppIntegrations, dependencyCapabilities?: DependencyCapabilities) {
   const response = (review: DeploymentReview) =>
     ({ status: 201, body: review.plan, location: review.plan.review!.href } as const);
 
@@ -106,6 +111,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (server) {
       changes.push(selected.placement ? 'Place the app on an eligible runner in the approved Server fleet.' :
         'Use Compose project ' + server.project + ' on the authorized Server connection.');
+      if (selected.placement?.appExecutionProfile) changes.push('Pull the reviewed private image digests using the assigned runner’s spoke registry grant.');
       if (server.ingress) changes.push('Verify HTTPS at ' + server.ingress.hostname + '.');
     }
     if (r2) changes.push('Attach the verified Cloudflare R2 bucket ' + r2.bucket + ' to ' + r2.service + ' using its Vault grant.');
@@ -169,6 +175,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (plan.provider === 'server' && selected.length !== plan.environments[0]?.services.length) {
       review.plan.blockers.push({ code: 'unsupported_capability', message: 'Redeploy the full Server environment.' });
     }
+    const renewable = review.dependencyPlacements?.filter(placement => placement.renewable);
+    if (!input.service && renewable?.length) {
+      if (!current.projectId) review.plan.blockers.push({ code: 'precondition_failed', message: 'Verify the Railway project before renewing deployment credentials.' });
+      review.plan.changes.push('Renew deployment credentials on the current deployment and verify any bundled companion before restarting its consumers.');
+      review.plan.digest = 'sha256:' + hash([review.plan.digest, renewable, current.projectId]);
+    }
     delete review.plan.serverFabricPlacement;
     const integrations = await scopedIntegrations(plan, target, appSlug, review.plan.blockers, review.plan.changes);
     review.appIntegrations = integrations?.evidence;
@@ -222,7 +234,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const candidate = app.acquisition && stagedReview.plan.proposed.releaseId
       ? await imageReleaseCandidate(store, address, app, settings, applied, current, {
         releaseId: stagedReview.plan.proposed.releaseId, receiptId: stagedReview.artifactReceiptId ?? app.acquisition.receiptId,
-      })
+      }, dependencyCapabilities)
       : await buildPromotionCandidate(app, settings, applied, stagedReview);
     if (candidate.status !== undefined) return candidate;
     const { blockers, providerPlan } = candidate;
@@ -357,8 +369,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       return { status: 422, reason: 'Deploy and verify the app’s own source build in staging before promotion.' } as const;
     }
     const images = new Map(verified.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
-    const compiled = compileHostingPlan(app, settings, (name) => images.get(name), Boolean(build.preparation), applied.providerPlan?.provider);
+    const compiled = compileHostingPlan(app, settings, (name) => images.get(name), Boolean(build.preparation), applied.providerPlan?.provider, dependencyCapabilities);
     const blockers = [...compiled.issues];
+    if (compiled.dependencyPlacements?.length || applied.dependencyPlacements?.length) {
+      blockers.push({ code: 'unsupported_capability', message: 'Use a deployment review to reconcile deployment dependencies before switching images.' });
+    }
     const original = applied.providerPlan?.environments[0];
     const providerPlan = original && nameDeploymentDomains(compiled.plan, '', app.slug, original);
     if (providerPlan && (!sameDeploymentRecipe(original, providerPlan.environments[0]) ||
@@ -389,7 +404,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     }
     if (input.action === 'rollback_images') return rollback(address, input, hash(key), app, settings.revision);
     if (input.action === 'stage_release') return planStagingRelease(address, input, hash(key), app, settings,
-      { store, siteOrigin, installationId, readConnection, checkRetained, verifyVolumePins, hash, projection, reserve, response });
+      { store, siteOrigin, installationId, readConnection, checkRetained, dependencyCapabilities, verifyVolumePins, hash, projection, reserve, response });
     if (input.action === 'promote_release') return promote(address, input, hash(key), app, settings, environments.find(({ name }) => name === 'staging'));
     if (input.action === 'redeploy' && !input.candidateReleaseId && !input.stagingDeploymentId &&
       !input.previousDeploymentId && !input.restorePointId) {
@@ -436,8 +451,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
     const provider = observed?.integrationId;
-    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release, provider) :
-      compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified), provider);
+    const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release, provider, dependencyCapabilities) :
+      compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified), provider, dependencyCapabilities);
     const team = await store.getTeam(teamId);
     if (!team.ok) return { status: 404 } as const;
     const configured = applied?.providerPlan?.environments[0];
@@ -445,6 +460,29 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const named = nameDeploymentDomains(compiled.plan, team.value.name, app.slug, configured,
       adapter ? adapter.nameGeneratedDomains?.bind(adapter) : undefined);
     const blockers = [...compiled.issues];
+    const scope = { installationId, teamId, appId, environment };
+    const dependencyPlacements: DependencyPlacement[] = [];
+    for (const { placement, callbackPaths, ...dependency } of compiled.dependencyPlacements ?? []) {
+      const approval = placement.mode === 'shared' ? await approvedDependencyRequest(store, scope, placement.requestId, dependency.capability) : undefined;
+      if (placement.mode === 'shared' && !approval) {
+        blockers.push({ code: 'precondition_failed', field: 'dependencies.' + dependency.id,
+          message: 'Choose a current approved service request for this app environment.' });
+        continue;
+      }
+      let callback: DependencyPlacement['callback'];
+      if (callbackPaths) {
+        const domains = named?.environments[0]?.domains.filter(domain => domain.service === dependency.inputs[0]?.service) ?? [];
+        const host = domains[0]?.host;
+        if (!host || domains.length !== 1 || host.endsWith('.invalid')) {
+          blockers.push({ code: 'precondition_failed', field: 'dependencies.' + dependency.id,
+            message: 'Choose one exact HTTPS application hostname for the callbacks.' });
+          continue;
+        }
+        callback = { paths: callbackPaths, definitionDigest: settings.mappings.definitionDigest, consumerOrigin: 'https://' + host };
+      }
+      dependencyPlacements.push({ ...dependency, ...(callback ? { callback } : {}),
+        placement: placement.mode === 'shared' ? { ...placement, ...approval! } : placement });
+    }
     if (target && providers && !adapter && provider !== 'server') {
       blockers.push({ code: 'provider_unavailable', message: 'Connect a registered hosting provider.' });
     }
@@ -457,7 +495,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       blockers.push({ code: 'artifact_verification_failed', message: 'Prepare and verify the selected images in the private registry before deploying.' });
     }
     if (compiled.plan && !named) blockers.push({ code: 'invalid_request', message: 'Shorten the team or service name to fit the provider address.' });
-    if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment, verified.images)) {
+    const omitted = new Set(dependencyPlacements.flatMap(({ placement }) => placement.mode === 'shared' && placement.omittedImage ? [placement.omittedImage] : []));
+    if (verified && compiled.plan && !buildImagesMatchPlan(compiled.plan, environment,
+      verified.images.filter(image => !omitted.has(buildImageName(image) + '@' + image.digest)))) {
       blockers.push({ code: 'artifact_verification_failed', message: 'Match each verified build image to a container in this environment.' });
     }
     if (!target || settings.mappings.connectionId && connection !== settings.mappings.connectionId) {
@@ -483,9 +523,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       const { filename, digest } = app.compose.hostingDefaults;
       changes.push(`Hosting defaults from ${filename} · ${digest}`);
     }
+    changes.push(...(compiled.dependencyChanges ?? []));
     if (target && observed?.label) changes.unshift(`Use the verified hosting connection ${observed.label}.`);
-    const proposed = release?.source ?? verified ?? source;
-    const providerPlan = named;
+    const providerPlan = named && dependencyPlacements.length
+      ? { ...named, planHash: hash([named.planHash, dependencyPlacements]) } : named;
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
     if (providerPlan && !prior) {
       for (const { service, placement, omitDevelopmentSettings } of settings.mappings.services) {
@@ -507,10 +548,19 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
     const appIntegrations = integrations?.evidence;
     const serverFabricPlacement = integrations?.placement;
+    const proposed: Plan['proposed'] = release?.source ?? verified ?? source ??
+      (serverFabricPlacement?.subject.kind === 'app_environment' && providerPlan ? {
+        kind: 'release', releaseId: serverFabricPlacement.subject.releaseId, digest: serverFabricPlacement.servicePlanDigest,
+        recipeDigest: serverFabricPlacement.servicePlanDigest, composeDigest: settings.mappings.definitionDigest,
+        images: providerPlan.environments[0]!.services.map(({ name, digest }) => ({ service: name, digest })),
+      } : undefined);
     const artifactReceiptId = release && packageRecord?.receipt.id;
     const readinessOverrides = new Set(settings.mappings.services.filter(({ healthPath }) => healthPath !== undefined).map(({ service }) => service));
     const plan: Plan = {
-      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash, ...(appIntegrations ? [appIntegrations] : []), ...(serverFabricPlacement ? [serverFabricPlacement] : []), ...(artifactReceiptId ? [artifactReceiptId] : [])]),
+      id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash,
+        ...(settings.mappings.dependencies?.length ? [settings.mappings.dependencies] : []),
+        ...(dependencyPlacements.length ? [dependencyPlacements] : []),
+        ...(appIntegrations ? [appIntegrations] : []), ...(serverFabricPlacement ? [serverFabricPlacement] : []), ...(artifactReceiptId ? [artifactReceiptId] : [])]),
       expiresAt, action: 'deploy',
       scope: { installationId, teamId, appId, environment }, approval: 'human', blockers: blockers.slice(0, 100), changes: changes.slice(0, 100),
       ...(connection ? { targetConnection: connection } : {}),
@@ -523,6 +573,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       ...(prior ? { previousDeploymentId: prior.id } : {}), ...(build && verified ? { buildId: build.id } : {}),
       ...(artifactReceiptId ? { artifactReceiptId } : {}),
       ...(appIntegrations ? { appIntegrations } : {}),
+      ...(dependencyPlacements.length ? { dependencyPlacements } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
     if (prior && !plan.blockers.length) {
       const blocker = await checkImageChange?.(review, personId);

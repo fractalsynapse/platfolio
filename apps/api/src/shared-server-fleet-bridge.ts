@@ -170,7 +170,7 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
           const workload = fleet.workloadOperations?.[lease.operationId];
           const consumerApi = workload?.execution?.consumerApi;
           let inputBroker: Model['SharedServerFleetExecutionPlan']['inputBroker'];
-          if (consumerApi && workload && plan.scopedInputRefs.length) {
+          if (consumerApi && workload && (plan.scopedInputRefs.length || plan.privateRegistryServices?.length)) {
             const delegation = fleet.delegations[workload.delegationId];
             if (!delegation || delegation.state !== 'active') return productProblem(412);
             const broker = new URL(url.pathname.replace(/\/plan$/, '/inputs') + url.search, consumerApi);
@@ -190,7 +190,7 @@ export function sharedServerFleetBridge(contract: ProductContract, context: Kern
             return productProblem(403);
           }
           const input = payload as Model['SharedServerFleetInputRequest'];
-          if (input.servicePlanDigest !== servicePlanDigest ||
+          if (input.privateRegistryServices?.length || input.servicePlanDigest !== servicePlanDigest ||
               runnerDocumentDigest([...input.inputRefs].sort()) !== runnerDocumentDigest(recipe.inputs.map(({ ref }) => ref).sort())) {
             return productProblem(422);
           }

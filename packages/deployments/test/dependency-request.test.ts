@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
+import type { Store } from '@platfolio/contracts';
+import { incomingServiceRequestId } from '../../contracts/src/service-binding-peer.ts';
+import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
+import { approvedDependencyRequest } from '../src/dependency-request.ts';
+
+test('a shared dependency uses only the exact approved request for the app environment', async () => {
+  const scope = { installationId: 'spoke', teamId: 'team', appId: 'app', environment: 'production' };
+  const startedAt = '2026-12-23T00:00:00.000Z';
+  const approved: SpokeServiceRequest = {
+    id: 'request', requestId: 'request', key: 'fixture', direction: 'outgoing', scope, consumer: scope,
+    serviceId: 'shared-storage', contractVersion: '1.0.0', peerId: 'storage-spoke', appName: 'TreeSeed', teamName: 'Team',
+    startedAt, receipt: { id: 'relay', acceptedAt: startedAt },
+    decision: { choice: 'approve', messageId: 'approval', at: startedAt },
+  };
+  let saved = approved;
+  const requests = { async get(input: { installationId: string; id: string }) {
+    return input.installationId === scope.installationId && input.id === approved.id ? saved : undefined;
+  } };
+  const store = { serviceRequests: requests as Store['serviceRequests'] };
+  assert.deepEqual(await approvedDependencyRequest(store, scope, 'request', 'treedx@1'), {
+    requestId: 'request', serviceId: 'shared-storage', contractVersion: '1.0.0', providerId: 'storage-spoke', approvalId: 'approval',
+  });
+  assert.equal(await approvedDependencyRequest(store, { ...scope, environment: 'staging' }, 'request', 'treedx@1'), undefined);
+  assert.equal(await approvedDependencyRequest(store, { ...scope, teamId: 'other-team' }, 'request', 'treedx@1'), undefined);
+  assert.equal(await approvedDependencyRequest(store, scope, 'other-request', 'treedx@1'), undefined);
+  saved = { ...approved, consumer: { ...scope, appId: 'another-app' } };
+  assert.equal(await approvedDependencyRequest(store, scope, 'request', 'treedx@1'), undefined);
+  saved = { ...approved, placement: 'revoked' };
+  assert.equal(await approvedDependencyRequest(store, scope, 'request', 'treedx@1'), undefined);
+  const { decision: _, ...pending } = approved;
+  saved = pending;
+  assert.equal(await approvedDependencyRequest(store, scope, 'request', 'treedx@1'), undefined);
+});
+
+
+test('a same-spoke grant pins the team, publication and current TreeDX deployment', async () => {
+  const consumer = { installationId: 'spoke', teamId: 'team', appId: 'consumer', environment: 'staging' };
+  const provider = { ...consumer, appId: 'tree', environment: 'production' };
+  const startedAt = '2026-12-23T00:00:00.000Z';
+  let service: ServiceDraft = { ...provider, id: 'tree-provider', input: { capability: 'treedx', version: '1.0.0',
+    name: 'Shared TreeDX', availability: 'connect_running', audience: 'workspace' },
+    publication: { planId: 'publication', publishedAt: startedAt } };
+  let deployment: AppDeploymentRecord = { ...provider, id: 'deployment', state: 'succeeded', action: 'deploy',
+    actorId: 'owner', revision: 1, attempts: 1, createdAt: startedAt, updatedAt: startedAt,
+    providerHostname: 'fixture.up.railway.app', observed: [{ service: 'tree', deploymentId: 'instance', digest: 'sha256:' + 'aa'.repeat(32) }] };
+  const outgoing: SpokeServiceRequest = { direction: 'outgoing', id: 'request', requestId: 'request', key: 'request',
+    scope: consumer, consumer, serviceId: service.id, contractVersion: service.input.version, peerId: provider.installationId,
+    appName: 'Consumer', teamName: 'Workspace', startedAt,
+    decision: { choice: 'approve', messageId: 'approval', at: startedAt, providerPublicationId: 'publication',
+      providerDeployment: { id: deployment.id, revision: deployment.revision } } };
+  let incoming: SpokeServiceRequest = { ...outgoing, direction: 'incoming', scope: provider,
+    id: incomingServiceRequestId(provider.installationId, provider.installationId, outgoing.id) };
+  const serviceRequests = { async get({ id }: { id: string }) {
+    return id === outgoing.id ? outgoing : id === incoming.id ? incoming : undefined;
+  } } as Store['serviceRequests'];
+  const serviceDrafts = { async publishedService() { return service; } } as unknown as Store['serviceDrafts'];
+  const store = { serviceRequests, serviceDrafts, async latestAppDeployment() { return deployment; },
+    async hasAppRemovalFence() { return false; } };
+  const grant = () => approvedDependencyRequest(store, consumer, outgoing.id, 'treedx@1');
+  assert.deepEqual((await grant())?.local, {
+    publicationId: 'publication', deploymentId: 'deployment', origin: 'https://fixture.up.railway.app',
+  });
+  assert.equal(await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'), undefined);
+  const original = service;
+  service = { ...original, teamId: 'other' };
+  assert.equal(await grant(), undefined);
+  service = { ...original, publication: { planId: 'replacement', publishedAt: startedAt } };
+  assert.equal(await grant(), undefined);
+  service = original;
+  deployment = { ...deployment, revision: 2 };
+  assert.equal(await grant(), undefined);
+  deployment = { ...deployment, revision: 1 };
+  incoming = { ...incoming, placement: 'revoked' };
+  assert.equal(await grant(), undefined);
+});

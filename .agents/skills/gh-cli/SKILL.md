@@ -23,7 +23,8 @@ Review the resulting issue, review request or other external state after an auth
 write. Do not expose secrets through logs or diagnostic output.
 
 A command being supported does not authorize its action. Avoid bulk operations when
-only one object is in scope. Obtain the actual checks/review and applicable permission
-before integration; approval, release, deletion and publication rules come from project
-policy. Do not copy a generic command example into a live operation without verifying
+only one object is in scope. Send the maintainer an informational review notice for
+a staging PR and merge authorized work when required checks and repository protections
+pass. Obtain express human approval for the specific production PR before merging it.
+Release, deletion and publication rules come from project policy. Do not copy a generic command example into a live operation without verifying
 its repository, flags, scope and authority.

@@ -156,7 +156,7 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
         {(environment.hostingConnectionId === 'railway' || environment.hostingConnectionId === 'server') &&
           <div><dt>Hosting</dt><dd>{environment.hostingConnectionId === 'server' ? 'Server' : 'Railway'}{placement && ' · ' + placement}</dd></div>}
         {removed?.observedAt && <div><dt>Removal verified</dt><dd><ObservationTime value={removed.observedAt} /></dd></div>}
-        {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl}>{new URL(environment.webUrl).host}</a></dd></div>}
+        {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl} target="_blank" rel="noopener noreferrer">{new URL(environment.webUrl).host}</a></dd></div>}
       </WorkspaceFacts>
     </section>
   </div>

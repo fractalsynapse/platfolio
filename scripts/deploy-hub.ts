@@ -14,7 +14,9 @@ import { railwayHubDeploymentProvider } from '../packages/workspaces/src/railway
 import { managedInstallerDatabase, renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
 import { resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
 import { stagingArtifactReader } from '../packages/integration-marketplace/src/staging-artifact-read.ts';
+import { stagingCatalogPolicy } from '../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { stagingCandidatePolicy } from '../packages/integration-marketplace/src/staging-candidate.ts';
+import { catalogSigners } from '../packages/integration-marketplace/src/release-provenance.ts';
 import { artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
@@ -50,11 +52,13 @@ const stableRelease = /^(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$
 
 export function verifyHubApplyTarget(target: HubTarget, ci: {
   actions: string | undefined; event: string | undefined; ref: string | undefined; commit: string | undefined;
-}, sourceCommit: string, releaseTag: string | null) {
+}, sourceCommit: string, releaseTag: string | null, hubOnly = false, publishWorkspace = false) {
   if (ci.actions !== 'true' || ci.commit !== sourceCommit) throw new Error('Apply the hub from CI using this job’s exact source commit.');
-  if (target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
+  const dispatch = hubOnly || publishWorkspace;
+  if (!dispatch && target === 'production' && ci.event === 'push' && releaseTag && stableRelease.test(releaseTag) &&
       ci.ref === 'refs/tags/' + releaseTag) return;
-  if (target === 'staging' && ci.event === 'push' && ci.ref === 'refs/heads/staging' && !releaseTag) return;
+  if (!(hubOnly && publishWorkspace) && target === 'staging' && ci.event === (dispatch ? 'workflow_dispatch' : 'push') &&
+      ci.ref === 'refs/heads/staging' && !releaseTag) return;
   throw new Error('This CI event and ref cannot deploy the selected hub target.');
 }
 
@@ -110,6 +114,7 @@ async function main() {
     'site-host': { type: 'string' }, 'api-host': { type: 'string' }, 'auth-host': { type: 'string' },
     'owner-email': { type: 'string' }, apply: { type: 'boolean' },
     'prepare-workspace': { type: 'string' }, 'attested-workspace': { type: 'string' }, 'workspace-attestation': { type: 'string' },
+    'hub-only': { type: 'boolean' }, 'publish-workspace': { type: 'boolean' },
   } });
   if (!values.target || !Object.hasOwn(hubTargets, values.target)) throw new Error('Select staging, preview or production.');
   const target = values.target as HubTarget;
@@ -128,7 +133,7 @@ async function main() {
   if (values.apply) verifyHubApplyTarget(target, {
     actions: process.env.GITHUB_ACTIONS, event: process.env.GITHUB_EVENT_NAME,
     ref: process.env.GITHUB_REF, commit: process.env.GITHUB_SHA,
-  }, candidate.sourceCommit, candidate.releaseTag);
+  }, candidate.sourceCommit, candidate.releaseTag, values['hub-only'], values['publish-workspace']);
   const oauth = process.env.PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT;
   const template = process.env.PLATFOLIO_RAILWAY_INSTALL_TEMPLATE;
   if ((oauth && !/^[a-zA-Z0-9._-]+$/.test(oauth)) || (template && !/^[a-zA-Z0-9_-]{6,64}$/.test(template))) {
@@ -147,6 +152,20 @@ async function main() {
       process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY);
   }
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
+  const catalogSignerConfig = process.env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS?.trim();
+  const catalogSettings = process.env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS?.trim();
+  const stagingCatalog = process.env.PLATFOLIO_STAGING_CATALOG_POLICY?.trim();
+  const stagingCatalogKey = process.env.PLATFOLIO_STAGING_CATALOG_ACCESS_KEY?.trim();
+  const stagingCatalogSettings = process.env.PLATFOLIO_STAGING_CATALOG_SETTINGS?.trim();
+  if (stagingCatalogKey && !/^[a-zA-Z0-9_-]{43,128}$/.test(stagingCatalogKey)) throw new Error('Use a scoped random staging catalog key.');
+  const approvedStagingCatalog = stagingCatalog && stagingCatalogPolicy.parse(JSON.parse(stagingCatalog));
+  if (approvedStagingCatalog && (target !== 'staging' || approvedStagingCatalog.installationId !== hubTargets.staging.installation ||
+      approvedStagingCatalog.apiOrigin !== 'https://' + api)) throw new Error('The staging catalog policy must match this staging hub.');
+  if (values.apply && !values['prepare-workspace'] && Boolean(catalogSignerConfig) !== Boolean(catalogSettings)) {
+    throw new Error('Configure catalog signer policy and settings together.');
+  }
+  const approvedCatalogSigners = catalogSignerConfig
+    ? JSON.stringify(catalogSigners.parse(JSON.parse(catalogSignerConfig))) : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
   const transport = new HttpRailwayTransport();
@@ -159,12 +178,13 @@ async function main() {
   const prepared = values['prepare-workspace'];
   const attested = values['attested-workspace'];
   const provenancePath = values['workspace-attestation'];
-  const stageWorkspaces = target === 'staging' && values.apply && runtimeIntegrations === 'on' && runnerBootstrap;
+  const stageWorkspaces = !values['hub-only'] && target === 'staging' && values.apply && runtimeIntegrations === 'on' && runnerBootstrap;
   if ((prepared || attested || provenancePath) && !stageWorkspaces) throw new Error('Workspace publication is scoped to the staging hub.');
   const installer = attested ? JSON.parse(readFileSync(join(attested, 'railway.json'), 'utf8')) as Awaited<ReturnType<typeof renderRailwayInstaller>>
     : oauth && template && values.apply ? await renderRailwayInstaller(candidateFile, 'https://' + hubHostname(api),
       await databaseTemplate(), 'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined) : undefined;
-  let runnerInstallers = process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
+  // Omit this variable from the merge-only Railway update so the current inventory survives.
+  let runnerInstallers = values['hub-only'] ? undefined : process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
   if (stageWorkspaces) {
     if (!installer || !candidate.pluginProfileDigest) throw new Error('Prepare the reviewed Railway installer and plugin profile before Server publication.');
     const bundle = serverWorkspaceRelease(installer, candidate.pluginProfileDigest, candidate.sourceCommit);
@@ -196,7 +216,10 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
-  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer, stagingIntegrationPolicy, serverRunner, mail: mail?.settings });
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer,
+    stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners,
+    stagingCatalogPolicy: approvedStagingCatalog ? JSON.stringify(approvedStagingCatalog) : undefined,
+    stagingCatalogCredentials: { settings: Boolean(stagingCatalogSettings), accessKey: Boolean(stagingCatalogKey) }, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!registry) return;
@@ -248,6 +271,9 @@ async function main() {
         ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY
       : target === 'staging' && service === 'api' && name === 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY'
         ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
+      : service === 'api' && name === 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS' ? catalogSettings
+      : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_SETTINGS' ? stagingCatalogSettings
+      : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_ACCESS_KEY' ? stagingCatalogKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
@@ -297,7 +323,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD,
       process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY,
       process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY, process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY,
-      process.env.GH_TOKEN]) {
+      process.env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, process.env.GH_TOKEN]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }
     detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);

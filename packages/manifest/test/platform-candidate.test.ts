@@ -150,7 +150,7 @@ test('the shared composition renders the pinned installer from Railway’s datab
     return source + '@' + digestA;
   });
   const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'production');
-  assert.equal(installer.configDigest, 'a9cc6568679460df49d66620ca4c228302e7950d1738e53aefc27dbab5a90ef5');
+  assert.equal(installer.configDigest, 'fa0674c8dfa2d3d1a0a5324eb566b5769c70a1a3e59140b09b9bf79aa0d7817a');
   const services = Object.values(installer.serializedConfig.services);
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
@@ -175,11 +175,17 @@ test('the shared composition renders the pinned installer from Railway’s datab
   assert.ok(typeof workerCommand === 'string');
   assert.equal(workerCommand, 'sh /app/apps/installation-worker/start.sh');
   assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
+  assert.equal(worker?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue,
+    site?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue);
   assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
+  assert.equal(identity?.variables.PLATFOLIO_TEAM_OIDC_SECRET?.defaultValue, identity?.variables.PLATFOLIO_PRIVATE_SETUP_KEY?.defaultValue);
+  assert.equal(worker?.variables.PLATFOLIO_TEAM_OIDC_SECRET?.defaultValue, '${{private-identity-production.PLATFOLIO_TEAM_OIDC_SECRET}}');
+  assert.equal(worker?.variables.PLATFOLIO_TEAM_OIDC_ORIGIN?.defaultValue, 'https://${{private-identity-production.RAILWAY_PUBLIC_DOMAIN}}');
+  assert.equal(api?.variables.PLATFOLIO_TEAM_OIDC_SECRET, undefined);
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
   const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging', 'on');
-  assert.equal(rehearsal.configDigest, 'dbf9bcc920745da3d41388298a9ef4a709b9c388e6fe84260038dda94ab482e3');
+  assert.equal(rehearsal.configDigest, '1d9d836b6ca9b09d2369e1d7c3fb9d8be96887340b18a34c0a3ad3e2d8a4de2c');
   const stagingCi = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging',
     undefined, undefined, undefined, { useEnvironmentIdentity: true });
   const stagingServices = Object.values(stagingCi.serializedConfig.services);
@@ -392,10 +398,20 @@ test('hub apply allows only the CI event, ref, release, and source for the selec
   const preview = { ...staging, event: 'workflow_dispatch', ref: 'refs/heads/feat/test' };
   const production = { ...staging, ref: 'refs/tags/1.2.3' };
   verifyHubApplyTarget('staging', staging, commit, null);
-  assert.throws(() => verifyHubApplyTarget('staging', { ...staging, event: 'workflow_dispatch' }, commit, null), /cannot deploy/);
+  const dispatch = { ...staging, event: 'workflow_dispatch' };
+  verifyHubApplyTarget('staging', dispatch, commit, null, true);
+  verifyHubApplyTarget('staging', dispatch, commit, null, false, true);
+  assert.throws(() => verifyHubApplyTarget('staging', dispatch, commit, null, true, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', staging, commit, null, false, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...dispatch, ref: 'refs/heads/main' }, commit, null, false, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', dispatch, commit, null), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', staging, commit, null, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('staging', { ...dispatch, ref: 'refs/heads/main' }, commit, null, true), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('staging', { ...staging, ref: 'refs/heads/main' }, commit, null), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('preview', preview, commit, null), /cannot deploy/);
   verifyHubApplyTarget('production', production, commit, '1.2.3');
+  assert.throws(() => verifyHubApplyTarget('production', production, commit, '1.2.3', false, true), /cannot deploy/);
+  assert.throws(() => verifyHubApplyTarget('production', production, commit, '1.2.3', true), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('production', staging, commit, '1.2.3'), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('production', { ...production, ref: 'refs/tags/1.2.3-rc.1' }, commit, '1.2.3-rc.1'), /cannot deploy/);
   assert.throws(() => verifyHubApplyTarget('preview', { ...preview, ref: 'refs/tags/1.2.3' }, commit, null), /cannot deploy/);

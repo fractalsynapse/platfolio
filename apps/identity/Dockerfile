@@ -4,9 +4,13 @@ FROM node:22-bookworm-slim AS private-realm
 WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
+COPY packages/web-session/src/policy.ts ./packages/web-session/src/policy.ts
+COPY packages/contracts/src/team-identity.ts ./packages/contracts/src/team-identity.ts
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \
+    && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/team-application-realm.ts \
+         > /realm/platfolio-apps-realm.json \
     && for owner in '' '-with-verifier'; do \
          for mail in '' '-with-mail'; do \
            for setup in '' '-with-setup'; do \
@@ -36,6 +40,7 @@ COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
 COPY --chown=1000:0 packages/ui/src/styles/palette.css /opt/keycloak/themes/platfolio/login/resources/css/palette.css
+COPY --chown=1000:0 docs/design/mockups/assets/home-hero.webp /opt/keycloak/themes/platfolio/login/resources/img/workspace-auth.webp
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \

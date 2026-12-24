@@ -30,7 +30,12 @@ work references. An unavailable required check remains outstanding.
 
 ## Integrate within authority
 
-Verify the exact candidate head, current base, required checks, review and merge authority.
+Verify the exact candidate head, current base, required checks and repository protections.
+Send the maintainer an informational review notice when a staging PR is ready.
+This includes matched product contract changes. Continue authorized implementation and
+verification without a separate contract sign-off. Merge to staging when its checks
+and protections pass.
+Obtain express human approval for the specific production PR before merging it.
 Refresh affected evidence if the candidate or integration result changes. Opening a review,
 merging, approving, publishing and communicating are distinct actions; perform only those
 authorized by the request or applicable standing policy. No tool capability grants approval

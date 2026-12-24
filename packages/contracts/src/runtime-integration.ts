@@ -10,9 +10,12 @@ export const integrationVersion = z.string().max(80).regex(new RegExp(
 ));
 export const integrationPackageName = z.string().max(214)
   .regex(/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/);
+export const marketplaceCatalogCapability = 'marketplace-catalog';
+export const marketplaceCatalogId = z.string().regex(/^[a-z][a-z0-9-]{0,62}$/)
+  .refine(id => id !== 'platforms' && id !== 'integrations');
 export const integrationCapability = z.enum([
   'hosting', 'installation', 'volume-backup', 'source-control', 'workflow', 'workload-identity',
-  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime', 'support-issues',
+  'registry', 'app-identity', 'dns', 'object-storage', 'agent-runtime', 'support-issues', marketplaceCatalogCapability,
 ]);
 
 const target = z.strictObject({ role: pluginRole, process: pluginProcess, optional: z.literal(true).optional() })
@@ -44,6 +47,7 @@ const nativeUrl = z.url().max(2048).refine(value => {
 const nativePlatform = z.enum(['debian-x86_64', 'debian-arm64', 'rhel-x86_64', 'rhel-arm64']);
 export const serverNativeDistribution = z.strictObject({
   publisherKeyId: z.string().regex(/^ed25519-[A-Za-z0-9_-]{43}$/),
+  appExecutionProfiles: z.array(z.literal('server-app-private-registry-v1')).max(1).optional(),
   workspaceFeatures: z.array(z.enum(['attested_workspace_manifest', 'shared_workspace_ingress', 'floating_workspace_ingress'])).max(2)
     .refine(values => new Set(values).size === values.length).optional(),
   proxyImage: z.string().regex(/^docker[.]io\/library\/caddy@sha256:[a-f0-9]{64}$/).optional(),
@@ -78,9 +82,21 @@ export const runtimeIntegrationManifest = z.object({
     settings: z.record(identifier, z.enum(['string', 'boolean', 'number', 'credentialRef'])).default({}),
     nativeDistribution: serverNativeDistribution.optional(),
     productContribution: runtimeProductContribution.optional(),
+    marketplaceCatalog: z.strictObject({ kind: marketplaceCatalogId, title: z.string().trim().min(1).max(80) }).optional(),
   }),
 }).superRefine(({ name, platfolioIntegration }, context) => {
   const product = platfolioIntegration.productContribution;
+  const catalog = platfolioIntegration.capabilities.find(({ name }) => name === marketplaceCatalogCapability);
+  if (catalog || platfolioIntegration.marketplaceCatalog) {
+    const namespace = name.slice('@platfolio/'.length);
+    if (!name.startsWith('@platfolio/') || !marketplaceCatalogId.safeParse(namespace).success ||
+        !catalog || !platfolioIntegration.marketplaceCatalog || catalog.targets.length !== 1 ||
+        !catalog.targets.some(({ role, process }) => role === 'hub' && process === 'api') ||
+        platfolioIntegration.capabilities.length !== 1 || platfolioIntegration.nativeDistribution || product) {
+      context.addIssue({ code: 'custom', path: ['platfolioIntegration', 'marketplaceCatalog'],
+        message: 'A catalog must be an official, hub-only integration with its own namespace' });
+    }
+  }
   if (product && name !== '@platfolio/' + product.namespace) context.addIssue({
     code: 'custom', path: ['platfolioIntegration', 'productContribution'], message: 'Product contributions require their official package namespace',
   });

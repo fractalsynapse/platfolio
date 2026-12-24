@@ -48,7 +48,8 @@ export function scopedProviderCommand(command: ProviderCommand): {
       action === 'read-app-access-authority' || action === 'app-access-grants') {
     return { package: '@platfolio/railway', capability: 'hosting', target: command.body.target };
   }
-  if (['authorize', 'callback', 'railway-workspace-token', 'railway-disconnect', 'railway-disconnect-target',
+  if (['authorize', 'callback', 'railway-workspace-token', 'railway-token-review-prepare', 'railway-token-review-decide',
+    'railway-token-status', 'railway-disconnect', 'railway-disconnect-target',
     'start', 'remove', 'redeploy', 'template-start', 'template-restore', 'template-remove', 'template-redeploy',
     'domains-list', 'domain-attach', 'domain-detach', 'brand-apply'].includes(action)) {
     return { package: '@platfolio/railway', capability: 'installation' };

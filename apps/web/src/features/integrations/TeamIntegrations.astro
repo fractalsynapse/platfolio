@@ -94,11 +94,21 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
     <h2>Staging candidates</h2>
     <ul class="panel workspace-list">{candidates.map(candidate => {
       const current = installed?.items.find(item => item.package === candidate.package);
+      const delivery = candidate.delivery;
+      const deliveryLabels = {
+        verifying: 'Verifying staging build', updating_runners: 'Updating runners',
+        updating_workspace: 'Updating rehearsal workspace', verified: 'Staging delivery verified', blocked: 'Staging delivery paused',
+      } as const;
       return <li><div class="integration-row"><IntegrationMark id={packageId(candidate.package)} name={candidate.package} />
         <div><strong>{candidate.package}@{candidate.version}</strong>
           <span>Commit <code>{candidate.candidate.commit.slice(0, 12)}</code> · Build {candidate.candidate.buildRunId}</span>
         </div></div>
-        {owner && current?.releaseId !== candidate.releaseId && <form method="post">
+        {delivery && <div>
+          <p>{deliveryLabels[delivery.state]}</p>
+          {delivery.firstBlocker && <p role="status">{delivery.firstBlocker.message}</p>}
+          <a class="button secondary" href={'/dashboard/operations/' + encodeURIComponent(delivery.operationId)}>View rollout status</a>
+        </div>}
+        {owner && (!delivery || delivery.state === 'blocked') && current?.releaseId !== candidate.releaseId && <form method="post">
           <input type="hidden" name="requestKey" value={randomUUID()} />
           <input type="hidden" name="revision" value={current?.revision ?? 0} />
           <input type="hidden" name="package" value={candidate.package} />

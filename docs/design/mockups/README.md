@@ -4,6 +4,20 @@
 
 The browser-extension-store model has one public listing per package and one effective pin per installation scope. Start at the [public storefront](marketplace/integrations/preview.html#public/catalog), [hub Marketplace](marketplace/integrations/preview.html#hub/catalog), or [private workspace](marketplace/integrations/preview.html#spoke/catalog). Each provider has a listing, scope selection, activation review, installed settings, version comparison, and impact review. The capability sections show a review and observed result for each separate task. The screenshots use illustrative versions and accounts. [Journey specification](../../design/30-integration-journeys.md)
 
+### Railway workspace token discovery (draft)
+
+Use the [clickable review](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=token) with its sample tokens. Use the [app setup entry](marketplace/integrations/preview.html#review-railway-token/spoke/journey/railway-hosting?event=authorize) to see the return to deployment review. Each screen below can be opened directly. Use **Railway workspace token** in the review toolbar to return to token entry. [Matched draft and acceptance](../../design-index.md#railway-workspace-token-discovery-draft)
+
+| State | Desktop light | Desktop dark | 360 px light | 360 px dark |
+| --- | --- | --- | --- | --- |
+| [Paste a workspace token](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=token) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/entry/light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/entry/dark.webp) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-dark.webp) |
+| [Confirm the Railway workspace name](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=confirm) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/confirm/light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/confirm/dark.webp) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-dark.webp) |
+| [Verified connection](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=connected) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/connected/light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/connected/dark.webp) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-dark.webp) |
+| [Replace the workspace token](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=replace) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/replace/light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/replace/dark.webp) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-dark.webp) |
+| [Replacement belongs to another workspace](marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=wrong-workspace) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/dark.webp) | [Light](dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-light.webp) | [Dark](dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-dark.webp) |
+
+**Replay evidence.** The five screen captures are direct fixture states from this contract proposal. Replay the first connection, cancel, wrong token type, rejected replacement, successful replacement and app continuation through the product controls. The review toolbar is outside the product screen captures.
+
 ### Discovery, placement, and scoped controls
 
 | State | Desktop light | Desktop dark | 360 px light | 360 px dark |
@@ -168,6 +182,16 @@ are fixture values. [Proposed contract](../../design-index.md#staging-integratio
 | Fleet update · Upgrade verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
 | Review change · Restore exact predecessor | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
 | Fleet update · Rollback verified | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+| Staging delivery · Runner updates | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-dark) |
+| Staging delivery · First blocker | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
+| Staging delivery · Verified fleet and spoke | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
+
+| Staging delivery screenshots | Desktop | 360 px |
+| --- | --- | --- |
+| First blocker | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-dark.png) |
+| Verified fleet and spoke | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png) | [Light](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-light.png) · [Dark](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-dark.png) |
+
+[Automatic delivery review and replay](dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/delivery-review.md)
 
 ## Integration publisher and reviewer journeys
 
@@ -1761,6 +1785,31 @@ Start at the hub team’s **Overview**. **Launch private workspace** starts a ne
 | Reveal the temporary owner credential | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/compact-dark.webp) |
 | Private Keycloak first sign-in | [Light](realms/platfolio/login-actions/authenticate/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/authenticate/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/authenticate/first-owner/compact-dark.webp) |
 | Required first password change | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/dark.webp) | [Light](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp) · [Dark](realms/platfolio/login-actions/required-action/update-password/first-owner/compact-dark.webp) |
+
+### Proposed browser session policy
+
+Use the existing workspace access explorer to review
+[active-session update](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/review-update),
+[verified update](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/update-verified),
+and [session expiry](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/session-expired).
+The existing responsive sign-in reference appears only on the expiry path.
+[Review and replay evidence](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
+
+### Shared first sign-in for private workspaces
+
+Draft · [Open the interactive review](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready) ·
+[Journey and evidence index](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md)
+
+The Server and Railway paths use the reviewed Keycloak **Choose a new password**
+screen above. This proposal replaces **Set your workspace password** in the
+normal Server journey. The **Hosting** control compares the equivalent states.
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Workspace access ready | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp) |
+| Server temporary owner password | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp) |
+| Owner credential awaiting verification | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
+| First sign-in complete | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
 
 ### Owner setup
 

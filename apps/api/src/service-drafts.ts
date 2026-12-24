@@ -14,10 +14,11 @@ import { bindServiceBindingPeer } from './service-binding-peer.ts';
 import { bindServiceBindingChanges } from './service-binding-changes.ts';
 import { bindIdentityProviderSetup } from './service-identity-provider.ts';
 
-export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, apiOrigin: string, enabled: boolean,
+export function bindServiceDrafts(contract: ProductContract, context: KernelContext, installationId: string, siteOrigin: string, apiOrigin: string, crossSpoke: boolean,
   installed?: { worker: ReturnType<typeof customerLaunch>; teamId: string; workspaceName: string }) {
   const drafts = serviceDrafts(context.store.serviceDrafts);
-  const remote: RemoteServiceDirectory | undefined = installed && {
+  const enabled = Boolean(installed) || crossSpoke;
+  const remote: RemoteServiceDirectory | undefined = crossSpoke && installed ? {
     teamId: installed.teamId,
     async read(query) {
       const reply = await installed.worker.call('marketplace-shared-services', query);
@@ -35,22 +36,22 @@ export function bindServiceDrafts(contract: ProductContract, context: KernelCont
       const reply = await installed.worker.call('marketplace-publish-service', { hubTeamId, requestKey, advertisement });
       if (reply.ok && validateResponse(contract.api, 'receiveSharedService', 200, reply.body).ok) return reply.body;
     },
-  };
+  } : undefined;
   const publication = enabled ? servicePublications(context.store, installationId, siteOrigin, Date.now, remote) : undefined;
-  const retirement = enabled ? serviceRetirements(context.store, installationId, siteOrigin, installed && (async (teamId, serviceId, requestKey) => {
+  const retirement = enabled ? serviceRetirements(context.store, installationId, siteOrigin, crossSpoke && installed ? (async (teamId, serviceId, requestKey) => {
     if (teamId !== installed.teamId) return false;
     const reply = await installed.worker.call('marketplace-withdraw-service', { serviceId, requestKey });
     if (!reply.ok || !validateResponse(contract.api, 'withdrawSharedService', 200, reply.body).ok) return false;
     const result = reply.body as components['schemas']['ServiceContract'];
     return result.id === serviceId && result.publicationState === 'retired';
-  })) : undefined;
+  }) : undefined) : undefined;
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
   return {
     retirement,
-    requests: enabled && installed ? bindSpokeServiceRequests(contract, context, installationId, siteOrigin, apiOrigin, installed) : undefined,
-    peer: enabled && installed ? bindServiceBindingPeer(contract, context, installationId, apiOrigin, installed.worker) : undefined,
-    placement: retirement && publication && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker, retirement,
+    requests: enabled && installed ? bindSpokeServiceRequests(contract, context, installationId, siteOrigin, apiOrigin, installed, crossSpoke) : undefined,
+    peer: crossSpoke && installed ? bindServiceBindingPeer(contract, context, installationId, apiOrigin, installed.worker) : undefined,
+    placement: crossSpoke && retirement && publication && installed ? bindServiceBindingChanges(contract, context, installationId, siteOrigin, installed.worker, retirement,
       async (personId, serviceId) => {
         const service = await publication.read(personId, serviceId);
         return service.status === 200 ? service.body.name : undefined;

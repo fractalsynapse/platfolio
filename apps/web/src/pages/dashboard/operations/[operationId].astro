@@ -44,6 +44,7 @@ const [result, teams] = await Promise.all([client.GET('/operations/{operationId}
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
+const progressRequest = Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json';
 const serverSpoke = operation.serverSpoke;
 const fabricPlacement = operation.serverFabricPlacement;
 const managed = operation.workspaceUpdate;
@@ -166,6 +167,11 @@ const heading = runtimeIntegration ? ready ? integrationOutcome : working ? 'Ver
   : ready ? (build ? 'Build images verified' : redeploy ? 'Cold redeploy verified' : stage ? 'Staging release verified' : promotion ? 'Production promotion verified' : rollback ? 'Image rollback verified' : deployment ? 'Deployment verified' : disconnect ? `${disconnectName} disconnected` : marketplace ? 'Marketplace connected' : starter ? 'Starter repository ready' : preparedApp ? 'App source prepared' : mail ? 'Mail relay verified' : vault ? vaultHeading : domain ? 'Domain check complete' : 'Private workspace ready')
     : rollback && working ? 'Verifying image rollback' : promotion && operation.state === 'cancelled' ? 'Production promotion cancelled'
     : deploymentCancelled ? 'Deployment cancelled' : title;
+const reviewedDeployment = ready && deployment && !retained && !removing && !progressRequest && operation.planId
+  ? (await client.GET('/plans/{planId}', { params: { path: { planId: operation.planId } } }).catch(() => null))?.data
+  : undefined;
+const hostingProvider = reviewedDeployment?.targetConnection === 'server' ? 'Server'
+  : reviewedDeployment?.targetConnection === 'railway' ? 'Railway' : undefined;
 const description = runtimeIntegration && ready ? 'Platfolio verified the reviewed integration revision.'
   : imagePreparation ? 'Platfolio verifies the selected images in this workspace’s registry.'
   : build ? (ready ? 'Platfolio verified the build’s image digests in this workspace’s registry.'
@@ -188,8 +194,10 @@ const description = runtimeIntegration && ready ? 'Platfolio verified the review
     : 'The spoke checks the approved resources. Disks queued for deletion are shown as pending.'
   : removingSpoke ? ready ? 'Railway confirmed the original project is absent. The hub saved the removal record.'
     : 'The hub checks the original Railway workspace before recording removal.'
-  : configuring && ready ? 'Railway confirmed the reviewed deployment on the same image. Open the app to check the setting in use.'
-  : deployment ? ready ? `Railway reported the reviewed images running in ${operation.scope.environment}.`
+  : configuring && ready ? (hostingProvider ? `${hostingProvider} confirmed the reviewed deployment on the same image.` : 'The reviewed deployment kept the same image.')
+    + ' Open the app to check the setting in use.'
+  : deployment ? ready ? (hostingProvider ? `${hostingProvider} reported the reviewed images running` : 'The reviewed images are running')
+    + ` in ${operation.scope.environment}.`
   : working ? `Platfolio is applying the approved plan to ${operation.scope.environment} and checking the running images.`
     : 'Review the provider result before resuming this deployment.'
   : disconnectName === 'Marketplace'
@@ -228,7 +236,7 @@ const listingPath = publishedListing && URL.parse(publishedListing.href)?.pathna
 const publicationReturn = publishingPage && listingPath && listingPath.startsWith(publishingPage + '/') ? listingPath : undefined;
 const next = publicationReturn ?? (ready && fromImagePreparation ? imageConfiguration + '&images=' + encodeURIComponent(operation.id)
   : fromSetup && ready ? setupLink : undefined);
-if (Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json') {
+if (progressRequest) {
   const verified = imagePreparation ? imagePreparation.filter(({ state }) => state === 'verified').length
     : operation.evidence.filter(({ result }) => result === 'verified').length;
   return Response.json({ working, ready, next, verified, checks: imagePreparation?.length ?? operation.evidence.length, revision, needsRailway,
@@ -384,8 +392,22 @@ const publicationComplete = operation.state === 'succeeded';
 const publicationTitle = publicationComplete ? 'Service contract published' : 'Publication awaiting verification';
 const publicationOnHub = operation.evidence.some(({ source }) => source === 'worker');
 const managedReview = managed && reviewed ? reviewed.data : undefined;
+const stagingDelivery = operation.action === 'deliver_staging_integration';
+const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ link }) => link?.rel === 'staging-workspace-operation')?.link;
 ---
-{(serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
+{stagingDelivery && team ? <Workspace title="Staging delivery" {team} teams={teams ?? [team]} navigationPath={base}>
+  <WorkspaceHeading title={ready ? 'Staging delivery verified' : working ? 'Staging delivery' : 'Staging delivery paused'} />
+  <section class="workspace-block">
+    {operation.evidence[0]?.reference && <p>{operation.evidence[0].reference}</p>}
+    {operation.blockers.map(({ message }) => <p class="workspace-notice" role="status">{message}</p>)}
+    <OperationProgress {working} {revision} />
+    <div class="workspace-actions">
+      {fleetUpdate && <a class="button secondary" href={fleetUpdate.href}>Follow fleet update</a>}
+      {stagingWorkspaceUpdate && <a class="button secondary" href={stagingWorkspaceUpdate.href}>View workspace update</a>}
+      {workspacePage && <a class="button secondary" href={workspacePage}>Workspace details</a>}
+    </div>
+  </section>
+</Workspace> : (serverSpoke || fabricPlacement) && team ? <Workspace title="Server workspace operation" {team} teams={teams ?? [team]} navigationPath={base}>
   <WorkspaceHeading title={ready ? 'Server workspace verified' : 'Server workspace operation'} {...(serverSpoke ? { description: serverSpoke.origins.site } : {})} />
   <section class="workspace-block workspace-full">
     <p><StatusChip tone={ready ? 'success' : operation.state === 'uncertain' ? 'attention' : 'info'}>{operation.state}</StatusChip></p>
@@ -398,7 +420,7 @@ const managedReview = managed && reviewed ? reviewed.data : undefined;
     {error && <p class="workspace-error" role="alert">{error}</p>}
     {ready && <p>The runner verified the site, API, identity and registry from the server. Open the workspace from the LAN or VPN.</p>}
     <div class="workspace-actions">
-      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site}>Open private workspace</a>}
+      {ready && serverSpoke && <a class="button primary" href={serverSpoke.origins.site} target="_blank" rel="noopener noreferrer">Open private workspace</a>}
       {serverSpoke && <a href={base + '/spokes/' + encodeURIComponent(operation.scope.spokeId!)}>Workspace details</a>}
     </div>
     {team.role === 'owner' && (operation.cancellable || operation.retryable) && <form class="workspace-actions" method="post">

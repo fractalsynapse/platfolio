@@ -12,6 +12,12 @@ inputs:
     required: true
   release-tag:
     description: Exact stable production tag
+  hub-only:
+    description: Update the existing staging hub without publishing a Server workspace
+    default: 'false'
+  publish-workspace:
+    description: Sign and publish a Server workspace from a manual staging run
+    default: 'false'
   railway-token:
     description: Railway workspace token
   owner-password:
@@ -26,6 +32,12 @@ inputs:
     description: Read-only access key for the staging candidate bucket
   candidate-read-secret-key:
     description: Read-only secret key for the staging candidate bucket
+  catalog-integration-settings:
+    description: Private settings supplied to declared marketplace catalog integrations
+  staging-catalog-settings:
+    description: Private settings supplied only to the staging team’s catalog candidates
+  staging-catalog-key:
+    description: Optional scoped access key for staging catalog test requests
   smtp-password:
     description: SMTP password for the selected hub environment
   stripe-api-key:
@@ -42,8 +54,13 @@ runs:
       env:
         PLATFOLIO_DEPLOY_ENABLED: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_ENABLED }}
         PLATFOLIO_DEPLOY_PROFILE: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_PROFILE }}
+        HUB_ONLY: ${{ inputs.hub-only }}
       shell: bash
       run: |
+        if [[ "$HUB_ONLY" == 'true' && ( "$PLATFOLIO_DEPLOY_ENABLED" != 'true' || "$PLATFOLIO_DEPLOY_PROFILE" != 'hub' ) ]]; then
+          echo '::error::A hub-only dispatch requires the enabled staging hub profile.'
+          exit 1
+        fi
         case "$PLATFOLIO_DEPLOY_ENABLED" in
           ''|false)
             echo 'Deployment is disabled in this GitHub environment.'
@@ -104,8 +121,9 @@ runs:
 
     - name: Prepare the exact Railway recipe and Server workspace manifest
       id: workspace
-      if: steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
+      if: inputs.hub-only != 'true' && steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
       env:
+        PUBLISH_WORKSPACE: ${{ inputs.publish-workspace }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
         PLATFOLIO_HUB_SITE_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_SITE_HOST }}
         PLATFOLIO_HUB_API_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_API_HOST }}
@@ -120,9 +138,9 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        pnpm exec tsx scripts/deploy-hub.ts --apply --target staging \
-          --candidate "$RUNNER_TEMP/installation-candidate/release-candidate.json" \
-          --prepare-workspace "$RUNNER_TEMP/server-workspace"
+        args=(--target=staging --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --prepare-workspace="$RUNNER_TEMP/server-workspace")
+        if [ "$PUBLISH_WORKSPACE" = 'true' ]; then args+=(--publish-workspace); fi
+        pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
         printf 'manifest=%s\n' "$RUNNER_TEMP/server-workspace/manifest.json" >> "$GITHUB_OUTPUT"
 
     - name: Attest the tested Server workspace manifest
@@ -136,6 +154,8 @@ runs:
       if: steps.profile.outputs.name == 'hub'
       env:
         WORKSPACE_ATTESTATION: ${{ steps.workspace-attestation.outputs.bundle-path }}
+        HUB_ONLY: ${{ inputs.hub-only }}
+        PUBLISH_WORKSPACE: ${{ inputs.publish-workspace }}
         DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
@@ -167,6 +187,11 @@ runs:
         PLATFOLIO_STAGING_INTEGRATION_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_INTEGRATION_POLICY || '' }}
         PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-access-key || '' }}
         PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY: ${{ inputs.environment == 'staging' && inputs.candidate-read-secret-key || '' }}
+        PLATFOLIO_CATALOG_INTEGRATION_SIGNERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '' }}
+        PLATFOLIO_CATALOG_INTEGRATION_SETTINGS: ${{ inputs.environment == 'staging' && inputs.catalog-integration-settings || '' }}
+        PLATFOLIO_STAGING_CATALOG_SETTINGS: ${{ inputs.environment == 'staging' && inputs.staging-catalog-settings || '' }}
+        PLATFOLIO_STAGING_CATALOG_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_CATALOG_POLICY || '' }}
+        PLATFOLIO_STAGING_CATALOG_ACCESS_KEY: ${{ inputs.environment == 'staging' && inputs.staging-catalog-key || '' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}
         GH_TOKEN: ${{ inputs.environment == 'staging' && github.token || '' }}
         PLATFOLIO_SERVER_RUNNER_INSTALLERS: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_INSTALLERS || '' }}
@@ -187,6 +212,8 @@ runs:
       run: |
         set -euo pipefail
         args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
+        if [ "$HUB_ONLY" = 'true' ]; then args+=(--hub-only); fi
+        if [ "$PUBLISH_WORKSPACE" = 'true' ]; then args+=(--publish-workspace); fi
         if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
         if [ -n "$WORKSPACE_ATTESTATION" ]; then
           args+=(--attested-workspace "$RUNNER_TEMP/server-workspace" --workspace-attestation "$WORKSPACE_ATTESTATION")

@@ -109,7 +109,7 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       [resourceId(identity)]: service(identity, plan.identity.image + '@' + plan.identity.digest, {
         ...variables({ ...plan.identity.env, ...fromManifest(plan.identity), ...runtime.identity, PORT: String(plan.identity.port),
           PLATFOLIO_INSTALL_OWNER_SUBJECT: subject, PLATFOLIO_INSTALL_OWNER_PASSWORD: secret, PLATFOLIO_PRIVATE_SETUP_KEY: secret,
-          PLATFOLIO_MAIL_RELAY_KEY: secret,
+          PLATFOLIO_MAIL_RELAY_KEY: secret, PLATFOLIO_TEAM_OIDC_SECRET: secret,
         }),
         PLATFOLIO_INSTALL_OWNER_EMAIL: { defaultValue: '', description: 'The email address for the first Platfolio owner.' },
         'PLATFOLIO_ACCOUNT_POLICY': { defaultValue: 'managed', description: 'Use managed for administrator-approved users or public for self-service accounts.' },
@@ -137,8 +137,11 @@ export async function renderRailwayInstaller(candidateFile: string, registryOrig
       [resourceId(worker)]: service(worker, image(plan.worker), {
         ...variables({ PORT: '8080', HOST: '::', RAILWAY_RUN_UID: '0', PLATFOLIO_LAUNCH_STATE_DIR: plan.worker.volume,
           PLATFOLIO_LAUNCH_TEAM: team, PLATFOLIO_LAUNCH_WORKER_KEY: secret, PLATFOLIO_OPENBAO_WORKER_SECRET: secret,
+          PLATFOLIO_INTERNAL_API_ORIGIN: runtime.site.PLATFOLIO_INTERNAL_API_ORIGIN,
           ...(releaseOptions?.useEnvironmentIdentity ? { PLATFOLIO_INSTALLATION_ID: installationId } : {}),
           PLATFOLIO_OPENBAO_URL: 'http://' + privateHost(vault) + ':8200',
+          PLATFOLIO_TEAM_OIDC_SECRET: reference(identity, 'PLATFOLIO_TEAM_OIDC_SECRET'),
+          PLATFOLIO_TEAM_OIDC_ORIGIN: publicOrigin(identity),
           ...(registryOrigin ? { PLATFOLIO_REGISTRY_ORIGIN: registryOrigin } : {}),
           PLATFOLIO_RETAINED_REGISTRY: installationInternalHttp(privateHost(storage), plan.storage.port),
           PLATFOLIO_SPOKE_REGISTRY_ORIGIN: publicOrigin(worker),

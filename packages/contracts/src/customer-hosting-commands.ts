@@ -17,6 +17,9 @@ import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
 import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
 import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
+import { dependencyPlacement } from './deployment-dependency-placement.ts';
+import { treeDxPlacement } from './treedx-placement.ts';
+import { oidcPlacement } from './shared-dependency-placement.ts';
 
 import { MarketplaceListingWorkerCommandSchema } from './marketplace-coverage.ts';
 
@@ -111,8 +114,14 @@ export const ReviewedRedeploySchema = boundEnvironment.extend({
   plan: InfraPlanSchema.optional(),
   checkOnly: z.literal(true).optional(),
   configuration: reviewedConfiguration.optional(),
-}).refine(({ configuration, service }) => !configuration || Boolean(service));
-export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain']),
+  // Preserve the old command shape so a newer worker can return an explicit stale result.
+  treeDxRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
+    placements: treeDxPlacement.array().min(1).max(32) }).optional(),
+  dependencyRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
+    placements: dependencyPlacement.array().min(1).max(32) }).optional(),
+}).refine(({ configuration, service, treeDxRenewal, dependencyRenewal, plan }) =>
+  (!configuration || Boolean(service)) && (!(dependencyRenewal || treeDxRenewal) || Boolean(plan && !service && !configuration)));
+export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain', 'pending']),
   z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
 export type ReviewedRedeployResult = z.infer<typeof ReviewedRedeployResultSchema>;
@@ -269,6 +278,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('marketplace-disconnect-target', empty),
   command('marketplace-disconnect', z.object({ revision: z.number().int().positive(), planId: z.uuid() }).strict()),
   command('registry-status', empty),
+  command('registry-fleet-verify', z.strictObject({
+    images: z.array(z.string().min(1).max(768)).max(100),
+  })),
   command('registry-upstream-attach', RegistryUpstreamAttachSchema),
   command('registry-verify-build', SpokeBuildImagesSchema),
   command('registry-managed-keys', empty),
@@ -305,6 +317,17 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     requestKey: z.string().min(16).max(160),
     encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
   })),
+  command('railway-token-review-prepare', z.strictObject({
+    installationId: z.string().min(1).max(160), session: z.string().regex(/^[a-f0-9]{64}$/),
+    action: z.enum(['connect', 'replace']), requestKey: z.string().min(16).max(160),
+    encryptedHandoff: z.string().max(8192).regex(/^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$/),
+  })),
+  command('railway-token-review-decide', z.strictObject({
+    installationId: z.string().min(1).max(160), session: z.string().regex(/^[a-f0-9]{64}$/),
+    reviewId: z.uuid(), digest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
+    decision: z.enum(['confirm', 'cancel']), requestKey: z.string().min(16).max(160),
+  })),
+  command('railway-token-status', empty),
   command('railway-disconnect-target', empty),
   command('railway-disconnect', z.object({ revision: z.number().int().positive(), resource: z.string().min(1).max(256), planId: z.uuid() }).strict()),
   command('marketplace-connect-managed', z.object({ hubTeamId: z.string().min(1).max(128),
@@ -337,7 +360,10 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     mode: z.literal('preview'),
     target: HostingTargetSchema, plan: InfraPlanSchema,
   })),
-  command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema }).strict()),
+  command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema,
+    treeDx: treeDxPlacement.array().min(1).max(32).optional(),
+    oidc: z.strictObject({ operatorIssuer: z.string().url(), placements: oidcPlacement.array().min(1).max(32) }).optional(),
+    dependencies: z.strictObject({ operatorIssuer: z.string().url(), placements: dependencyPlacement.array().min(1).max(32) }).optional() }).strict()),
   command('hosting-app-domains', appDomainTarget),
   command('hosting-secret-presence', appSecretTarget.extend({ secrets: appSecretDeclaration.array().min(1).max(100) })),
   command('hosting-secret-place', appSecretTarget.extend({

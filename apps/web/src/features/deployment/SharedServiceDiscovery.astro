@@ -20,7 +20,7 @@ const known = {
 } as const;
 
 function card(service: Contract) {
-  const requestable = service.audience !== 'workspace' && service.availability === 'connect_running';
+  const requestable = service.availability === 'connect_running';
   const matches = bindings?.items.filter(({ serviceId, state }) => serviceId === service.id && state in known) ?? [];
   const match = matches.length === 1 ? matches[0] : undefined;
   if (match && match.state in known) {

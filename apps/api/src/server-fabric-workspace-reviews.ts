@@ -5,7 +5,6 @@ import { randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { openFabricPlacement, placementCapacityIsCurrent, projectFabricPlacement } from '../../../integrations/server/src/fleet/server-fabric-placement.ts';
 import { projectFleetServer, submitFleetOffer } from '../../../integrations/server/src/fleet/shared-server-fleet.ts';
@@ -104,7 +103,7 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
       policy: 'first_eligible', resources: input.resources, integrationDigest: active.digest, serviceNames, candidates,
       servicePlanDigest: runnerDocumentDigest([installer, input.subject, serviceNames, origins, input.resources]) };
     const data: Omit<Plan, 'digest'> = { id, scope: { installationId: hubId, teamId, spokeId: randomUUID(), environment: 'production' },
-      action: 'place_new_server_workload', approval: 'human_step_up', expiresAt: stamp(now + 900_000),
+      action: 'place_new_server_workload', approval: 'human', expiresAt: stamp(now + 900_000),
       blockers: candidates.some(row => row.state === 'eligible') ? [] : [{ code: 'service_unreachable', message: 'Approve a runner in this fabric and wait for its verified heartbeat.' }],
       changes: ['Launch ' + input.subject.name + ' on the first eligible runner in ' + fabric.settings.name + '.'],
       proposed: installer.pin, serverFabricPlacement: details, review: { rel: 'review', href: site + '/dashboard/changes/' + id } };
@@ -134,8 +133,8 @@ export function workspaceFabricReviews(contract: ProductContract, context: Kerne
 
   async function canApprove(review: WorkspaceFabricReview, operator: Operator) {
     if (review.plan.scope.installationId !== hubId || await owner(review.plan.scope.teamId!, operator.person.id) !== 200) return missing;
-    if (operator.claims.clientId !== 'platfolio-web' || !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in before approving Server placement.' } as const;
+    if (operator.claims.clientId !== 'platfolio-web') {
+      return { status: 403, reason: 'Open this action in the Platfolio workspace.' } as const;
     }
     const plan = review.plan.serverFabricPlacement;
     const teamId = review.plan.scope.teamId!;

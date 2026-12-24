@@ -99,6 +99,34 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             return InstallationAdministrator.read(session, realm, credential);
         }
 
+        @GET
+        @Path("installation-owner-bootstrap")
+        @Produces(MediaType.APPLICATION_JSON)
+        public Response installationOwnerBootstrap(@HeaderParam("Authorization") String authorization) {
+            var ownerId = System.getenv("PLATFOLIO_INSTALL_OWNER_SUBJECT");
+            var verifier = System.getenv("PLATFOLIO_INSTALL_OWNER_VERIFIER");
+            var setupSecret = System.getenv("PLATFOLIO_PRIVATE_SETUP_KEY");
+            if (System.getenv("PLATFOLIO_SERVER_OWNER_SETUP") == null || !"platfolio".equals(realm.getName()) ||
+                    ownerId == null || verifier == null || setupSecret == null || authorization == null) return status(404);
+            var expected = ownerBootstrapAuthorization(setupSecret, "platfolio-server-owner-status-v1", "");
+            if (!MessageDigest.isEqual(expected, authorization.getBytes(StandardCharsets.US_ASCII))) return status(403);
+            var owner = session.users().getUserById(realm, ownerId);
+            if (owner == null || owner.getEmail() == null) return status(404);
+            return Response.ok(java.util.Map.of("username", owner.getEmail(),
+                    "temporaryPasswordActive", managedOwnerCredentialActive(owner, verifier)))
+                .header("Cache-Control", "no-store").build();
+        }
+
+        private static boolean managedOwnerCredentialActive(UserModel owner, String verifier) {
+            if (!owner.isEnabled() || owner.getRequiredActionsStream().noneMatch(UserModel.RequiredAction.UPDATE_PASSWORD.name()::equals)) {
+                return false;
+            }
+            try (var credentials = owner.credentialManager().getStoredCredentialsByTypeStream(PasswordCredentialModel.TYPE)) {
+                return credentials.anyMatch(credential -> verifier.equals(
+                    PasswordCredentialModel.createFromCredentialModel(credential).getPasswordSecretData().getValue()));
+            }
+        }
+
         @POST
         @Path("installation-owner-password")
         @Consumes(MediaType.APPLICATION_JSON)
@@ -109,17 +137,13 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             if (System.getenv("PLATFOLIO_SERVER_OWNER_SETUP") == null || !"platfolio".equals(realm.getName()) || ownerId == null || temporaryVerifier == null ||
                     setupSecret == null || authorization == null) return status(404);
             if (input == null || input.password() == null || input.password().length() < 12 || input.password().length() > 256) return status(422);
-            if (!MessageDigest.isEqual(ownerPasswordAuthorization(setupSecret, input.password()),
+            if (!MessageDigest.isEqual(ownerBootstrapAuthorization(setupSecret, "platfolio-server-owner-password-v1\0", input.password()),
                     authorization.getBytes(StandardCharsets.US_ASCII))) return status(403);
             session.getProvider(JpaConnectionProvider.class).getEntityManager()
                 .find(UserEntity.class, ownerId, LockModeType.PESSIMISTIC_WRITE);
             var owner = session.users().getUserById(realm, ownerId);
             var update = UserModel.RequiredAction.UPDATE_PASSWORD;
-            if (owner == null || !owner.isEnabled() || owner.getRequiredActionsStream().noneMatch(update.name()::equals)) return status(409);
-            try (var credentials = owner.credentialManager().getStoredCredentialsByTypeStream(PasswordCredentialModel.TYPE)) {
-                if (!credentials.anyMatch(credential -> temporaryVerifier.equals(
-                        PasswordCredentialModel.createFromCredentialModel(credential).getPasswordSecretData().getValue()))) return status(409);
-            }
+            if (owner == null || !managedOwnerCredentialActive(owner, temporaryVerifier)) return status(409);
             try {
                 if (!owner.credentialManager().updateCredential(UserCredentialModel.password(input.password()))) return status(422);
                 owner.removeRequiredAction(update.name());
@@ -129,12 +153,12 @@ public final class OperatorEmailResource implements RealmResourceProviderFactory
             }
         }
 
-        private static byte[] ownerPasswordAuthorization(String key, String password) {
+        private static byte[] ownerBootstrapAuthorization(String key, String purpose, String input) {
             try {
                 var mac = Mac.getInstance("HmacSHA256");
                 mac.init(new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
-                mac.update("platfolio-server-owner-password-v1\0".getBytes(StandardCharsets.US_ASCII));
-                return ("Bearer " + BASE64.encodeToString(mac.doFinal(password.getBytes(StandardCharsets.UTF_8))))
+                mac.update(purpose.getBytes(StandardCharsets.US_ASCII));
+                return ("Bearer " + BASE64.encodeToString(mac.doFinal(input.getBytes(StandardCharsets.UTF_8))))
                     .getBytes(StandardCharsets.US_ASCII);
             } catch (GeneralSecurityException exception) {
                 throw new IllegalStateException("Could not verify owner password authorization", exception);

@@ -338,10 +338,9 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       headers: authorization, params: { path: { ...path, spokeId: operationId }, header: { 'Idempotency-Key': key } },
     });
     assert.equal((await reveal(webIdentity(now, 'outsider'))).response.status, 404);
-    assert.equal((await reveal(webIdentity(now - 3600))).response.status, 403);
     assert.equal((await reveal(webIdentity(now, subject, 'other@example.test'))).response.status, 403);
     assert.equal(setupChecks, 0);
-    const [disclosure, repeatedDisclosure] = await Promise.all([reveal(), reveal()]);
+    const [disclosure, repeatedDisclosure] = await Promise.all([reveal(webIdentity(now - 3600)), reveal(webIdentity(now - 3600))]);
     assert.ok(disclosure.data, JSON.stringify(disclosure.error));
     assert.equal(disclosure.response.headers.get('cache-control'), 'no-store');
     assert.equal(disclosure.data.username, 'workspace-owner@example.test');
@@ -354,9 +353,8 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
         headers: authorization, params: { path: { ...path, spokeId: operationId }, header: { 'Idempotency-Key': key } },
       });
     assert.equal((await revealAdmin(headers)).response.status, 403);
-    assert.equal((await revealAdmin(webIdentity(now - 3600))).response.status, 403);
     assert.equal((await revealAdmin(webIdentity(now, 'outsider'))).response.status, 404);
-    const admin = await revealAdmin();
+    const admin = await revealAdmin(webIdentity(now - 3600));
     assert.ok(admin.data, JSON.stringify(admin.error));
     assert.equal(admin.response.headers.get('cache-control'), 'no-store');
     assert.equal(admin.data.username, 'admin');
@@ -382,7 +380,6 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
     assert.ok(claimedLaunch?.bootstrapDisclosure);
     assert.ok(await app.ctx.store.saveInstallationJournal({ ...claimedLaunch, version: claimedLaunch.version + 1,
       bootstrapDisclosure: { ...claimedLaunch.bootstrapDisclosure, expiresAt: new Date(Date.now() - 1000).toISOString() } }));
-    assert.equal((await reveal(webIdentity(now - 3600))).response.status, 403);
     assert.equal((await reveal(webIdentity(now), 'another-browser-session')).response.status, 409);
     assert.equal((await reveal()).data?.temporaryPassword === disclosure.data.temporaryPassword, true);
     temporaryPasswordActive = false;

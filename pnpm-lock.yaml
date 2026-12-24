@@ -232,6 +232,12 @@ importers:
       hono:
         specifier: 4.13.23
         version: 4.13.23
+      pg:
+        specifier: ^8.23.1
+        version: 8.23.1
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
@@ -239,6 +245,9 @@ importers:
       '@platfolio/ui':
         specifier: workspace:*
         version: link:../../packages/ui
+      '@types/pg':
+        specifier: ^8.23.1
+        version: 8.23.1
 
   apps/cli:
     dependencies:
@@ -448,6 +457,9 @@ importers:
 
   packages/deployments:
     dependencies:
+      '@noble/hashes':
+        specifier: 2.0.1
+        version: 2.0.1
       '@platfolio/api-contract':
         specifier: workspace:*
         version: link:../api-contract
@@ -463,6 +475,12 @@ importers:
       '@platfolio/workspaces':
         specifier: workspace:*
         version: link:../workspaces
+      '@treeseed/treedx':
+        specifier: 0.3.0-rc.18
+        version: 0.3.0-rc.18
+      jose:
+        specifier: 6.2.16
+        version: 6.2.16
       yaml:
         specifier: ^2.7.0
         version: 2.9.1
@@ -1594,6 +1612,10 @@ packages:
       '@emnapi/core': ^1.7.1 || ^2.0.0-alpha.4
       '@emnapi/runtime': ^1.7.1 || ^2.0.0-alpha.4
 
+  '@noble/hashes@2.0.1':
+    resolution: {integrity: sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw==}
+    engines: {node: '>= 20.19.0'}
+
   '@oslojs/encoding@1.1.0':
     resolution: {integrity: sha512-70wQhgYmndg4GCPxPPxPGevRKqTIJ2Nh4OkiMWmDAVYsTQ+Ta7Sq+rPevXyXGdzr30/qZBnyOalCszoMxlyldQ==}
 
@@ -1847,6 +1869,10 @@ packages:
 
   '@standard-schema/spec@1.1.0':
     resolution: {integrity: sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w==}
+
+  '@treeseed/treedx@0.3.0-rc.18':
+    resolution: {integrity: sha512-hBVtI/WvKXOPT8Jn5o9bRMq7KbG0JQEERZkRYXIhBF9kMu4yCx5rbazbu7iUOJPGe0opWkbtofqlhtAPSsTBEQ==}
+    engines: {node: '>=22'}
 
   '@tybys/wasm-util@0.10.5':
     resolution: {integrity: sha512-dOGOPxlaNV+G046mZzN+9C0dAcQZeSKcXiVaM0TYy/LM4ttTmgSBDxYfovcYI8Em3+eAbiAYpvWLOv8+ZVRJKA==}
@@ -4419,6 +4445,8 @@ snapshots:
       '@emnapi/runtime': 1.11.3
       '@tybys/wasm-util': 0.10.5
 
+  '@noble/hashes@2.0.1': {}
+
   '@oslojs/encoding@1.1.0': {}
 
   '@peculiar/asn1-cms@2.11.1':
@@ -4671,6 +4699,8 @@ snapshots:
   '@shikijs/vscode-textmate@10.1.0': {}
 
   '@standard-schema/spec@1.1.0': {}
+
+  '@treeseed/treedx@0.3.0-rc.18': {}
 
   '@tybys/wasm-util@0.10.5':
     dependencies:

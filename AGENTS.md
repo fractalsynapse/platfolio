@@ -29,9 +29,9 @@ together. Use the same references to define acceptance and check the implementat
 | [Product design](docs/design.md) | Visual language, navigation, page anatomy, terminology, and interaction conventions | Use when designing or reviewing presentation, component behavior, and account, team, or app context. |
 | [Color palette](docs/design/platfolio-color-palette.png) | Visual reference for the shared light and dark semantic color roles | Check when adding or changing a visual state, token mapping, or theme. Use the design guide for exact color values. |
 | [Workflow guide](docs/workflows.md) | User goals, ordered steps, scope and ownership, blockers, and completion evidence | Use before designing entry, handoff, approval, recovery, or acceptance for a feature. |
-| [Sitemap](docs/sitemap.yaml) | Locked browser routes, route IDs, roles, navigation, and continuations | Use before changing an entry point, address, scope, navigation item, or return path. |
-| [OpenAPI](docs/openapi.yaml) | Locked HTTP operations, schemas, errors, authorization, and outcomes | Use before adding or calling an HTTP operation, composing data loading, or testing a payload or failure. |
-| [MCP](docs/mcp.yaml) | Locked tool names, inputs, output, routing and approval boundaries | Use before adding or calling a tool or changing any shared operation that an agent can invoke. |
+| [Sitemap](docs/sitemap.yaml) | Browser routes, route IDs, roles, navigation, and continuations | Use before changing an entry point, address, scope, navigation item, or return path. |
+| [OpenAPI](docs/openapi.yaml) | HTTP operations, schemas, errors, authorization, and outcomes | Use before adding or calling an HTTP operation, composing data loading, or testing a payload or failure. |
+| [MCP](docs/mcp.yaml) | Tool names, inputs, output, routing and approval boundaries | Use before adding or calling a tool or changing any shared operation that an agent can invoke. |
 | [Application architecture](docs/architecture.md) | Application and package boundaries, Cordis composition, gateway roles, and delivery sequence | Use before choosing a module, integration seam, state owner, or cross-gateway approach. |
 | [Route-based mockups](docs/design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
 | [UI architecture](docs/ui-architecture.md) | Reusable shells, layouts, components, state patterns, and runtime rules | Use before selecting or adding a UI pattern. Review the relevant mockup family and reuse its existing composition across pages. |
@@ -43,10 +43,10 @@ the affected workflow and route, with its state, theme, and viewport.
 Identify drafts and superseded designs. UI implementation and acceptance use
 the reviewed assets, including any applicable blocker and verified outcome.
 
-Treat retained backend schemas and callbacks as implementation evidence. The sitemap,
-OpenAPI, and MCP specifications are locked together. Follow their [human approval rule](docs/sitemap.yaml#L4)
-for any contract edit. If a mockup or existing behavior disagrees with a contract,
-record the mismatch and use the applicable review process to resolve it.
+Treat retained backend schemas and callbacks as implementation evidence. Maintain the
+sitemap, OpenAPI, and MCP specifications as one matched contract. Resolve discrepancies
+and update affected contracts, generated artifacts, implementation, and checks together
+in the staging PR. Follow the [contract review policy](docs/sitemap.yaml#L4).
 
 ## Testing happens on real projects (D49)
 
@@ -102,7 +102,7 @@ Two consequences that are enforced rather than hoped for:
 - `compose.yaml` and `compose.dev.yaml` define the local stack. Keep the environment inventory
   in [environment.yaml](environment.yaml) with one entry per variable.
 - Design HTTP operations in [docs/openapi.yaml](docs/openapi.yaml) and tools in
-  [docs/mcp.yaml](docs/mcp.yaml). Validate implementations against the approved contract and
+  [docs/mcp.yaml](docs/mcp.yaml). Validate implementations against the matched contract and
   resolve installation, team scope and permission before invoking a backend operation.
 - Keep browser application code out of the backend type-check target. Follow
   [UI architecture](docs/ui-architecture.md) and keep UI code registered at build time.
@@ -111,6 +111,13 @@ Use `pnpm run verify` for the repository checks. Retain the inherited skills unc
 and keep project-specific procedures in their own skills.
 
 ## Authority and scope
+
+Send Adrian an informational review notice when a staging PR is ready, including when
+it changes product contracts. Continue implementation and verification without a separate
+contract sign-off. Merge authorized staging work once required checks and repository
+protections pass. Report the merge and link the PR. Production PR merges to
+`main` require express human approval for the specific PR before merging.
+Apply the separate rules for credentials and release publication.
 
 Work toward the user's authorized outcome. Reuse decisions and permissions already
 provided; skills supply procedures within that authority and cannot enlarge it.

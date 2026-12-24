@@ -63,7 +63,7 @@ export function presentWorkspaceReview(review: WorkspaceReview, siteOrigin: stri
   return {
     id: review.id, digest: review.digest,
     scope: { installationId: review.installationId, teamId: review.teamId, environment: 'production', ...(update ? { spokeId: review.target.id } : {}) },
-    action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: update && review.managedUpdate ? 'human_step_up' : 'human', expiresAt: review.expiresAt, blockers: [],
+    action: update ? 'update_private_workspace' : 'launch_private_workspace', approval: 'human', expiresAt: review.expiresAt, blockers: [],
     changes: update ? [`Update ${review.target.name} in ${review.workspaceName}.`, 'Keep the existing production project, storage, and app deployments.',
       ...additions.map((service) => `Add ${service} as a private service.`)]
       : [`Create ${review.intent.name} in ${review.workspaceName}.`, 'Deploy one production environment.',

@@ -1,3 +1,4 @@
+import { stagingCatalogNamespace } from '../../../packages/integration-marketplace/src/staging-catalog-candidate.ts';
 import { productContributionPolicy } from './product-contribution.ts';
 import { bindStagingIntegrationCandidates, candidateCompatibility } from './staging-integration-candidates.ts';
 import { publicNativeDistribution } from './server-native-release.ts';
@@ -54,6 +55,8 @@ export interface IntegrationMarketplaceOptions {
   privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
   activated?(revision: IntegrationRevision, teamId: string, actor: string): Promise<boolean>;
   stagingCandidates?: ReturnType<typeof import('../../../packages/integration-marketplace/src/staging-candidate.ts').configuredStagingCandidates>;
+  stagingCatalogs?: ReturnType<typeof import('../../../packages/integration-marketplace/src/staging-catalog-candidate.ts').configuredStagingCatalogs>;
+  stagingDeliveryStatus?(teamId: string, receiptId: string): Promise<Schemas['StagingDeliveryRehearsal'] | undefined>;
   observeStagingRollout?(teamId: string, revision: IntegrationRevision): Promise<
     { id: string; complete: boolean; firstBlocker?: Schemas['Issue'] | undefined } | undefined>;
   reviewStagingRollout?(teamId: string, release: IntegrationRelease, trustedFleets: readonly string[]): Promise<
@@ -150,7 +153,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
   const request = options.registryRequest ?? fetch;
   const permitsCandidate = (release: { candidate?: IntegrationSubmission['release']['candidate'] }, teamId?: string) =>
     role === 'hub' && Boolean(release.candidate && (!teamId || release.candidate.teamId === teamId) &&
-      options.stagingCandidates?.allows(release.candidate));
+      (stagingCatalogNamespace(release.candidate.receiptId) ? options.stagingCatalogs?.allows(release.candidate) : options.stagingCandidates?.allows(release.candidate)));
   const workspaceScope = { kind: 'workspace' } as const;
 
   async function packageName(routeId: string) {
@@ -193,8 +196,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     return scope.kind !== 'platform' || (await store.listAppDrafts(scope.teamId)).some(({ id }) => id === scope.platformId);
   }
   async function canReview(review: IntegrationReview, operator: Operator) {
+    if (review.change.candidate && !permitsCandidate(await state.release(review.change.releaseId) ?? {}, review.plan.scope.teamId)) return false;
     return review.plan.scope.installationId === installationId && review.change.installationRole === role &&
-      (!(review.change.candidate || review.stagingFleetDigest) || Boolean(review.plan.scope.teamId &&
+      (!review.stagingFleetDigest || Boolean(review.plan.scope.teamId &&
         options.stagingCandidates?.allows({ installationId, teamId: review.plan.scope.teamId }))) &&
       (review.change.scope.kind === 'workspace' ? await options.isAdministrator(operator) : await canOwnScope(review.change.scope, operator.person.id));
   }
@@ -248,6 +252,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     const [release, publication] = await Promise.all([state.release(releaseId), state.publication(releaseId)]);
     if (!release || release.evidence.manifest.name !== input.package ||
         release.candidate && (!permitsCandidate(release, teamId) ||
+          !stagingCatalogNamespace(release.candidate.receiptId) &&
           release.evidence.manifest.platfolioIntegration.nativeDistribution?.publisherKeyId !== options.stagingCandidates?.publisherKeyId) ||
         role === 'spoke' && !selected && !publication && ![current?.releaseId, current?.previousReleaseId, inherited?.releaseId].includes(releaseId)) {
       return { status: 404 };
@@ -268,7 +273,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       ...(input.action === 'disable' && inherited ? { expectedDefaultChangeId: inherited.changeId } : {}),
     };
     const predecessor = current && await state.release(current.releaseId);
-    const staged = input.action !== 'disable' && options.stagingCandidates && (release.candidate || predecessor?.candidate)
+    const staged = input.action !== 'disable' && options.stagingCandidates &&
+      (release.candidate && !stagingCatalogNamespace(release.candidate.receiptId) || predecessor?.candidate && !stagingCatalogNamespace(predecessor.candidate.receiptId))
       ? await options.reviewStagingRollout?.(teamId, release, options.stagingCandidates.trustedFleets) ??
         { blocker: 'Staging Server fleet rollout is unavailable.' } : undefined;
     if (staged && 'blocker' in staged) blockers.push({ code: 'service_unreachable', message: staged.blocker });
@@ -427,10 +433,24 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     teamPlan(String(path.teamId), operator.person.id, body as Preview, headers.get('Idempotency-Key')!));
   const defaultPlan = bindProtectedOperation(contract, context, 'planWorkspaceIntegrationDefault', ({ body, operator, headers }: OperatorInput) =>
     (async () => {
-      if (!options.workspaceTeam || !await admin(operator)) return { status: 403 };
+      if (!await admin(operator)) return { status: 403 };
       const input = body as Preview;
       if (input.platformId) return { status: 422 };
-      return preview(workspaceScope, options.workspaceTeam, operator.person.id, input, headers.get('Idempotency-Key')!);
+      let teamId = options.workspaceTeam;
+      if (role === 'hub') {
+        const current = await state.current(workspaceScope, input.package);
+        const releaseId = input.action === 'disable' ? current?.releaseId : input.releaseId ??
+          (input.action === 'rollback' ? current?.previousReleaseId : undefined);
+        const release = releaseId ? await state.publication(releaseId) : undefined;
+        if (input.action === 'disable' && current) {
+          teamId = (await store.readWorkspaceReview(current.changeId, current.actorId))?.teamId;
+        }
+        if (release?.evidence.manifest.platfolioIntegration.marketplaceCatalog && release.evidence.manifest.name === input.package) {
+          teamId = release.publisher;
+        }
+      }
+      if (!teamId) return { status: 404 };
+      return preview(workspaceScope, teamId, operator.person.id, input, headers.get('Idempotency-Key')!);
     })());
 
   async function operation(review: IntegrationReview, revision: IntegrationRevision): Promise<Schemas['Operation']> {
@@ -455,10 +475,12 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     };
   }
 
-  const staging = role === 'hub' && options.stagingCandidates
-    ? bindStagingIntegrationCandidates(contract, context, installationId, options.stagingCandidates, options.isAdministrator,
-      options.verifyNative, acceptsContribution, submissionView) : undefined;
+  const staging = role === 'hub' && (options.stagingCandidates || options.stagingCatalogs)
+    ? bindStagingIntegrationCandidates(contract, context, installationId, options.stagingCandidates, options.stagingCatalogs, options.isAdministrator,
+      options.verifyNative, acceptsContribution, submissionView, options.stagingDeliveryStatus) : undefined;
   return {
+    stagingDelivery: staging?.delivery,
+    stagingIntake: staging?.importCandidate,
     publicOperations: {
       async listIntegrations({ query }: { query: Query }) {
         const remote = await options.hubCatalog?.('/integrations', query).catch(() => undefined);
@@ -540,7 +562,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           ? { status: 200, body: submissionView(submission) } : { status: 404 };
       }),
     ],
-    routes: [submit, decide, validate, planRoute, defaultPlan, ...(staging?.routes ?? [])],
+    routes: [submit, decide, validate, planRoute, defaultPlan, ...(staging ? [staging.decide] : [])],
     tool: bindRecordTool(contract, 'planIntegrationActivation', (args, actor) =>
       teamPlan(String(args.teamId), actor, args.input as Preview, String(args.requestKey)), 'preview'),
     async readPlan(review: IntegrationReview, operator: Operator | undefined) {
@@ -579,7 +601,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           : { status: 409, reason: 'The integration revision or release changed' };
         row = result.revision;
       }
-      if (options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
+      if (!(row.installationRole === 'hub' && row.scope.kind === 'workspace') &&
+          !stagingCatalogNamespace((await state.release(row.releaseId))?.candidate?.receiptId) &&
+          options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
         return { status: 503, reason: 'Retry this approved change to finish assigning the enabled release to its consumers.' };
       }
       const body = await operation(review, row);

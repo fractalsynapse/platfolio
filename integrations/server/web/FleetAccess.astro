@@ -1,6 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '../../../packages/api-contract/src/generated/product.d.ts';
+import CopyText from '../../../packages/ui/src/components/CopyText.astro';
 import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
 
 type Model = components['schemas'];
@@ -13,8 +14,11 @@ interface Props {
   servers: Model['SharedServerFleetServer'][];
   configureIngress: boolean;
   base: string;
+  canOffer: boolean;
+  recipient: { installationId: string; teamId: string };
+  ownScope?: { installationId: string; teamId: string } | undefined;
 }
-const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base, servers } = Astro.props;
+const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base, servers, canOffer, recipient, ownScope } = Astro.props;
 const dnsRecord = ingress?.dnsRecord && [ingress.dnsRecord.name, ingress.dnsRecord.type, ingress.dnsRecord.value].join(' ');
 const rolloutId = ingress?.firstBlocker?.resource && encodeURIComponent(ingress.firstBlocker.resource);
 const ingressStatus = { pending_dns: 'Waiting for private DNS', pending_tls: 'Waiting for gateway TLS',
@@ -95,6 +99,17 @@ const failoverStatuses = { preparing: 'Preparing gateways', protected: 'Failover
       <button type="submit" class="button primary" name="action" value="accept">Review access</button>
     </form>}
   </li>)}</ul> : <p>No fleet offers for this team.</p>}
+  {ownScope && <details class="panel panel-body">
+    <summary>Workspace identifiers for a fleet offer</summary>
+    <dl>
+      <dt>Installation ID</dt>
+      <dd><code id="fleet-consumer-installation" class="workspace-wrap-code">{ownScope.installationId}</code>
+        <CopyText target="fleet-consumer-installation" label="Copy installation ID" text="Copy" /></dd>
+      <dt>Team ID</dt>
+      <dd><code id="fleet-consumer-team" class="workspace-wrap-code">{ownScope.teamId}</code>
+        <CopyText target="fleet-consumer-team" label="Copy team ID" text="Copy" /></dd>
+    </dl>
+  </details>}
 </section>
 {revision !== undefined && <section class="workspace-block workspace-full">
   <h2>Shared with</h2>
@@ -108,6 +123,13 @@ const failoverStatuses = { preparing: 'Preparing gateways', protected: 'Failover
       <button type="submit" class="button secondary" name="action" value="revoke">Review revocation</button>
     </form>}
   </li>)}</ul> : <p>This fleet has no delegations.</p>}
+  {canOffer && <form method="post" class="workspace-form" aria-label="Offer fleet access" autocomplete="off">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <p>Copy the IDs from Fleet access on the receiving workspace. It must be connected to this team’s Marketplace.</p>
+    <label>Spoke installation ID <input name="installationId" value={recipient.installationId} required maxlength="160" spellcheck="false" /></label>
+    <label>Spoke team ID <input name="consumerTeamId" value={recipient.teamId} required maxlength="160" spellcheck="false" /></label>
+    <button type="submit" name="action" value="offer" class="button primary">Review a delegation</button>
+  </form>}
 </section>}
 
 <script>

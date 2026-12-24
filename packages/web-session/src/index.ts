@@ -1,10 +1,11 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { Pool, type PoolClient } from 'pg';
 
-import { opaqueCredential, type Authorization, type Credentials, type RecentEnvironment } from './protocol.ts';
+import { opaqueCredential, webHandoffSeconds, webSessionIdleSeconds, type Authorization, type Credentials, type RecentEnvironment } from './protocol.ts';
+import type { SessionSubject } from './runner-continuation.ts';
 export { opaqueCredential } from './protocol.ts';
 
-type StoredSession = Credentials & { recentEnvironments?: RecentEnvironment[] };
+type StoredSession = Credentials & { recentEnvironments?: RecentEnvironment[]; subject?: SessionSubject };
 const recentLimit = 4;
 const digest = (value: string) => createHash('sha256').update(value).digest('hex');
 const authorizationId = (state: string, browser: string) => digest(state + ':' + browser);
@@ -74,7 +75,8 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
     async beginAuthorization(state: string, browser: string, flow: Authorization, expiry: Date) {
       await pool.query(
         `DELETE FROM ${table} WHERE id_hash IN (SELECT id_hash FROM ${table}
-          WHERE expires_at <= now() ORDER BY expires_at LIMIT 100)`);
+          WHERE expires_at <= CASE WHEN kind = 'session' THEN now() - make_interval(secs => $1) ELSE now() END
+          ORDER BY expires_at LIMIT 100)`, [webHandoffSeconds]);
       await insert(authorizationId(state, browser), 'authorization', flow, expiry);
     },
     async takeAuthorization(state: string, browser: string): Promise<Authorization | undefined> {
@@ -83,17 +85,18 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
         `DELETE FROM ${table} WHERE id_hash = $1 AND kind = 'authorization' AND expires_at > now() RETURNING sealed`, [id]);
       return rows[0] ? open(id, 'authorization', rows[0].sealed) : undefined;
     },
-    async create(credentials: Credentials, expiry: Date, domainBinding?: string): Promise<string> {
+    async create(credentials: Credentials, expiry: Date, domainBinding?: string, subject?: SessionSubject): Promise<string> {
       const handle = opaqueCredential();
       const id = digest(handle);
+      const session: StoredSession = { ...credentials, ...(subject ? { subject } : {}) };
       if (domainBinding) {
         await pool.query(`WITH signed_in AS (
           INSERT INTO ${table} (id_hash, kind, expires_at, sealed) VALUES ($1, 'session', $2, $3)
         ) INSERT INTO ${signInTable} (binding) VALUES ($4)
           ON CONFLICT (singleton) DO UPDATE SET binding = EXCLUDED.binding`,
-        [id, expiry, seal(id, 'session', credentials), domainBinding]);
+        [id, expiry, seal(id, 'session', session), domainBinding]);
       } else {
-        await insert(id, 'session', credentials, expiry);
+        await insert(id, 'session', session, expiry);
       }
       return handle;
     },
@@ -110,16 +113,32 @@ export function createSessionStore({ connectionString, schema, key }: SessionSto
     active(handle: string, refresh: (previous: Credentials) => Promise<Credentials | undefined>) {
       return withActiveSession(handle, async (client, id, current) => {
         if (current.refreshAt > Date.now()) return current;
-        const { recentEnvironments, ...credentials } = current;
+        const { recentEnvironments, subject, ...credentials } = current;
         const renewed = await refresh(credentials);
         if (!renewed) {
           await client.query(`DELETE FROM ${table} WHERE id_hash = $1`, [id]);
           return;
         }
-        const updated = { ...renewed, ...(recentEnvironments && { recentEnvironments }) };
+        const updated = { ...renewed, ...(recentEnvironments && { recentEnvironments }), ...(subject && { subject }) };
         await updateSession(client, id, updated);
         return updated;
       });
+    },
+    async touch(handle: string, subject?: SessionSubject) {
+      return await withActiveSession(handle, async (client, id, current) => {
+        if (subject && !current.subject) await updateSession(client, id, { ...current, subject });
+        await client.query(
+          `UPDATE ${table} SET expires_at = GREATEST(expires_at, now() + make_interval(secs => $2))
+            WHERE id_hash = $1`, [id, webSessionIdleSeconds]);
+        return true;
+      }) ?? false;
+    },
+    async expiredSubject(handle: string) {
+      const id = digest(handle);
+      const { rows } = await pool.query<EncryptedRow>(
+        `SELECT sealed FROM ${table} WHERE id_hash = $1 AND kind = 'session' AND expires_at <= now()
+          AND expires_at > now() - make_interval(secs => $2)`, [id, webHandoffSeconds]);
+      if (rows[0]) return open<StoredSession>(id, 'session', rows[0].sealed).subject;
     },
     rememberEnvironment(handle: string, destination: RecentEnvironment) {
       return withActiveSession(handle, async (client, id, current) => {

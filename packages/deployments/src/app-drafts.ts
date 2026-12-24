@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { posix } from 'node:path';
 import { paginateById } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
+import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
 import type { Store } from '@platfolio/contracts';
 import { GithubComposePathSchema, GithubTaggedComposeSourceSchema, type GithubComposeRead, type GithubComposeFile } from '../../contracts/src/github-connection.ts';
 import { appDraftDefinitionDigest, composeRuntimeSource, hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
@@ -47,7 +48,18 @@ export function appSourcePin(compose: AppDraft['compose']): App['source'] {
 
 function inspectCompose(draft: NonNullable<AppDraft['compose']>): Definition {
   const { digest, repositorySource } = draft;
-  const inspected = inspectComposeSource(composeRuntimeSource(draft));
+  const source = composeRuntimeSource(draft);
+  const inspected = inspectComposeSource(source);
+  let dependencies: Definition['dependencies'];
+  if (!inspected.issues.some(({ code }) => code === 'compose-yaml')) {
+    try {
+      const declared = composeDependencies(source);
+      if (declared.length) dependencies = declared;
+    } catch {
+      inspected.issues.push({ path: 'x-platfolio.dependencies', code: 'compose-dependencies',
+        message: 'Review the deployment dependency declarations and their runtime inputs.' });
+    }
+  }
   const compose = sourceReference(draft);
   const defaults = draft.hostingDefaults;
   const hostingDefaults = defaults && { ...compose, filename: defaults.filename, digest: defaults.digest };
@@ -55,6 +67,7 @@ function inspectCompose(draft: NonNullable<AppDraft['compose']>): Definition {
     ...(draft.overrides?.length ? { overrides: draft.overrides.map(({ filename, digest }) => ({ ...compose, filename, digest })) } : {}),
     ...(draft.availableProfiles?.length ? { availableProfiles: draft.availableProfiles } : {}),
     ...(draft.profiles?.length ? { profiles: draft.profiles } : {}),
+    ...(dependencies ? { dependencies } : {}),
     services: inspected.services.slice(0, 100).map(({ pullPolicy: _policy, ...service }) => service), issues: projectedIssues(inspected.issues) };
 }
 

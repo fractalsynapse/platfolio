@@ -5,6 +5,32 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+## [0.13.18]
+
+- Use the same temporary-password flow for workspace owners and Keycloak administrators on Server and Railway. Open workspace and app destinations in new tabs.
+- Keep browser sessions active until seven days of inactivity. Resume approved workspace work through the existing session.
+- Let enabled Cordis integrations provide Marketplace catalogs. Signed catalog admission and the private catalog review remain staging features.
+
+- Show the hosting provider recorded in the reviewed app deployment when verification succeeds.
+
+- Let an authorized Server fleet with a compatible runner pull verified private app image digests directly from the originating spoke registry.
+
+- Review matched product contract changes in the staging PR without a separate sign-off.
+
+- Preserve the reviewed image digest when preparing a Compose deployment for the Server fleet.
+
+- Bind a workspace-only running service through reviewed Cordis deployment dependencies, including repository-scoped TreeDX credentials.
+- Build an isolated Railway staging rehearsal candidate from an explicitly marked staging merge.
+
+- Allow a workspace-only offer for a running Compose app when the provider verifies the exact reviewed images.
+
+- Review a fleet delegation from the hub’s Fleet access page and copy the recipient IDs on the spoke.
+- Replace an existing app’s Compose source with an uploaded file while keeping its environment.
+
+- Keep Vault running through Server workspace updates and rollbacks that retain its pinned image.
+
+- Connect Railway on a spoke by checking a workspace token and confirming the provider’s workspace name. Keep the verified workspace pinned through replacements.
+
 - Verify Server workspace owner setup through its enrolled runner on private networks.
 
 ### Added — Server workspace addresses and owner setup
@@ -56,6 +82,8 @@ upgrade on an older Xeon CPU model in a disposable VM before publishing.
 
 Cold workspace launches use quiet image pulls. The runner CLI shows the deployment
 phase, first blocker, and affected operation without exposing provider output.
+
+## [0.13.14]
 
 ### Fixed — First-time floating gateway recovery
 

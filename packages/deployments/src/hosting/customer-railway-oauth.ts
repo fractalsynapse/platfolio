@@ -21,7 +21,8 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     ? customerRailwayWorkspaceTokens(workspaceId, { ...bao, decryptHandoff: bao.decryptHandoff }, request) : undefined;
   const providerScope = projectId ? 'project:admin' : 'workspace:admin';
   const scope = 'openid email profile ' + providerScope + ' offline_access';
-  const forProvider = (access: string): CustomerRailwayGrant => ({ token: access, workspaceId, ...(projectId ? { projectId } : {}) });
+  const forProvider = (access: string, workspace = workspaceId): CustomerRailwayGrant =>
+    ({ token: access, workspaceId: workspace, ...(projectId ? { projectId } : {}) });
   const redirect = new URL(callback);
   const localConfiguredClient = clientId && redirect.protocol === 'http:' && redirect.hostname === '127.0.0.1';
   if ((redirect.protocol !== 'https:' && !localConfiguredClient) || redirect.hostname.includes('*') ||
@@ -158,7 +159,7 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
     if (!grant || 'disconnectedBy' in grant) throw new Error('Connect Railway before launching');
     if ('kind' in grant) {
       if (await workspaceTokens?.readAccess(version, grant) !== 'connected') throw new Error('Check the workspace token in Connections.');
-      return forProvider(grant.token);
+      return forProvider(grant.token, grant.workspaceId);
     }
     if (grant.expires > Date.now() + 10 * 60_000) {
       if (projectId) await verifyProjectAccess(grant.access, projectId);
@@ -215,16 +216,15 @@ export function customerRailwayOAuth({ clientId, callback, workspaceId, projectI
 
   async function disconnectTarget() {
     const { grant, version } = await bao.readGrant();
-    if (grant && !('disconnectedBy' in grant)) return { revision: version, resource: projectId ?? workspaceId };
+    if (grant && !('disconnectedBy' in grant)) return { revision: version, resource: projectId ?? ('kind' in grant ? grant.workspaceId : workspaceId) };
   }
 
   async function disconnect(revision: number, resource: string, planId: string) {
-    if (resource !== (projectId ?? workspaceId)) return 'stale';
     try {
       const { grant, version } = await bao.readGrant();
       if (!grant) return 'stale';
       if ('disconnectedBy' in grant) return grant.disconnectedBy === planId ? 'revoked' : 'stale';
-      if (version !== revision) return 'stale';
+      if (version !== revision || resource !== (projectId ?? ('kind' in grant ? grant.workspaceId : workspaceId))) return 'stale';
       if ('kind' in grant) {
         if (!workspaceTokens || !await workspaceTokens.rejected(grant.token) ||
             grant.retiringToken && !await workspaceTokens.rejected(grant.retiringToken)) return 'revoke_in_railway';

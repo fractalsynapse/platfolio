@@ -478,7 +478,7 @@ test('Compose drafts and independent hosting settings survive restart and share 
   const { deploymentId: reportedDeployment, ...processingScope } = await verifySharedServiceDeployment({
     client, mcp, owner: auth('draft-owner'), outside: auth('outside-team'),
     teamId, release: shared.receipt, worker: sharedWorker });
-  await verifyServiceDrafts(client(), processingScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
+  await verifyServiceDrafts(client(), processingScope, inboxScope, auth, mcp, (catalog) => { sharedServiceCatalog = catalog; }, publicationRequests);
   const reports = workerProcessing(running!.ctx.store, env.PLATFOLIO_INSTALLATION_ID, teamId, workerKey);
   const otherSpokeReports = workerProcessing(running!.ctx.store, 'different-spoke-fixture', teamId, workerKey);
   const reportWrites = sharedWorker.provider.writtenVariables.filter(({ name }) =>

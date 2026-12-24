@@ -12,10 +12,14 @@ import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } fro
 import { connectBundledPostgres } from './bundled-postgres.ts';
 import { maintainerHosting } from './maintainer-hosting.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
+import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
+import { applyDeploymentDependencies, type DependencyCapabilities } from './deployment-dependencies.ts';
+import type { DependencyPlacementDraft } from '../../contracts/src/deployment-dependency-placement.ts';
 
 type Issue = components['schemas']['Issue'];
 type DatabasePreview = components['schemas']['HostingManagedDatabase'];
-type Compilation = { issues: Issue[]; plan?: InfraPlan; managedDatabases?: DatabasePreview[] };
+type Compilation = { issues: Issue[]; plan?: InfraPlan; managedDatabases?: DatabasePreview[]; dependencyChanges?: string[];
+  dependencyPlacements?: DependencyPlacementDraft[] };
 type Mapping = AppEnvironmentDraft['mappings']['services'][number];
 type ManifestService = Manifest['spec']['services'][string];
 type HostOptions = NonNullable<Parameters<typeof parseCompose>[1]>;
@@ -134,7 +138,8 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
   }
 }
 
-export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDraft, release: ReturnType<typeof acquiredDeployment>, provider?: string): Compilation {
+export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDraft, release: ReturnType<typeof acquiredDeployment>, provider?: string,
+  capabilities?: DependencyCapabilities): Compilation {
   if (!release || !app.acquisition || app.teamId !== environment.teamId || app.id !== environment.appId ||
     app.acquisition.recipeDigest !== release.definition.definitionDigest ||
     app.acquisition.releaseId !== release.definition.releaseId || environment.mappings.definitionDigest !== app.acquisition.recipeDigest) {
@@ -181,7 +186,9 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
       service.environmentValues = { ...service.environmentValues, [name]: { ...service.environmentValues?.[name], [variable]: value } };
     }
   }
-  return providerPlan(manifest, app, environment, provider, release.inventory);
+  const dependencies = applyDeploymentDependencies(manifest, environment.mappings, release.definition.dependencies ?? [], capabilities, provider);
+  const compiled = providerPlan(manifest, app, environment, provider, release.inventory);
+  return { ...compiled, issues: [...dependencies.issues, ...compiled.issues], dependencyChanges: dependencies.changes, dependencyPlacements: dependencies.placements };
 }
 
 function configuredValues(environment: AppEnvironmentDraft) {
@@ -233,7 +240,8 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
   }
 }
 
-export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false, provider?: string): Compilation {
+export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDraft, sourceImages?: HostOptions['resolveArtifact'], prepared = false, provider?: string,
+  capabilities?: DependencyCapabilities): Compilation {
   const { compose } = app;
   const { name } = environment;
   if (!compose || environment.appId !== app.id || environment.teamId !== app.teamId ||
@@ -247,6 +255,9 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   const transformed = composeHostMounts(composeRuntimeSource(compose), environment.mappings.services);
   if (transformed.issues.length) return { issues: transformed.issues.map(({ path, message }) => issue(message, path)) };
   const source = transformed.text;
+  let declared: ReturnType<typeof composeDependencies>;
+  try { declared = composeDependencies(source); }
+  catch { return { issues: [issue('Review the deployment dependency declarations and their runtime inputs.', 'dependencies')] }; }
   const inspected = inspectComposeSource(source);
   const effective = withDiscoveredInputs(environment, app, inspected.missingInputs);
   const { mappings } = effective;
@@ -341,6 +352,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
       ...(managedDatabases ? { managedDatabases } : {}) };
   }
   const { manifest } = parsed;
+  const dependencies = applyDeploymentDependencies(manifest, mappings, declared, capabilities, provider);
   const values = configuredValues(effective);
   const defaults = maintainerHosting(app, name);
   for (const [serviceName, service] of Object.entries(manifest.spec.services)) {
@@ -361,6 +373,7 @@ export function compileHostingPlan(app: AppDraft, environment: AppEnvironmentDra
   connectBundledPostgres(manifest.spec.services, selected, inspected);
   issues.push(...validateManifest(manifest).filter(({ code }) => code !== 'kind-web-unreachable' || !publicService)
     .map(({ path }) => issue('Check this setting before deployment.', path, 'unsupported_capability')));
-  if (issues.length) return { issues: issues.slice(0, 100) };
-  return providerPlan(manifest, app, environment, provider);
+  if (issues.length) return { issues: [...dependencies.issues, ...issues].slice(0, 100), dependencyChanges: dependencies.changes };
+  const compiled = providerPlan(manifest, app, environment, provider);
+  return { ...compiled, issues: [...dependencies.issues, ...compiled.issues], dependencyChanges: dependencies.changes, dependencyPlacements: dependencies.placements };
 }

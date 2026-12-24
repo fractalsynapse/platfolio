@@ -61,9 +61,13 @@ final class InstallationAdministrator {
         }
         var master = session.realms().getRealmByName(Config.getAdminRealm());
         var marker = master == null ? null : master.getAttribute(INITIAL_ADMIN);
-        if (marker == null) return status(404);
+        if (master == null) return status(404);
         session.getContext().setRealm(master);
         try {
+            if (marker == null) {
+                return session.users().getUserByUsername(master, NAME) == null ? status(404)
+                    : Response.status(404).entity(Map.of("managed", false)).header("Cache-Control", "no-store").build();
+            }
             var admin = session.users().getUserById(master, marker);
             var role = master.getRole(AdminRoles.ADMIN);
             var active = admin != null && role != null && admin.hasRole(role) && isTemporary(admin, verifier);

@@ -3,6 +3,7 @@ import { parse as parseYaml } from 'yaml';
 import { parseCompose, parseComposeDeploymentConfiguration } from './compose.ts';
 import { parseInventory, validateInventory } from './inventory.ts';
 import { looksLikeCredential, validateManifest } from './validate.ts';
+import { composeDependencies } from './deployment-dependencies.ts';
 
 function hasCredentialLiteral(value: unknown): boolean {
   const variableReference = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
@@ -39,9 +40,19 @@ export function marketplaceBundleManifest(
     resolveArtifact: releaseImage, resolvePreparedImage: releaseImage,
   } : {});
   const inventory = parseInventory(recipe.inventory);
+  const dependencies = composeDependencies(recipe.compose);
+  if (dependencies.length && !portable) throw new Error('Dependency mappings require a reviewed portable release.');
   // In the portable source these are Compose substitutions. Provider plans take the
   // corresponding values from the buyer's runtime configuration and Vault.
   if (portable && parsed.manifest) {
+    for (const { service, input } of dependencies.flatMap(dependency => dependency.inputs)) {
+      const runtime = parsed.manifest.spec.services[service];
+      if (!runtime || runtime.env[input] !== '${' + input + '}' || inventory.entries.some(entry =>
+        entry.name === input && (!entry.service || entry.service === service))) {
+        throw new Error('Place each dependency input exclusively through its reviewed capability.');
+      }
+      delete runtime.env[input];
+    }
     for (const service of Object.values(parsed.manifest.spec.services)) {
       if (service.bundledPostgres && service.env.DATABASE_URL === '${DATABASE_URL}') delete service.env.DATABASE_URL;
     }
@@ -72,5 +83,5 @@ export function marketplaceBundleManifest(
   if (recovery && (!probe?.public || recovery.previousSchema === recovery.schema)) {
     throw new Error('Declare a public recovery probe service and a distinct predecessor schema.');
   }
-  return { manifest: parsed.manifest, inventory: inventory.entries };
+  return { manifest: parsed.manifest, inventory: inventory.entries, dependencies };
 }

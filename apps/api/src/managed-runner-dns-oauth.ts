@@ -2,7 +2,6 @@ import { currentIngressBinding } from '../../../integrations/server/src/fleet/wo
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { ManagedServerRunners } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
 import type { serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { missing, stamp, stale } from '../../../integrations/server/src/fleet/server-runner-state.ts';
@@ -77,7 +76,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
   dnsChoices: (scope: Model['ServerRunnerIssuerScope']) => Promise<Model['ServerRunnerDnsChoice'][]>, clock = Date.now) {
   const active = new Map<string, Attempt>();
   const returns = new Map<string, Attempt>();
-  const denied = { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to authorize runner DNS.' } as const;
+  const denied = { status: 403, reason: 'Open this action in the Platfolio workspace.' } as const;
   const available = async (target: Target) => runnerTlsPreferenceAvailable(
     await dnsChoices(target.scope), target.scope.installationRole, target.tls,
   );
@@ -142,7 +141,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
 
   const start = bindProtectedOperation(contract, context, 'beginServerRunnerDnsAuthorization', async ({ path, body, headers, operator }) => {
     const browser = session(operator);
-    if (!browser || !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return denied;
+    if (!browser) return denied;
     const address = { teamId: String(path.teamId), rolloutId: String(path.rolloutId), targetId: String(path.targetId) };
     if (!await owned(address, operator)) return missing;
     const input = body as Start;
@@ -247,7 +246,7 @@ export function managedRunnerDnsOAuth(contract: ProductContract, context: Kernel
   });
 
   const cancel = bindProtectedOperation(contract, context, 'cancelServerRunnerDnsAuthorization', async ({ path, body, operator }) => {
-    if (!session(operator) || !bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return denied;
+    if (!session(operator)) return denied;
     const address = { teamId: String(path.teamId), rolloutId: String(path.rolloutId), targetId: String(path.targetId) };
     if (!await owned(address, operator)) return missing;
     const expected = (body as { expectedAttemptId: string }).expectedAttemptId;

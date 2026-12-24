@@ -3,7 +3,6 @@ import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { runnerJobState, runnerWorkspace, revokeRunner, type RunnerWork } from '../../../integrations/server/src/fleet/server-runner-jobs.ts';
 import { missing, presentRunner, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
@@ -77,7 +76,6 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       const result = page(entries, query, ['server-runner-registrations', hubId, team, person]);
       return { status: 200, body: { ...result, items: result.items.map(({ id: _id, ...registration }) => registration) } };
     }
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) return { status: 403, code: 'verification_required', reason: 'Confirm your hub sign-in before recording this decision.' };
     if (name === 'decideServerRunnerRegistration') {
       return state.decide(team, runnerId, person, body as Model['ServerRunnerRegistrationDecision'], headers.get('Idempotency-Key')!);
     }
@@ -98,7 +96,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
       return { status: 200, body: runner } as const;
     }) ?? missing;
   }));
-  function spoke(work: RunnerWork, latest: RunnerWork, ledger: Awaited<ReturnType<typeof state.read>>, isOwner: boolean, setup?: Model['ServerSpokePlacement']['ownerSetup']): Model['Spoke'] {
+  function spoke(work: RunnerWork, latest: RunnerWork, ledger: Awaited<ReturnType<typeof state.read>>, isOwner: boolean, setup?: Pick<Model['ServerSpokePlacement'], 'ownerSetup' | 'credentialAccess'>): Model['Spoke'] {
     const live = runnerJobState(latest, clock());
     const placement: Model['ServerSpokePlacement'] = { ...work.intent.reviewed.placement };
     const { origins, installer } = work.intent.reviewed;
@@ -116,7 +114,7 @@ export function bindServerRunners(contract: ProductContract, context: KernelCont
         ...(ingress.dnsRecord ? { dnsRecord: ingress.dnsRecord } : {}),
       } : { state: 'unavailable' };
     }
-    if (setup) placement.ownerSetup = setup;
+    if (setup) Object.assign(placement, setup);
     const recovery = isOwner ? work.report?.recoveryPoint : undefined;
     if (recovery) placement.rollbackRecoveryPointId = recovery.id;
     const releaseLink = recovery && new URL('/dashboard/operations/' + work.intent.id, site);

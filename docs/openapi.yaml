@@ -1,8 +1,8 @@
-# Draft for exact maintainer review. The approved staging contract remains authoritative.
+# Versioned product contract. Repository review follows the policy in sitemap.yaml.
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.54
+  version: 0.1.62
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -18,14 +18,35 @@ x-design:
   governanceRef: sitemap.yaml#/governance
   sitemap: sitemap.yaml
   mcp: mcp.yaml
+  platformRecipeExtensions:
+    x-platfolio.dependencies:
+      type: array
+      maxItems: 32
+      description: Optional dependency requirements in the exact portable Compose text covered by the recipe digest.
+        Dependency-backed inventory entries match declared consumer mappings. Publication carries no selected provider,
+        runtime output, credential or private connection.
+      items: { $ref: "#/components/schemas/AppDependency" }
   stagingIntegrationCandidates:
     policy: >-
       The staging hub must have an explicit deployment policy for the source workflow and artifact origin,
-      allowed packages, installation and target teams. Candidates are private to their bound staging hub team
-      and its eligible fleet. Staging qualification is derived from trusted configuration and verified evidence.
+      allowed packages, installation and target teams. Candidates are private to their bound staging hub team.
+      Native candidates may also target an eligible fleet. Staging qualification is derived from trusted configuration and verified evidence.
       Request fields, hostnames, prerelease versions and Git ref names alone confer no eligibility. Production,
       spokes and public catalogs do not admit, list, fetch, or execute candidates. A rehearsal spoke may be a
       workload on the staging fleet. It does not acquire the candidate integration.
+    delivery: >-
+      An installation may configure automatic delivery for one bounded rehearsal lane. The protected CI
+      workflow produces evidence. The staging reconciler starts it only after the exact configured workflow
+      run concludes successfully and signed artifacts verify. Target team, fleet, rehearsal spoke, allowed
+      capabilities and verification policy resolve from installation configuration. A stale
+      build or changed target state pauses delivery. Publish readback and the first actionable blocker
+      to authorized operators. This lane grants no authority over a production install or a public release.
+    catalogPreview: >-
+      An interactive reviewer may upload a signed catalog receipt and its exact package to the existing candidate
+      queue. Successful review permits team-scoped activation through Cordis. Catalog preview routes under
+      /staging/marketplace/catalogs/{catalogId} require staging team membership or a separate rehearsal key.
+      Publisher operations still enforce the catalog provider's own authorization. Public browsing and MCP
+      continue to use only installed public catalog releases.
     evidence: design/30-integration-journeys.md#staging-integration-candidates-proposal
   transport: One platform API policy surface across web, direct clients, product MCP, internal worker and
     future mobile. Native provider endpoints are used where interoperability requires it.
@@ -54,7 +75,11 @@ x-design:
       privileged Server artifacts. Sandbox activation confers no product contribution or native execution authority.
   webSession: The first-party web adapter holds the installation-local session. It validates browser intent
     and delegates the actual user's authority for allowlisted operations. Product REST authorization remains
-    bearer-based. Interactive and step-up authority cannot be constructed from an agent grant or key.
+    bearer-based. Active interactive authority cannot be constructed from an agent grant or key. The browser
+    session expires after seven days of operator inactivity. Verified interactive activity renews the deadline.
+    Polling and background work do not extend it. Across the first-party browser flows an active, valid
+    session suffices for explicit submission, approval, recovery and scoped temporary credential reveal.
+    Password entry is for a new session after expiry or loss of issuer authority, and password change.
   runnerActionContinuation:
     requester: Current interactive owner of the addressed runner scope, after an explicit browser submission.
     operations: [ prepareSharedServerFleetInstaller, prepareServerRunnerDiscoveryInstallers, prepareServerRunnerInstallers,
@@ -62,19 +87,19 @@ x-design:
       revokeServerRunner, revokeServerRunnerProfileBinding, setServerRunnerTlsPolicy, setServerRunnerTlsOverride,
       beginServerRunnerDnsAuthorization, cancelServerRunnerDnsAuthorization, approvePlan, applyPlan ]
     scope: >-
-      Use only allowlisted Server runner actions that already require fresh sign-in and the existing browser callback.
+      When a session expires, use only the listed Server actions and the existing browser callback.
       Generic plan operations qualify only for a reviewed Server runner plan and the exact submitted action. A combined
       approval and apply may resume both only when the original control explicitly submitted both for the same plan.
       Keep any separate approval, apply action or provider consent separate.
     handoff: >-
-      On verification_required, before any mutation, save the typed normalized action and idempotency key in the
+      If an operator session expires before mutation, save the typed normalized action and idempotency key in the
       protected installation-local sign-in handoff. Bind it to the original browser, issuer and owner identity,
       installation, team, same-origin route, resource, and applicable revision, digest or enrollment generation.
-      Use the existing 15-minute handoff lifetime and existing fresh sign-in policy. Keep action data and credentials
+      Use the existing 15-minute action handoff lifetime. Keep action data and credentials
       out of URLs, browser storage and logs. Consume OAuth codes at their verified callbacks. Browser navigation and
       a generic public continuation cannot authorize a runner action.
     resume: >-
-      Verify the issuer and PKCE state, the same browser and owner, current authority, fresh authentication and exact
+      Verify the issuer and PKCE state, the same browser and owner, the restored session authority and exact
       reviewed state before resuming once. Consume the handoff atomically and reuse the saved idempotency key.
       Complete a download in the new authorized browser session or follow the verified provider consent handoff.
       Return to the exact scoped view with the outcome. On stale evidence, cancellation, expiry or account mismatch,
@@ -2010,7 +2035,7 @@ paths:
       operationId: revokeServerRunner
       summary: Revoke a team’s Server runner binding
       description: >-
-        Require fresh interactive owner step-up and the reviewed binding revision. In one durable change fence new
+        Require a valid interactive owner session and the reviewed binding revision. In one durable change fence new
         claims and outstanding leases, retain the identity and placement audit, and mark started work with
         unconfirmed outcomes uncertain. Running services and volumes stay on the host. Authorization of a
         replacement requires its own setup and review.
@@ -2122,7 +2147,7 @@ paths:
       operationId: decideServerRunnerRegistration
       summary: Approve or reject a runner registration
       description: >-
-        Require fresh first-party owner step-up and the exact unmodified pending review digest. Approval requires
+        Require a valid first-party owner session and the exact unmodified pending review digest. Approval requires
         matching the full public-key fingerprint supplied from the terminal. In one durable transaction fix the
         approved team and key and create an inventory binding in checking state. Rejection requires a reason,
         closes the request and grants no work authority.
@@ -2172,7 +2197,7 @@ paths:
         admitted installer and private HTTPS origins before saving the plan. Require matching packageEvidenceDigest
         for custom installers. Launch may allocate only a new local Compose placement. Update and rollback bind the
         original runner and placement, expected installed release and candidate. Rollback also binds the compatible
-        verified recovery point. Set human_step_up approval. The digest binds the complete Server review. The
+        verified recovery point. Set human approval. The digest binds the complete Server review. The
         shared applyPlan checks interactive team-owner authority and the reviewed state again before queuing work.
       tags: [ Server runners ]
       x-installation: hub
@@ -2433,9 +2458,9 @@ paths:
       operationId: revealSpokeBootstrap
       summary: Reveal the new owner bootstrap secret once in the first-party browser
       tags: [ Spokes ]
-      description: Only an authorized eligible hub owner with fresh proof may read the bootstrap material. Refuse
+      description: Only an authorized eligible hub owner with a valid interactive session may read the bootstrap material. Refuse
         after redemption or retirement. This is a secret-bearing one-time handoff, with no generic read or
-        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup.
+        MCP binding. Server-hosted placements use beginServerSpokeOwnerSetup with credentialPurpose owner.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -2470,11 +2495,13 @@ paths:
   /teams/{teamId}/spokes/{spokeId}/server-owner-setup:
     post:
       operationId: beginServerSpokeOwnerSetup
-      summary: Authorize the original hub owner to set up the private Server-hosted workspace
+      summary: Authorize first sign-in credential access at the private Server-hosted workspace
       description: >-
-        Require recent interactive hub sign-in and the original verified launch owner, a verified current
-        placement, and a signed observation from its owning runner confirming that its initial credential
-        is active. Require the current runner binding, verified exact placement, and evidence received within
+        Require a valid interactive hub session and the original verified launch owner, a verified current
+        placement, and a signed observation from its owning runner confirming that the requested account's
+        managed credential can be revealed on the local Site. Bind credentialPurpose into the signed ticket and
+        idempotency reservation. Omission supports the existing direct owner-setup handshake for older pinned
+        spokes. Require the current runner binding, verified exact placement, and evidence received within
         90 seconds of both its observation and issuance. Do not connect to private workspace addresses from
         the hub. Bind this one-use ticket to a browser verifier challenge, the verified Site and API origins, the installation,
         the reviewed owner fingerprint, the exact placement and binding revision, and the private issuer.
@@ -2499,9 +2526,10 @@ paths:
               required: [ browserChallenge ]
               properties:
                 browserChallenge: { $ref: "#/components/schemas/Digest" }
+                credentialPurpose: { $ref: "#/components/schemas/SpokeBootstrapPurpose" }
       responses:
         "200":
-          description: A single-use ticket for opening private owner setup by POST
+          description: A single-use ticket for opening the selected local first sign-in handoff by POST
           headers:
             Cache-Control: { schema: { const: no-store } }
           content:
@@ -2529,10 +2557,11 @@ paths:
       description: >-
         Accept a same-origin request from the private Site and verify the ticket against the hub issuer
         trusted by the reviewed Server placement. Verify its one-use ID, browser verifier, owner entitlement,
-        expiry, current placement and exact audience. Require the bootstrap credential to remain active.
-        Redeem atomically into an expiring, private-site setup session able only to set the initial local
-        password. Local verification and password change retire the bootstrap credential. Preserve any
-        current owner password. Never issue a normal session for a hub identity through this exchange.
+        expiry, current placement, credential purpose and exact audience. Require the selected bootstrap
+        credential to remain active. Redeem atomically into an expiring private-site browser session. A
+        purpose-bound session can disclose only the selected temporary credential. Older purpose-less sessions
+        can only set the initial local owner password through their existing flow. Preserve current passwords.
+        Never issue a normal session for a hub identity through this exchange.
       tags: [ Spokes ]
       x-installation: spoke
       security: []
@@ -2556,16 +2585,47 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /setup/server-owner/credential:
+    post:
+      operationId: revealLocalServerSpokeBootstrap
+      summary: Reveal the selected account's temporary credential on the private Site
+      description: >-
+        First-party Site session only. Require an unexpired, purpose-bound, current-placement browser
+        session from exchangeServerSpokeOwnerSetup and an exact private Site origin. Recheck the
+        selected account's current local Keycloak bootstrap state and its managed verifier immediately before
+        revealing the matching temporary credential. Retain a bounded same-browser retry window for
+        lost responses. Reject retired, unavailable, unmanaged, expired, and wrong-purpose grants.
+        Use the verified Site or Identity origin for sign-in. Return no secret to the hub, runner
+        observations, agents, or generic product APIs. Never regenerate or overwrite an existing password.
+      tags: [ Spokes ]
+      x-installation: spoke
+      security: []
+      x-policy: { actor: public, scope: installation, capability: spokes:write, effect: handoff }
+      responses:
+        "200":
+          description: The credential for the single account bound to the local setup session
+          headers:
+            Cache-Control: { schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/BootstrapCredential"
+                  - $ref: "#/components/schemas/IdentityAdminBootstrap"
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/spokes/{spokeId}/identity-admin/first-sign-in:
     post:
       operationId: revealSpokeIdentityAdmin
       summary: Reveal the spoke Identity administrator bootstrap in the owner browser
       tags: [ Spokes ]
-      description: The original verified workspace owner must confirm their hub sign-in and return in the same
-        browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind
+      description: Require the original verified workspace owner and their valid interactive hub session in the same browser. Reveal only while this installation's managed Keycloak admin bootstrap remains active. Bind
         disclosure to the browser, never rotate or disclose an existing administrator's credentials, and refuse
         after the first password change. The console URL uses the verified active Identity origin. Server-hosted
-        placements use local Identity setup. No MCP binding.
+        placements use beginServerSpokeOwnerSetup with credentialPurpose identity_admin. No MCP binding.
       x-installation: hub
       security:
         - InteractiveOperator: []
@@ -3070,7 +3130,7 @@ paths:
     post:
       operationId: approveMarketplacePairing
       summary: Approve marketplace access for the reviewed spoke and team
-      description: Requires recent interactive authentication, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
+      description: Requires a valid interactive session, a verified email, and current team ownership. Only the exact unexpired review can be approved once.
       tags: [ Private setup ]
       x-installation: hub
       security: [{ InteractiveOperator: [] }]
@@ -3607,7 +3667,7 @@ paths:
       summary: Read spoke-wide integration defaults
       tags:
         - Integrations
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy:
@@ -3653,7 +3713,7 @@ paths:
         Delegated activation requires release compatibility at the fleet and changes no native host packages.
       tags:
         - Integrations
-      x-installation: spoke
+      x-installation: both
       security:
         - Operator: []
       x-policy:
@@ -4266,10 +4326,11 @@ paths:
     put:
       operationId: setRailwayWorkspaceToken
       summary: Verify and save a Railway workspace token in the spoke Vault
-      description: Only the private workspace owner can submit a browser-sealed token for the selected Railway
-        workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies
+      description: Existing explicit-ID flow for compatible browser callers. Only the private workspace owner can
+        submit a browser-sealed token for the selected Railway workspace. Bind the envelope to this installation, team, workspace and request. The local worker verifies
         that the credential is workspace-scoped and authorizes the exact workspace before replacing an existing
-        credential. A failed verification preserves the previous connection. No token is returned.
+        credential. Reject a workspace ID different from the existing verified pin. A failed verification preserves
+        the previous connection. No token is returned.
       tags: [ Connections ]
       x-installation: spoke
       security:
@@ -4292,6 +4353,102 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Connection" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/railway/workspace-token/reviews:
+    post:
+      operationId: prepareRailwayWorkspaceTokenReview
+      summary: Identify the Railway workspace granted by a token
+      description: The active Railway adapter in the local installation worker opens the browser-sealed token
+        and verifies workspace-token authority and exactly one Railway workspace. Verify the exact provider ID
+        by reading that workspace, and use its provider-returned display name. Reject account and project
+        environment tokens, missing or ambiguous scope, and any candidate for a different pinned workspace ID.
+        Prepare a five-minute review bound to the installation, team, owner, browser session, action,
+        candidate credential, verified ID and name, connection revision and active adapter release.
+        Check Vault availability before issuing the review. Retain the candidate only in the local worker
+        until the review is consumed, canceled or expires. Preparation leaves the active connection untouched.
+        Keep the credential and encrypted envelope out of the hub, responses, URLs, logs and audit records.
+        Return secret_unverified for rejected token credentials or unverifiable scope and receipt_scope_mismatch
+        for a verified token whose workspace differs from the pinned ID. Show only the existing authorized workspace
+        name in replacement errors. Use provider_unavailable for transport failures.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: connect:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReviewInput" }
+      responses:
+        "201":
+          description: Workspace name and scope ready for the initiating browser to confirm.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReview" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision:
+    post:
+      operationId: decideRailwayWorkspaceTokenReview
+      summary: Confirm or cancel the verified Railway workspace
+      description: Require the initiating owner and browser session, a fresh single-use review, and its exact
+        digest. Use the existing owner session policy. Confirmation rechecks the reviewed scope and workspace
+        name with Railway and promotes the candidate in the local Vault subject to the reviewed connection
+        revision and active adapter release.
+        Keep an existing verified workspace ID pinned even if Railway renames it. Preserve the current
+        connection when verification or promotion fails. Return precondition_failed for a stale, expired or lost
+        review and ask the owner to check the token again.
+        Reconcile an uncertain response against the verified connection before offering another replacement.
+        Cancel discards the candidate. Retry a completed decision with the same intent and idempotency key
+        without promoting a second time. Resume the existing authorized browser continuation after confirmation.
+      tags: [ Connections ]
+      x-installation: spoke
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: connect:write, effect: handoff }
+      parameters:
+        - { name: teamId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { name: reviewId, in: path, required: true, schema: { $ref: "#/components/schemas/Id" } }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/RailwayWorkspaceTokenReviewDecision" }
+      responses:
+        "200":
+          description: Verified connection summary after confirmation.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Connection" }
+        "204":
+          description: Review canceled and candidate discarded.
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -5123,8 +5280,12 @@ paths:
     put:
       operationId: setHostingMappings
       summary: Save separate hosting mappings for one app environment
-      description: Save draft mappings against the exact Compose digest and revision. Resolve scoped connections
-        and validate each service and named input. This operation does not deploy, change Compose, or deliver credentials.
+      description: Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each
+        service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a
+        recipe declaring shared OIDC, omitting an explicit
+        OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an
+        approved service request for this consumer environment. Reviewed execution rechecks the approval and provider
+        deployment before provisioning or delivering credentials.
       tags: [ Apps ]
       x-installation: spoke
       security:
@@ -5547,6 +5708,10 @@ paths:
         A reviewed Server hosting change resolves the current shared fleet grant for the exact spoke team, app
         and environment. Use the fleet executor on apply. Accept SSH-backed deployments only for existing-state
         readback, reconciliation and reviewed adoption during transition.
+        For a private spoke registry image, confirm the exact repository and digest in the spoke's retained
+        inventory and select eligible runners that support the app execution profile. Show the exact pins
+        or a sanitized first blocker. Preview issues no pull credential. A completed apply includes verified
+        image and route readback from the authorized placement.
       tags: [ Deployments ]
       description: Resolve effective provider, original Compose or release pin, public exposure, inputs, and
         dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged
@@ -6166,6 +6331,8 @@ paths:
     post:
       operationId: requestBinding
       summary: Request access to a specific service and contract version
+      description: Eligible workspace offers for running services on the same spoke use a local request and owner
+        decision. The spoke records the exact publication, contract and consumer environment.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -6212,6 +6379,9 @@ paths:
     post:
       operationId: decideBindingRequest
       summary: Approve or decline the named consumer request
+      description: When approving a same-spoke dependency request, the spoke checks the current publication and
+        verified provider deployment. The decision authorizes provisioning for the named consumer environment
+        during reviewed deployment.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -6685,7 +6855,7 @@ paths:
       operationId: setServerRunnerTlsPolicy
       summary: Save the team TLS default
       description: >-
-        Require interactive owner step-up and the current revision. Resolve the exact binding, DNS zone and
+        Require a valid interactive owner session and the current revision. Resolve the exact binding, DNS zone and
         approved package. A change affects subsequent rollout reviews. Existing hosts retain the last applied
         policy until a reviewed rollout succeeds.
       tags: [ Server runners ]
@@ -6748,7 +6918,7 @@ paths:
       operationId: setServerRunnerTlsOverride
       summary: Save or clear a runner TLS override
       description: >-
-        Require interactive owner step-up. Compare this override revision and the runner binding revision. A clear
+        Require a valid interactive owner session. Compare this override revision and the runner binding revision. A clear
         resumes inheritance in the next review. Commit no DNS, timer or listener changes until an exact rollout
         applies.
       tags: [ Server runners ]
@@ -6785,7 +6955,7 @@ paths:
       operationId: revokeServerRunnerProfileBinding
       summary: Revoke a managed runner at its issuing installation
       description: >-
-        Require fresh interactive team-owner step-up and the exact binding revision. Atomically fence new
+        Require a valid interactive team-owner session and the exact binding revision. Atomically fence new
         setup, placement and job claims, revoke unused downloads and outstanding leases for this binding, and retain
         placement and authorization evidence. Reconcile started work on its original placement. The runner
         disables managed DNS writes after observing revocation. Preserve existing services and certificates.
@@ -6859,10 +7029,9 @@ paths:
       summary: Prepare a private zero-argument fleet installer
       description: >-
         Require interactive fleet owner authority and an active browser session. Reuse the current enrollment grant for
-        the exact admitted native distribution without requiring fresh sign-in or extending its seven-day deadline.
-        Creating a grant when none is current, replacing an active grant, and bootstrapping an exact updater require
-        fresh interactive owner sign-in. Check freshness against current grant state before mutation and return
-        verification_required when the submitted action needs confirmation. Bind any new grant to the owning installation,
+        the exact admitted native distribution without extending its seven-day deadline. Creating or replacing a grant
+        and bootstrapping an exact updater require explicit owner action in the active browser session. Check
+        current grant state before mutation. Bind any new grant to the owning installation,
         team, fleet, and exact admitted native distribution. A deliberate replacement from Fleet access fences the
         expected enrollment generation and invalidates previously downloaded enrollment grants and uncommitted
         challenges. Preserve submitted registrations, local runner identity,
@@ -7272,6 +7441,8 @@ paths:
         Replays return the same operation. Resolve the reviewed plan and resource eligibility before opening a round.
         Offer creation carries the signed local apply receipt and the exact reviewed placement and recipe. Verify the
         receipt using the accepted consumer installation key. Intersect reviewed candidates with current owner eligibility.
+        For a negotiated app execution profile, bind the exact fleet and consumer integration bundle digests to the placement.
+        Verify both releases and the observed runner support for that profile before accepting a private-image lease.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -7533,7 +7704,7 @@ paths:
   /bridge/extensions/server/fleets/{fleetId}/runners/{runnerId}/inputs:
     post:
       operationId: resolveSharedServerFleetInputs
-      summary: Resolve and seal only the reviewed workload inputs
+      summary: Resolve only the reviewed workload inputs and private image pulls
       description: >-
         Bind the request to the acknowledged runner lease, operation, approved recipe digest, and exact input references.
         Resolve values only inside the originating spoke’s authorized Vault broker. Seal the values there to a fresh host
@@ -7542,6 +7713,14 @@ paths:
         For delegated workloads the runner connects directly to the originating spoke over authorized HTTPS. The spoke
         verifies its stored local approval, the current delegation and the fleet-signed runner identity before reading
         its Vault. The fleet issuer never forwards a Vault request to the originating spoke.
+        When the reviewed recipe declares private registry services, the spoke also resolves the exact pinned images
+        from its own verified registry. Mint a separate read-only grant scoped to those repositories, image digests,
+        and their verified OCI descriptor graphs. Check the stored approval, active delegation and acknowledged lease
+        at issue and on each registry read. Use the same runner proof and ephemeral recipient key with a separate
+        authenticated payload purpose for registry authorization. The runner can request pulls even when there are
+        no application input references. Reject substituted services, digests, origins and runners. Expire access at the
+        earlier of the lease expiry and ten minutes from issue. Revalidate authority on replay. Grant issuance and
+        registry reads remain machine-only and direct between the originating spoke and the assigned runner.
       tags: [ Server runners ]
       x-installation: both
       x-contribution-owner: "@platfolio/server"
@@ -7708,7 +7887,7 @@ paths:
       operationId: prepareServerRunnerDiscoveryInstallers
       summary: Prepare zero-argument installers that discover their host
       description: >-
-        Require team owner step-up. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile
+        Require a valid interactive team-owner session. Resolve the default fabric or an existing fabric in this team. Sign a versioned profile
         that pins the issuer, team, fabric, expiry and complete supported platform matrix from one admitted Server release.
         Issue one capability per copy. The capability permits a single pending registration and conveys no binding or
         deployment authority. Use no caller-supplied host facts. The launcher verifies the selected architecture and OS
@@ -7748,7 +7927,7 @@ paths:
       operationId: decideDiscoveredServerRunner
       summary: Review a discovered runner fingerprint and its reported host facts
       description: >-
-        Match the independently observed fingerprint and exact evidence digest under interactive team owner step-up.
+        Match the independently observed fingerprint and exact evidence digest in the valid interactive team owner session.
         Approval grants only the reviewed runner binding. Resolve the approved team TLS policy and naming rules into a
         signed target profile using the reported and reviewed listener and selected native package. The installer never
         receives a provider credential. Later facts that change the package, host identity, or listener require a new
@@ -7855,7 +8034,7 @@ paths:
       operationId: prepareServerRunnerInstallers
       summary: Prepare configured installer downloads for the open wave
       description: >-
-        Require interactive owner step-up and the exact rollout revision. Validate all selected targets before creating
+        Require a valid interactive owner session and the exact rollout revision. Validate all selected targets before creating
         the individual signed profiles and one-use enrollment credentials. Assemble protected per-host downloads
         that run with zero arguments. Keep credentials out of URLs, logs and MCP. Reissuing an unused download replaces
         only that host's credential. Equivalent retries return safe issuance status without disclosing credentials again.
@@ -7897,7 +8076,7 @@ paths:
       operationId: decideServerRunnerRolloutTarget
       summary: Approve or reject the target’s runner fingerprint
       description: >-
-        Require current interactive owner step-up and the exact pending review digest. Compare the fingerprint
+        Require a valid interactive owner session and the exact pending review digest. Compare the fingerprint
         through an operator-controlled channel. An independently pre-reviewed key match can satisfy this decision
         as part of the applied rollout. A mismatch requires a new reviewed setup. Reject and approval outcomes are
         recorded per target. A submitted registration has no approval deadline. Recheck current reviewed
@@ -7939,7 +8118,7 @@ paths:
       operationId: beginServerRunnerDnsAuthorization
       summary: Authorize temporary DNS-01 access for the reviewed runner target or fleet gateway
       description: >-
-        Require interactive team owner step-up and current rollout and install profile evidence. Resolve the admitted
+        Require a valid interactive team owner session and current rollout and install profile evidence. Resolve the admitted
         Marketplace adapter, registered OAuth client, exact account, zone, TXT challenge owner and active runner binding
         from the saved review. Issue one browser continuation for the approved target in its open wave. A ready target
         can reauthorize the same reviewed scope for renewal. A cleanup-only flow can authorize deletion of that target's
@@ -7989,7 +8168,7 @@ paths:
       operationId: cancelServerRunnerDnsAuthorization
       summary: Stop the target’s exact temporary DNS authorization
       description: >-
-        Require interactive team owner step-up and the current attempt ID. Fence new DNS writes immediately.
+        Require a valid interactive team owner session and the current attempt ID. Fence new DNS writes immediately.
         Attempt exact TXT cleanup while authorized and revoke the provider token where supported. Always discard
         the volatile grant. Report cleanup_pending if safe removal could not be verified. Preserve the deployed
         certificate, host approval and other rollout targets. Repeat an identical cancellation idempotently.
@@ -8411,10 +8590,10 @@ paths:
       operationId: approvePlan
       summary: Record human approval bound to the exact plan and digest
       tags: [ Change journal ]
-      description: Require the authorized human to confirm through the first-party review flow. Check step-up when
-        required and bind the approval record to the intended executor and current authority. A spoke-initiated
-        workspace update requires fresh local-owner step-up and an approval bound to the saved Hub review.
-        A Server runner rollout requires fresh step-up by the team owner at the installation that issued the review.
+      description: Require the authorized human to confirm through the first-party review flow in a valid session.
+        Bind the approval record to the intended executor and current authority. A spoke-initiated workspace update
+        requires a local-owner approval bound to the saved Hub review. A Server runner rollout requires team-owner
+        approval at the installation that issued the review.
         Automatic Server fabric placement requires the issuing installation’s interactive team owner.
         Bind acceptance of any displayed ACME agreement to its exact version in the review. An approval authorizes only the reviewed DNS challenge scope.
         Approval ID is not independent authority.
@@ -8629,6 +8808,55 @@ paths:
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /marketplace/catalogs:
+    get:
+      operationId: listMarketplaceCatalogs
+      summary: List the marketplace catalogs active on the hub
+      tags: [ Catalog ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: catalog:read, effect: read }
+      responses:
+        "200":
+          description: Catalog directory
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceCatalogDirectory" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /marketplace/catalogs/{catalogId}/read:
+    get:
+      operationId: readMarketplaceCatalog
+      summary: Read a page, a listing, or an exact release from an active catalog
+      tags: [ Catalog ]
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: catalog:read, effect: read }
+      parameters:
+        - in: path
+          name: catalogId
+          required: true
+          schema: { $ref: "#/components/schemas/Slug" }
+        - in: query
+          name: listingId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: releaseId
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: q
+          schema: { type: string, minLength: 1, maxLength: 140 }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Catalog-defined public record or page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MarketplaceCatalogRead" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Hidden" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /platforms:
     get:
@@ -13015,7 +13243,7 @@ paths:
       summary: Accept an exact approval from the bound workspace
       tags: [ Spokes ]
       description: >-
-        Require a signed owner approval assertion issued by the bound spoke after a fresh interactive local owner check. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
+        Require a signed owner approval assertion issued by the bound spoke after checking the active interactive local owner session. Verify plan digest, local approval ID, local actor reference, proof expiry, exact approved target and installed pin. Journal the accepted approval once. If Railway expires after approval, keep the operation blocked with its same scoped reconnect link. A stale or expired unsubmitted review requires a fresh approval. Replays return the same operation.
       x-installation: hub
       security: [ { ManagedWorkspaceUpdatePeer: [] } ]
       x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: apply }
@@ -13162,8 +13390,8 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
-      description: First-party interactive session with validated browser intent. Step-up proof is required for
-        designated approval and recovery actions.
+      description: Valid first-party interactive session with validated browser intent. Approval and recovery actions
+        verify the exact action and current authority.
     InstallationGrant:
       {
         type: http,
@@ -13358,6 +13586,11 @@ components:
       properties:
         descriptorDigest: { $ref: "#/components/schemas/Digest" }
         publisherKeyId: { $ref: "#/components/schemas/Id" }
+        appExecutionProfiles:
+          type: array
+          maxItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         workspaceFeatures:
           type: array
           maxItems: 2
@@ -13453,6 +13686,14 @@ components:
           $ref: "#/components/schemas/Id"
           description: Opaque receipt from the configured candidate workflow. It binds the intended installation and team.
         expectedManifestDigest: { $ref: "#/components/schemas/Digest" }
+        catalog:
+          type: object
+          additionalProperties: false
+          required: [ manifest, tarball ]
+          description: Exact Actions artifact files for the configured staging catalog build.
+          properties:
+            manifest: { type: string, minLength: 2, maxLength: 8192 }
+            tarball: { type: string, minLength: 4, maxLength: 1398104, pattern: '^[A-Za-z0-9+/]+={0,2}$' }
     StagingIntegrationCandidateDecision:
       type: object
       additionalProperties: false
@@ -13468,6 +13709,16 @@ components:
         - if: { properties: { action: { const: withdraw } } }
           then: { properties: { expectedStatus: { const: admitted } } }
           else: { properties: { expectedStatus: { const: in_review } } }
+    StagingDeliveryRehearsal:
+      type: object
+      additionalProperties: false
+      required: [ operationId, receiptId, commit, state ]
+      properties:
+        operationId: { $ref: "#/components/schemas/Id" }
+        receiptId: { $ref: "#/components/schemas/Id" }
+        commit: { type: string, pattern: '^[a-f0-9]{40}$' }
+        state: { type: string, enum: [ verifying, updating_runners, updating_workspace, verified, blocked ] }
+        firstBlocker: { $ref: "#/components/schemas/Issue" }
     StagingIntegrationCandidateEvidence:
       type: object
       additionalProperties: false
@@ -13509,6 +13760,7 @@ components:
         bundleDigest: *a4
         candidate: { $ref: "#/components/schemas/StagingIntegrationCandidateEvidence" }
         candidateCompatibility: { $ref: "#/components/schemas/StagingIntegrationCandidateCompatibility" }
+        delivery: { $ref: "#/components/schemas/StagingDeliveryRehearsal" }
         nativeDistribution: { $ref: "#/components/schemas/IntegrationNativeDistributionEvidence" }
         productContribution: { $ref: "#/components/schemas/RuntimeProductContribution" }
     StagingIntegrationCandidatePage:
@@ -14357,7 +14609,15 @@ components:
         nativeDescriptorDigest: { $ref: "#/components/schemas/Digest" }
         proxyDigest: { $ref: "#/components/schemas/Digest" }
         protocol: { $ref: "#/components/schemas/Id" }
-      description: Immutable admitted release evidence for the fleet. Resolve the executable runner and exact proxy image from the verified native descriptor.
+      description: Immutable admitted release evidence for the fleet. Keep the signed runner update wire format stable.
+    ServerFleetAppExecutionProfile:
+      type: string
+      const: server-app-private-registry-v1
+      description: >-
+        Digest-pinned app recipe with placement-scoped registry reads from the originating spoke. An admitted consumer
+        adapter and fleet release can use different bundle digests when they both support this exact profile.
+        The approved placement separately pins each bundle. A legacy release without an advertised profile keeps
+        existing exact-bundle matching and has no private-registry capability.
     SharedServerFleet:
       type: object
       additionalProperties: false
@@ -14715,6 +14975,15 @@ components:
         fleetRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         delegationRevision: { $ref: "#/components/schemas/ServerRunnerRevision" }
         desiredRelease: { $ref: "#/components/schemas/SharedServerFleetRelease" }
+        appExecutionProfiles:
+          type: array
+          maxItems: 1
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
+          description: Profiles supported by the exact admitted fleet release and its eligible verified runners.
+        appIngressDomain:
+          $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
+          description: Verified shared private suffix for exposed app routes.
         candidates: { $ref: "#/components/schemas/ServerFabricPlacementPlan/properties/candidates" }
       description: Eligible opaque runner IDs and their observed capacity at one fleet revision. Omit identifying GPU fields and private host detail.
     DelegatedServerFleetOfferSubmission:
@@ -14788,7 +15057,8 @@ components:
               type: string
               maxLength: 16384
               x-payload-schema: '#/components/schemas/DelegatedServerFleetInputAuthorityClaims'
-          description: Present for delegated app inputs. Resolve the exact HTTPS broker from the accepted consumer installation and live lease.
+          description: Present for delegated app inputs or private image pulls. Resolve the exact HTTPS broker from the accepted consumer installation and live lease.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
       description: The resource at plan is the exact reviewed installation-owned deployment or workspace recipe. Signed leases bind the consumer scope, host, operation and reviewed digests. Resolve permitted service inputs at the owning installation. Retain credentials outside the fleet and proxy.
     SharedServerFleetRecipe:
       type: object
@@ -14810,6 +15080,10 @@ components:
         appId: { $ref: "#/components/schemas/Id" }
         environment: { $ref: "#/components/schemas/Slug" }
         releaseId: { $ref: "#/components/schemas/Id" }
+        appIngressDomain:
+          $ref: "#/components/schemas/ServerRunnerHost/properties/workspaceDomain"
+          description: The verified shared fleet ingress suffix bound into this reviewed application recipe.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
         services:
           type: array
           minItems: 1
@@ -14854,8 +15128,18 @@ components:
               variable: { type: string, pattern: "^[A-Za-z_][A-Za-z0-9_]{0,127}$" }
       description: >-
         Allow only the reviewed digest-pinned services, literal settings, local volumes and private ingress targets.
-        A runner generates Compose from this data. The recipe cannot enable host mounts, arbitrary Docker options,
-        registry authentication, or credential values. The app identity and named volumes remain stable across successors.
+        A runner generates Compose from this data. Private registry services name only services pinned to images
+        verified in the originating spoke’s managed registry. The corresponding placement must select the app
+        execution profile. Image origins and pulls are derived from those immutable service pins. Keep registry
+        authorization, credentials, host mounts and arbitrary Docker options outside the recipe. The app identity
+        and named volumes remain stable across successors.
+    SharedServerPrivateRegistryServices:
+      type: array
+      minItems: 1
+      maxItems: 100
+      uniqueItems: true
+      items: { $ref: "#/components/schemas/Slug" }
+      description: The exact set of reviewed service names requiring a pull from the originating spoke’s managed registry.
     SharedServerFleetInputRequest:
       type: object
       additionalProperties: false
@@ -14864,7 +15148,11 @@ components:
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
         ephemeralPublicKey: { type: string, pattern: "^[A-Za-z0-9_-]{43}$" }
         inputRefs: { $ref: "#/components/schemas/ContributionNames" }
-      description: An X25519 public key generated for this placement attempt and signed into the runner’s request proof. The work plan determines the allowed reference and service mapping.
+        privateRegistryServices: { $ref: "#/components/schemas/SharedServerPrivateRegistryServices" }
+      description: >-
+        An X25519 public key generated for this placement attempt and signed into the runner’s request proof.
+        Match both requested sets to the exact reviewed recipe. An empty inputRefs is valid for an image-only request.
+        The caller cannot specify a registry origin, repository, image tag, or digest.
     SharedServerFleetInputEnvelope:
       type: object
       additionalProperties: false
@@ -14878,7 +15166,20 @@ components:
           type: string
           maxLength: 262144
           description: Authenticated sealed input values with the originating scope, lease assignment ID, recipient key and exact recipe digest in the authenticated transcript.
-      description: Only the runner that generated the input key can open the payload. Retain no decrypted payload in the runner journal, fleet control plane, proxy, or logs.
+        sealedRegistryPulls:
+          type: string
+          minLength: 1
+          maxLength: 262144
+          description: >-
+            Present only for an authorized private image request. Seal the originating registry origin, exact service
+            pins, and a short-lived pull credential to the assigned runner with a registry-specific payload purpose.
+            Bind the opaque payload to the consumer team, operation, placement, assignment, runner binding, expiry
+            and recipe digest. The registry allows HEAD and GET for the exact manifest digests and their verified
+            descriptor graphs in the named repositories. Deny tag resolution, listing, writes and sibling blobs.
+      description: >-
+        Only the runner that generated the recipient key can open the payloads. Keep the pull grant in transient
+        runner-local storage for verified pulls and revoke it at completion or loss of assignment. Keep it out of
+        container inputs, recipes, retained Docker configuration, the runner journal, hub, proxy and logs.
     SharedServerFleetWorkload:
       type: object
       additionalProperties: false
@@ -15059,6 +15360,18 @@ components:
             state: { type: string, enum: [ draining, applying, verified, rolled_back, blocked ] }
             firstBlocker: { $ref: "#/components/schemas/Issue" }
 
+    SpokeBootstrapPurpose:
+      type: string
+      enum: [ owner, identity_admin ]
+    SpokeBootstrapAccess:
+      type: object
+      additionalProperties: false
+      properties:
+        owner: { $ref: "#/components/schemas/SpokeBootstrapAccessState" }
+        identity_admin: { $ref: "#/components/schemas/SpokeBootstrapAccessState" }
+    SpokeBootstrapAccessState:
+      type: string
+      enum: [ available, complete, unavailable, unmanaged ]
     ServerWorkspaceOwnerSetupObservation:
       type: object
       additionalProperties: false
@@ -15068,6 +15381,9 @@ components:
         placementId: { $ref: "#/components/schemas/Id" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
         state: { type: string, enum: [ temporary_credential_active, complete ] }
+        credentialAccess:
+          $ref: "#/components/schemas/SpokeBootstrapAccess"
+          description: Independent local readback for each account. Omission gives no credential-disclosure authority.
 
     ServerFabricPlacementResources:
       type: object
@@ -15127,7 +15443,13 @@ components:
         policy: { const: first_eligible }
         resources: { $ref: "#/components/schemas/ServerFabricPlacementResources" }
         servicePlanDigest: { $ref: "#/components/schemas/Digest" }
-        integrationDigest: { $ref: "#/components/schemas/Digest" }
+        integrationDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Exact fleet-owner integration bundle digest.
+        consumerIntegrationDigest:
+          $ref: "#/components/schemas/Digest"
+          description: Exact active spoke integration bundle digest when an app execution profile is selected.
+        appExecutionProfile: { $ref: "#/components/schemas/ServerFleetAppExecutionProfile" }
         serviceNames: { type: array, minItems: 1, maxItems: 100, uniqueItems: true, items: { $ref: "#/components/schemas/Slug" } }
         candidates:
           type: array
@@ -15142,7 +15464,15 @@ components:
               state: { type: string, enum: [ eligible, excluded ] }
               capacity: { $ref: "#/components/schemas/ServerRunnerObservedCapacity" }
               blocker: { $ref: "#/components/schemas/Issue" }
-      description: Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden eligibility without a new approved review.
+      allOf:
+        - if: { required: [ appExecutionProfile ] }
+          then: { required: [ consumerIntegrationDigest ] }
+        - if: { required: [ consumerIntegrationDigest ] }
+          then: { required: [ appExecutionProfile ] }
+      description: >-
+        Immutable owner-reviewed candidate set and workload requirements. Runtime checks can narrow but never broaden
+        eligibility without a new approved review. A change to either recorded activation or its profile requires a
+        fresh review for new work. Reconcile started work against its original placement and digest.
     ServerFabricOffer:
       type: object
       additionalProperties: false
@@ -16108,6 +16438,9 @@ components:
           type: string
           enum: [ waiting_for_verification, available, complete, unavailable ]
           description: Present only to the original verified launch owner.
+        credentialAccess:
+          $ref: "#/components/schemas/SpokeBootstrapAccess"
+          description: Safe states from the current verified placement. Present only to the original verified launch owner.
         rollbackRecoveryPointId:
           $ref: "#/components/schemas/Id"
           description: Latest verified compatible recovery point on this placement, when one is eligible.
@@ -16684,6 +17017,11 @@ components:
           description: Safe access method and rotation evidence for the private Railway connection only.
           properties:
             method: { type: string, enum: [ oauth, workspace_token ] }
+            workspaceName:
+              type: string
+              minLength: 1
+              maxLength: 256
+              description: Verified provider display name when available. The workspace ID remains the scope key.
             rotation: { type: string, enum: [ scheduled, action_needed ] }
             rotationDueAt: { $ref: "#/components/schemas/Timestamp" }
         railwayProject:
@@ -16713,6 +17051,41 @@ components:
           maxLength: 8192
           writeOnly: true
           description: Workspace token encrypted to the spoke installation worker public key from VaultStatus.
+    RailwayWorkspaceTokenReviewInput:
+      type: object
+      additionalProperties: false
+      required: [ action, encryptedHandoff ]
+      properties:
+        action:
+          type: string
+          enum: [ connect, replace ]
+          description: Use replace when a workspace token connection already exists, including an expired token.
+        encryptedHandoff:
+          type: string
+          minLength: 1
+          maxLength: 8192
+          writeOnly: true
+          description: Workspace token sealed to the spoke installation worker public key from VaultStatus.
+            Bind the envelope to the installation, team, review purpose, action and idempotent request.
+    RailwayWorkspaceTokenReview:
+      type: object
+      additionalProperties: false
+      required: [ id, digest, workspaceName, action, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        digest:
+          $ref: "#/components/schemas/Digest"
+          description: Opaque digest of the exact review, bound to the candidate without exposing token-derived data.
+        workspaceName: { type: string, minLength: 1, maxLength: 256 }
+        action: { type: string, enum: [ connect, replace ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    RailwayWorkspaceTokenReviewDecision:
+      type: object
+      additionalProperties: false
+      required: [ decision, digest ]
+      properties:
+        decision: { type: string, enum: [ confirm, cancel ] }
+        digest: { $ref: "#/components/schemas/Digest" }
     ConnectionCreate:
       type: object
       additionalProperties: false
@@ -17027,6 +17400,11 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         releaseId: { $ref: "#/components/schemas/Id" }
+        dependencies:
+          type: array
+          maxItems: 32
+          description: Resource and shared-service requirements pinned by this Compose definition or exact acquired release.
+          items: { $ref: "#/components/schemas/AppDependency" }
         services:
           type: array
           maxItems: 100
@@ -17196,10 +17574,80 @@ components:
           $ref: "#/components/schemas/Digest"
           description: Digest of the inspected Compose text or pinned deployment recipe
         connectionId: { $ref: "#/components/schemas/Id" }
+        dependencies:
+          type: array
+          maxItems: 32
+          description: Owner-selected placement for dependencies in the exact definition and target environment.
+          items: { $ref: "#/components/schemas/AppDependencySelection" }
         services:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/ServiceHostingMapping" }
+    AppDependencyId:
+      type: string
+      maxLength: 63
+      pattern: '^[a-z0-9]+(?:-[a-z0-9]+)*$'
+    AppDependencyMode:
+      type: string
+      enum: [ managed, shared, bundled ]
+      description: Provision through the selected hosting provider, bind an approved shared service, or place a pinned companion service from the release.
+    AppDependency:
+      type: object
+      additionalProperties: false
+      required: [ id, capability, modes, inputs ]
+      description: A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs
+        must be unique within their scope. Capability output names are resolved by a registered adapter. Release
+        metadata contains names and requirements only.
+      properties:
+        id: { $ref: "#/components/schemas/AppDependencyId" }
+        capability: { type: string, maxLength: 80, pattern: '^[a-z][a-z0-9-]*@[1-9][0-9]*$' }
+        modes:
+          type: array
+          minItems: 1
+          maxItems: 3
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/AppDependencyMode" }
+        bundledService:
+          $ref: "#/components/schemas/ComposeServiceName"
+          description: A companion service in the exact release image map with its own reviewed storage and runtime settings.
+        callbackPaths:
+          type: array
+          minItems: 1
+          maxItems: 8
+          uniqueItems: true
+          description: For an OIDC dependency, exact rooted redirect paths on the reviewed consumer HTTPS origin.
+          items: { type: string, maxLength: 200, pattern: '^/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]+$' }
+        inputs:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ service, input, output ]
+            properties:
+              service: { $ref: "#/components/schemas/ComposeServiceName" }
+              input: { type: string, pattern: '^[A-Za-z_][A-Za-z0-9_]{0,127}$' }
+              output: { $ref: "#/components/schemas/AppDependencyId" }
+      allOf:
+        - if: { properties: { modes: { contains: { const: bundled } } } }
+          then: { required: [ bundledService ] }
+          else: { not: { required: [ bundledService ] } }
+    AppDependencySelection:
+      type: object
+      additionalProperties: false
+      required: [ id, mode ]
+      properties:
+        id: { $ref: "#/components/schemas/AppDependencyId" }
+        mode: { $ref: "#/components/schemas/AppDependencyMode" }
+        serviceRequestId:
+          $ref: "#/components/schemas/Id"
+          description: Exact approved shared-service request for this app and environment. The request pins the provider,
+            service and contract version. Recheck its availability and scope at apply time.
+      allOf:
+        - if: { properties: { mode: { const: shared } } }
+          then: { required: [ serviceRequestId ] }
+          else: { not: { required: [ serviceRequestId ] } }
     EnvironmentHostingMappings:
       type: object
       additionalProperties: false
@@ -18193,21 +18641,32 @@ components:
           then:
             required: [ proposed, review ]
             properties:
-              action: { const: place_new_server_workload }
-              approval: { const: human_step_up }
+              approval: { enum: [ human, human_step_up ], description: New plans use human. Retain earlier plan records. }
               scope: { required: [ teamId ] }
+            oneOf:
+              - properties:
+                  action: { const: place_new_server_workload }
+                  serverFabricPlacement:
+                    properties:
+                      subject: { properties: { kind: { const: workspace } } }
+              - properties:
+                  action: { enum: [ deploy, redeploy, rollback_images ] }
+                  scope: { required: [ appId, environment ] }
+                  serverFabricPlacement:
+                    properties:
+                      subject: { properties: { kind: { const: app_environment } } }
         - if: { required: [ serverRunnerRollout ] }
           then:
             required: [ review ]
             properties:
               action: { const: roll_out_server_runners }
-              approval: { const: human_step_up }
+              approval: { enum: [ human, human_step_up ], description: New plans use human. Retain earlier plan records. }
               scope: { required: [ teamId ] }
         - if: { required: [ serverSpoke ] }
           then:
             required: [ proposed, review ]
             properties:
-              approval: { const: human_step_up }
+              approval: { enum: [ human, human_step_up ], description: New plans use human. Retain earlier plan records. }
               scope:
                 required: [ teamId, spokeId, environment ]
                 properties:
@@ -18227,7 +18686,7 @@ components:
             required: [ expected, proposed, review ]
             properties:
               action: { const: update_private_workspace }
-              approval: { const: human_step_up }
+              approval: { enum: [ human, human_step_up ], description: New plans use human. Retain earlier plan records. }
               expected: { properties: { kind: { const: release } } }
               proposed: { required: [ images ], properties: { kind: { const: release }, images: { minItems: 1 } } }
               scope:
@@ -19899,6 +20358,24 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/RestorePoint" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    MarketplaceCatalogDirectory:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, kind, title ]
+            properties:
+              id: { $ref: "#/components/schemas/Slug" }
+              kind: { $ref: "#/components/schemas/Slug" }
+              title: { type: string, minLength: 1, maxLength: 80 }
+    MarketplaceCatalogRead:
+      type: object
+      additionalProperties: true
     ListingPage:
       type: object
       additionalProperties: false

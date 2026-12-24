@@ -23,7 +23,7 @@ type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' 
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
-type RecordedRelease = { release: Release; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
+type RecordedRelease = { release: Release; appExecutionProfiles?: Model['IntegrationNativeDistributionEvidence']['appExecutionProfiles']; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
 type Update = NonNullable<Observation['update']>;
 
 export type SharedServerFleetJournal = {
@@ -149,7 +149,13 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   if (existing) return existing.id === input.workloadId && equals(existing.consumer, scope) && existing.digest === digest
     ? { status: 200, body: existing } as const : failure.conflict;
 
-  const desired = activeRollout(fleet)?.desired.release;
+  const active = activeRollout(fleet)?.desired;
+  const desired = active?.release;
+  const profile = reviewed.appExecutionProfile;
+  if (recipe?.appIngressDomain && (!profile || recipe.appIngressDomain !== fleet.workspaceIngress?.workspaceDomain) ||
+      profile && recipe?.services.some(service => service.privatePort) && !recipe.appIngressDomain ||
+      Boolean(recipe?.privateRegistryServices?.length) !== Boolean(profile) ||
+      profile && (!reviewed.consumerIntegrationDigest || !execution?.consumerApi || !active?.appExecutionProfiles?.includes(profile))) return failure.invalid;
   if (!desired || fleet.revision !== reviewed.fabricRevision || fleet.id !== reviewed.fabricId ||
       reviewed.servicePlanDigest !== input.servicePlanDigest || !equals(reviewed.resources, input.requirements) ||
       desired.bundleDigest !== reviewed.integrationDigest) return failure.stale;
@@ -186,6 +192,13 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   return { status: 201, body: row } as const;
 }
 
+function availableAppProfile(fleet: SharedServerFleetJournal, review: Review) {
+  const profile = review.appExecutionProfile;
+  if (!profile) return true;
+  const desired = activeRollout(fleet)?.desired;
+  return desired?.release.bundleDigest === review.integrationDigest && desired.appExecutionProfiles?.includes(profile) === true;
+}
+
 function sameWorkload(left: Review['subject'], right: Review['subject']) {
   return left.kind === 'workspace' ? right.kind === 'workspace' && left.name === right.name :
     right.kind === 'app_environment' && left.appId === right.appId && left.environment === right.environment;
@@ -200,7 +213,7 @@ export function listFleetOffers(fleet: SharedServerFleetJournal, managed: Manage
     const ingressReady = !placement.workspace?.installer.provenance ||
       fleetSupportsWorkspace(fleet, runnerId) && projectWorkspaceIngress(fleet, managed, now, false)?.state === 'ready';
     return listFabricPlacementOffers({ [row.operationId]: placement }, runner, now)
-      .filter(offer => offer.mode === 'reconcile' || ingressReady && canUse(fleet, row.consumer, row.delegationId));
+      .filter(offer => offer.mode === 'reconcile' || ingressReady && availableAppProfile(fleet, placement.review) && canUse(fleet, row.consumer, row.delegationId));
   }).slice(0, 100);
 }
 
@@ -213,6 +226,7 @@ export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: Manage
   const placement = fleet.placements[workload.operationId];
   if (!placement?.attempt?.started) {
     if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
+    if (placement && !availableAppProfile(fleet, placement.review)) return failure.stale;
     if (placement?.workspace?.installer.provenance &&
         (!fleetSupportsWorkspace(fleet, runnerId) || projectWorkspaceIngress(fleet, managed, now, false)?.state !== 'ready')) return failure.stale;
   }
@@ -235,8 +249,9 @@ export function readFleetExecutionPlan(fleet: SharedServerFleetJournal, managed:
   const workload = Object.values(fleet.workloads).find(row => row.operationId === lease.operationId);
   if (!workload?.execution) return failure.missing;
   if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
-  const { plan, scopedInputRefs } = workload.execution;
+  const { plan, scopedInputRefs, recipe } = workload.execution;
   return { status: 200, body: { plan, scopedInputRefs, placementId,
+    ...(recipe?.privateRegistryServices?.length ? { privateRegistryServices: recipe.privateRegistryServices } : {}),
     servicePlanDigest: record.review.servicePlanDigest } satisfies Model['SharedServerFleetExecutionPlan'] } as const;
 }
 
@@ -261,7 +276,7 @@ export function readFleetWorkload(fleet: SharedServerFleetJournal, scope: Scope,
   const assignment = attempt?.assignment;
   const runner = assignment && managed?.runners[assignment.runnerId];
   const recipe = row.execution?.recipe;
-  const domain = runner?.target.workspaceDomain;
+  const domain = recipe?.appIngressDomain ?? runner?.target.workspaceDomain;
   const routes: Model['SharedServerFleetRoute'][] = record.verified && domain && recipe?.services.some(service => service.privatePort)
     ? [{ origin: 'https://' + fleetAppHostname(scope, recipe.appId, recipe.environment, domain),
       revision: fleet.peerDirectory?.revision ?? fleet.revision, https: 'verified', dns: 'pending' }] : [];
@@ -278,8 +293,12 @@ export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed:
   Model['DelegatedServerFleetCapacity'] | undefined {
   const inventory = fleetInventory(fleet, managed, delegate.consumer, now);
   if (inventory?.mode !== 'delegated' || !inventory.desiredRelease || delegate.state !== 'active') return;
+  const appExecutionProfiles = activeRollout(fleet)?.desired.appExecutionProfiles;
   return { fleetId: fleet.id, fleetRevision: fleet.revision, delegationRevision: delegate.revision,
-    desiredRelease: inventory.desiredRelease, candidates: inventory.servers.slice(0, 100).map(server => ({
+    desiredRelease: inventory.desiredRelease,
+    ...(appExecutionProfiles ? { appExecutionProfiles } : {}),
+    ...(inventory.workspaceIngress?.state === 'ready' ? { appIngressDomain: inventory.workspaceIngress.workspaceDomain } : {}),
+    candidates: inventory.servers.slice(0, 100).map(server => ({
       runnerId: server.id, bindingRevision: server.bindingRevision, state: 'eligible',
       ...(server.capacity ? { capacity: server.capacity } : {}),
     })) };
@@ -528,7 +547,7 @@ export function fleetPeerConfiguration(fleet: SharedServerFleetJournal, managed:
     const origins = placement.workspace?.origins[lease.runnerId];
     const hosts = origins ? Object.values(origins).map(origin => new URL(origin).hostname) :
       recipe?.services.some(service => service.privatePort) ? [fleetAppHostname(recipe.scope, recipe.appId, recipe.environment,
-        host.target.workspaceDomain)] : [];
+        recipe.appIngressDomain ?? host.target.workspaceDomain)] : [];
     return hosts.map(hostname => ({ host: hostname, placementId: lease.placementId, runnerId: lease.runnerId,
       backend: peer.endpoint, backendIdentity: 'peer-' + runnerDigest(endpoint.certificate.raw).slice(7) }));
   }).sort((left, right) => left.host.localeCompare(right.host));

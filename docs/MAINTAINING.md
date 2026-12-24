@@ -166,6 +166,16 @@ PLAYWRIGHT_WORKSPACE_FIXTURE=bootstrap pnpm exec playwright test \
 
 ### Rehearse private owner setup
 
+To check both temporary accounts against local Keycloak, build the identity
+image and run the browser fixture. It creates isolated Server and Railway
+realms, uses Server's local credential handoff, and signs in with each new
+password after Keycloak retires the temporary one.
+
+```sh
+docker build --file apps/identity/Dockerfile --tag platfolio-workspace-identity:local .
+pnpm exec tsx apps/api/test/fixtures/workspace-bootstrap-browser.ts platfolio-workspace-identity:local
+```
+
 For an approved temporary spoke on the staging hub, run the [hosted owner setup check](../apps/web/test/browser/hosted-spoke-setup.ts). It uses the normal Hub password handoff and the spoke's own Keycloak, mail verification, and Vault recovery operations. Routine hosted checks can use a dedicated staging account that owns the rehearsal and a staging SMTP relay. Use the local Compose browser rehearsal below when checking the onboarding screens themselves.
 
 Pass an owner-only JSON file containing the verified staging spoke `record` URL, its exact `name`, `site` and `identity` origins, `hubOwner` with `username` and `password`, and `mail` with `host`, `port` (465 or 587), `username`, `password`, and `from`. Use a private state directory outside the checkout. The command generates a disposable private password and recovery files for that spoke. Marketplace enrollment is deferred so the next test can make that choice explicitly.
@@ -190,6 +200,9 @@ assertion contents and browser attachments. [GitHub Actions annotations](https:/
 ```sh
 pnpm exec tsx apps/api/test/fixtures/private-setup.ts
 ```
+
+Pass `--railway-token` to verify workspace discovery, confirmation, replacement,
+disconnection and the pinned Vault grant without running the later app journeys.
 
 Pass `--shared-identity` to stop after browser verification of provider setup,
 retirement, and successor preparation. Provider setup uses the real Keycloak
@@ -557,12 +570,38 @@ and are selected by digest.
 | [Production](../.github/workflows/production.yml) | Pushes and PRs to `main` | Full repository, Playwright, PostgreSQL, SMTP, HTTP and MCP acceptance. A successful main push publishes the tested image candidate |
 | [Release](../.github/workflows/release.yml) | Tag pushes | Full acceptance and tag policy. A stable tag deploys the candidate from its exact successful main commit and runs production verification |
 
+To update only the existing staging hub, dispatch Integration on `staging`
+with the full reviewed commit SHA.
+
+```sh
+gh workflow run integration.yml --ref staging -f staging-commit=FULL_COMMIT_SHA
+```
+
+This uses the protected staging hub environment and the normal deployment
+verification. The dispatch keeps the current Server installer inventory and
+skips Server workspace publication and Server candidate delivery.
+
+For a staging spoke update that uses the already approved Server fleet, add
+`-f publish-workspace=true` to the same dispatch. The workflow signs and
+publishes the matching Server workspace installer. Open the rehearsal spoke in
+the hub and review the workspace update using that exact build.
+
 Release verifies the production service and image identities, Keycloak discovery
 and signing keys, the browser sign-in redirect, the API session boundary,
 the MCP authorization challenge, both OCI registry workloads, registry readiness, and the anonymous OCI authentication challenge. It records checksums,
 release notes and the immutable image inventory for separate publication approval.
 Pre-release tags get the suite and provenance. A stable bare SemVer tag is required
 for a production deploy.
+
+For an isolated Railway spoke rehearsal, add the `Staging-Delivery: railway-rehearsal`
+trailer to the reviewed PR head and merge it with a merge commit whose subject
+includes `[skip ci]`. Verify that the staging merge tree exactly matches the
+reviewed head. Push a reserved rehearsal tag on the reviewed head, which is now
+an ancestor of staging. The tag run checks, builds, and
+[signs the rehearsal package](design/29-locked-plugin-profiles.md#sign-a-staging-rehearsal-package).
+Admit it to the rehearsal team and update the named spoke through the hub.
+The rehearsal tag leaves hub deployment and Server candidate delivery to their
+existing staging push workflow.
 
 On the Platfolio repository, the GitHub environment names can remain
 `staging-hub` and `production-hub` so their existing settings and secrets stay in place.
@@ -653,9 +692,10 @@ the saved event ID and verify payment and fulfillment separately.
   under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md) for user- or developer-visible changes.
 - Open a PR against `staging` stating problem, result, **evidence**, limitations, and a non-closing
   issue reference. Keep acceptance accurate and link the PR from the issue.
-- Agents **may** integrate a change into `staging` when every applicable check passes and the review
-  the change warrants has happened. `staging` is integration work, not a production boundary: merging a
-  green, reviewed change there is part of doing the work, and does not need the maintainer's signature.
+- Notify the maintainer when a staging PR is ready for review, including changes to the matched sitemap,
+  OpenAPI, and MCP contracts. The notice requires no response. Keep affected contracts, generated
+  artifacts, implementation, and verification in the same PR. Merge authorized work into `staging`
+  when required checks and repository protections pass. Link the PR and report the staging result.
 - Agents **may not** merge to `main`. `main` is the production boundary: a human performs that merge,
   unless the agent has been granted **express permission for that specific production release** — a
   standing instruction to keep working, a green pipeline, or a prior approval for a different release
@@ -891,6 +931,14 @@ hub’s installation signing key.
 
 - For first sign-in, the operator runs `sudo platfolio-server-runner first-login PLACEMENT_ID` at a private terminal and opens the verified spoke over the LAN or VPN. The engine keeps the temporary credential and data on that server. Complete spoke-local Vault and mail setup, then pair the marketplace. Use `runuser -u platfolio-runner -- platfolio-server-runner doctor` for preflight status. For update and rollback, review the exact release and compatible retained recovery point. A runner that loses the hub pauses new writes until the same placement has been reconciled.
 
+An in-place Server workspace update that keeps the pinned OpenBao image captures the
+database, registry and worker volumes while Vault stays running. A rollback to a
+checkpoint made this way restores those three volumes and retains the current Vault.
+The runner verifies that Vault kept the same running container through delivery.
+An older full checkpoint still restores all four volumes. An update that replaces the
+OpenBao image uses a full checkpoint and may require the owner to unseal Vault.
+Use the workspace backup and recovery procedure when Vault itself must be restored.
+
 ### First-party integration packages
 
 [Release](../.github/workflows/release.yml) records the selection and comparison base for
@@ -908,6 +956,20 @@ attested stable tarball for the initial publication, then configure Trusted Publ
 The publish job records unpublished names that need this first publication. Each retry
 checks any existing version against the attested bytes before treating it as published.
 Hub marketplace admission has a separate review.
+
+Catalog providers declare their catalog kind, label, and required settings in
+their integration manifest. The hub lists enabled providers through
+`GET /api/v2/marketplace/catalogs` and routes requests to each provider under
+`/api/v2/marketplace/catalogs/{namespace}/`. The integration owns the catalog
+backend and its storage. The hub owns review, trusted activation, and team
+membership checks.
+
+In the staging hub environment, configure the approved signer map in
+`PLATFOLIO_CATALOG_INTEGRATION_SIGNERS`. Each key is an official package name
+with a `repository`, `workflow`, and `tagPrefix`. Store provider settings in
+the `PLATFOLIO_CATALOG_INTEGRATION_SETTINGS` secret as an object keyed by
+package namespace. Normal integration review verifies the signer and exact
+tarball. Use the workspace integration plan to activate the reviewed version.
 
 For a release limited to npm integrations, create the stable repository tag as an
 annotated tag with the trailer `Platfolio-Release-Scope: integrations-only`. The
@@ -939,10 +1001,10 @@ Integration into `staging` does not close an implementation issue. When a releas
 - Prepare version and changelog updates on an issue branch with a `staging` PR. Only the maintainer
   approves and merges the release PR to `main`, and only they authorize publication. An agent may do
   that specific production merge only on express permission for that release.
-  - **Review gates are waived for the agent's own PRs while the first implementation is being built**
-    (D39). The agent merges to `staging` on green tests without waiting for a human and does not stop to
-    ask. A Production run gates a tag, and a release to `main` needs the maintainer's
-    permission for that release. Revisit when the first real platform is hosted.
+  - Give the maintainer a link when a PR is available to review for `staging`. Routine staging
+    PRs can merge and deploy after their required checks pass. Reviewing those PRs is optional.
+    A Production run gates a tag, and a release to `main` needs the maintainer's permission for
+    that exact release. Include changes to public interfaces in the same staging review.
 - **Cut no tag on a commit that has not passed the Production workflow on `main`.** `release.yml`
   enforces this and also requires a root license file (D18: present on `staging`, reaches `main` with
   the next production integration).
@@ -1076,6 +1138,38 @@ On an approved runner, use
 runner origin and token. The probe exercises a disposable guest and checks
 network isolation, credential withholding, and the provider broker.
 
+### Review a private staging catalog
+
+Set `PLATFOLIO_STAGING_CATALOG_POLICY` in the protected staging hub environment.
+Use its exact `installationId` and `apiOrigin`, the rehearsal `teamId`, and
+map each permitted catalog namespace in `signers` to its GitHub `repository`,
+numeric `repositoryId` as a string, and `buildWorkflow` path. The signer must
+test, package, and attest the exact manually dispatched staging build. Its
+Actions artifact carries the signed manifest and the archive named by the
+manifest's digest.
+
+In **Administration → Integration reviews**, upload both files under
+**Import signed catalog candidate**. Review the exact evidence, approve for
+staging, and use **Marketplace → Installed** in the configured team to review
+and activate the Cordis pin. Supply the catalog's private settings through
+`PLATFOLIO_STAGING_CATALOG_SETTINGS` before activation. Set a declared
+database credential reference to `platfolio:database` to use the installation's
+PostgreSQL database. The runtime creates a schema for the approved catalog and
+scope when it mounts the plugin. The plugin owns its migrations and table layout.
+The staging team and the installation-wide catalog use distinct schemas.
+
+Send tests to `/api/v2/staging/marketplace/catalogs/{catalogId}` with team
+operator authorization or the optional `X-Platfolio-Staging-Catalog-Key`
+header. The key reaches the private catalog transport. Each provider still
+checks publisher and team owner authority, and the public directory and MCP
+keep their ordinary release visibility. Signed-in team owners who can review the
+admitted candidate can also use **Rehearse catalog operation** on its review
+page. Enter a team-relative catalog operation and the JSON body for a POST.
+The catalog receives the operator session and applies its normal authorization.
+Successful JSON responses download directly to the operator. Treat responses
+with publisher credentials as secrets. Withdraw the admission or disable the
+pin to end access.
+
 ### Rehearse Server through the staging candidate lane
 
 The candidate build uses the protected Integration workflow after the exact
@@ -1099,9 +1193,15 @@ Configure `PLATFOLIO_STAGING_INTEGRATION_POLICY` with the exact installation
 and API origins, allowed teams, repository identity and ref, validation and
 build workflow paths, artifact base, and the public native publisher ID.
 The staging hub bootstrap policy must include a dedicated additional
-publisher for that base. The rollout requires the ordinary interactive
-staging reviewer and team-owner decisions. Keep the candidate and rollback
-bytes available throughout the rehearsal.
+publisher for that base. Keep the candidate and rollback bytes available throughout
+the rehearsal. The interactive lane uses staging reviewer and team-owner decisions.
+To enable automatic delivery, add a `delivery` object to the staging environment's
+`PLATFOLIO_STAGING_INTEGRATION_POLICY`. Set `teamId` and `fleetId` to an existing
+permitted team and native-trusted fleet. Set `spokeId` and `workspaceSite` to the
+verified Server rehearsal workspace and its HTTPS origin. This policy reconciles
+the exact successful `staging` workflow run, and its status is available in
+**Marketplace → Installed** and **Integration reviews**. SHA, runner and workspace
+readbacks are required before it reports success. [Staging rehearsal workflow](workflows.md#rehearse-a-staging-integration-candidate)
 
 Runners fetch the assigned native package and detached signature from the owning
 installation using the enrolled runner key. Keep storage credentials in the

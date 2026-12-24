@@ -58,6 +58,29 @@ The sign-in and confirmation screens carry the selected light, dark, or system a
 
 On the hub, a new person registers and verifies the address they will use to sign in. Resume the intended listing, invitation, or workspace after verification. If verification opens in another browser, confirm the result and offer a direct sign-in that resumes the original task. The managed spoke defaults to local administrator-controlled access and can use an explicitly enabled public registration policy where supported. Existing sessions open the intended destination. Expired sessions go directly to sign-in. **Forgot password** sends recovery through the appropriate installation to an eligible verified address. If the spoke has no working mail relay, give the local owner a recovery explanation and a way to resolve that prerequisite. **Done when** the person is signed in to the intended installation and their access is checked there. [Account and identity design](design.md#accounts-teams-and-profiles) · [Identity](design/05-identity.md)
 
+### Seven-day browser inactivity policy
+
+An active first-party browser session covers reviewing, approving, and applying
+workspace or app changes, fleet actions, recovery, and a scoped temporary
+password reveal. Keep the explicit owner decision where the task requires one.
+Separate provider consent still uses the selected provider’s browser.
+
+Expire the Platfolio session seven days after the last verified interactive
+activity. Background polling and worker activity do not renew it. After expiry,
+sign in once and resume the exact authorized submitted action while its review
+remains valid. If the action or approval expired, reopen the same scoped review
+with its evidence. Explicit sign-out and issuer revocation end access. Password
+changes use the identity issuer’s own verification flow.
+
+Platfolio renews a valid identity session through OIDC and stores the renewal
+credential in the installation-local session store. Keycloak’s online session
+has a 30-day maximum lifetime. Password changes, account disablement and
+sign-out remain governed by the identity issuer. Never substitute
+a stored password or an agent credential for a user session. Add no production
+release or merge authority.
+
+[Browser and authority review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
+
 ### Create, join, and switch teams
 
 Show invitations and existing teams together on the person's first signed-in home. An invitee proves the invited address and explicitly accepts membership. Registration and invitation acceptance are distinct points of progress. A user with no team can create one and becomes its owner. Reuse the available team context when the person starts from a listing or launch. Preserve the selected task while the user creates or joins the team. On switching installation or team, offer an equivalent destination only when it exists and the user has access there. **Done when** the team, the person's role, and the next permitted action are clear. Invalid or revoked invitations lead back to the inviting owner for a new one.
@@ -96,8 +119,8 @@ The [shared Server fleet proposal](design/31-server-runner-fabric.md#proposed-sh
 
 The [runner sign-in proposal](design/31-server-runner-fabric.md#runner-sign-in-and-continuation-proposal)
 uses the current owner session to download another copy of a current fleet installer.
-When creating or replacing an enrollment grant requires fresh sign-in, the same
-browser resumes the submitted action and starts the download on return.
+Creating or replacing a grant uses the current owner session. If that session expired,
+the same browser resumes an eligible submitted action and starts the download on return.
 
 The [draft fleet DNS authorization](design/31-server-runner-fabric.md#bootstrap-with-temporary-dns-authorization) adds temporary provider consent for the approved hub rollout target. A spoke owner can connect the provider for ongoing DNS work with a refresh grant in that spoke's Vault. Bootstrap and recovery can begin before a spoke is online.
 
@@ -125,6 +148,35 @@ its bootstrap credential. Check wrong owners, stale placement, another Site orig
 replay, and a lost response. Verify that setup refuses an installation whose owner
 has already changed the password and that the four addresses remain correct after
 gateway handoff. Keep the ticket and passwords out of URLs, logs, and Marketplace data.
+
+### Proposed shared first sign-in for private workspaces
+
+Use one **Workspace access** section on the hub workspace record. Show
+**First sign-in** for the Platfolio owner and **Identity administrator** for
+Keycloak. Opening a verified sign-in destination opens a new tab and keeps
+the workspace record available. The initial owner signs in
+with their verified email. The administrator uses `admin`. Each has a
+separate temporary password and uses Keycloak’s normal required password
+change. The owner then continues to mail and Vault setup.
+
+The original verified owner uses their current hub session. If it expired,
+resume the handoff after sign-in. Both
+providers open the shared credential disclosure in a new tab and continue
+to Keycloak within that tab. Railway uses the existing first-party
+disclosure. For Server, the browser transfers the handoff by POST to
+the private Site, which presents the shared disclosure. The hub sees status
+from the current runner. Workspace credentials stay inside the private
+installation and are delivered from the private Site to the owner's browser.
+
+Show each account’s blocker and completion separately. If the managed
+credential was retired, offer ordinary sign-in instead of a reveal.
+If local proof is stale, keep the action unavailable until it is verified
+again. When an existing installation has an unmanaged administrator,
+offer its verified console and normal account recovery. Keep current
+passwords across update and rollback. Existing setup sessions may finish
+under the contract they started with.
+
+[Review explorer and testing evidence](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md)
 
 ### Complete first sign-in, mail, and vault readiness
 
@@ -173,6 +225,27 @@ runners, and the existing spoke meets the configured HTTPS availability
 budget. [Draft mockups](design-index.md#staging-integration-candidates-draft) ·
 [Rehearsal inputs and evidence](design/30-integration-journeys.md#configurable-three-runner-rehearsal)
 
+#### Automatic staging delivery
+
+Notify the maintainer when a staging PR is available for review. A routine
+staging PR on green checks can merge and trigger its deployment immediately.
+After the exact staging workflow concludes green, the configured staging hub
+reconciles its signed candidate receipt and attestation. Reuse the verification,
+compatibility, predecessor, scope and readiness checks before admission and
+activation. The policy pins the repository, workflow, branch, installation,
+package, team, fleet, and existing rehearsal spoke. Each attempt records one
+operation. A changed target, superseded build, or failed prerequisite stops
+the attempt and shows the first blocker.
+
+The enrolled updater verifies the native and proxy pins for each runner. For
+mixed builds, advance the configured rehearsal spoke only after the fleet
+has verified and the signed workspace release matches the same commit. Check
+HTTPS and the expected workspace build after the update. Keep previous
+artifacts and report a failed update with recovery evidence. The maintainer
+gives the final decision on production PRs to `main` and production releases.
+This policy grants the staging reconciler only the configured rehearsal
+scope. [Draft screen states](design-index.md#staging-integration-candidates-draft)
+
 ### Deliver runner updates to an enrolled host
 
 The owner approves the Server release through the existing Marketplace flow.
@@ -203,6 +276,8 @@ workload being hosted. [Staging candidate design](design-index.md#staging-integr
 A team owner opens the existing GitHub, hosting, registry, or marketplace connection to see its authorized target, the last verified contact, and which operations use it. If access has expired, put the Railway reconnect action beside the message on the affected workspace. Reauthorize the original scope and return to the same record to resume the blocked work. If the owner chooses to disconnect, preview the jobs, reads, or future deployments that will lose access. Revoke at the system that holds the authorization where applicable and verify the resulting connection state. Preserve deployment records and record any job that still needs reconciliation. **Done when** the blocked action can continue using the intended grant, or the owner can verify revoked access and understand which work is affected. [Connection and grant custody](design/18-hub-and-private-installations.md#where-data-and-authority-live) · [GitHub execution](design/04-execution-plane-github-workflows.md)
 
 On a private spoke, set up Railway with a workspace token once and reuse it for eligible apps. Show the Railway workspace and the token's workspace-wide access before the owner saves it. Send it encrypted to the spoke's worker, verify the scope, and keep it in the local Vault. Resume the saved task when the connection verifies. Show rotation due and offer replacement from the same connection if operator action is needed. An existing working OAuth connection can be used until the owner switches. Hub-managed Platfolio launches and updates continue through the hub's separate Railway authorization. [Private Railway access contract](design-index.md#open-app-destination-and-private-railway-access) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
+
+**Proposed token discovery.** Start at the Railway connection or the app task requesting access. Paste a workspace token, select **Check token**, then confirm the workspace named by Railway. The spoke saves it in its Vault and returns to the originating task if there is one. To replace it, start from the connection's **Replace token** action. The name can change in Railway while the verified workspace ID stays pinned. A replacement for a different workspace leaves the existing grant active. For a different target, use the existing disconnect impact review, then make a fresh connection. [Click-through and acceptance](design-index.md#railway-workspace-token-discovery-draft)
 
 When an owner changes the repository selection for an installed GitHub App, open GitHub in a separate tab. GitHub keeps edits to an existing installation on its settings page. The original Platfolio connection stays open and rechecks the authorized repositories when the owner returns to it. When setup started from an app import, continue that same import as soon as repository access is verified. The workspace banner icon links directly to the workspace overview.
 

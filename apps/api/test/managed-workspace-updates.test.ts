@@ -201,8 +201,7 @@ test('signed spoke update keeps the exact approved target across reconnect, prov
   assert.equal(updates, 0);
   const params = { path: { planId: plan.id }, header: { 'Idempotency-Key': 'fixture-local-approval' } };
   const approval = (headers = localOwnerToken()) => api().POST('/plans/{planId}/approvals', { headers, params, body: { digest: plan.digest } });
-  assert.equal((await approval(token(localIdentity, localOwner))).error?.code, 'verification_required');
-  assert.equal((await approval()).response.status, 422);
+  assert.equal((await approval(token(localIdentity, localOwner))).response.status, 422);
 
   async function renew(section: 'changes' | 'operations') {
     expires = Date.now() + 60_000;
@@ -215,7 +214,7 @@ test('signed spoke update keeps the exact approved target across reconnect, prov
     assert.equal(callback.headers.get('location'), hubSite + '/dashboard/' + section + '/' + plan.id + '?resume=managed-update');
   }
   await renew('changes');
-  const approved = await approval();
+  const approved = await approval(token(localIdentity, localOwner));
   assert.equal(approved.response.status, 200, JSON.stringify(approved.error));
   assert.ok(approved.data);
   await hubApp.stop();

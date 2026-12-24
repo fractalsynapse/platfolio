@@ -1,6 +1,6 @@
 # Platfolio design index
 
-Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for the approved versions. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
+Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for design decisions and version history. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
 
 [Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [Marketplace integration journeys](#marketplace-integration-journeys) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
 
@@ -8,6 +8,13 @@ Use this index to trace a user goal through its pages, operations, and reviewed 
 - Each contract link points to the defining line. Operation IDs, tool names, route IDs, and example paths are searchable in this file.
 - Route operations come from the sitemap or shared surface. Related API operations include installation, worker, and provider handoffs. MCP associations come from explicit tool bindings and UI route references. Each invocation uses the authorization policy in the MCP contract.
 - Mockup paths show the concrete example and state. Suffixes in those paths may represent dialog states, fixture IDs, or a provider flow. Use the sitemap pattern for routing. Use the approved images for the corresponding state, theme, and viewport when implementing or testing the route. A dash indicates an unlisted binding or an unavailable mockup variant.
+
+## Platform deployment dependencies
+
+The [dependency contract draft](design/platform-deployment-dependencies.md)
+covers the backend workflow for provisioning PostgreSQL and binding shared
+identity and shared or bundled TreeDX. It uses the existing Platforms
+publication, app configuration, and deployment review routes.
 
 ## Marketplace integration journeys
 
@@ -25,7 +32,7 @@ This design places integration packages in **Marketplace → Integrations** alon
 
 **Review evidence.** Submission validation records the tarball and runnable bundle integrity, declared SDK and capabilities, and the publisher evidence for an exact version. Verified npm provenance ties the source to the submitted artifact. A reviewer can verify package control manually when provenance is unavailable. Approval binds the examined artifact and allowed placement. A new npm release gets its own review and does not change an enabled pin.
 
-**Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
+**Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Contract review policy](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
 ### Staging integration candidates (draft)
 
@@ -56,6 +63,14 @@ keeps provider access behind that bridge.
 | Fleet update · Upgrade verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#verified-dark) |
 | Review change · Restore exact predecessor | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#rollback-dark) |
 | Fleet update · Rollback verified | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#restored-dark) |
+| Staging delivery · Runner updates | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#scheduled-dark) |
+| Staging delivery · First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#paused-dark) |
+| Staging delivery · Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-light) | [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html#finished-dark) |
+
+| Staging delivery screenshots | Desktop | 360 px |
+| --- | --- | --- |
+| First blocker | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-360-dark.png) |
+| Verified fleet and spoke | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png) | [Light](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-light.png) · [Dark](design/mockups/dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-360-dark.png) |
 
 ### Integration store walkthroughs
 
@@ -301,6 +316,8 @@ The [fleet certificate and CLI design](design/31-server-runner-fabric.md#fleet-c
 The [proposed shared Server fleet](design/31-server-runner-fabric.md#proposed-shared-server-fleet) covers a single server inventory, app and spoke placement, separate ingress, and marketplace-driven runner updates. The screens below cover the current discovery flow.
 
 The [matched shared fleet review](design/31-server-runner-fabric.md#matched-contract-review) maps draft browser destinations, HTTP operations and MCP tools. See the [shared fleet draft mockups](design/mockups/README.md#shared-server-fleet-draft) for inventory and enrollment, placement review, fleet access and update status.
+
+The [draft private registry pull contract](design/31-server-runner-fabric.md#scoped-private-registry-pulls) adds lease-bound image access to the existing Server app deployment review and progress pages.
 
 The [private fleet ingress proposal](design/31-server-runner-fabric.md#proposed-private-fleet-ingress-and-attested-workspace-releases) adds the following draft states at desktop and 360 px.
 
@@ -4231,6 +4248,8 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 
 ## Contract review
 
+Use the [staging review policy](sitemap.yaml#L4) for new revisions. The entries below retain the review history for earlier decisions.
+
 ### Proposed staging candidate admission and rehearsal
 
 **Status.** The maintainer approved revision `99ee1523bc6af5ea4708d5527bffa5ba50151d11`
@@ -4352,6 +4371,26 @@ The maintainer approved exact contract revision `a190e182528998ede8e2175f794e84a
 
 **Acceptance.** On an existing staging environment, use an API service whose root returns 404. Check that Open app follows the saved path on both the overview and deployment result, follows a verified address change, and preserves the original readiness path and image pin. Reject absolute URLs, encoded separators, dot segments, and private or no-longer-applied targets. Check environment isolation, clearing the setting, and live API/MCP parity. Verify one workspace token across two eligible app operations, then a failed and successful rotation without relaunching a workspace. Verify wrong-scope and revoked-token behavior, concurrent replacement, continuation after setup, and credential absence from hub, API responses, MCP, records and logs. Test workspace-token verification and rotation against Railway before marking either capability available.
 
+
+### Railway workspace token discovery (draft)
+
+The maintainer approved exact contract revision `29cab1b0841391bc8b4b9192cdeaf2801028e4fa`. An owner of a private workspace can use the existing [Connection](#connection) page or enter from app hosting setup. The worker checks a token before the owner sees the workspace name and decides whether to connect. Only confirmation writes the grant to the spoke's Vault. The hub's temporary project consent uses its existing flow. [Workflow](workflows.md) · [Sitemap](sitemap.yaml) · [OpenAPI](openapi.yaml) · [MCP](mcp.yaml) · [Railway token types](https://docs.railway.com/integrations/api#choosing-a-token-type)
+
+| Interface | Contract |
+| --- | --- |
+| Web | Existing `connection` route. Check a token, confirm the provider name, then view a verified connection. Existing connection and rotation actions stay available. Resume an authorized app task at its existing review after confirmation. |
+| HTTP | `prepareRailwayWorkspaceTokenReview` and `decideRailwayWorkspaceTokenReview` are new owner-browser operations on spokes. `setRailwayWorkspaceToken` remains available to compatible callers using a verified explicit ID. |
+| MCP | `platfolio_get_connection` can return the verified workspace name and existing rotation status to a team member with connection read access. Preparation and decisions are browser-only. |
+
+**Acceptance after approval.** Check a real staging workspace token against Railway before enabling the path. Verify first connection, cancel, expiry, retry, app continuation, same-ID replacement after a name change, and duplicate names on different IDs. Exercise account, project, revoked, missing and ambiguous token scope. Check isolation across owners, teams, browser sessions and installations, and a concurrent replacement or disconnect between review and confirmation. Verify that failed promotion preserves the active Vault grant and that review and token data stay out of MCP, hub traffic and logs. Check the verified name through the existing authorized MCP read.
+
+| State | Desktop light | Desktop dark | 360 px light | 360 px dark |
+| --- | --- | --- | --- | --- |
+| [Paste a workspace token](design/mockups/marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=token) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/entry/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/entry/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-dark.webp) |
+| [Confirm the Railway workspace name](design/mockups/marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=confirm) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/confirm/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/confirm/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-dark.webp) |
+| [Verified connection](design/mockups/marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=connected) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/connected/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/connected/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-dark.webp) |
+| [Replace the workspace token](design/mockups/marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=replace) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/replace/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/replace/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-dark.webp) |
+| [Replacement belongs to another workspace](design/mockups/marketplace/integrations/preview.html#review-railway-token/spoke/railway-token?event=wrong-workspace) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/dark.webp) | [Light](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-light.webp) | [Dark](design/mockups/dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-dark.webp) |
 
 ### Approved private hosting mappings for development Compose
 
@@ -4627,6 +4666,47 @@ password on the verified private Site. The password stays on the spoke. The main
 and MCP 0.1.42. The enrolled runner confirms the local bootstrap state for the
 current verified placement so the hub can offer setup for private-network spokes. Use the existing first-sign-in layout and DNS facts on the workspace
 detail screen. [Workflow and acceptance](workflows.md#proposed-browser-owner-setup-for-server-hosted-workspaces)
+
+### Shared first sign-in and Identity administrator
+
+The maintainer approved revision `4807e2f659512ecadc580ed66b2d56252a7187e5`
+for Sitemap 0.1.32, OpenAPI 0.1.55, and MCP 0.1.43. The revision defines one
+workspace access presentation for Railway and Server.
+From the [Private Platfolio record](#spoke), owners reveal separate temporary
+credentials for Platfolio and Keycloak. Reuse the existing disclosure,
+[Keycloak sign-in](#keycloak-sign-in), and
+[reviewed password-change design](#keycloak-update-password). Workspace
+and application launch destinations open in a new tab.
+
+The Server adapter seeds or retains only managed local bootstrap accounts
+and reports independent, fresh evidence for both. An existing Server
+deployment may use its still-active managed owner credential if the
+matching local secret is available. Seed a managed Keycloak administrator on
+an existing placement only when the account is absent. Preserve a current
+administrator and mark it unmanaged. Use the shared Keycloak theme for
+managed administrator first use. A private Site discloses the selected
+credential only after a purpose-bound, one-use hub handoff has been
+redeemed. Retire local bootstrap material after Keycloak verifies rotation. Keep Railway’s existing credential mechanism, private ingress
+for Server, and the current local setup route for already-open sessions.
+The new local disclosure is excluded from MCP. No new MCP tools are needed.
+
+[Workflow and acceptance](workflows.md#proposed-shared-first-sign-in-for-private-workspaces) ·
+[Screen inventory](design/mockups/README.md#shared-first-sign-in-for-private-workspaces) ·
+[Interactive review](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html#server/ready)
+
+| State | Desktop · 1440 px | Compact · 360 px |
+| --- | --- | --- |
+| Workspace access ready | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp) |
+| Server temporary owner password | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp) |
+| Owner credential awaiting verification | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp) |
+| First sign-in complete | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/dark.webp) | [Light](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp) · [Dark](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp) |
+
+### Proposed browser session and password prompts
+
+The proposed policy keeps explicit change review in the active browser session.
+The existing workspace access design covers owner and administrator reveals.
+The mockup also covers an exact workspace update and the return after session
+expiry. [Session review and evidence](design/mockups/dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/review.md#proposed-session-policy)
 
 ### Independently deployed spoke marketplace pairing
 

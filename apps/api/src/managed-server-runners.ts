@@ -8,7 +8,6 @@ import type { KeyObject } from 'node:crypto';
 import { paginateById } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
-import { bootstrapDisclosureExpiry } from '@platfolio/workspaces/bootstrap';
 import {
   decideManagedRunner, prepareManagedInstallers, type ManagedServerRunners,
 } from '../../../integrations/server/src/fleet/managed-server-runners.ts';
@@ -113,9 +112,6 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     const actor = operator.person.id;
     const access = await owner(team, actor);
     if (access !== 200) return { status: access };
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to change this Server fabric.' };
-    }
     const idempotency = runnerDocumentDigest([name, actor, headers.get('Idempotency-Key')]);
     const digest = runnerDocumentDigest([path, body]);
     const rolloutId = String(path.rolloutId);
@@ -188,9 +184,6 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     const actor = operator.person.id;
     const access = await owner(team, actor);
     if (access !== 200) return { status: access };
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to download private installers.' };
-    }
     const input = body as Model['ServerRunnerDiscoveryInstallerInput'];
     const packages = (await Promise.all(runnerDiscoveryPlatforms.map(platform => native(scope(team), input.integrationReleaseId, platform))))
       .filter((pkg): pkg is Model['ServerRunnerNativePackage'] => pkg !== undefined && pkg.protocol === runnerDiscoveryProtocol);
@@ -203,9 +196,6 @@ export function bindManagedServerRunners(contract: ProductContract, context: Ker
     const actor = operator.person.id;
     const access = await owner(team, actor);
     if (access !== 200) return { status: access };
-    if (!bootstrapDisclosureExpiry(operator.claims.authenticatedAt, clock())) {
-      return { status: 403, code: 'verification_required', reason: 'Confirm your sign-in to decide this runner registration.' };
-    }
     const id = String(path.runnerId);
     const decision = body as Model['ServerRunnerRegistrationDecision'];
     const requestKey = runnerDocumentDigest(['discovery-decision', actor, headers.get('Idempotency-Key')]);

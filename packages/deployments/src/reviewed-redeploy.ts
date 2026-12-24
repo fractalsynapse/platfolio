@@ -12,8 +12,12 @@ type Result = Pick<Record, 'state' | 'attempts' | 'reason' | 'observed' | 'proje
 type Write = (record: Record, result: Result) => Promise<Record | undefined>;
 
 export function reviewedRedeployInput(review: DeploymentReview, target: HostingTarget, prior: Record): ReviewedRedeploy {
+  const renewable = review.dependencyPlacements?.filter(placement => placement.renewable);
+  const dependencyRenewal = review.plan.action === 'redeploy' && !review.redeployService && !review.configurationWrite &&
+    renewable?.length && prior.projectId ? { operationId: review.plan.id, projectId: prior.projectId, placements: renewable } : undefined;
   return { target, environment: prior.environment, previous: prior.observed!,
-    ...(review.appIntegrations?.r2 && review.providerPlan ? { plan: review.providerPlan } : {}),
+    ...((review.appIntegrations?.r2 || dependencyRenewal) && review.providerPlan ? { plan: review.providerPlan } : {}),
+    ...(dependencyRenewal ? { dependencyRenewal } : {}),
     ...(review.redeployService ? { service: review.redeployService } : {}),
     ...(review.configurationWrite ? { configuration: review.configurationWrite } : {}) };
 }
@@ -40,15 +44,24 @@ export async function applyReviewedRedeploy(current: Record, review: DeploymentR
       : { state: 'uncertain', attempts: record.attempts, reason: 'unconfirmed' });
   }
 
-  if (current.attempts && (!configuration || current.configurationDeploymentId)) return reconcile(current);
+  const input = reviewedRedeployInput(review, target, prior);
+  if (current.attempts && !input.dependencyRenewal && (!configuration || current.configurationDeploymentId)) return reconcile(current);
   // A retry without an acknowledgement sends the identical literal. The worker only writes
   // while every reviewed deployment is still current, and suppresses automatic deploys.
   const attempts = current.attempts + 1;
   const applying = await write(current, { state: 'applying', attempts });
   if (!applying) return;
-  const result = await worker.redeploy(reviewedRedeployInput(review, target, prior));
+  const result = await worker.redeploy(input);
+  if (input.dependencyRenewal && (result === 'pending' || result === undefined)) {
+    if (Date.now() - Date.parse(current.createdAt) >= 15 * 60_000) {
+      await write(applying, { state: 'uncertain', attempts, reason: 'unconfirmed' });
+    }
+    return;
+  }
   if (result === 'registry' || result === 'stale') {
-    await write(applying, { state: 'failed', attempts: 0, reason: result === 'stale' ? 'pin_changed' : 'registry' });
+    await write(applying, input.dependencyRenewal && current.attempts
+      ? { state: 'uncertain', attempts, reason: 'unconfirmed' }
+      : { state: 'failed', attempts: 0, reason: result === 'stale' ? 'pin_changed' : 'registry' });
     return;
   }
   if (configuration && typeof result === 'object') {

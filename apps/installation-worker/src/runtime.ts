@@ -1,3 +1,4 @@
+import { customerRailwayWorkspaceTokens } from '../../../packages/deployments/src/hosting/customer-railway-workspace-token.ts';
 import { hostingCapability } from '@platfolio/kernel';
 import { railwaySpokeWorker } from '@platfolio/deployments/hosting/railway-spoke-worker';
 import type { RailwayAuthorizationSession } from '../../../packages/deployments/src/hosting/customer-railway-oauth.ts';
@@ -39,11 +40,18 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   const workspace = env.RAILWAY_WORKSPACE_ID;
   const baoSecret = env.PLATFOLIO_OPENBAO_WORKER_SECRET;
   const baoOrigin = env.PLATFOLIO_OPENBAO_URL;
-  if (!directory || !workerKey || workerKey.length < 32 || !team || !callback || !workspace || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
+  if (!directory || !workerKey || workerKey.length < 32 || !team || !callback ||
+      (!workspace && (project || env.PLATFOLIO_DEPLOY_PROFILE !== 'spoke' || env.PLATFOLIO_INTEGRATION_MARKETPLACE !== 'on')) || !baoSecret || baoSecret.length < 32 || !baoOrigin) {
     throw new Error('Complete installation worker configuration before starting');
   }
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const bao = customerOpenBao(baoOrigin, baoSecret, directory);
+  const railwayWorkspaceTokens = customerRailwayWorkspaceTokens(workspace ?? '', bao, fetch);
+  const identityOrigin = env.PLATFOLIO_TEAM_OIDC_ORIGIN;
+  const identitySecret = env.PLATFOLIO_TEAM_OIDC_SECRET;
+  const teamIdentity = identityOrigin && identitySecret && identitySecret.length >= 32 &&
+    URL.canParse(identityOrigin) && new URL(identityOrigin).origin === identityOrigin
+    ? { origin: identityOrigin, secret: identitySecret } : undefined;
   const attachedBucket = new AsyncLocalStorage<CheckedR2>();
   const githubRegistry = new AsyncLocalStorage<GithubRegistryPull>();
   const upstreamRegistry = customerRegistryUpstream(bao.registry, undefined,
@@ -106,7 +114,7 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
   const marketplaceOperations = customerMarketplaceOperations(team, marketplace, registryRetention?.retain);
   const railwaySession: RailwayAuthorizationSession = {};
   const providerOptions: Parameters<typeof railwaySpokeWorker>[0] = {
-    connection: { callback, workspaceId: workspace, session: railwaySession,
+    connection: { callback, workspaceId: workspace ?? '', session: railwaySession,
       ...(client ? { clientId: client } : {}), ...(project ? { projectId: project } : {}) },
     directory, team, workerKey, bao, marketplace,
     sources: {
@@ -170,10 +178,11 @@ export function installationRuntime(env: NodeJS.ProcessEnv) {
       release.version === selection.version && release.revision === selection.revision) ?? null;
   }
   return {
-    directory, workerKey, team, workspace, project, listenHost, localGatewayHost, gatewayPort,
+    directory, workerKey, team, workspace, project, railwayWorkspaceTokens, listenHost, localGatewayHost, gatewayPort,
     port: Number(env.PORT ?? 8080), bao, github, imagePreparation, marketplace, marketplaceCopy,
     registryReleaseStatus, registryRetention, registryBackend, gatewayOrigin, retainedUser, upstreamRegistry,
-    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands,
+    registryFleetApi: env.PLATFOLIO_INTERNAL_API_ORIGIN,
+    registryCommands, registryKeys, marketplaceOperations, selectedRelease, provider, providerOptions, sourceCommands, teamIdentity,
     runWithWorkspaceProvider: workspaceProvider.run.bind(workspaceProvider),
     runWithBucket: attachedBucket.run.bind(attachedBucket),
     attachedBucket: attachedBucket.getStore.bind(attachedBucket),

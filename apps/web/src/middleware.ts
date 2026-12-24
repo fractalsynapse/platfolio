@@ -4,6 +4,7 @@ import { webGateway } from './server/gateway.ts';
 import { browserSiteOrigin } from './server/oidc.ts';
 import { productClient } from './server/product.ts';
 import { marketplaceSelection, rememberMarketplaceSelection } from './server/marketplace-deployment.ts';
+import { runnerPlanContinuation } from '../../../integrations/server/web/runner-expired-review.ts';
 import { redirect, resolveRequestIdentity, safeDestination, sessionUnavailable, startSignIn } from './server/session.ts';
 
 export const onRequest = defineMiddleware(async (context, next) => {
@@ -34,7 +35,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (workspace) {
     if (identity.state === 'unavailable') return sessionUnavailable();
     if (identity.state === 'anonymous') {
-      return startSignIn(context.cookies, origin, safeDestination(path + context.url.search));
+      const destination = safeDestination(path + context.url.search);
+      const runnerContinuation = identity.expiredSubject
+        ? await runnerPlanContinuation(context.request, path, identity.expiredSubject) : undefined;
+      return startSignIn(context.cookies, origin, destination, false,
+        runnerContinuation ? { localOnly: true, runnerContinuation } : {});
     }
     if (identity.state === 'authenticated' && gateway.has('workspace-setup') && !path.startsWith('/dashboard/operations/')) {
       const setup = await productClient(context.request, identity.access).GET('/setup').catch(() => null);
