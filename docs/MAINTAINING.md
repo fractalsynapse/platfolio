@@ -1147,7 +1147,7 @@ In **Administration → Integration reviews**, upload both files under
 **Import signed catalog candidate**. Review the exact evidence, approve for
 staging, and use **Marketplace → Installed** in the configured team to review
 and activate the Cordis pin. Supply the catalog's private settings through
-`PLATFOLIO_CATALOG_INTEGRATION_SETTINGS` before activation. Set a declared
+`PLATFOLIO_STAGING_CATALOG_SETTINGS` before activation. Set a declared
 database credential reference to `platfolio:database` to use the installation's
 PostgreSQL database. The runtime creates a schema for the approved catalog and
 scope when it mounts the plugin. The plugin owns its migrations and table layout.

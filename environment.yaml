@@ -1429,6 +1429,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Optional scoped rehearsal access to private catalog routes. Provider and team owner checks still apply."
+  - name: PLATFOLIO_STAGING_CATALOG_SETTINGS
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Settings by namespace for team-scoped staging catalog candidates."
   - name: PLATFOLIO_STAGING_CANDIDATE_TEAM
     kind: value
     secret: false

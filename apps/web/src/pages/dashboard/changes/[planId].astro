@@ -41,7 +41,9 @@ const client = productClient(Astro.request, identity.access);
 const path = { planId: Astro.params.planId! };
 const [result, teams] = await Promise.all([client.GET('/plans/{planId}', { params: { path } }).catch(() => null), readWorkspaceTeams(client)]);
 if (result?.response.status === 404) return Astro.rewrite('/404');
-if (!result?.data) return sessionUnavailable();
+if (!result?.data) return new Response('Platfolio could not load this review. Try again in a moment.', {
+  status: 503, headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' },
+});
 const plan = result.data;
 const team = teams?.find(({ id }) => id === plan.scope.teamId);
 if (!team) return Astro.rewrite('/404');
@@ -49,6 +51,8 @@ const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const serverSpoke = plan.serverSpoke;
 const rollout = plan.serverRunnerRollout;
 const placement = plan.serverFabricPlacement;
+const appPlacement = placement?.subject.kind === 'app_environment' ? placement : undefined;
+const workspacePlacement = placement?.subject.kind === 'workspace' ? placement : undefined;
 const runnerBase = teamPath + '/connections/server-runners';
 const terms = new Map(rollout?.targets.flatMap(({ acmeAuthority }) =>
   acmeAuthority ? [[acmeAuthority.agreementDigest, acmeAuthority.agreement] as const] : []));
@@ -207,16 +211,16 @@ if (Astro.request.method === 'POST') {
   }
 }
 ---
-{placement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+{workspacePlacement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
   <WorkspaceHeading title="Review automatic placement" {...(plan.changes[0] ? { description: plan.changes[0] } : {})} />
   <section class="workspace-block workspace-full">
     <WorkspaceFacts>
       <div><dt>Installer release</dt><dd>{plan.proposed?.sourceTag ?? plan.proposed?.releaseId}</dd></div>
-      <div><dt>Services</dt><dd>{placement.serviceNames.join(', ')}</dd></div>
-      <div><dt>Reservation</dt><dd>{placement.resources.cpuMillis / 1000} cores · {placement.resources.memoryBytes / 1024 ** 3} GiB RAM · {placement.resources.storageBytes / 1024 ** 3} GiB disk</dd></div>
+      <div><dt>Services</dt><dd>{workspacePlacement.serviceNames.join(', ')}</dd></div>
+      <div><dt>Reservation</dt><dd>{workspacePlacement.resources.cpuMillis / 1000} cores · {workspacePlacement.resources.memoryBytes / 1024 ** 3} GiB RAM · {workspacePlacement.resources.storageBytes / 1024 ** 3} GiB disk</dd></div>
     </WorkspaceFacts>
     <h2>Reviewed runners</h2>
-    <ul>{placement.candidates.map(candidate => <li>
+    <ul>{workspacePlacement.candidates.map(candidate => <li>
       <a href={runnerBase + '/' + encodeURIComponent(candidate.runnerId)}>{candidate.runnerId}</a>
       {' · ' + (candidate.blocker?.message ?? 'Eligible to claim')}
     </li>)}</ul>
@@ -230,7 +234,7 @@ if (Astro.request.method === 'POST') {
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <button class="button primary" type="submit">Approve placement</button>
       </>}
-      <a href={runnerBase + '/fabrics/' + encodeURIComponent(placement.fabricId)}>Back to fabric</a>
+      <a href={runnerBase + '/fabrics/' + encodeURIComponent(workspacePlacement.fabricId)}>Back to fabric</a>
     </form>
   </section>
 </Workspace> : rollout ? <Workspace title="Review Server rollout" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
@@ -354,7 +358,12 @@ if (Astro.request.method === 'POST') {
         <p>The source remains online while the next operator verifies the destination.</p>
       </section>
     </div>}
-    {redeploy && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
+    {redeploy && !appPlacement && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
+    {appPlacement && <WorkspaceFacts>
+      <div><dt>Hosting</dt><dd>Shared Server fleet</dd></div>
+      <div><dt>Eligible runners</dt><dd>{appPlacement.candidates.filter(candidate => candidate.state === 'eligible').length}</dd></div>
+      {appPlacement.appExecutionProfile && <div><dt>Registry access</dt><dd>Scoped to the assigned runner and the reviewed private image digests</dd></div>}
+    </WorkspaceFacts>}
     {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
     {!rollback && !staging && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>

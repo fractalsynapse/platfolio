@@ -266,7 +266,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const catalogConfig = (() => {
         if (installation.role !== 'hub') return;
         try {
-          return { catalog: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id, context.store.config.connectionString),
+          return { catalog: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id,
+            context.store.config.connectionString, env.PLATFOLIO_STAGING_CATALOG_SETTINGS),
             signers: catalogSigners.parse(JSON.parse(env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '{}')) };
         } catch {
           context.logger.warn('Invalid configuration for marketplace catalog providers.');

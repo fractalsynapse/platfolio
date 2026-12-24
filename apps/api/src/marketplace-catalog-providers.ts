@@ -14,12 +14,14 @@ const scope = { kind: 'workspace' } as const;
 const packageScope = '@platfolio/';
 const settingsSchema = z.record(marketplaceCatalogId, z.record(z.string(), z.string()));
 
-export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string, connectionString?: string) {
+export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string, connectionString?: string, stagingRaw?: string) {
   const configured = settingsSchema.parse(raw ? JSON.parse(raw) as unknown : {});
+  const staged = settingsSchema.parse(stagingRaw ? JSON.parse(stagingRaw) as unknown : {});
   const hostDatabase = 'platfolio:database';
   function resolve(manifest: RuntimeIntegrationManifest, target: IntegrationScope = scope) {
     const namespace = manifest.name.slice(packageScope.length);
-    const selected = Object.hasOwn(configured, namespace) ? configured[namespace]! : {};
+    const settingsByPackage = target.kind === 'team' ? staged : configured;
+    const selected = Object.hasOwn(settingsByPackage, namespace) ? settingsByPackage[namespace]! : {};
     const settings: Record<string, string> = {};
     let schema: string | undefined;
     for (const [key, type] of Object.entries(manifest.platfolioIntegration.settings)) {
