@@ -25,8 +25,8 @@ function repository(source: string) {
   }
 }
 
-async function publicOfficialBundles(request: typeof fetch, repo: string, tarball: Uint8Array) {
-  const digest = 'sha256:' + createHash('sha256').update(tarball).digest('hex');
+export async function publicOfficialBundles(request: typeof fetch, repo: string, artifact: Uint8Array) {
+  const digest = 'sha256:' + createHash('sha256').update(artifact).digest('hex');
   const url = new URL('https://api.github.com/repos/' + repo + '/attestations/' + digest);
   const response = await request(url, {
     headers: { accept: 'application/vnd.github+json' }, redirect: 'error', signal: AbortSignal.timeout(8_000),

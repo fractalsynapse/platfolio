@@ -5841,6 +5841,11 @@ export interface components {
             /** @description Opaque receipt from the configured candidate workflow. It binds the intended installation and team. */
             receiptId: components["schemas"]["Id"];
             expectedManifestDigest: components["schemas"]["Digest"];
+            /** @description Exact Actions artifact files for the configured staging catalog build. */
+            catalog?: {
+                manifest: string;
+                tarball: string;
+            };
         };
         StagingIntegrationCandidateDecision: {
             /** @enum {string} */

@@ -41,6 +41,7 @@ function composeWebGateway() {
     role,
     runtimeIntegrations,
     stagingIntegrationCandidates: role === 'hub' && runtimeIntegrations && Boolean(process.env.PLATFOLIO_STAGING_INTEGRATION_POLICY),
+    stagingCatalogCandidates: role === 'hub' && runtimeIntegrations && Boolean(process.env.PLATFOLIO_STAGING_CATALOG_POLICY),
     has,
     allows(path: string) {
       if (runtimeIntegrations && role === 'hub' && integrationEntry.test(path)) return true;
