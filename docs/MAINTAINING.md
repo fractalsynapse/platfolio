@@ -663,6 +663,26 @@ On an installed hub, the initial owner can configure the relay in
 **Administration → Mail** before verifying their email. Once the relay is
 verified, request email verification under **Account → Emails**.
 
+### Rehearse a private Platform release on preview
+
+The staging hub accepts an exact OCI bundle from the protected `staging-hub`
+environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
+the staging API origin and `spokeId` to the enrolled rehearsal workspace.
+Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
+team, original source commit, Compose, environment inventory and service
+image pins. Use the existing private hub registry with the exact image
+already retained in its calculated `approved/<namespace>/<service>`. The
+bundle must be free and use the normal portable `retained-compose@1` installer. Review the protected setting and
+dispatch the staging hub workflow with `publish-workspace=false`.
+
+A signed-in member sees the candidate in Platforms. Use the normal release
+selection, acquisition and deployment review on the designated updated
+spoke. An unpaired spoke, an anonymous request and the public MCP catalog
+cannot see or acquire the candidate. The release stays a staging draft in
+the database. Clearing the setting and redeploying ends candidate discovery
+and new acquisitions. An existing receipt can still resolve the exact
+artifacts through the same current spoke connection.
+
 ## Stripe Checkout on a local hub
 
 Use a dedicated Stripe sandbox. Set `PLATFOLIO_STRIPE_MODE=sandbox`,

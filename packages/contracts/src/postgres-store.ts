@@ -1478,7 +1478,9 @@ export class PostgresStore implements Store {
     const result = await this.pool.query(
       `SELECT 1 FROM ${this.q('marketplace_links')} AS link
        JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
+       LEFT JOIN ${this.q('marketplace_listing_metadata')} listing ON listing.platform_id = receipt.platform_id
        WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+         AND (listing.preview_spoke_id IS NULL OR listing.preview_spoke_id = link.installation_id)
          AND receipt.platform_id = $3 AND receipt.version = $4 AND receipt.descriptor_digest = $5`,
       [installationId, registryDigest, release.platformId, release.version, release.descriptorDigest]);
     return result.rowCount === 1;
@@ -1578,7 +1580,9 @@ export class PostgresStore implements Store {
       `SELECT receipt.id, receipt.team_id, receipt.acquired_at, receipt.platform_id, receipt.version, receipt.descriptor_digest
          FROM ${this.q('marketplace_links')} AS link
          JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
-         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected AND receipt.id = $3`,
+         LEFT JOIN ${this.q('marketplace_listing_metadata')} listing ON listing.platform_id = receipt.platform_id
+         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+           AND (listing.preview_spoke_id IS NULL OR listing.preview_spoke_id = link.installation_id) AND receipt.id = $3`,
       [installationId, registryDigest, receiptId]);
     return row && { receipt: { id: row.id, teamId: row.team_id, acquiredAt: iso(row.acquired_at) },
       release: { platformId: row.platform_id, version: row.version, descriptorDigest: row.descriptor_digest } };
@@ -1594,6 +1598,7 @@ export class PostgresStore implements Store {
     // new statement after acquiring it so a completed refund or grant change governs admission.
     const result = await this.withMarketplaceBuyer(buyer.teamId, async client => {
       const { rows: [listing] } = await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [release.platformId]);
+      if (listing?.preview_spoke_id && listing.preview_spoke_id !== installationId) return ok(undefined);
       const { rows: [saved] } = await client.query(
         `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
          SELECT $4, link.team_id, $5, $6, $7 FROM ${this.q('marketplace_links')} AS link

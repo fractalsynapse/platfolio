@@ -219,6 +219,7 @@ async function main() {
   { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer,
     stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners,
     stagingCatalogPolicy: approvedStagingCatalog ? JSON.stringify(approvedStagingCatalog) : undefined,
+    stagingPlatformCandidate: target === 'staging' ? process.env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE?.trim() : undefined,
     stagingCatalogCredentials: { settings: Boolean(stagingCatalogSettings), accessKey: Boolean(stagingCatalogKey) }, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);

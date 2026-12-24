@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.62
+  version: 0.1.63
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -8865,6 +8865,8 @@ paths:
       description: Search title, summary, and publisher. The free filter includes a listing with a current
         free release. Newest orders by first public listing date. Popular orders by completed acquisitions
         across distinct teams. Use stable tie breakers and preserve filters in the cursor.
+        A signed-in member of the designated preview team can also read its private staging
+        candidate on the preview hub or paired spoke. Public and MCP reads stay public.
       tags: [ Catalog ]
       x-installation: both
       security: []
@@ -9612,6 +9614,58 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/staging-platforms/catalog:
+    post:
+      operationId: readStagingPlatformCatalog
+      summary: Read the Platforms catalog for the designated staging spoke
+      description: >-
+        Verify a short-lived installation proof covering the exact request and verify the
+        current marketplace link. Return the ordinary platform view with the active private
+        staging candidate included. Hide the operation for all other installations.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, path, query]
+              additionalProperties: false
+              properties:
+                operation:
+                  type: string
+                  enum: [listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease]
+                path:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    listingId: { $ref: "#/components/schemas/Id" }
+                    releaseId: { $ref: "#/components/schemas/Id" }
+                query:
+                  type: object
+                  additionalProperties:
+                    oneOf: [{ type: string, maxLength: 2048 }, { type: integer }]
+      responses:
+        "200":
+          description: The matching ordinary Platforms response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - { $ref: "#/components/schemas/ListingPage" }
+                  - { $ref: "#/components/schemas/Listing" }
+                  - { $ref: "#/components/schemas/ReleasePage" }
+                  - { $ref: "#/components/schemas/Release" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/marketplace/acquisitions:

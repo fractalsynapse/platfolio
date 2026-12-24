@@ -1429,6 +1429,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Optional scoped rehearsal access to private catalog routes. Provider and team owner checks still apply."
+  - name: PLATFOLIO_STAGING_PLATFORM_CANDIDATE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Reviewed exact preview Platform recipe, private OCI digests, and the enrolled rehearsal spoke allowed to acquire it."
   - name: PLATFOLIO_STAGING_CATALOG_SETTINGS
     kind: secret
     secret: true

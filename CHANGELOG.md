@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.
+
 ## [0.13.18]
 
 - Use the same temporary-password flow for workspace owners and Keycloak administrators on Server and Railway. Open workspace and app destinations in new tabs.
