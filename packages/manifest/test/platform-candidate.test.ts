@@ -321,6 +321,22 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
     { name: 'PLATFOLIO_HUB_BOOTSTRAP_KEY', source: 'preserve' });
 });
 
+test('the staging hub gives Knowledge storage configuration to the API only', async () => {
+  const { hubPlan } = await import('../../deployments/src/hosting/railway-hub-plan.ts');
+  const pin = (service: string) => `ghcr.io/platfolio-fixtures/${service}:candidate@sha256:${'a'.repeat(64)}`;
+  const hosts = { site: 'site.example.test', api: 'api.example.test', identity: 'auth.example.test' };
+  const origin = 'https://knowledge-storage.example.test';
+  const plan = hubPlan('staging', pin, hosts, 'owner@example.test', undefined, undefined, undefined, undefined,
+    undefined, undefined, undefined, { runtimeIntegrations: 'on', knowledgeTreeDxOrigin: origin });
+  const recipients = plan.environments[0]!.services.filter(service =>
+    service.env.some(({ name }) => name === 'PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN') ||
+    service.secrets.some(({ name }) => name === 'PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN'));
+  assert.deepEqual(recipients.map(({ name }) => name), ['api']);
+  assert.ok(recipients[0]!.env.some(({ name, literal }) => name === 'PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN' && literal === origin));
+  assert.deepEqual(recipients[0]!.secrets.find(({ name }) => name === 'PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN'),
+    { name: 'PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN', source: 'preserve' });
+});
+
 test('staging hosts a pinned authenticated gateway with private persistent Distribution', async () => {
   const { hubPlan } = await import('../../deployments/src/hosting/railway-hub-plan.ts');
   const pin = (name: string) => `ghcr.io/platfolio-fixtures/${name}:candidate@sha256:${'31e2a6a5f9fe7312'.repeat(4)}`;

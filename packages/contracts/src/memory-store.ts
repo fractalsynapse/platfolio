@@ -1,3 +1,4 @@
+import { memoryKnowledgeMarketplace } from './memory-knowledge-marketplace.ts';
 import { memoryServerRunners } from './server-runner-store.ts';
 import { memoryIntegrationState } from './integration-state.ts';
 import { memorySpokePackages } from './memory-spoke-packages.ts';
@@ -119,6 +120,7 @@ export class MemoryStore implements Store {
   });
 
   readonly runtimeIntegrations = memoryIntegrationState();
+  readonly knowledgeMarketplace = memoryKnowledgeMarketplace();
   readonly spokePackages = memorySpokePackages((event) => this.appendAudit(event));
   readonly appCheckpoints = memoryAppCheckpoints();
   readonly registryHandovers = memoryRegistryHandovers(this, () => this.clock());

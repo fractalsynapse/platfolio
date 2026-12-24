@@ -1,7 +1,7 @@
 import { productContributionPolicy } from './product-contribution.ts';
 import { bindStagingIntegrationCandidates, candidateCompatibility } from './staging-integration-candidates.ts';
 import { publicNativeDistribution } from './server-native-release.ts';
-import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
+import { treeSeedIntegrationPackage, type RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { paginateById, scopedCursor, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -50,6 +50,7 @@ export interface IntegrationMarketplaceOptions {
   runtime: ReturnType<typeof runtimeIntegrations>;
   isAdministrator(operator: Operator): Promise<boolean>;
   registryRequest?: typeof fetch;
+  knowledgeStorageConfigured?: boolean;
   hubCatalog?: RemoteCatalog | undefined;
   privateIntake?(teamId: string, selection: IntegrationPackageIdentity): Promise<IntegrationPackageArtifact | undefined>;
   activated?(revision: IntegrationRevision, teamId: string, actor: string): Promise<boolean>;
@@ -72,7 +73,7 @@ const catalogAliases: Record<string, string> = {
 
 const official = new Map([
   ['@platfolio/railway', 'Railway'], ['@platfolio/github', 'GitHub'], ['@platfolio/cloudflare', 'Cloudflare'],
-  ['@platfolio/codex', 'Codex'], ['@platfolio/server', 'Server'],
+  ['@platfolio/codex', 'Codex'], ['@platfolio/server', 'Server'], [treeSeedIntegrationPackage, 'TreeSeed'],
 ]);
 function catalogId(name: string) {
   return official.has(name) ? name.slice('@platfolio/'.length) : 'npm-' + hash(name).slice(7);
@@ -258,6 +259,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       if (!admissibleIntegration(role, scope, release, publication,
         Boolean(release.candidate && await state.candidateAdmission(releaseId)))) {
         blockers.push({ code: 'unsupported_capability', message: 'This release cannot be used in this installation or scope.' });
+      } else if (input.package === treeSeedIntegrationPackage && !options.knowledgeStorageConfigured) {
+        blockers.push({ code: 'service_unreachable', message: 'Configure the private Knowledge TreeDX service before activation.' });
       } else if (!await runtime.available(role, releaseId, scope).catch(() => false)) {
         blockers.push({ code: 'service_unreachable', message: 'The integration runner is unconfigured or unavailable for a required process.' });
       }
@@ -277,7 +280,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
     const capabilities = release.evidence.manifest.platfolioIntegration.capabilities.filter(({ targets }) => targets.some(target => target.role === role));
     const plan: Schemas['Plan'] = {
       id, digest: hash([intentDigest, change, release.evidence, inherited?.changeId, fleetReview?.digest, expiresAt]), action: input.action + '_integration',
-      scope: { installationId, teamId, ...(scope.kind === 'platform' ? { appId: scope.platformId } : {}) },
+      scope: { installationId, ...(role === 'hub' && scope.kind === 'workspace' ? {} : { teamId }),
+        ...(scope.kind === 'platform' ? { appId: scope.platformId } : {}) },
       approval: 'human', expiresAt, blockers,
       changes: input.action === 'disable' ? [
         'Stop new use of ' + input.package + ' at this scope.',
@@ -434,6 +438,38 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       return preview(workspaceScope, options.workspaceTeam, operator.person.id, input, headers.get('Idempotency-Key')!);
     })());
 
+  const knowledgePin = bindProtectedOperation(contract, context, 'getKnowledgeIntegrationPin', async ({ operator }) => {
+    if (role !== 'hub') return { status: 404 };
+    if (!await admin(operator)) return { status: 403 };
+    const pin = await state.current(workspaceScope, treeSeedIntegrationPackage);
+    if (!pin) return { status: 200, body: { state: 'disabled', revision: 0 } satisfies Schemas['KnowledgeIntegrationPin'] };
+    const view = await activationView(pin);
+    if (!view) return { status: 503 };
+    return { status: 200, body: {
+      state: view.state === 'blocked' || pin.state === 'enabled' && !options.knowledgeStorageConfigured ? 'blocked' : pin.state,
+      revision: pin.revision, releaseId: pin.releaseId,
+    } satisfies Schemas['KnowledgeIntegrationPin'] };
+  });
+  const knowledgePlan = bindProtectedOperation(contract, context, 'planKnowledgeIntegrationActivation', async ({ operator, body, headers }) => {
+    if (role !== 'hub') return { status: 404 };
+    if (!await admin(operator)) return { status: 403 };
+    const input = body as Schemas['KnowledgeActivationInput'];
+    const pin = await state.current(workspaceScope, treeSeedIntegrationPackage);
+    const selected = input.releaseId ?? (input.action === 'rollback' ? pin?.previousReleaseId : pin?.releaseId);
+    const published = selected && await state.publication(selected);
+    // The shared review journal is team-backed. Its ownership does not determine installation-wide activation authority.
+    const publisherTeam = published && published.evidence.manifest.name === treeSeedIntegrationPackage && published.publisher;
+    const journalTeam = publisherTeam && (await store.getTeam(publisherTeam)).ok ? publisherTeam
+      : (await store.readTeamDirectory(operator.person.id)).map(entry => entry.team.id).sort()[0];
+    if (!journalTeam || !(await store.getTeam(journalTeam)).ok) {
+      return { status: 412, reason: 'A publisher or administrator team is required to retain the activation review' };
+    }
+    const planned = await preview(workspaceScope, journalTeam, operator.person.id, {
+      ...input, package: treeSeedIntegrationPackage,
+    }, headers.get('Idempotency-Key')!);
+    return planned.status === 422 ? { ...planned, status: 412 } : planned;
+  });
+
   async function operation(review: IntegrationReview, revision: IntegrationRevision): Promise<Schemas['Operation']> {
     const staged = Boolean(review.stagingFleetDigest && options.stagingCandidates);
     const teamId = review.plan.scope.teamId;
@@ -542,7 +578,8 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           ? { status: 200, body: submissionView(submission) } : { status: 404 };
       }),
     ],
-    routes: [submit, decide, validate, planRoute, defaultPlan, ...(staging?.routes ?? [])],
+    routes: [submit, decide, validate, planRoute, defaultPlan,
+      ...(role === 'hub' ? [knowledgePin, knowledgePlan] : []), ...(staging?.routes ?? [])],
     tool: bindRecordTool(contract, 'planIntegrationActivation', (args, actor) =>
       teamPlan(String(args.teamId), actor, args.input as Preview, String(args.requestKey)), 'preview'),
     async readPlan(review: IntegrationReview, operator: Operator | undefined) {
@@ -553,6 +590,9 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
       const release = await state.release(review.change.releaseId);
       if (release?.candidate && (!permitsCandidate(release, review.plan.scope.teamId) ||
           review.change.action !== 'disable' && !await state.candidateAdmission(release.id))) return { status: 412 };
+      if (review.change.package === treeSeedIntegrationPackage && review.change.action !== 'disable' && !options.knowledgeStorageConfigured) {
+        return { status: 412, reason: 'The private Knowledge TreeDX service is unavailable.' };
+      }
       if (review.plan.blockers.length) return { status: 422, reason: review.plan.blockers[0]!.message };
     },
     async apply(review: IntegrationReview, saved: StoredWorkspaceReview, operator: Operator):
@@ -581,7 +621,7 @@ export function bindIntegrationMarketplace(contract: ProductContract, context: K
           : { status: 409, reason: 'The integration revision or release changed' };
         row = result.revision;
       }
-      if (options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
+      if (row.package !== treeSeedIntegrationPackage && options.activated && !await options.activated(row, saved.teamId, operator.person.id)) {
         return { status: 503, reason: 'Retry this approved change to finish assigning the enabled release to its consumers.' };
       }
       const body = await operation(review, row);

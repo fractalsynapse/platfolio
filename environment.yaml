@@ -1399,6 +1399,18 @@ variables:
     enum: ["on", "off"]
     deployedTo: railway:variable
     note: "Enables the runtime integration marketplace routes after installation verification."
+  - name: PLATFOLIO_KNOWLEDGE_TREEDX_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Private TreeDX service origin for the hub Knowledge catalog and search."
+  - name: PLATFOLIO_KNOWLEDGE_TREEDX_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "TreeDX service grant dedicated to the hub Knowledge repositories."
   - name: PLATFOLIO_STAGING_INTEGRATION_POLICY
     kind: value
     secret: false

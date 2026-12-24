@@ -561,6 +561,7 @@ export interface NotificationEmailDelivery {
 
 export interface Store {
   readonly runtimeIntegrations: IntegrationState;
+  readonly knowledgeMarketplace: import('./knowledge-marketplace.ts').KnowledgeCatalog;
   readonly spokePackages: import('./spoke-package-catalog.ts').SpokePackageCatalog;
   readonly appCheckpoints: import('./app-checkpoint-journal.ts').AppCheckpointJournal;
   readonly registryHandovers: import('./registry-handover-store.ts').RegistryHandovers;
