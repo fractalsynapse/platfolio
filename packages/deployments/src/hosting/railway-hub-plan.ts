@@ -109,11 +109,11 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
       if (catalogSigners || stagingCatalogPolicy && stagingCatalogCredentials?.settings) {
         manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS', source: 'preserve' });
       }
-      if (stagingCatalogPolicy) {
-        for (const service of ['api', 'site']) manifest.spec.services[service]!.env.PLATFOLIO_STAGING_CATALOG_POLICY = stagingCatalogPolicy;
-        if (stagingCatalogCredentials?.accessKey) {
-          manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_STAGING_CATALOG_ACCESS_KEY', source: 'preserve' });
-        }
+      if (target === 'staging') {
+        for (const service of ['api', 'site']) manifest.spec.services[service]!.env.PLATFOLIO_STAGING_CATALOG_POLICY = stagingCatalogPolicy ?? '';
+      }
+      if (stagingCatalogPolicy && stagingCatalogCredentials?.accessKey) {
+        manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_STAGING_CATALOG_ACCESS_KEY', source: 'preserve' });
       }
       const vault = manifest.spec.services.openbao!;
       const vaultHost = physicalServiceName('openbao', environment) + '.railway.internal';
