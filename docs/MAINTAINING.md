@@ -670,10 +670,14 @@ environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
 the staging API origin and `spokeId` to the enrolled rehearsal workspace.
 Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
 team, original source commit, Compose, environment inventory and service
-image pins. Use the existing private hub registry with the exact image
-already retained in its calculated `approved/<namespace>/<service>`. The
-bundle must be free and use the normal portable `retained-compose@1` installer. Review the protected setting and
-dispatch the staging hub workflow with `publish-workspace=false`.
+image pins. The bundle must be free and use the portable `retained-compose@1`
+installer. Review the setting and dispatch the staging hub workflow with
+`publish-workspace=false` to reserve the private draft. Use the normal scoped
+Platform upload grant to place the exact image in
+`releases/<listing>/<version>/<service>` in the staging hub registry. The
+same protected deployment verifies those bytes and retains the approved digest
+before it makes the staging candidate available. An already retained graph
+is reused on retry.
 
 A signed-in member sees the candidate in Platforms. Use the normal release
 selection, acquisition and deployment review on the designated updated

@@ -3,7 +3,8 @@ import { RetainedCatalogReleaseSchema } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
 import { marketplaceBundleManifest } from '../../../packages/manifest/src/marketplace-bundle.ts';
 import { approvedArtifactCoordinates, approvedArtifactNamespace, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
-import { readArtifactGraph, type ArtifactConfig } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
+import { promoteIntakeImage } from '../../../packages/deployments/src/artifacts/artifact-transfer.ts';
+import { artifactNamespace, readArtifactGraph, type ArtifactConfig } from '../../../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { verifyMarketplaceExtension, type MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import { bindPublicReader, platformCatalogReaders, platformCatalogOperations, type PlatformCatalogOperation } from './public-operations.ts';
@@ -46,8 +47,19 @@ export async function loadStagingPlatform(raw: string | undefined, installationI
   const namespace = approvedArtifactNamespace(platform.slug, descriptor.version,
     images.map(({ repo, digest }) => ({ service: repo.split('/').at(-1)!, digest })));
   if (coordinates.some(entry => entry?.namespace !== namespace)) throw new Error('The preview image must use the reviewed release namespace');
-  await Promise.all(images.map(image => readArtifactGraph(artifacts.backend, image, request)));
+  // Reserving the draft gives its publisher the ordinary scoped upload grant. The
+  // signed catalog and acquisition paths are unavailable until every digest verifies.
   const publication = await retainStagingPlatform(database.connectionString, database.schema, release, spokeId);
+  const incoming = artifactNamespace(platform.id, descriptor.version);
+  for (const image of images) {
+    const verified = await readArtifactGraph(artifacts.backend, image, request).then(() => true, () => false);
+    if (!verified) {
+      const upload = { ...image, repo: incoming + '/' + image.repo.split('/').at(-1)! };
+      await readArtifactGraph(artifacts.backend, upload, request);
+      await promoteIntakeImage({ origin: artifacts.backend }, upload, image);
+      await readArtifactGraph(artifacts.backend, image, request);
+    }
+  }
   return { spokeId, teamId: platform.publisherTeamId, publication };
 }
 type Preview = NonNullable<Awaited<ReturnType<typeof loadStagingPlatform>>>;
