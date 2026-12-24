@@ -5,6 +5,9 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Review a fleet delegation from the hub’s Fleet access page and copy the recipient IDs on the spoke.
+- Replace an existing app’s Compose source with an uploaded file while keeping its environment.
+
 - Keep Vault running through Server workspace updates and rollbacks that retain its pinned image.
 
 - Connect Railway on a spoke by checking a workspace token and confirming the provider’s workspace name. Keep the verified workspace pinned through replacements.
