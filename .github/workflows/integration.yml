@@ -132,6 +132,7 @@ jobs:
           environment: staging
           artifact-id: ${{ needs.candidate.outputs.artifact-id }}
           hub-only: ${{ github.event_name == 'workflow_dispatch' && !inputs.publish-workspace }}
+          publish-workspace: ${{ github.event_name == 'workflow_dispatch' && inputs.publish-workspace }}
           railway-token: ${{ secrets.RAILWAY_TOKEN }}
           owner-password: ${{ secrets.PLATFOLIO_INSTALL_OWNER_PASSWORD }}
           keycloak-admin-password: ${{ secrets.KC_BOOTSTRAP_ADMIN_PASSWORD }}

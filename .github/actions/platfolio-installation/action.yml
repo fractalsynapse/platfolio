@@ -15,6 +15,9 @@ inputs:
   hub-only:
     description: Update the existing staging hub without publishing a Server workspace
     default: 'false'
+  publish-workspace:
+    description: Sign and publish a Server workspace from a manual staging run
+    default: 'false'
   railway-token:
     description: Railway workspace token
   owner-password:
@@ -120,6 +123,7 @@ runs:
       id: workspace
       if: inputs.hub-only != 'true' && steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
       env:
+        PUBLISH_WORKSPACE: ${{ inputs.publish-workspace }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
         PLATFOLIO_HUB_SITE_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_SITE_HOST }}
         PLATFOLIO_HUB_API_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_API_HOST }}
@@ -134,9 +138,9 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        pnpm exec tsx scripts/deploy-hub.ts --apply --target staging \
-          --candidate "$RUNNER_TEMP/installation-candidate/release-candidate.json" \
-          --prepare-workspace "$RUNNER_TEMP/server-workspace"
+        args=(--target=staging --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --prepare-workspace="$RUNNER_TEMP/server-workspace")
+        if [ "$PUBLISH_WORKSPACE" = 'true' ]; then args+=(--publish-workspace); fi
+        pnpm exec tsx scripts/deploy-hub.ts --apply "${args[@]}"
         printf 'manifest=%s\n' "$RUNNER_TEMP/server-workspace/manifest.json" >> "$GITHUB_OUTPUT"
 
     - name: Attest the tested Server workspace manifest
@@ -151,6 +155,7 @@ runs:
       env:
         WORKSPACE_ATTESTATION: ${{ steps.workspace-attestation.outputs.bundle-path }}
         HUB_ONLY: ${{ inputs.hub-only }}
+        PUBLISH_WORKSPACE: ${{ inputs.publish-workspace }}
         DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
@@ -208,6 +213,7 @@ runs:
         set -euo pipefail
         args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
         if [ "$HUB_ONLY" = 'true' ]; then args+=(--hub-only); fi
+        if [ "$PUBLISH_WORKSPACE" = 'true' ]; then args+=(--publish-workspace); fi
         if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
         if [ -n "$WORKSPACE_ATTESTATION" ]; then
           args+=(--attested-workspace "$RUNNER_TEMP/server-workspace" --workspace-attestation "$WORKSPACE_ATTESTATION")
