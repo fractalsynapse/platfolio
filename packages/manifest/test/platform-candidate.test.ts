@@ -323,7 +323,7 @@ test('the first-party hub uses the same pinned images in isolated deployment tar
 
 test('the staging hub gives Knowledge storage configuration to the API only', async () => {
   const { hubPlan } = await import('../../deployments/src/hosting/railway-hub-plan.ts');
-  const pin = (service: string) => `ghcr.io/platfolio-fixtures/${service}:candidate@sha256:${'a'.repeat(64)}`;
+  const pin = (service: string) => `ghcr.io/platfolio-fixtures/${service}:candidate@sha256:${'31e2a6a5f9fe7312'.repeat(4)}`;
   const hosts = { site: 'site.example.test', api: 'api.example.test', identity: 'auth.example.test' };
   const origin = 'https://knowledge-storage.example.test';
   const plan = hubPlan('staging', pin, hosts, 'owner@example.test', undefined, undefined, undefined, undefined,
