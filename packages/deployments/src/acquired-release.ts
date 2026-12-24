@@ -7,13 +7,15 @@ export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const { receipt: { pin, releaseId }, acquisition: { release, variant } } = record;
   if (pin.kind !== 'release' || !release.bundle || variant === 'starter-template') return;
   const publicUpstream = portablePublicationInstaller(release.installer);
-  const { manifest, inventory } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, publicUpstream);
+  const { manifest, inventory, dependencies } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, publicUpstream);
   const definition: components['schemas']['AppDeploymentDefinition'] = {
     sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],
+    ...(dependencies.length ? { dependencies } : {}),
     services: Object.entries(manifest.spec.services).map(([name, service]) => ({
       name, source: 'release', containerPorts: service.port ? [service.port] : [],
       volumes: manifest.spec.resources?.volumes.filter((volume) => volume.service === name).map(({ name: volume }) => volume) ?? [],
       inputs: [...new Set([...Object.keys(service.env), ...(publicUpstream ? inventory.filter((entry) => !entry.service || entry.service === name).map((entry) => entry.name) : []),
+        ...dependencies.flatMap(({ inputs }) => inputs.filter(entry => entry.service === name).map(({ input }) => input)),
         ...service.secrets.map(({ name: secret }) => secret),
         ...service.references.map(({ variable }) => variable)])],
     })),

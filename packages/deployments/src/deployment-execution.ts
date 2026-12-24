@@ -9,6 +9,9 @@ import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains } from './hosting-plan.ts';
+import type { DependencyCapabilities } from './deployment-dependencies.ts';
+import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
+import { approvedDependencyRequest } from './dependency-request.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
@@ -40,13 +43,14 @@ type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recover
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
-  'hasAppRemovalDependants'>;
+  'hasAppRemovalDependants'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type DeploymentWorker = RedeployWorker & {
+  dependencyCapabilities?: DependencyCapabilities;
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
     plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | undefined>;
-  apply(target: HostingTarget, plan: InfraPlan): Promise<ApplyResult | undefined>;
+  apply(target: HostingTarget, plan: InfraPlan, placements?: DependencyPlacement[]): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
   restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
   retainedLifecycle?: RetainedLifecycleWorker;
@@ -103,8 +107,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const environments = await store.listAppEnvironments(teamId, scope.appId);
     const settings = environments.find(({ name }) => name === scope.environment);
     if (!app || !settings) return 'settings_changed';
+    if ((action === 'deploy' || action === 'redeploy') &&
+        settings.mappings.dependencies?.some(selection => selection.mode !== 'managed' &&
+          !review.dependencyPlacements?.some(({ id }) => id === selection.id))) return 'settings_changed';
     const settingsChanged = settings.revision !== review.mappingRevision;
-    if (settingsChanged && !(retrying && action === 'deploy' && !review.previousDeploymentId && app.acquisition)) return 'settings_changed';
+    if (settingsChanged && (review.dependencyPlacements?.length ||
+        !(retrying && action === 'deploy' && !review.previousDeploymentId && app.acquisition))) return 'settings_changed';
     const updating = action !== 'deploy' || Boolean(review.previousDeploymentId);
     const active = await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment });
     if (active?.action === 'remove' || action !== 'remove' &&
@@ -112,6 +120,17 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (action === 'remove' && await store.hasAppRemovalDependants(scope.appId, scope.environment)) return 'removal_dependants';
     const prior = updating ? active : undefined;
     if (updating && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
+    const renewable = review.dependencyPlacements?.filter(placement => placement.renewable);
+    if (action === 'redeploy' && !review.redeployService && renewable?.length) {
+      if (!prior?.projectId) return 'pin_changed';
+      for (const { capability, placement } of renewable) {
+        if (placement.mode !== 'shared') continue;
+        const current = await approvedDependencyRequest(store, { installationId: scope.installationId, teamId,
+          appId: scope.appId, environment: scope.environment }, placement.requestId, capability);
+        const { mode: _, omittedImage: _image, ...expected } = placement;
+        if (!isDeepStrictEqual(current, expected)) return 'settings_changed';
+      }
+    }
     if (action === 'apply_configuration' && (!review.configurationWrite || !review.redeployService ||
       review.configurationWrite.projectId !== prior?.projectId ||
       review.configurationWrite.value !== review.plan.configurationChange?.value)) return 'pin_changed';
@@ -151,8 +170,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         receipt?.source.releaseId !== review.plan.proposed?.releaseId) return 'settings_changed';
       // A new draft revision can describe the same deployment. An already started acquisition may
       // resume only after rebuilding the exact approved provider plan for the same connection.
-      if (settingsChanged && (settings.mappings.connectionId !== targetConnection ||
-        !matchesApprovedPlan(nameDeploymentDomains(compileAcquiredPlan(app, settings, receipt, plan.provider).plan, '', app.slug, plan.environments[0]), plan))) return 'settings_changed';
+      if (settingsChanged) {
+        const rebuilt = compileAcquiredPlan(app, settings, receipt, plan.provider, worker.dependencyCapabilities);
+        if (settings.mappings.connectionId !== targetConnection || rebuilt.issues.length ||
+          !matchesApprovedPlan(nameDeploymentDomains(rebuilt.plan, '', app.slug, plan.environments[0]), plan)) return 'settings_changed';
+      }
       const { platformId, version, descriptorDigest, images } = acquired.acquisition.release;
       candidate = acquired;
       target.artifact = { selection: { platformId, version, descriptorDigest }, images, receiptId: acquired.receipt.id };
@@ -376,7 +398,18 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
     if (!applying) return;
-    const result = await worker.apply(target, plan);
+    for (const { capability, placement } of review.dependencyPlacements ?? []) {
+      if (placement.mode !== 'shared') continue;
+      const saved = await approvedDependencyRequest(store, {
+        installationId: review.plan.scope.installationId, teamId, appId: current.appId, environment: current.environment,
+      }, placement.requestId, capability);
+      const { mode: _, omittedImage: _image, ...grant } = placement;
+      if (!isDeepStrictEqual(grant, saved)) {
+        await write(applying, { state: 'failed', attempts: applying.attempts, reason: 'settings_changed' });
+        return;
+      }
+    }
+    const result = await worker.apply(target, plan, review.dependencyPlacements);
     const accepted = result?.verified && !result.failures.length && result.instanceId === target.id && result.planHash === plan.planHash;
     const snapshot = accepted ? await worker.observe(target) : undefined;
     const observation = snapshot ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;

@@ -21,7 +21,7 @@ export const pluginManifest = z.strictObject({
     id,
     sdk: z.string().min(1),
     entry: z.string().regex(/^\.\/(?:[\w.-]+\/)*[\w.-]+\.(?:js|mjs)$/),
-    capabilities: z.array(z.enum(['hosting', 'installation', 'runner', 'extension'])).min(1),
+    capabilities: z.array(z.enum(['hosting', 'installation', 'runner', 'extension', 'deployment-dependencies'])).min(1),
     config: z.record(id, z.enum(['string', 'number', 'boolean', 'credentialRef'])).default({}),
     ...targets,
   }),

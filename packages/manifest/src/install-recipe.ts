@@ -5,6 +5,8 @@ import { readinessPathSchema } from '../../contracts/src/app-environment.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
 import { literalComposeDefault } from './compose-resources.ts';
 import { inventoryValueLooksSensitive } from './inventory.ts';
+import { composeDependencies } from './deployment-dependencies.ts';
+import { managedPostgresOutputs } from '../../contracts/src/infra.ts';
 
 type RecordValue = Record<string, unknown>;
 const record = (value: unknown): RecordValue => value && typeof value === 'object' && !Array.isArray(value) ? value as RecordValue : {};
@@ -47,7 +49,14 @@ function portableDefault(name: string, original: unknown, applied: string | unde
 
 /** Generate a buyer-facing document from verified resources and source defaults. */
 export function portableInstallRecipe(source: string, plan: EnvironmentPlan, images: readonly RecipeImage[], meta: Metadata) {
-  if (images.length !== plan.services.length || plan.buckets.length || plan.databases.length) {
+  const dependencies = composeDependencies(source);
+  const managed = dependencies.filter(({ capability, modes }) => capability === 'postgresql@1' && modes.includes('managed'));
+  const mappedDatabaseInputs = managed.flatMap(({ id, inputs }) => inputs.map(input => ({ ...input, database: id })));
+  if (images.length !== plan.services.length || plan.buckets.length ||
+      plan.databases.some(({ name, kind }) => kind !== 'postgres' || !managed.some(({ id }) => id === name)) ||
+      plan.services.some(service => (service.references ?? []).some(reference => !mappedDatabaseInputs.some(mapping =>
+        mapping.service === service.name && mapping.input === reference.variable && mapping.database === reference.database &&
+        managedPostgresOutputs[mapping.output.replaceAll('-', '_') as keyof typeof managedPostgresOutputs] === (reference.output ?? 'DATABASE_URL'))))) {
     throw new Error('This deployment has a resource that needs a portable mapping before publication.');
   }
   const original = record(record(parseComposeYaml(source)).services);
@@ -65,8 +74,10 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
       inputs.push({ service: service.name, name, kind, required: true });
       env[name] = '${' + name + '}';
     }
+    for (const { service: consumer, input } of dependencies.flatMap(dependency => dependency.inputs)) {
+      if (consumer === service.name) addInput(input, 'service_binding');
+    }
     for (const { name } of service.secrets) addInput(name, 'secret');
-    for (const { variable } of service.references ?? []) addInput(variable, 'service_binding');
     for (const { name, literal } of service.env) {
       if (Object.hasOwn(env, name)) continue;
       const value = portableDefault(name, declared[name], literal);
@@ -93,7 +104,8 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
     };
   }
   const compose = stringify({ services, ...(Object.keys(volumes).length ? { volumes } : {}),
-    'x-platfolio': { metadata: { ...meta, kind: plan.domains.length ? 'web' : 'worker', mode: 'hosted' } } });
+    'x-platfolio': { metadata: { ...meta, kind: plan.domains.length ? 'web' : 'worker', mode: 'hosted' },
+      ...(dependencies.length ? { dependencies } : {}) } });
   return { compose, inputs, digest: installRecipeDigest(compose, inputs) };
 }
 
@@ -110,7 +122,7 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
     throw new Error('Use exactly one image per service.');
   }
   const top = record(root['x-platfolio']);
-  if (!matches(top, ['metadata']) || !matches(top.metadata, ['name', 'title', 'version', 'summary', 'kind', 'mode'])) {
+  if (!matches(top, ['metadata', 'dependencies']) || !matches(top.metadata, ['name', 'title', 'version', 'summary', 'kind', 'mode'])) {
     throw new Error('Use portable platform metadata.');
   }
   const mounts = record(root.volumes);
@@ -118,7 +130,11 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
     throw new Error('Use named portable volumes.');
   }
   const inputs = new Map(recipe.inputs.map((input) => [JSON.stringify([input.service, input.name]), input]));
-  if (inputs.size !== recipe.inputs.length || recipe.inputs.some(({ required, kind }) => !required || kind === 'service_binding')) {
+  const dependencyInputs = new Set(composeDependencies(recipe.compose).flatMap(({ inputs }) =>
+    inputs.map(({ service, input }) => JSON.stringify([service, input]))));
+  if (inputs.size !== recipe.inputs.length || [...inputs].some(([key, { required, kind }]) =>
+    !required || (kind === 'service_binding') !== dependencyInputs.has(key)) ||
+    [...dependencyInputs].some(key => !inputs.has(key))) {
     throw new Error('Verify the portable input inventory.');
   }
   const mapped: Record<string, string> = Object.create(null);
@@ -169,7 +185,7 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
     mapped[service] = item.image as string;
   }
   if (inputs.size) throw new Error('The recipe input inventory contains unused entries.');
-  const inventory = stringify(recipe.inputs.map(({ name, kind, service, required }) => ({ name, service,
+  const inventory = stringify(recipe.inputs.filter(({ kind }) => kind !== 'service_binding').map(({ name, kind, service, required }) => ({ name, service,
     ...(kind === 'secret' ? { kind: 'secret', required } : { kind: 'value' }) })));
   return { compose: recipe.compose, inventory, offer: 'free' as const,
     deployment: { configuration: stringify({ platform: top }), services: mapped } };

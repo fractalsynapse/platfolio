@@ -39,7 +39,7 @@ export type SpokeServiceRequest = {
   deliveryFailedAt?: string;
   retryAt?: string;
   decision?: { choice: 'approve' | 'deny'; messageId: string; at: string; digest?: string; providerApiOrigin?: string;
-    providerDeployment?: { id: string; revision: number } };
+    providerDeployment?: { id: string; revision: number }; providerPublicationId?: string };
 };
 
 type Select = { installationId: string; id: string };

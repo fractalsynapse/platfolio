@@ -16,8 +16,8 @@ import { scopedProviderDispatch } from './scoped-provider-dispatch.ts';
 
 export function installationTransport(runtime: InstallationRuntime, commands: ReturnType<typeof installationCommands>, profileDigest: string,
   integrations?: ReturnType<typeof installationIntegrationWorker>): ExtensionDescriptor {
-  const scopedDispatch = scopedProviderDispatch(runtime);
-  const accept = (identityCommands: InstallationRuntime['provider']['identityCommands']): RequestListener => (request, response) => {
+  const accept = (identityCommands: InstallationRuntime['provider']['identityCommands'],
+    scopedDispatch: ReturnType<typeof scopedProviderDispatch>): RequestListener => (request, response) => {
     const reply = (status: number, body: unknown) => {
       response.writeHead(status, { 'content-type': 'application/json', 'cache-control': 'no-store' });
       response.end(JSON.stringify(body));
@@ -98,7 +98,7 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
   };
   return {
     id: 'installation-transport',
-    requires: ['infra'],
+    requires: ['infra', 'deploymentDependencies'],
     routes: [
       { method: 'GET', path: installationWorkerReadiness, operationId: 'installationWorkerReady',
         async handle() {
@@ -108,8 +108,8 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
       { method: 'GET', path: '/status', operationId: 'installationWorkerStatus',
         async handle() { return { status: 200, headers: { [pluginProfileHeader]: profileDigest }, body: { status: 'ok' } }; } },
     ],
-    onBoot({ server, infra }) {
-      const handler = accept(spokeHosting.require(infra).identityCommands);
+    onBoot({ server, infra, deploymentDependencies }) {
+      const handler = accept(spokeHosting.require(infra).identityCommands, scopedProviderDispatch(runtime, deploymentDependencies));
       const launch = server.mountGateway('/launch', handler);
       const identity = server.mountGateway('/identity', handler);
       return () => { launch(); identity(); };

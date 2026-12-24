@@ -9,6 +9,8 @@ import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '.
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
 import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
+import type { DeploymentDependencyRegistration } from '../../kernel/src/deployment-dependencies.ts';
+import { withHosting } from '../../kernel/src/hosting.ts';
 
 const imageDigest = 'sha256:' + 'abcd'.repeat(16);
 const source = [
@@ -20,6 +22,141 @@ const source = [
   'volumes:', '  assets:', '  data:', '',
 ].join('\r\n');
 const definitionDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+
+test('a pinned dependency owns its input and provisions managed PostgreSQL through the Cordis capability', async () => {
+  const { app, environment } = fixture();
+  const text = [
+    'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
+    '    expose: [9090]', '    environment:', '      MY_DB_PASSWORD: null', '      MY_DB_HOST: null',
+    'x-platfolio:', '  dependencies:', '    - id: postgres', '      capability: postgresql@1',
+    '      modes: [managed]', '      inputs:',
+    '        - { service: web, input: MY_DB_PASSWORD, output: password }',
+    '        - { service: web, input: MY_DB_HOST, output: host }',
+  ].join('\n');
+  const definition = { filename: 'compose.yaml', text };
+  app.compose = { ...definition, digest: hashComposeDefinition(definition) };
+  environment.mappings = {
+    definitionDigest: app.compose.digest, dependencies: [{ id: 'postgres', mode: 'managed' }],
+    services: [{ service: 'web', runtime: 'container', exposure: 'https', containerPort: 9090, inputs: [], volumes: [] }],
+  };
+  await withHosting({}, async ({ deploymentDependencies }) => {
+    const { issues, plan } = compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies);
+    assert.deepEqual(issues, []);
+    assert.ok(plan);
+    const placement = plan.environments[0]!;
+    assert.deepEqual(placement.databases, [{ name: 'postgres', kind: 'postgres' }]);
+    assert.deepEqual(placement.services[0]!.references, [
+      { variable: 'MY_DB_PASSWORD', database: 'postgres', output: 'POSTGRES_PASSWORD' },
+      { variable: 'MY_DB_HOST', database: 'postgres', output: 'PGHOST' },
+    ]);
+    assert.deepEqual(placement.services[0]!.secrets, []);
+    assert.deepEqual(placement.services[0]!.env, []);
+    const images = [{ service: 'web', repository: 'ghcr.io/platfolio-fixtures/web', digest: imageDigest }];
+    const recipe = portableInstallRecipe(text, placement, images, { name: 'fixture-web', title: 'Fixture', version: '1.0.0', summary: 'Fixture' });
+    assert.deepEqual(recipe.inputs.map(({ kind }) => kind), ['service_binding', 'service_binding']);
+    const bundle = approvedInstallBundle(recipe, images);
+    const exact = marketplaceBundleManifest(bundle, [images[0]!.repository + '@' + imageDigest], 'hosted-application', '1.0.0', true);
+    assert.deepEqual(exact.inventory, []);
+    assert.equal(exact.dependencies[0]!.capability, 'postgresql@1');
+    assert.deepEqual(exact.manifest.spec.services.web!.env, {});
+    assert.throws(() => marketplaceBundleManifest(bundle, [images[0]!.repository + '@' + imageDigest], 'hosted-application'), /reviewed portable release/);
+
+    const mapped = environment.mappings.services[0]!;
+    mapped.inputs.push({ input: 'MY_DB_PASSWORD', name: 'MY_DB_PASSWORD', source: 'secret' });
+    assert.ok(compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies).issues.length);
+  });
+});
+
+const cacheAdapter = {
+  moduleDigest: imageDigest,
+  dependency: { capability: 'cache@1', modes: ['shared', 'bundled'], providers: ['railway'],
+    outputs: { token: 'secret' }, async prepare() { throw new Error('Planning never executes an adapter'); } },
+} satisfies DeploymentDependencyRegistration;
+const identityAdapter = {
+  moduleDigest: imageDigest,
+  dependency: { capability: 'external-identity@1', modes: ['shared'], providers: ['railway'], callback: true,
+    outputs: { issuer: 'value', 'client-id': 'value' }, async prepare() { throw new Error('Planning never executes an adapter'); } },
+} satisfies DeploymentDependencyRegistration;
+
+test('the reviewed cache mode controls whether the private companion is placed', async () => {
+  const { app, environment } = fixture();
+  const image = 'ghcr.io/platfolio-fixtures/cache:1.0.0@' + imageDigest;
+  const text = [
+    'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
+    '    expose: [9090]', '    environment:', '      CONTENT_TOKEN: null',
+    '  cache:', '    image: ' + image, '    expose: [4000]', '    volumes: [tree-data:/var/lib/cache]',
+    '    environment: { FIXTURE_CACHE_BOOTSTRAP: v1 }',
+    '    x-platfolio: { public: false, healthPath: /api/v1/ready }',
+    '    healthcheck: { test: ["CMD", "curl", "-fsS", "http://127.0.0.1:4000/api/v1/ready"] }',
+    'volumes: { tree-data: {} }', 'x-platfolio:', '  dependencies:', '    - id: content',
+    '      capability: cache@1', '      modes: [shared, bundled]', '      bundledService: cache',
+    '      inputs:', '        - { service: web, input: CONTENT_TOKEN, output: token }',
+  ].join('\n');
+  const definition = { filename: 'compose.yaml', text };
+  app.compose = { ...definition, digest: hashComposeDefinition(definition) };
+  environment.mappings = {
+    definitionDigest: app.compose.digest, dependencies: [{ id: 'content', mode: 'bundled' }],
+    services: [
+      { service: 'web', runtime: 'container', exposure: 'https', containerPort: 9090, inputs: [], volumes: [] },
+      { service: 'cache', runtime: 'container', exposure: 'private', containerPort: 4000, inputs: [],
+        volumes: [{ volume: 'tree-data', storage: 'new' }] },
+    ],
+  };
+  await withHosting({ deploymentDependencies: [cacheAdapter] }, async ({ deploymentDependencies }) => {
+    const compile = () => compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies);
+    const bundled = compile();
+    assert.deepEqual(bundled.issues, []);
+    assert.deepEqual(bundled.dependencyPlacements?.[0]?.placement, { mode: 'bundled', service: 'cache' });
+    assert.equal(bundled.plan?.environments[0]?.volumes?.[0]?.service, 'cache');
+    assert.deepEqual(bundled.plan?.environments[0]?.services.find(({ name }) => name === 'web')?.secrets, []);
+    const bundledPlacement = bundled.plan!.environments[0]!;
+    const images = bundledPlacement.services.map(({ name, image, digest }) => ({ service: name, repository: image, digest }));
+    const recipe = portableInstallRecipe(text, bundledPlacement, images,
+      { name: 'fixture-web', title: 'Fixture', version: '1.0.0', summary: 'Fixture' });
+    const bundle = approvedInstallBundle(recipe, images);
+    const acquired = marketplaceBundleManifest(bundle, images.map(({ repository, digest }) => repository + '@' + digest),
+      'hosted-application', '1.0.0', true);
+    assert.deepEqual(acquired.inventory, []);
+    assert.equal(acquired.manifest.spec.services.cache?.healthPath, '/api/v1/ready');
+    assert.equal(acquired.manifest.spec.services.cache?.env.FIXTURE_CACHE_BOOTSTRAP, 'v1');
+    environment.mappings.dependencies = [{ id: 'content', mode: 'shared', serviceRequestId: 'approved-request' }];
+    const shared = compile();
+    assert.deepEqual(shared.issues, []);
+    assert.deepEqual(shared.dependencyPlacements?.[0]?.placement, { mode: 'shared', requestId: 'approved-request', omittedImage: image });
+    assert.deepEqual(shared.plan?.environments[0]?.services.map(({ name }) => name), ['web']);
+    assert.deepEqual(shared.plan?.environments[0]?.volumes ?? [], []);
+  });
+});
+
+test('a shared OIDC dependency reserves the exact callbacks and owns the application inputs', async () => {
+  const { app, environment } = fixture();
+  const text = [
+    'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:0.1.0@' + imageDigest,
+    '    expose: [9090]', '    environment: { APP_ISSUER: null, APP_CLIENT: null }',
+    'x-platfolio:', '  dependencies:', '    - id: identity', '      capability: external-identity@1',
+    '      modes: [shared]', '      callbackPaths: [/auth/callback, /auth/identity/callback]', '      inputs:',
+    '        - { service: web, input: APP_ISSUER, output: issuer }',
+    '        - { service: web, input: APP_CLIENT, output: client-id }',
+  ].join('\n');
+  const definition = { filename: 'compose.yaml', text };
+  app.compose = { ...definition, digest: hashComposeDefinition(definition) };
+  environment.mappings = { definitionDigest: app.compose.digest,
+    dependencies: [{ id: 'identity', mode: 'shared', serviceRequestId: 'approved-identity' }],
+    services: [{ service: 'web', runtime: 'container', exposure: 'https', containerPort: 9090, inputs: [], volumes: [] }] };
+  await withHosting({ deploymentDependencies: [identityAdapter] }, async ({ deploymentDependencies }) => {
+    const compile = () => compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies);
+    const compiled = compile();
+    assert.deepEqual(compiled.issues, []);
+    assert.deepEqual(compiled.dependencyPlacements, [{ id: 'identity', capability: 'external-identity@1', adapterDigest: imageDigest,
+      placement: { mode: 'shared', requestId: 'approved-identity' },
+      callbackPaths: ['/auth/callback', '/auth/identity/callback'], inputs: [
+        { service: 'web', input: 'APP_ISSUER', output: 'issuer' }, { service: 'web', input: 'APP_CLIENT', output: 'client-id' },
+      ] }]);
+    assert.deepEqual(compiled.plan?.environments[0]?.services[0]?.env, []);
+    environment.mappings.services[0]!.inputs.push({ input: 'APP_ISSUER', source: 'secret', name: 'APP_ISSUER' });
+    assert.ok(compile().issues.some(({ field }) => field === 'dependencies.identity'));
+  });
+});
 
 function fixture() {
   const app: AppDraft = {

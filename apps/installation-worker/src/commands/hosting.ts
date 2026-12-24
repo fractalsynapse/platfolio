@@ -4,12 +4,15 @@ import { releaseSwitchBlockers } from '../../../../packages/contracts/src/market
 import { sealServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { recoveryBlockers } from '../../../../packages/contracts/src/marketplace-recovery.ts';
 import { runPrivateImageChange } from '@platfolio/deployments/hosting/private-railway-execution';
+import { dependencyProvisioning } from '@platfolio/deployments/hosting/dependency-provisioning';
+import { dependencyRenewal } from '@platfolio/deployments/hosting/dependency-renewal';
+import type { DeploymentDependencyService } from '../../../../packages/kernel/src/deployment-dependencies.ts';
 import { registryAlias } from '../runtime.ts';
 import type { RegisterCommand } from '../commands.ts';
 import type { InstallationRuntime, SpokeHosting } from '../runtime.ts';
 
 type Dependencies = Pick<InstallationRuntime & SpokeHosting,
-  'hosting' | 'gatewayOrigin' | 'registryRetention' | 'bao' | 'team'>;
+  'hosting' | 'gatewayOrigin' | 'registryRetention' | 'bao' | 'team' | 'teamIdentity'> & { deploymentDependencies: DeploymentDependencyService };
 
 function blocked(error: unknown, allowed: object) {
   if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string' ||
@@ -21,6 +24,8 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
   bind: Parameters<typeof customerDeploymentCommands>[2]) {
   const { hosting, gatewayOrigin, registryRetention, bao, team } = dependencies;
   const deploy = customerDeploymentCommands(team, hosting, bind, bao);
+  const provision = dependencyProvisioning(bao, dependencies.deploymentDependencies, dependencies.teamIdentity);
+  const renewDependencies = dependencyRenewal(bao, provision);
   on('hosting-fleet-sealed-inputs', async ({ body }, reply) => {
     const { teamId, appId, environment, inputs, ephemeralPublicKey, assignmentId, expiresAt, placementId, operationId, servicePlanDigest } = body;
     if (team !== teamId || Date.parse(expiresAt) <= Date.now()) return reply(404, null);
@@ -87,7 +92,8 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     }
   });
   on('hosting-redeploy-reviewed', async (command, reply) => {
-    reply(200, await hosting.redeployReviewed(command.body));
+    if (command.body.treeDxRenewal) return reply(200, 'stale');
+    reply(200, await hosting.redeployReviewed(command.body, renewDependencies));
   });
   on(['hosting-retained-lifecycle', 'hosting-environment-removal'], async (command, reply) => {
     try {
@@ -114,6 +120,20 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     'hosting-draft-secret-save',
     'hosting-secret-place',
   ], async (command, reply) => {
+    if (command.action === 'hosting-apply' && (command.body.treeDx || command.body.oidc)) {
+      return reply(422, { message: 'Review the current Cordis deployment dependency bindings.' });
+    }
+    if (command.action === 'hosting-apply' && command.body.dependencies) {
+      const { target, plan, dependencies: { operatorIssuer, placements } } = command.body;
+      if (target.teamId !== team) return reply(404, null);
+      if (typeof hosting.applyDependencyPlan !== 'function') return reply(422, { message: 'Enable a hosting release that supports deployment dependencies.' });
+      try {
+        return reply(200, await hosting.applyDependencyPlan(target, plan, () => provision(target, plan, placements, { operatorIssuer })));
+      } catch {
+        return reply(200, { instanceId: target.id, planHash: plan.planHash, verified: false, noop: false, services: [], domains: [],
+          failures: [{ step: 'dependencies', code: 'dependency-unavailable', message: 'The worker could not verify the approved dependency placement.' }] });
+      }
+    }
     const outcome = await deploy(command);
     reply(outcome.status, outcome.body);
   });

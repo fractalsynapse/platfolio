@@ -7,6 +7,7 @@ import type { DeploymentAddress, DeploymentReview, ReadConnection, ReviewStore }
 import { receiptEvidenceLink } from './deployment-evidence.ts';
 import { imageReleaseCandidate, type CheckRetainedRelease } from './stage-release-review.ts';
 import { stagingSchemaRecovery } from './staging-schema-recovery.ts';
+import type { DependencyCapabilities } from './deployment-dependencies.ts';
 
 type Plan = components['schemas']['Plan'];
 type Intent = components['schemas']['LifecyclePlanInput'];
@@ -21,6 +22,7 @@ type Dependencies = {
   installationId: string;
   readConnection: ReadConnection;
   checkRetained: CheckRetainedRelease | undefined;
+  dependencyCapabilities?: DependencyCapabilities | undefined;
   verifyVolumePins(plan: InfraPlan | undefined, workspace: string | undefined, appName: string, blockers: Plan['blockers']): Promise<void>;
   hash(value: unknown): string;
   projection(plan: InfraPlan, change: 'update'): NonNullable<Plan['services']>;
@@ -30,7 +32,7 @@ type Dependencies = {
 
 export async function planStagingRelease(address: Address, input: Intent, requestKey: string,
   app: AppDraft, settings: AppEnvironmentDraft,
-  { store, siteOrigin, installationId, readConnection, checkRetained, verifyVolumePins, hash, projection, reserve, response }: Dependencies) {
+  { store, siteOrigin, installationId, readConnection, checkRetained, dependencyCapabilities, verifyVolumePins, hash, projection, reserve, response }: Dependencies) {
   const { teamId, personId, appId, environment } = address;
   if (environment !== 'staging' || !input.candidateReleaseId || !input.expectedAppliedDigest || !app.acquisition ||
     input.stagingDeploymentId || input.previousDeploymentId || input.service) {
@@ -49,7 +51,8 @@ export async function planStagingRelease(address: Address, input: Intent, reques
   if (applied.plan.proposed.digest !== input.expectedAppliedDigest) {
     return { status: 412, reason: 'The staging pin changed. Open the current deployment and review it again.' } as const;
   }
-  const candidate = await imageReleaseCandidate(store, address, app, settings, applied, current, { releaseId: input.candidateReleaseId, reviewSchemaChange: true });
+  const candidate = await imageReleaseCandidate(store, address, app, settings, applied, current,
+    { releaseId: input.candidateReleaseId, reviewSchemaChange: true }, dependencyCapabilities);
   if (candidate.status !== undefined) return candidate;
   const { acquisition, blockers, providerPlan, release } = candidate;
   const previousProbe = candidate.previousProbe;

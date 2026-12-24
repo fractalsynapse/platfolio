@@ -749,6 +749,68 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Installation-local Keycloak realm setup credential, referenced by the private API."
+  - name: PLATFOLIO_TREEDX_BOOTSTRAP
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Version marker from the reviewed private TreeDX companion recipe."
+  - name: PLATFOLIO_TREEDX_BOOTSTRAP_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Short-lived repository provisioning grant delivered to the private companion."
+  - name: PLATFOLIO_TREEDX_CONTENT_ACTOR
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Actor ID associated with the private companion repository grant."
+  - name: PLATFOLIO_TREEDX_CONTENT_CAPABILITIES
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Allowed operations on the private companion content repository."
+  - name: PLATFOLIO_TREEDX_CONTENT_TOKEN
+    kind: secret
+    secret: true
+    environments: all
+    deployedTo: railway:variable
+    note: "Repository-scoped credential verified by the private companion before startup."
+  - name: PLATFOLIO_TREEDX_JWKS
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Public verification keys for the private companion."
+  - name: PLATFOLIO_TREEDX_REPOSITORY_ID
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Exact repository ID verified during private companion startup."
+  - name: PLATFOLIO_TREEDX_REPOSITORY_NAME
+    kind: value
+    secret: false
+    environments: all
+    deployedTo: railway:variable
+    note: "Reviewed repository name for the private companion."
+  - name: PLATFOLIO_TEAM_OIDC_SECRET
+    kind: secret
+    secret: true
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Spoke-only client registration credential for the team application realm. Railway references it from the worker."
+  - name: PLATFOLIO_TEAM_OIDC_ORIGIN
+    kind: value
+    secret: false
+    environments: all
+    required: false
+    deployedTo: railway:variable
+    note: "Exact HTTPS identity origin for the spoke's team application realm."
   - name: PLATFOLIO_HUB_BOOTSTRAP_KEY
     kind: secret
     secret: true

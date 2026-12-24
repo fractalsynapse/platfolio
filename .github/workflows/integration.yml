@@ -20,6 +20,7 @@ jobs:
     timeout-minutes: 45
     outputs:
       server-only: ${{ steps.scope.outputs.server-only }}
+      rehearsal-only: ${{ steps.scope.outputs.rehearsal-only }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,7 +38,11 @@ jobs:
           STAGING_CANDIDATE_TEAM: ${{ vars.PLATFOLIO_STAGING_CANDIDATE_TEAM }}
         run: |
           server_only=false
-          if [[ "$GITHUB_REF" == 'refs/heads/staging' && -n "$STAGING_CANDIDATE_TEAM" &&
+          rehearsal_only=false
+          if [[ "$GITHUB_REF" == 'refs/heads/staging' &&
+                "$(git log -1 --format='%(trailers:key=Staging-Delivery,valueonly)')" == 'railway-rehearsal' ]]; then
+            rehearsal_only=true
+          elif [[ "$GITHUB_REF" == 'refs/heads/staging' && -n "$STAGING_CANDIDATE_TEAM" &&
                 "$BEFORE_SHA" =~ ^[a-f0-9]{40}$ ]] &&
              git merge-base --is-ancestor "$BEFORE_SHA" "$GITHUB_SHA" &&
              git diff --quiet "$BEFORE_SHA" "$GITHUB_SHA" -- . ':(exclude)integrations/server/**' &&
@@ -45,6 +50,7 @@ jobs:
             server_only=true
           fi
           printf 'server-only=%s\n' "$server_only" >> "$GITHUB_OUTPUT"
+          printf 'rehearsal-only=%s\n' "$rehearsal_only" >> "$GITHUB_OUTPUT"
       - uses: ./.github/actions/platfolio-tests
         with:
           suite: light
@@ -72,7 +78,7 @@ jobs:
   deploy:
     name: Deploy staging
     needs: [checks, candidate]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/staging'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/staging' && needs.checks.outputs.rehearsal-only != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 65
     environment: ${{ vars.PLATFOLIO_STAGING_GITHUB_ENVIRONMENT || 'staging' }}
@@ -222,6 +228,7 @@ jobs:
     needs: [checks, candidate, deploy]
     if: >-
       ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/staging' &&
+      needs.checks.outputs.rehearsal-only != 'true' &&
       vars.PLATFOLIO_STAGING_CANDIDATE_TEAM != '' && needs.checks.result == 'success' &&
       (needs.checks.outputs.server-only == 'true' ||
       (needs.candidate.result == 'success' && needs.deploy.result == 'success')) }}

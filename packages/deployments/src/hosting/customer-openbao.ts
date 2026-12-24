@@ -36,6 +36,8 @@ const identityPath = 'customer-launch/data/identity/';
 const integrationNpmPath = 'customer-launch/data/integrations/npm/';
 const cloudflareGrantPath = 'customer-launch/data/integrations/cloudflare/';
 const r2Path = 'customer-launch/data/integrations/r2/';
+const dependencyPlacementPath = 'customer-launch/data/deployment-dependencies/';
+const dependencyAuthorityPath = 'customer-launch/data/integrations/deployment-dependencies/';
 const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath, githubPath, registryPath, appSecretPath + '*'].map((entry) =>
   `path "${entry}" { capabilities = ["create", "read", "update"] }`).concat([
   `path "${identityPath}providers/*" { capabilities = ["create", "read"] }`,
@@ -47,10 +49,16 @@ const workerPolicy = [path, marketplacePath, marketplacePairingPath, clientPath,
   `path "${cloudflareGrantPath}*" { capabilities = ["read"] }`,
   `path "${integrationNpmPath}*" { capabilities = ["read"] }`,
   `path "${r2Path}*" { capabilities = ["read"] }`,
+  `path "${dependencyPlacementPath}*" { capabilities = ["create", "read", "update"] }`,
+  `path "${dependencyAuthorityPath}*" { capabilities = ["read"] }`,
 ]).join('\n');
 const settings = { padding: constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' };
 
 type AppSecretAddress = { appId: string; environment: string; name: string };
+type DependencyAddress = { appId: string; environment: string; id: string };
+type DependencyAuthority = { providerId: string; serviceId: string; contractVersion: string; approvalId: string;
+  local?: { publicationId: string } | undefined };
+const dependencyKey = (value: readonly string[]) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 type VaultAppSecret = { services: readonly string[]; value: string };
 const appSecretKey = ({ appId, environment, name }: AppSecretAddress) =>
   appSecretPath + createHash('sha256').update(JSON.stringify([appId, environment, name])).digest('hex');
@@ -154,6 +162,15 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     return true;
   }
 
+  async function dependencyPolicyReady(token: string) {
+    for (const path of [dependencyPlacementPath, dependencyAuthorityPath]) {
+      const reply = await request(path + '_policy_check', undefined, token);
+      if (reply.status === 403) return false;
+      if (reply.status !== 404) throw new Error('OpenBao did not verify the deployment dependency policy');
+    }
+    return true;
+  }
+
   async function status(): Promise<BaoState> {
     try {
       const state = await health();
@@ -237,9 +254,9 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
       if (!await serviceToken()) await configure(data.bootstrap, [first, second, third]);
       const token = await serviceToken();
       if (!token) throw new Error('OpenBao did not authorize the worker');
-      if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
+      if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token) || !await dependencyPolicyReady(token)) {
         await restoreOpenBaoLauncherPolicy(origin, [first, second]);
-        if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token)) {
+        if (!await workerPolicyReady(token) || !await appSecretPolicyReady(token) || !await dependencyPolicyReady(token)) {
           throw new Error('OpenBao did not authorize the worker’s credential paths');
         }
       } else {
@@ -297,6 +314,20 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
         const { grant } = await read<VaultAppSecret>(appSecretKey(address));
         return grant?.services.includes(service) ? grant.value : undefined;
       },
+    },
+    dependency(capability: string, { appId, environment, id }: DependencyAddress, approval?: DependencyAuthority) {
+      const key = dependencyPlacementPath + dependencyKey([capability, appId, environment, id]);
+      return {
+        read: () => read<unknown>(key),
+        write: (value: object, version: number) => write(key, value, version),
+        async authority() {
+          if (!approval) return;
+          const { providerId, serviceId, contractVersion, approvalId, local } = approval;
+          const slot = local ? 'local/' + dependencyKey([capability, providerId, serviceId, contractVersion, local.publicationId])
+            : dependencyKey([capability, providerId, serviceId, contractVersion, approvalId]);
+          return (await read<unknown>(dependencyAuthorityPath + slot)).grant;
+        },
+      };
     },
     async readR2Grant(input: AppProviderScope) {
       const scope = appProviderScope.parse(input);

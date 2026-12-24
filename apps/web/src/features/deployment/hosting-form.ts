@@ -14,6 +14,18 @@ export const developmentSettings = [['extra_hosts', 'Local host gateway alias'],
 
 export function hostingForm(form: FormData, definition: Definition, current: Mappings): Mappings | undefined {
   const read = (name: string) => String(form.get(name) ?? '');
+  const dependencies: NonNullable<Mappings['dependencies']> = [];
+  for (const { id, modes } of definition.dependencies ?? []) {
+    const value = read('dependency-' + id);
+    if (!value) continue;
+    const [mode, serviceRequestId, extra] = value.split(':');
+    if (extra !== undefined) return;
+    if (mode === 'shared' && modes.includes(mode) && serviceRequestId) {
+      dependencies.push({ id, mode, serviceRequestId });
+    } else if ((mode === 'managed' || mode === 'bundled') && modes.includes(mode) && serviceRequestId === undefined) {
+      dependencies.push({ id, mode });
+    } else return;
+  }
   const services: Mapping[] = [];
   for (const [index, source] of definition.services.entries()) {
     const runtime = read(index + '-runtime');
@@ -75,7 +87,8 @@ export function hostingForm(form: FormData, definition: Definition, current: Map
       ...(form.has(index + '-sharedIdentity') ? { sharedIdentity: true } : {}), inputs, volumes });
   }
   const connectionId = read('connectionId');
-  return { definitionDigest: read('definitionDigest'), ...(connectionId ? { connectionId } : {}), services };
+  return { definitionDigest: read('definitionDigest'), ...(connectionId ? { connectionId } : {}),
+    ...(dependencies.length ? { dependencies } : {}), services };
 }
 
 export function inputValue(input: Input | undefined) {

@@ -5,9 +5,12 @@ WORKDIR /build
 COPY package.json ./
 COPY apps/identity/src/ ./apps/identity/src/
 COPY packages/web-session/src/policy.ts ./packages/web-session/src/policy.ts
+COPY packages/contracts/src/team-identity.ts ./packages/contracts/src/team-identity.ts
 RUN mkdir /realm \
     && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/operator-profile-migration.ts \
          > /realm/platfolio-operator-profile.json \
+    && node --experimental-strip-types --disable-warning=ExperimentalWarning apps/identity/src/team-application-realm.ts \
+         > /realm/platfolio-apps-realm.json \
     && for owner in '' '-with-verifier'; do \
          for mail in '' '-with-mail'; do \
            for setup in '' '-with-setup'; do \

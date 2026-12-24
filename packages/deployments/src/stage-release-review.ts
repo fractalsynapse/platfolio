@@ -6,6 +6,7 @@ import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts
 import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DeploymentAddress, DeploymentReview } from './deployment-reviews.ts';
+import type { DependencyCapabilities } from './deployment-dependencies.ts';
 
 type Scope = Pick<DeploymentAddress, 'teamId' | 'personId'>;
 type Issue = components['schemas']['Issue'];
@@ -21,7 +22,8 @@ function isNewer(candidate: string, installed: string): boolean {
 }
 
 export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
-  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string; reviewSchemaChange?: boolean }) {
+  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string; reviewSchemaChange?: boolean },
+  capabilities?: DependencyCapabilities) {
   const { releaseId, receiptId } = selected;
   const sourceReceipt = applied.artifactReceiptId ?? app.acquisition?.receiptId;
   const original = sourceReceipt && await store.readSpokeAcquisition(address.teamId, sourceReceipt);
@@ -41,8 +43,11 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   if (!prior || !release || !applied.providerPlan) return { status: 422, reason: 'Verify this app’s OCI recipes before staging.' } as const;
   const acquisition = { receiptId: candidate.receipt.id, releaseId, recipeDigest: release.definition.definitionDigest };
   const compiled = compileAcquiredPlan({ ...app, acquisition },
-    { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release, applied.providerPlan.provider);
+    { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release, applied.providerPlan.provider, capabilities);
   const blockers: Issue[] = [...compiled.issues];
+  if (compiled.dependencyPlacements?.length || applied.dependencyPlacements?.length) {
+    blockers.push({ code: 'unsupported_capability', message: 'Use a deployment review to reconcile deployment dependencies before switching images.' });
+  }
   const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
   const providerPlan = originalPlan && nameDeploymentDomains(compiled.plan, '', app.slug, originalPlan);
   if (providerPlan && !sameDeploymentRecipe(originalPlan, providerPlan.environments[0])) {
@@ -52,8 +57,8 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   const after = release.manifest.spec;
   const dependencies = (spec: typeof before) => Object.entries(spec.services).map(([name, service]) =>
     [name, service.dependsOn, service.dependencyConditions]);
-  if (!isDeepStrictEqual([before.capabilities, before.provides, dependencies(before)],
-    [after.capabilities, after.provides, dependencies(after)]) || after.capabilities.some(({ required }) => required)) {
+  if (!isDeepStrictEqual([before.capabilities, before.provides, dependencies(before), prior.definition.dependencies],
+    [after.capabilities, after.provides, dependencies(after), release.definition.dependencies]) || after.capabilities.some(({ required }) => required)) {
     blockers.push({ code: 'unsupported_capability', message: 'Review shared service and dependency requirements before upgrading.' });
   }
   if (!selected.reviewSchemaChange && before.dataRecovery?.schema !== after.dataRecovery?.schema) {

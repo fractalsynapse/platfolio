@@ -577,6 +577,13 @@ release notes and the immutable image inventory for separate publication approva
 Pre-release tags get the suite and provenance. A stable bare SemVer tag is required
 for a production deploy.
 
+For an isolated Railway spoke rehearsal, include `Staging-Delivery: railway-rehearsal`
+as a trailer in the staging merge commit. Integration checks and builds the exact
+staging image candidate. The run leaves hub deployment and Server candidate delivery
+to their own staging pushes. Use that green run with the
+[signed staging rehearsal package](design/29-locked-plugin-profiles.md#sign-a-staging-rehearsal-package),
+admit it to the rehearsal team, and update the named spoke through the hub.
+
 On the Platfolio repository, the GitHub environment names can remain
 `staging-hub` and `production-hub` so their existing settings and secrets stay in place.
 

@@ -4,6 +4,7 @@ import { databaseObservationReference } from '@platfolio/api-contract/database-o
 import type { components } from '@platfolio/api-contract/product-types';
 import type { CustomerHostingCommand, Store } from '@platfolio/contracts';
 import { AppHostingMappingsSchema, OpenAppDestinationSchema, type AppEnvironmentDraft, type AppEnvironmentWriteResult } from '../../contracts/src/app-environment.ts';
+import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { workloadObservedAt, type AvailabilityState } from '../../contracts/src/notification-inbox.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
@@ -71,6 +72,12 @@ function failure(result: Exclude<AppEnvironmentWriteResult, { status: 'saved' }>
 }
 
 function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mappings']): string | undefined {
+  const dependencies = new Map(source.dependencies?.map(dependency => [dependency.id, dependency]));
+  if (mappings.dependencies?.some(({ id, mode }) => !dependencies.get(id)?.modes.includes(mode))) {
+    return 'Select a declared mode for a dependency in this definition.';
+  }
+  const dependencyInputs = new Set([...dependencies.values()].flatMap(({ inputs }) =>
+    inputs.map(({ service, input }) => JSON.stringify([service, input]))));
   const detected = new Map(source.services.map((item) => [item.name, item]));
   const mapped = new Map(mappings.services.map((item) => [item.service, item]));
   if (mapped.size !== mappings.services.length) return 'Set one mapping per Compose service.';
@@ -91,6 +98,9 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
     }
     const inputs = new Set<string>();
     for (const entry of item.inputs) {
+      if (dependencyInputs.has(JSON.stringify([item.service, entry.input]))) {
+        return 'Let the reviewed capability supply each dependency input.';
+      }
       if (inputs.has(entry.input) || (source.sourceKind === 'acquisition'
         ? !service.inputs.includes(entry.input) : !declaredHostingInput(item, service.inputs, entry))) {
         return 'Map each input once using its name in the Compose service.';
@@ -120,7 +130,8 @@ function mappingIssue(source: Definition, mappings: AppEnvironmentDraft['mapping
 
 export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof appDrafts>['inspect'],
   hostingConnected: CheckConnection, checkVolumes?: CheckVolumes, listVolumes?: ListVolumes,
-  activeWebAddress?: (address: Address) => Promise<string | undefined>, activeServiceAddress?: OpenAppAddress) {
+  activeWebAddress?: (address: Address) => Promise<string | undefined>, activeServiceAddress?: OpenAppAddress,
+  dependencyCapabilities?: DependencyCapabilities) {
   async function readDraft(address: Address) {
     return (await store.listAppEnvironments(address.teamId, address.appId)).find(({ name }) => name === address.environment);
   }
@@ -366,8 +377,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       const eligible = member.value.role === 'owner' && !reason ? await volumeChoices(address, source, projected.mappings.connectionId) : undefined;
       const effective = current?.compose && !reason ? withDiscoveredInputs(projected, current) : projected;
       const saved = current?.acquisition && await store.readSpokeAcquisition(address.teamId, current.acquisition.receiptId);
-      const managedDatabases = !mappingProblem && current ? current.compose ? compileHostingPlan(current, effective).managedDatabases
-        : saved ? compileAcquiredPlan(current, effective, acquiredDeployment(saved)).managedDatabases : undefined : undefined;
+      const managedDatabases = !mappingProblem && current ? current.compose
+        ? compileHostingPlan(current, effective, undefined, false, undefined, dependencyCapabilities).managedDatabases
+        : saved ? compileAcquiredPlan(current, effective, acquiredDeployment(saved), undefined, dependencyCapabilities).managedDatabases : undefined : undefined;
       return mappingResponse(effective, reason ? [{ code: 'invalid_request', message: reason }] : [], eligible, managedDatabases,
         base && hostingOrigins(effective.mappings, base));
     },

@@ -18,6 +18,9 @@ import { workerReportGrants, workerReportVariables } from '../../../contracts/sr
 import { isPreparedRailwayService } from '../../../contracts/src/railway-prepared-service.ts';
 import type { IdentityActivationInputs, SuccessorIdentityInputs } from '../../../contracts/src/service-binding-peer.ts';
 import { starterWebRailwayPlacement } from './customer-railway.ts';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import type { PreparedDependencies } from './dependency-provisioning.ts';
+import type { dependencyRenewal } from './dependency-renewal.ts';
 
 type WorkspaceGrant = { token: string; workspaceId: string; projectId?: string };
 type Artifact = NonNullable<HostingTarget['artifact']>;
@@ -74,13 +77,15 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     verifyVolumes(command: VolumeCheck): Promise<boolean>;
     listVolumes(command: VolumeChoices): ReturnType<RailwayInfraProvider['listExistingVolumes']>;
     observeSettled(target: HostingTarget): ReturnType<RailwayInfraProvider['readState']>;
-    redeployReviewed(command: ReviewedRedeploy): Promise<ReviewedRedeployResult>;
+    redeployReviewed(command: ReviewedRedeploy, renewDependencies?: ReturnType<typeof dependencyRenewal>): Promise<ReviewedRedeployResult>;
+    applyDependencyPlan(target: HostingTarget, plan: InfraPlan, prepare: () => Promise<PreparedDependencies>): ReturnType<InfraProvider['applyPlan']>;
     readRecoveryInventory(target: HostingTarget, plan: InfraPlan, pin: MarketplaceReleasePin,
       retainedImages: (artifact: Artifact) => Promise<ReadonlyMap<string, string> | undefined>,
       probe?: MarketplaceRecoveryDeclaration): ReturnType<RailwayInfraProvider['readStagingRecoveryInventory']>;
     restoreRecovery: ReturnType<typeof privateAppRestore>;
   } {
   const operations = new Set<string>();
+  const dependencyContext = new AsyncLocalStorage<{ appId: string; prepared: PreparedDependencies }>();
   const describe: InfraProvider['describe'] = () => ({
     provider: 'railway', contract: CONTRACT_VERSION,
     operations: ['describe', 'validatePlan', 'applyPlan', 'readState', 'deleteInstance', 'redeploy'],
@@ -102,13 +107,20 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     const delivery = target.workerReport;
     if (delivery && !workerKey) throw new Error('Worker report delivery is unavailable.');
     const reports = delivery && workerKey ? workerReportGrants(delivery.installationId, team, workerKey) : undefined;
+    const scopedDependencies = dependencyContext.getStore();
+    const prepared = scopedDependencies?.appId === target.id ? scopedDependencies.prepared : undefined;
+    const dependencyInput = ({ environment, service, name }: { environment: string; service: string; name: string }) =>
+      environment === prepared?.plan.environments[0]?.name ? prepared.values.get(service)?.get(name) : undefined;
     return new RailwayInfraProvider({
       transport: requestTransport, workspaceId: grant.workspaceId,
       credentials: { workspace: async () => credential, forEnvironment: async () => credential },
       project,
       deployAfterResources: Boolean(target.artifact || target.build),
-      ...(sources.refreshAppSecret ? { refreshAppSecret: (input) => sources.refreshAppSecret!(target.id, input) } : {}),
-      ...(sources.appSecret ? { appSecret: (input) => sources.appSecret!(target.id, input) } : {}),
+      ...(sources.refreshAppSecret || prepared ? { refreshAppSecret: (input) =>
+        dependencyInput(input) !== undefined || Boolean(sources.refreshAppSecret?.(target.id, input)) } : {}),
+      ...(sources.appSecret || prepared ? { appSecret: async (input) =>
+        dependencyInput(input) ?? await sources.appSecret?.(target.id, input) } : {}),
+      ...(prepared ? { deploymentPrerequisites: prepared.prerequisites, refreshDeploymentDependencies: prepared.refresh } : {}),
       ...(credentials ? { registryCredentials: (image: string) => credentials.get(image) } : {}),
       ...(delivery && reports ? { workerReportVariables: (environment: string, service: string) =>
         environment === delivery.environment && delivery.services.includes(service)
@@ -299,12 +311,19 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       }));
     },
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
-    async redeployReviewed({ target, environment, service, previous, checkOnly, configuration }) {
+    async redeployReviewed(command, renewDependencies) {
+      const { target, environment, service, previous, checkOnly, configuration, dependencyRenewal } = command;
       if (target.teamId !== team || target.provider !== 'railway' || target.build && target.artifact ||
         target.build && target.build.environment !== environment &&
         !(target.build.environment === 'staging' && environment === 'production')) return 'stale';
       if (configuration && (!service || configuration.value.includes('${') ||
         inventoryValueLooksSensitive(configuration.name, configuration.value))) return 'stale';
+      if (dependencyRenewal) {
+        if (!renewDependencies) return 'stale';
+        return perform<ReviewedRedeployResult>(target, (driver, credentials) =>
+          renewDependencies(driver, { ...command, dependencyRenewal }, (pins, check) =>
+            authorizeReviewedImages(sources, target, pins, credentials, check)), undefined, Boolean(sources.upstream)).catch(() => 'pending');
+      }
       const selected = previous.filter((row) => !service || row.service === service);
       if (!selected.length || new Set(previous.map((row) => row.service)).size !== previous.length) return 'stale';
       return perform<ReviewedRedeployResult>(target, async (driver, credentials) => {
@@ -427,6 +446,16 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           ? { variables: placement.variables, expectedDeploymentId: placement.expectedDeploymentId }
           : placement.mode === 'inspect' ? { checkOnly: true } : { verifyOnly: true }) }));
     },
+    async applyDependencyPlan(target, plan, prepare) {
+      const bound = this.bindInstance?.(target);
+      if (!bound || !target.workspaceId || plan.instanceId !== target.id || plan.teamId !== team ||
+          plan.provider !== 'railway') throw new Error('Dependency placement requires an authorized Railway environment.');
+      await provider(target);
+      const prepared = await prepare();
+      const result = await dependencyContext.run({ appId: target.id, prepared }, () => bound.applyPlan(prepared.plan));
+      if (result.verified && !result.failures.length) await prepared.complete();
+      return result;
+    },
     bindInstance(target) {
       if (target.provider !== 'railway' || target.teamId !== team || target.artifact && target.build) return undefined;
       return {
@@ -435,14 +464,18 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
           if (plan.instanceId !== target.id || plan.teamId !== target.teamId || plan.provider !== target.provider) {
             return Promise.reject(new Error('Plan did not match the authorized instance'));
           }
+          const scoped = dependencyContext.getStore();
+          const omitted = scoped?.appId === target.id ? scoped.prepared.omittedImages : new Set<string>();
           if (target.artifact) {
             const planned = new Set(plan.environments.flatMap(({ services }) => services.map(({ image, digest }) => `${image}@${digest}`)));
-            if (planned.size !== target.artifact.images.length || target.artifact.images.some((image) => !planned.has(image))) {
+            const expected = target.artifact.images.filter(image => !omitted.has(image));
+            if (planned.size !== expected.length || expected.some((image) => !planned.has(image)) || [...omitted].some(image => !target.artifact!.images.includes(image))) {
               return Promise.reject(new Error('The plan images do not match this acquisition'));
             }
           }
           const build = target.build;
-          if (build && (!sources.built || !buildImagesMatchPlan(plan, build.environment, build.images))) {
+          if (build && (!sources.built || !buildImagesMatchPlan(plan, build.environment,
+            build.images.filter(image => !omitted.has(buildImageName(image) + '@' + image.digest))))) {
             return Promise.reject(new Error('The approved plan must use the verified build images in the selected environment'));
           }
           const directImages = !target.artifact && plan.environments.flatMap(({ services }) => services.map(({ image, digest }) => `${image}@${digest}`));

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AppDeploymentServiceSchema } from './app-deployment.ts';
+import { dependencySelections } from './deployment-dependency.ts';
 
 const id = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/);
 const namedInput = z.string().min(1).max(128);
@@ -12,6 +13,7 @@ export const readinessPathSchema = z.string().max(256).regex(/^(?!.*\/\.{1,2}(?:
 export const AppHostingMappingsSchema = z.strictObject({
   definitionDigest: digest,
   connectionId: id.optional(),
+  dependencies: dependencySelections.optional(),
   services: z.array(z.strictObject({
     service: serviceName, runtime, exposure: z.enum(['private', 'https']),
     containerPort: z.number().int().min(1).max(65535).optional(),
