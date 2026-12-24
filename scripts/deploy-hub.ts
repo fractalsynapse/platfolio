@@ -15,6 +15,7 @@ import { managedInstallerDatabase, renderRailwayInstaller } from '../packages/de
 import { resolveRailwayHubTarget } from '../packages/workspaces/src/railway-hub-target.ts';
 import { stagingArtifactReader } from '../packages/integration-marketplace/src/staging-artifact-read.ts';
 import { stagingCandidatePolicy } from '../packages/integration-marketplace/src/staging-candidate.ts';
+import { catalogSigners } from '../packages/integration-marketplace/src/release-provenance.ts';
 import { artifactR2Config } from '../packages/deployments/src/artifacts/marketplace-artifacts.ts';
 import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../apps/control-plane/src/catalog-recovery.ts';
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
@@ -147,6 +148,13 @@ async function main() {
       process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY);
   }
   const integrationReviewer = runtimeIntegrations === 'on' ? process.env.PLATFOLIO_HUB_INTEGRATION_REVIEWER_SUBJECT : undefined;
+  const catalogSignerConfig = process.env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS?.trim();
+  const catalogSettings = process.env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS?.trim();
+  if (values.apply && !values['prepare-workspace'] && Boolean(catalogSignerConfig) !== Boolean(catalogSettings)) {
+    throw new Error('Configure catalog signer policy and settings together.');
+  }
+  const approvedCatalogSigners = catalogSignerConfig
+    ? JSON.stringify(catalogSigners.parse(JSON.parse(catalogSignerConfig))) : undefined;
   const crossSpokeServices = target === 'staging' ? (process.env.PLATFOLIO_CROSS_SPOKE_SERVICES === 'on' ? 'on' : 'off') : undefined;
   const token = process.env.RAILWAY_TOKEN;
   const transport = new HttpRailwayTransport();
@@ -196,7 +204,8 @@ async function main() {
     PLATFOLIO_RAILWAY_INSTALL_CONFIG_JSON: JSON.stringify(installer).replaceAll('$', '\\u0024'),
   }, process.env.PLATFOLIO_MAIL_ADMIN_SUBJECT, candidate.releaseTag ?? undefined, r2, stripe,
   process.env.PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM, installer ? checkoutReleaseTags(fileURLToPath(root)) : undefined,
-  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer, stagingIntegrationPolicy, serverRunner, mail: mail?.settings });
+  { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer,
+    stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
   if (!registry) return;
@@ -248,6 +257,7 @@ async function main() {
         ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY
       : target === 'staging' && service === 'api' && name === 'PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY'
         ? process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY
+      : service === 'api' && name === 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS' ? catalogSettings
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
@@ -297,7 +307,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.env.KC_BOOTSTRAP_ADMIN_PASSWORD, process.env.PLATFOLIO_SMTP_PASSWORD,
       process.env.PLATFOLIO_ARTIFACT_R2_ACCESS_KEY_ID, process.env.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY,
       process.env.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY, process.env.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY,
-      process.env.GH_TOKEN]) {
+      process.env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, process.env.GH_TOKEN]) {
       if (secret) detail = detail.replaceAll(secret, '[redacted]');
     }
     detail = redactCredentialShaped(detail).replace(/\s+/g, ' ').slice(0, 400);

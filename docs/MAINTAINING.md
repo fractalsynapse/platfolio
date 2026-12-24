@@ -941,6 +941,20 @@ The publish job records unpublished names that need this first publication. Each
 checks any existing version against the attested bytes before treating it as published.
 Hub marketplace admission has a separate review.
 
+Catalog providers declare their catalog kind, label, and required settings in
+their integration manifest. The hub lists enabled providers through
+`GET /api/v2/marketplace/catalogs` and routes requests to each provider under
+`/api/v2/marketplace/catalogs/{namespace}/`. The integration owns the catalog
+backend and its storage. The hub owns review, trusted activation, and team
+membership checks.
+
+In the staging hub environment, configure the approved signer map in
+`PLATFOLIO_CATALOG_INTEGRATION_SIGNERS`. Each key is an official package name
+with a `repository`, `workflow`, and `tagPrefix`. Store provider settings in
+the `PLATFOLIO_CATALOG_INTEGRATION_SETTINGS` secret as an object keyed by
+package namespace. Normal integration review verifies the signer and exact
+tarball. Use the workspace integration plan to activate the reviewed version.
+
 For a release limited to npm integrations, create the stable repository tag as an
 annotated tag with the trailer `Platfolio-Release-Scope: integrations-only`. The
 tag opts into the same protected npm publish job and skips the production hosting

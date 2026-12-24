@@ -113,6 +113,7 @@ jobs:
           r2-secret-key: ${{ secrets.PLATFOLIO_ARTIFACT_R2_SECRET_ACCESS_KEY }}
           candidate-read-access-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_ACCESS_KEY }}
           candidate-read-secret-key: ${{ secrets.PLATFOLIO_STAGING_CANDIDATE_READ_SECRET_KEY }}
+          catalog-integration-settings: ${{ secrets.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS }}
           smtp-password: ${{ secrets.PLATFOLIO_SMTP_PASSWORD }}
           stripe-api-key: ${{ secrets.PLATFOLIO_STRIPE_KEY }}
           stripe-webhook-secret: ${{ secrets.PLATFOLIO_STRIPE_WEBHOOK_SECRET }}
