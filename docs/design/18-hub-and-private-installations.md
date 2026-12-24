@@ -223,10 +223,10 @@ to Hub-managed installations. [Repository CI deployment guide](../MAINTAINING.md
 
 ### Contract and acceptance
 
-The exact draft reuses the Administration, review and operation routes. The
-OpenAPI and MCP changes below require approval of the same revision before
-implementation. [Sitemap draft](../sitemap.yaml) · [OpenAPI draft](../openapi.yaml)
-· [MCP draft](../mcp.yaml) · [Route mockups](../design-index.md#26-update-the-spoke-itself)
+This workflow reuses the Administration, review and operation routes. Verify
+the OpenAPI and MCP changes with the implementation in the staging PR.
+[Sitemap](../sitemap.yaml) · [OpenAPI](../openapi.yaml) · [MCP](../mcp.yaml)
+· [Route mockups](../design-index.md#26-update-the-spoke-itself)
 
 | Interface | Exact change |
 | --- | --- |

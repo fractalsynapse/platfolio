@@ -1,6 +1,6 @@
 # Platform deployment dependencies
 
-**Draft for exact maintainer review.** The prior dependency contract was
+**Design draft.** The prior dependency contract was
 approved at `a65873d023e1f83fb6bd41e6d124c42ff924a395`.
 
 The Platforms release carries dependency requirements in

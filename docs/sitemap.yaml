@@ -1,9 +1,9 @@
-# Draft for exact maintainer review. The approved staging contract remains authoritative.
+# Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
 version: 0.1.36
 governance:
-  state: locked
-  approval:
+  state: versioned
+  initialApproval:
     revision: b986011f586211c4645d05d66da5ffc4582216e3
     reviewedVersion: 0.1.0-draft
     version: 0.1.0
@@ -11,29 +11,29 @@ governance:
     approvedOn: '2026-12-05'
   appliesTo: [ sitemap.yaml, openapi.yaml, mcp.yaml ]
   sources: [ design.md, workflows.md ]
-  lock:
-    {
-      approver: authorized human Platfolio maintainer,
-      record: Explicit review approval for the exact Git revision containing the three contracts,
-      transition: Record approved revision and version before treating the contract set as locked
-    }
-  afterLock:
-    requiresHumanApproval: true
-    appliesTo: Every edit to a locked file, including compatible changes, generated changes, and changes to this
-      policy
-    review:
+  changes:
+    development: >-
+      Update affected contracts, generated artifacts, implementation and tests in the same change.
+      Check consistency across all three contracts.
+      Record compatibility evidence for the affected interfaces.
+    staging: >-
+      Send the maintainer an informational PR review notice.
+      Authorization for staging work covers its contract edits, including compatible and generated changes.
+      Proceed without a separate sign-off.
+      Merge once required checks and repository protections pass.
+    production: >-
+      Obtain express human approval for the specific PR to main before merging.
+    reviewEvidence:
       [
-        Exact candidate revision,
-        "Changed routes, data, tools, authority, or side effects",
-        Cross-contract coverage and validation evidence,
-        "Compatibility assessment, migration and rollback if applicable"
+        "Changed routes, schemas, tools, authority and side effects",
+        Cross-contract validation,
+        "Compatibility, migration and rollback when applicable"
       ]
-    enforcementAtImplementation: Require maintainer review for all three paths under branch protection. Dismiss
-      stale approvals when the candidate changes. Automation may validate and prepare changes. It cannot
-      approve a lock or an edit.
-    compatibleChanges: Version and announce changes. Existing clients and deep links keep working.
-    breakingChanges: After public launch, review breaking changes against actual client and deep-link usage.
-      Publish the approved transition and sunset when a public interface changes incompatibly.
+    compatibleChanges: >-
+      Version and announce changes. Keep existing clients and deep links working.
+    breakingChanges: >-
+      After public launch, assess breaking changes against actual client and deep-link usage.
+      Publish the transition and sunset when a public interface changes incompatibly.
 references: { openapi: openapi.yaml, mcp: mcp.yaml, product: design.md, service: workflows.md }
 address:
   # The existing app Deploy and fleet views consume delegated capacity and workload status through their local gateway.

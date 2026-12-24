@@ -1,6 +1,6 @@
 # Platfolio design index
 
-Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for the approved versions. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
+Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for design decisions and version history. Use implementation and acceptance evidence to verify what is deployed. [Product design](design.md) · [Color palette](design/platfolio-color-palette.png) · [Service design guide](workflows.md) · [Mockup inventory](design/mockups/README.md) · [Contract review](#contract-review)
 
 [Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [Marketplace integration journeys](#marketplace-integration-journeys) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)
 
@@ -32,7 +32,7 @@ This design places integration packages in **Marketplace → Integrations** alon
 
 **Review evidence.** Submission validation records the tarball and runnable bundle integrity, declared SDK and capabilities, and the publisher evidence for an exact version. Verified npm provenance ties the source to the submitted artifact. A reviewer can verify package control manually when provenance is unavailable. Approval binds the examined artifact and allowed placement. A new npm release gets its own review and does not change an enabled pin.
 
-**Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Locked contract rule](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
+**Contract review.** These screens show an Integrations tab and package details under Marketplace, an Installed view and npm import on spokes, an Integrations view in Publishing, and a release review queue in hub Administration. Current catalog and connection operations provide reference points for read and authorization flows. The maintainer approved the [matched sitemap, OpenAPI, and MCP revision](https://github.com/fractalsynapse/platfolio/commit/e7de75faddc66665f5ecaa06bac8833e207b2ba0) for package versions and eligibility, validation, activation plans, submissions, and review decisions. The preview uses local fixture data and hash navigation. Its paths and outcomes represent draft states. [Contract review policy](sitemap.yaml#L4) · [Existing integration operations](#operations-for-integrations) · [Existing connection operations](#operations-for-connections) · [Existing publishing operations](#operations-for-publishing)
 
 ### Knowledge marketplace backend
 
@@ -4281,6 +4281,8 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`trackProposalDelivery`](openapi.yaml#L8514) | `PUT /teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery` | `spoke` · `owner` · `record` | [Review and delivery](#proposal-review) | [9.5](#95-review-implement-and-release-an-approved-proposal) | — |
 
 ## Contract review
+
+Use the [staging review policy](sitemap.yaml#L4) for new revisions. The entries below retain the review history for earlier decisions.
 
 ### Proposed staging candidate admission and rehearsal
 

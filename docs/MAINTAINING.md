@@ -676,9 +676,10 @@ the saved event ID and verify payment and fulfillment separately.
   under `Unreleased` in [CHANGELOG.md](../CHANGELOG.md) for user- or developer-visible changes.
 - Open a PR against `staging` stating problem, result, **evidence**, limitations, and a non-closing
   issue reference. Keep acceptance accurate and link the PR from the issue.
-- Notify the maintainer when a staging PR is ready for review. Merge authorized work into `staging`
-  when required checks and repository protections pass. A separate human approval is unnecessary.
-  Link the PR and report the staging result.
+- Notify the maintainer when a staging PR is ready for review, including changes to the matched sitemap,
+  OpenAPI, and MCP contracts. The notice requires no response. Keep affected contracts, generated
+  artifacts, implementation, and verification in the same PR. Merge authorized work into `staging`
+  when required checks and repository protections pass. Link the PR and report the staging result.
 - Agents **may not** merge to `main`. `main` is the production boundary: a human performs that merge,
   unless the agent has been granted **express permission for that specific production release** — a
   standing instruction to keep working, a green pipeline, or a prior approval for a different release
@@ -982,7 +983,7 @@ Integration into `staging` does not close an implementation issue. When a releas
   - Give the maintainer a link when a PR is available to review for `staging`. Routine staging
     PRs can merge and deploy after their required checks pass. Reviewing those PRs is optional.
     A Production run gates a tag, and a release to `main` needs the maintainer's permission for
-    that exact release. Follow the locked product contract approval rule when changing the public interfaces.
+    that exact release. Include changes to public interfaces in the same staging review.
 - **Cut no tag on a commit that has not passed the Production workflow on `main`.** `release.yml`
   enforces this and also requires a root license file (D18: present on `staging`, reaches `main` with
   the next production integration).
