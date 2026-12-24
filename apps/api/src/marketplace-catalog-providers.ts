@@ -1,7 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { Client } from 'pg';
 import { z } from 'zod';
 import type { KernelContext } from '@platfolio/kernel';
-import type { IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
+import { integrationScopeKey, type IntegrationScope } from '../../../packages/contracts/src/integration-state.ts';
 import type { MarketplaceCatalogContext, MarketplaceCatalogProvider } from '../../../packages/contracts/src/marketplace-catalog-provider.ts';
 import { marketplaceCatalogCapability, marketplaceCatalogId, type RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
@@ -13,14 +14,49 @@ const scope = { kind: 'workspace' } as const;
 const packageScope = '@platfolio/';
 const settingsSchema = z.record(marketplaceCatalogId, z.record(z.string(), z.string()));
 
-export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string) {
+export function configureMarketplaceCatalogs(raw: string | undefined, installationId: string, connectionString?: string) {
   const configured = settingsSchema.parse(raw ? JSON.parse(raw) as unknown : {});
-  return (manifest: RuntimeIntegrationManifest): MarketplaceCatalogContext | undefined => {
+  const hostDatabase = 'platfolio:database';
+  function resolve(manifest: RuntimeIntegrationManifest, target: IntegrationScope = scope) {
     const namespace = manifest.name.slice(packageScope.length);
-    const settings = Object.hasOwn(configured, namespace) ? configured[namespace]! : {};
-    const declared = Object.keys(manifest.platfolioIntegration.settings);
-    if (declared.some(key => !Object.hasOwn(settings, key) || settings[key] === '')) return;
-    return { installationId, settings: Object.freeze(Object.fromEntries(declared.map(key => [key, settings[key]!])) ) };
+    const selected = Object.hasOwn(configured, namespace) ? configured[namespace]! : {};
+    const settings: Record<string, string> = {};
+    let schema: string | undefined;
+    for (const [key, type] of Object.entries(manifest.platfolioIntegration.settings)) {
+      const value = Object.hasOwn(selected, key) && selected[key];
+      if (!value) return;
+      if (value === hostDatabase) {
+        if (type !== 'credentialRef' || !connectionString) return;
+        schema = 'catalog_' + createHash('sha256').update(JSON.stringify([installationId, namespace, integrationScopeKey(target)]))
+          .digest('hex').slice(0, 40);
+        const scoped = new URL(connectionString);
+        if (!['postgres:', 'postgresql:'].includes(scoped.protocol)) return;
+        const options = scoped.searchParams.get('options');
+        scoped.searchParams.set('options', (options ? options + ' ' : '') + '-csearch_path=' + schema);
+        settings[key] = scoped.href;
+      } else {
+        settings[key] = value;
+      }
+    }
+    const context: MarketplaceCatalogContext = { installationId, settings: Object.freeze(settings) };
+    return { context, schema };
+  }
+  return {
+    settings: (manifest: RuntimeIntegrationManifest, target?: IntegrationScope) => resolve(manifest, target)?.context,
+    async prepare(manifest: RuntimeIntegrationManifest, target: IntegrationScope) {
+      const schema = resolve(manifest, target)?.schema;
+      if (!schema) return;
+      const client = new Client({ connectionString, connectionTimeoutMillis: 5_000, statement_timeout: 10_000 });
+      try {
+        await client.connect();
+        await client.query('BEGIN');
+        await client.query('SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))', ['platfolio.catalog', schema]);
+        await client.query(`CREATE SCHEMA IF NOT EXISTS "${schema}"`);
+        await client.query('COMMIT');
+      } finally {
+        await client.end();
+      }
+    },
   };
 }
 

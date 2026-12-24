@@ -266,7 +266,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const catalogConfig = (() => {
         if (installation.role !== 'hub') return;
         try {
-          return { settings: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id),
+          return { catalog: configureMarketplaceCatalogs(env.PLATFOLIO_CATALOG_INTEGRATION_SETTINGS, id, context.store.config.connectionString),
             signers: catalogSigners.parse(JSON.parse(env.PLATFOLIO_CATALOG_INTEGRATION_SIGNERS || '{}')) };
         } catch {
           context.logger.warn('Invalid configuration for marketplace catalog providers.');
@@ -282,7 +282,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }
       })();
       const integrationRuntime = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on'
-        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(catalogConfig?.settings), ...(customer ? {
+        ? runtimeIntegrations(context.store.runtimeIntegrations, { trusted: { api: cordisIntegrationDriver(catalogConfig?.catalog.settings, catalogConfig?.catalog.prepare), ...(customer ? {
           'installation-worker': installationIntegrationDriver(customer, fetchKeys),
         } : {}), ...(config.supportWorker ? { 'support-worker': codexRuntimeDriver(config.supportWorker, fetchKeys) } : {}) },
           sandbox: sandbox ? { api: sandbox, 'installation-worker': sandbox, 'support-worker': sandbox } : {} },
