@@ -82,7 +82,7 @@ test('verifies a secondary email, changes the primary address, and sends recover
   if (await confirmation.isVisible()) await confirmation.click();
   await page.locator('#password-new').fill(password);
   await page.locator('#password-confirm').fill(password);
-  await page.getByRole('button', { name: /submit|save password/i }).click();
+  await page.getByRole('button', { name: 'Save new password', exact: true }).click();
   await page.goto(emails);
   if (new URL(page.url()).origin === identity) {
     await page.locator('#username').fill(first);
