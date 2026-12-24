@@ -12,6 +12,9 @@ inputs:
     required: true
   release-tag:
     description: Exact stable production tag
+  hub-only:
+    description: Update the existing staging hub without publishing a Server workspace
+    default: 'false'
   railway-token:
     description: Railway workspace token
   owner-password:
@@ -44,8 +47,13 @@ runs:
       env:
         PLATFOLIO_DEPLOY_ENABLED: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_ENABLED }}
         PLATFOLIO_DEPLOY_PROFILE: ${{ fromJSON(inputs.configuration).PLATFOLIO_DEPLOY_PROFILE }}
+        HUB_ONLY: ${{ inputs.hub-only }}
       shell: bash
       run: |
+        if [[ "$HUB_ONLY" == 'true' && ( "$PLATFOLIO_DEPLOY_ENABLED" != 'true' || "$PLATFOLIO_DEPLOY_PROFILE" != 'hub' ) ]]; then
+          echo '::error::A hub-only dispatch requires the enabled staging hub profile.'
+          exit 1
+        fi
         case "$PLATFOLIO_DEPLOY_ENABLED" in
           ''|false)
             echo 'Deployment is disabled in this GitHub environment.'
@@ -106,7 +114,7 @@ runs:
 
     - name: Prepare the exact Railway recipe and Server workspace manifest
       id: workspace
-      if: steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
+      if: inputs.hub-only != 'true' && steps.profile.outputs.name == 'hub' && inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE == 'on' && fromJSON(inputs.configuration).PLATFOLIO_SERVER_RUNNER_BOOTSTRAP != ''
       env:
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
         PLATFOLIO_HUB_SITE_HOST: ${{ fromJSON(inputs.configuration).PLATFOLIO_HUB_SITE_HOST }}
@@ -138,6 +146,7 @@ runs:
       if: steps.profile.outputs.name == 'hub'
       env:
         WORKSPACE_ATTESTATION: ${{ steps.workspace-attestation.outputs.bundle-path }}
+        HUB_ONLY: ${{ inputs.hub-only }}
         DEPLOY_ENVIRONMENT: ${{ inputs.environment }}
         RELEASE_TAG: ${{ inputs.release-tag }}
         RAILWAY_TOKEN: ${{ inputs.railway-token }}
@@ -191,6 +200,7 @@ runs:
       run: |
         set -euo pipefail
         args=(--target="$DEPLOY_ENVIRONMENT" --candidate="$RUNNER_TEMP/installation-candidate/release-candidate.json" --dns-output="$RUNNER_TEMP/hub-dns.json")
+        if [ "$HUB_ONLY" = 'true' ]; then args+=(--hub-only); fi
         if [ -n "$RELEASE_TAG" ]; then args+=(--release-tag="$RELEASE_TAG"); fi
         if [ -n "$WORKSPACE_ATTESTATION" ]; then
           args+=(--attested-workspace "$RUNNER_TEMP/server-workspace" --workspace-attestation "$WORKSPACE_ATTESTATION")

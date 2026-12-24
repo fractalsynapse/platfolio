@@ -570,6 +570,17 @@ and are selected by digest.
 | [Production](../.github/workflows/production.yml) | Pushes and PRs to `main` | Full repository, Playwright, PostgreSQL, SMTP, HTTP and MCP acceptance. A successful main push publishes the tested image candidate |
 | [Release](../.github/workflows/release.yml) | Tag pushes | Full acceptance and tag policy. A stable tag deploys the candidate from its exact successful main commit and runs production verification |
 
+To update only the existing staging hub, dispatch Integration on `staging`
+with the full reviewed commit SHA.
+
+```sh
+gh workflow run integration.yml --ref staging -f staging-commit=FULL_COMMIT_SHA
+```
+
+This uses the protected staging hub environment and the normal deployment
+verification. The dispatch keeps the current Server installer inventory and
+skips Server workspace publication and Server candidate delivery.
+
 Release verifies the production service and image identities, Keycloak discovery
 and signing keys, the browser sign-in redirect, the API session boundary,
 the MCP authorization challenge, both OCI registry workloads, registry readiness, and the anonymous OCI authentication challenge. It records checksums,
