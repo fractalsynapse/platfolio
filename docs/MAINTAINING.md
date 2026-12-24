@@ -974,7 +974,7 @@ Integration into `staging` does not close an implementation issue. When a releas
   - Give the maintainer a link when a PR is available to review for `staging`. Routine staging
     PRs can merge and deploy after their required checks pass. Reviewing those PRs is optional.
     A Production run gates a tag, and a release to `main` needs the maintainer's permission for
-    that exact release. Follow the locked product contract approval rule when changing the public interfaces.
+    that exact release. Include changes to public interfaces in the same staging review.
 - **Cut no tag on a commit that has not passed the Production workflow on `main`.** `release.yml`
   enforces this and also requires a root license file (D18: present on `staging`, reaches `main` with
   the next production integration).
