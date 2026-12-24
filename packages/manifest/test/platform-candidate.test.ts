@@ -150,7 +150,7 @@ test('the shared composition renders the pinned installer from Railway’s datab
     return source + '@' + digestA;
   });
   const installer = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'production');
-  assert.equal(installer.configDigest, 'b0d4e987fe1d49771fbc738995373784e11bef61b9eee8895834736be18348a2');
+  assert.equal(installer.configDigest, 'fa0674c8dfa2d3d1a0a5324eb566b5769c70a1a3e59140b09b9bf79aa0d7817a');
   const services = Object.values(installer.serializedConfig.services);
   const api = services.find(({ name }) => name === 'private-api-production');
   const site = services.find(({ name }) => name === 'private-site-production');
@@ -175,6 +175,8 @@ test('the shared composition renders the pinned installer from Railway’s datab
   assert.ok(typeof workerCommand === 'string');
   assert.equal(workerCommand, 'sh /app/apps/installation-worker/start.sh');
   assert.deepEqual(worker?.networking?.serviceDomains, { '<hasDomain>': { port: 8081 } });
+  assert.equal(worker?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue,
+    site?.variables.PLATFOLIO_INTERNAL_API_ORIGIN?.defaultValue);
   assert.equal(worker?.variables.PLATFOLIO_RETAINED_REGISTRY?.defaultValue, 'http://${{spoke-registry-backend-production.RAILWAY_PRIVATE_DOMAIN}}:5000');
   assert.equal(identity?.variables.PLATFOLIO_TEAM_OIDC_SECRET?.defaultValue, identity?.variables.PLATFOLIO_PRIVATE_SETUP_KEY?.defaultValue);
   assert.equal(worker?.variables.PLATFOLIO_TEAM_OIDC_SECRET?.defaultValue, '${{private-identity-production.PLATFOLIO_TEAM_OIDC_SECRET}}');
@@ -183,7 +185,7 @@ test('the shared composition renders the pinned installer from Railway’s datab
   assert.equal(api?.source.image, image + '@' + digestA);
   assert.equal(api?.variables.PLATFOLIO_CROSS_SPOKE_SERVICES, undefined);
   const rehearsal = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging', 'on');
-  assert.equal(rehearsal.configDigest, 'abfd42e5b013b33bc071c14bb49e2af50953442df4e56c4d63f6d7aedf56c471');
+  assert.equal(rehearsal.configDigest, '1d9d836b6ca9b09d2369e1d7c3fb9d8be96887340b18a34c0a3ad3e2d8a4de2c');
   const stagingCi = await renderRailwayInstaller(file, 'https://marketplace.example.com', database, 'staging',
     undefined, undefined, undefined, { useEnvironmentIdentity: true });
   const stagingServices = Object.values(stagingCi.serializedConfig.services);
