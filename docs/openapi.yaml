@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.60
+  version: 0.1.61
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -18627,9 +18627,20 @@ components:
           then:
             required: [ proposed, review ]
             properties:
-              action: { const: place_new_server_workload }
               approval: { enum: [ human, human_step_up ], description: New plans use human. Retain earlier plan records. }
               scope: { required: [ teamId ] }
+            oneOf:
+              - properties:
+                  action: { const: place_new_server_workload }
+                  serverFabricPlacement:
+                    properties:
+                      subject: { properties: { kind: { const: workspace } } }
+              - properties:
+                  action: { enum: [ deploy, redeploy, rollback_images ] }
+                  scope: { required: [ appId, environment ] }
+                  serverFabricPlacement:
+                    properties:
+                      subject: { properties: { kind: { const: app_environment } } }
         - if: { required: [ serverRunnerRollout ] }
           then:
             required: [ review ]

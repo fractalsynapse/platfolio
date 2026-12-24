@@ -525,7 +525,6 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     }
     changes.push(...(compiled.dependencyChanges ?? []));
     if (target && observed?.label) changes.unshift(`Use the verified hosting connection ${observed.label}.`);
-    const proposed = release?.source ?? verified ?? source;
     const providerPlan = named && dependencyPlacements.length
       ? { ...named, planHash: hash([named.planHash, dependencyPlacements]) } : named;
     if (!blockers.length) await verifyVolumePins(providerPlan, target, app.slug, blockers);
@@ -549,6 +548,12 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
     const appIntegrations = integrations?.evidence;
     const serverFabricPlacement = integrations?.placement;
+    const proposed: Plan['proposed'] = release?.source ?? verified ?? source ??
+      (serverFabricPlacement?.subject.kind === 'app_environment' && providerPlan ? {
+        kind: 'release', releaseId: serverFabricPlacement.subject.releaseId, digest: serverFabricPlacement.servicePlanDigest,
+        recipeDigest: serverFabricPlacement.servicePlanDigest, composeDigest: settings.mappings.definitionDigest,
+        images: providerPlan.environments[0]!.services.map(({ name, digest }) => ({ service: name, digest })),
+      } : undefined);
     const artifactReceiptId = release && packageRecord?.receipt.id;
     const readinessOverrides = new Set(settings.mappings.services.filter(({ healthPath }) => healthPath !== undefined).map(({ service }) => service));
     const plan: Plan = {

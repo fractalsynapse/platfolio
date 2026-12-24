@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.37
+version: 0.1.38
 governance:
   state: versioned
   initialApproval:
@@ -684,7 +684,8 @@ routes:
       The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
       A Server runner rollout or automatic fabric placement requires interactive team-owner approval at
       its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
-      A Server app deployment review shows the exact private image pins and eligible execution profile.
+      A Server app uses the regular app deployment review and shows the exact private image pins
+      and eligible execution profile. Private workspace launch uses the separate placement review.
       If the spoke cannot verify the image or no runner supports the profile, show the first blocker.
     description: For a release, show the listing, tag, generated recipe, exact images, who can find the
       release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
