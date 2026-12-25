@@ -14,7 +14,8 @@ test('a first-party browser reviews and retries exact development renewal terms'
   const teamId = randomUUID();
   const account = 'acct_Fixture';
   const scope = 'stripe:sandbox:' + account;
-  const { cycleStart, cycleEnd } = developmentCycle(new Date());
+  const simulated = new Date(developmentCycle(new Date()).cycleEnd);
+  const { cycleStart, cycleEnd } = developmentCycle(simulated);
   const base = { stripePriceId: 'price_UnitFixture', unitQuantity: 1,
     plan: { id: 'unit-fixture', title: 'Priority credits', currency: 'USD' as const, amountMinor: 50, monthlyCredits: 1 } };
   const env = {
@@ -24,7 +25,7 @@ test('a first-party browser reviews and retries exact development renewal terms'
     PLATFOLIO_IDENTITY_JWKS_URI: issuer.issuer + '/certs',
     PLATFOLIO_STRIPE_MODE: 'sandbox', PLATFOLIO_STRIPE_ACCOUNT: account,
     PLATFOLIO_STRIPE_KEY: 'sk_test_Fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_Fixture',
-    PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: JSON.stringify({ projectId, prices: [base] }),
+    PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: JSON.stringify({ projectId, prices: [base], testClockTeamId: teamId }),
     HOST: '127.0.0.1', PORT: '0',
   };
   const config = configFromEnv(env);
@@ -52,6 +53,10 @@ test('a first-party browser reviews and retries exact development renewal terms'
     }
     return Response.json({
       id: 'sub_Fixture', livemode: false, status: 'active', cancel_at_period_end: !renews,
+      ...(url.searchParams.getAll('expand[]').includes('test_clock') ? { test_clock: {
+        id: 'clock_Fixture', object: 'test_helpers.test_clock', livemode: false,
+        frozen_time: simulated.getTime() / 1000, status: 'ready',
+      } } : {}),
       metadata: { platfolio_development: subscriptionId, platfolio_scope: scope },
       items: { has_more: false, data: [{ id: 'si_Fixture', quantity, price,
         current_period_end: Date.parse(cycleEnd) / 1000 }] },
@@ -112,7 +117,9 @@ test('a first-party browser reviews and retries exact development renewal terms'
     return () => api.POST('/plans/{planId}/applications', { headers: owner, params, body: { digest, approvalId: approved.data!.id } });
   };
 
-  assert.equal((await status()).data?.items[0]?.capacity, 50);
+  const simulatedStatus = (await status()).data?.items[0];
+  assert.equal(simulatedStatus?.capacity, 50);
+  assert.equal(simulatedStatus?.cycleId, cycleStart.slice(0, 7));
   assert.equal((await preview('change_next_quantity', 0, 80, auth('another-person'))).response.status, 404);
   const revise = await prepare('change_next_quantity', 0, 75);
   assert.equal(writes, 0);

@@ -2238,6 +2238,16 @@ additional file. Unsupported capture preserved the draft, and the spoke rejected
 unapproved host. Hosted acceptance and real sandbox payments remain pending.
 [Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7)
 
+The configured staging Stripe account returned `livemode: false`. Local Checkout created
+real sessions after exact quote review for one-time release access, one-time coverage,
+monthly coverage, and a connected seller's service. The connected session was readable
+only from its connected account, and the seller view denied an unrelated operator.
+A separate Stripe test-clock subscription used the local team's saved 50-credit intent.
+Stripe charged $25, signed the invoice event, and confirmed the payment on read-back.
+The native ballot displayed 150 credits and allocated 125, including 25 paid units.
+Sandbox refunds of $15 and $10 first reduced the ballot to 120 funded units and then to
+100, with the free grant intact. Hosted Checkout completion remains a separate check.
+
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 
 - [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.41`, OpenAPI `0.1.67`, and MCP `0.1.52` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)

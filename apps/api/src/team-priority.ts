@@ -9,13 +9,26 @@ import type { Groups } from './public-operations.ts';
 import { compactProposal, filterPublicProposals, type publicProposalReaders } from './public-proposals.ts';
 
 export function bindTeamPriority(contract: ProductContract, context: KernelContext, projectId: string | undefined,
-  proposals: ReturnType<typeof publicProposalReaders>['read'], now = () => new Date()) {
-  const scope = (personId: string, path: Groups['path'], at: Date) => projectId && path.projectId === projectId
-    ? { personId, projectId, teamId: String(path.teamId), now: at.toISOString() } : undefined;
-  const inspect = async (personId: string, path: Groups['path'], at = now()) => {
-    const address = scope(personId, path, at);
-    return address ? context.store.readTeamPriority(address) : undefined;
-  };
+  proposals: ReturnType<typeof publicProposalReaders>['read'],
+  sandboxClock?: { teamId: string; read: () => Promise<Date | undefined> }) {
+  async function scope(personId: string, path: Groups['path']) {
+    if (!projectId || path.projectId !== projectId) return;
+    const teamId = String(path.teamId);
+    let simulated: Date | undefined;
+    if (teamId === sandboxClock?.teamId) {
+      const membership = await context.store.getTeamMember(teamId, personId);
+      if (!membership.ok || membership.value.role !== 'owner') return;
+      simulated = await sandboxClock.read();
+    }
+    return { personId, projectId, teamId, now: (simulated ?? new Date()).toISOString() };
+  }
+
+  async function inspect(personId: string, path: Groups['path']) {
+    const address = await scope(personId, path);
+    if (!address) return;
+    const state = await context.store.readTeamPriority(address);
+    if (state) return { ...state, at: new Date(address.now) };
+  }
 
   return {
     reads: [
@@ -28,11 +41,10 @@ export function bindTeamPriority(contract: ProductContract, context: KernelConte
         return state ? { status: 200, body: state.ballot, etag: teamPriorityETag(state.ballot.budget, String(path.teamId)) } : { status: 404 };
       }),
       bindOperatorReader(contract, context, 'listTeamPriorityProposals', async (personId, { path, query }) => {
-        const at = now();
-        const state = await inspect(personId, path, at);
+        const state = await inspect(personId, path);
         if (!state) return { status: 404 };
         const { cursor, limit = 30, view = 'all', ...filters } = query;
-        const rows = (await proposals(at)).map(row => ({ ...row, topic: row.topic ?? 'general', topicLabel: row.topicLabel ?? 'General' }));
+        const rows = (await proposals(state.at)).map(row => ({ ...row, topic: row.topic ?? 'general', topicLabel: row.topicLabel ?? 'General' }));
         const topics = Array.from(new Map(rows.map(row => [row.topic, { id: row.topic, label: row.topicLabel }])).values())
           .sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id)).slice(0, 100);
         const shortlist = new Set(state.shortlisted);
@@ -51,7 +63,7 @@ export function bindTeamPriority(contract: ProductContract, context: KernelConte
       }),
     ],
     write: bindProtectedOperation(contract, context, 'setTeamBallot', async ({ operator, path, headers, body }) => {
-      const address = scope(operator.person.id, path, now());
+      const address = await scope(operator.person.id, path);
       if (!address) return { status: 404 };
       const result = await context.store.writeTeamPriority(address, {
         revision: headers.get('If-Match')!, key: headers.get('Idempotency-Key')!,

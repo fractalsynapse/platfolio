@@ -234,7 +234,8 @@ invoices and quantity changes, and verified receipt and credit status. Connected
 service fulfillment, refunds and disconnection use scoped owner review. Migrations 089–093 add
 contributor and attachment records, distinguish exact release access from maintenance, and retain
 canonical monthly coverage invoices and receipts. Approved host origins can be narrowed from the spoke. The real Stripe sandbox and approved hosted
-targets remain required for activation.
+targets remain required for activation. On the designated sandbox clock team, the product budget,
+ballot and invoice-funded subscription views read the same verified simulated UTC period.
 [Local evidence](checklist.md#team-priority-credits-acceptance)
 
 | Step | Planned work | Acceptance evidence |

@@ -660,6 +660,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
         async () => ({ ok: false, response: { status: 404, body: {} } })),
         projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
+        testClockTime: development.testClockTime,
       } : undefined;
       const supportDrafts = config.support?.role === 'private'
         ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
@@ -767,7 +768,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const supportReviews = bindSupportReviews(contract, context, siteOrigin, config.support, fetchKeys);
       const supportTriage = bindSupportTriage(contract, context, config.support);
       const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys);
-      const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read);
+      const priorityClockTeam = development?.config.testClockTeamId;
+      const priorityClock = development && priorityClockTeam && proposalProject === development.config.projectId ? {
+        teamId: priorityClockTeam,
+        async read() {
+          const record = await context.store.getDevelopmentSubscription(priorityClockTeam, development.config.projectId);
+          if (record) return development.testClockTime(record);
+        },
+      } : undefined;
+      const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read, priorityClock);
       Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {
         publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();

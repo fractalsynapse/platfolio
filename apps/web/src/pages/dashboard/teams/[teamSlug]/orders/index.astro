@@ -46,7 +46,7 @@ const [orders, quote] = await Promise.all([
   {offerId && <section>
     <h2>Review purchase</h2>
     {quote?.data ? <>
-      <p>Release {quote.data.initialReleaseId} · {orderPrice(quote.data.price)}</p>
+      <p>{quote.data.initialReleaseId ? 'Release ' + quote.data.initialReleaseId : 'Service'} · {orderPrice(quote.data.price)}</p>
       {quote.data.eligibility === 'eligible' ? <form method="post" action={base + '?offerId=' + encodeURIComponent(offerId)}>
         <input type="hidden" name="key" value={key} />
         <input type="hidden" name="revision" value={quote.data.offerRevision} />

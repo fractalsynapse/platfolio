@@ -45,7 +45,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 }
 
 type Schemas = components['schemas'];
-type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms'] };
+type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
 type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile'>;
 
 function checkoutRequestId(teamId: string, key: string) {
@@ -104,7 +104,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
     if (!development || !creditOfferId) return;
     const record = await scopedSubscription(teamId, orderId);
     if (!record?.next.unitQuantity) return;
-    const at = new Date();
+    const at = await development.testClockTime(record) ?? new Date();
     const cycle = developmentCycle(at);
     const invoice = await context.store.getDevelopmentPeriod(teamId, record.projectId, cycle.cycleStart);
     const paid = invoice?.subscriptionId === record.id && invoice.payment === 'paid';
@@ -183,12 +183,12 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       if (!development || !await owner(teamId, personId)) return { status: 404 };
       const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
       if (!record || record.scope !== development.scope) return { status: 200, body: { items: [] } };
-      const at = new Date();
+      const at = await development.testClockTime(record) ?? new Date();
       const cycle = developmentCycle(at);
       const current = await context.store.getDevelopmentPeriod(teamId, development.projectId, cycle.cycleStart);
       const active = current?.subscriptionId === record.id && current.payment === 'paid';
       const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
-        : !record.renews ? 'ending' : record.status === 'active' ? 'active' : 'pending';
+        : !record.renews ? 'ending' : active || record.status === 'active' ? 'active' : 'pending';
       const renewal = record.next.unitQuantity ? await development.renewalTerms(record).catch(() => undefined) : undefined;
       const nextCreditTerms = record.renews && record.next.unitQuantity ? creditQuote(record.next.unitQuantity, at) : undefined;
       const view: Schemas['Subscription'] = {

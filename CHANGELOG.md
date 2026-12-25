@@ -12,6 +12,7 @@ change; entries describe merged intent, not aspirations.
 - Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
 - Require an owner review for next-month credit quantities and renewal changes.
 - Add scoped feedback file uploads, host-side screenshot redaction, private technical reviews, and verified proposal delivery tracking.
+- Use the designated sandbox team's verified Stripe test clock for its ballot and funded credit views.
 - Resume external feedback consent after sign-in so approved Starter Web reporters can submit a redacted screenshot.
 - Show opt-in contributor tiers using confirmed net paid development credits.
 - Review connected offers, seller disconnection, and refunds through the owner approval flow.
