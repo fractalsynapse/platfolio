@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
-import { githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureCreatedRepo, githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
@@ -504,6 +504,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await page.getByRole('button', { name: 'Acquire release' }).click();
   await page.getByRole('link', { name: 'Start from this release' }).click();
+  const starterSetupUrl = page.url();
+  await page.getByRole('link', { name: 'Use an existing repository' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Reviewed Starter Web');
   await page.getByLabel('App URL name').fill('reviewed-starter-web');
   await page.getByRole('combobox', { name: 'Destination repository', exact: true }).selectOption(githubFixtureRepo);
@@ -518,6 +520,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+
+  await page.goto(starterSetupUrl);
+  await expect(page.getByText('GitHub organization', { exact: false }).filter({ hasText: 'platfolio-fixtures' })).toBeVisible();
+  await page.getByLabel('App name', { exact: true }).fill('Organization Starter');
+  await page.getByLabel('Repository name', { exact: true }).fill('organization-starter');
+  await expect(page.getByLabel('Visibility', { exact: true })).toHaveValue('private');
+  await page.getByRole('button', { name: 'Review repository creation' }).click();
+  await expect(page.getByText('Create ' + githubFixtureCreatedRepo + ' as a private repository and seed the GitHub default branch.',
+    { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter repository ready' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open GitHub Actions' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureCreatedRepo + '/actions');
 
   await page.goto(github);
   await page.getByRole('button', { name: 'Review disconnection' }).click();

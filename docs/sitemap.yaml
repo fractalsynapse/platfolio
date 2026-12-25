@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.41
+version: 0.1.42
 governance:
   state: versioned
   initialApproval:
@@ -686,6 +686,8 @@ routes:
       failure. Resume the originating task after the connection verifies.
       On a hub Railway project connection, show the authorized spoke project and the grant expiry.
       Reconnection keeps the same project and returns to the originating task or connection.
+      On an organization GitHub connection, show the verified organization and whether its
+      installation permits creating starter repositories.
   registry:
     label: Container registry
     path: /dashboard/teams/{teamSlug}/connections/registry
@@ -887,6 +889,8 @@ routes:
     description: Choose a repository, Git tag and Compose file. Start with compose.yaml when present. Keep
       alternate files, ordered overrides and profiles under Compose options. Return here after a GitHub
       connection. Inspection stays private and leads directly to the existing Configure step.
+      For a source starter, offer repository creation in the team's verified GitHub organization.
+      Review the name, visibility and exact source before applying the GitHub write.
     inputs:
       [
         starter_template,

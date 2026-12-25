@@ -7996,6 +7996,12 @@ export interface components {
             label?: string;
             allowedResources?: string[];
             approvedBy?: components["schemas"]["Id"];
+            /** @description Verified organization on this team's GitHub installation. The creation grant is opt-in. */
+            githubOrganization?: {
+                id: number;
+                login: string;
+                repositoryCreation: boolean;
+            };
             /** @description Safe access method and rotation evidence for the private Railway connection only. */
             railwayAccess?: {
                 /** @enum {string} */
@@ -8150,6 +8156,11 @@ export interface components {
             releaseId: components["schemas"]["Id"];
             repository: string;
             connectionId: components["schemas"]["Id"];
+            /** @description Create the named repository in the team's verified organization on application of the reviewed plan. */
+            createRepository?: {
+                /** @enum {string} */
+                visibility: "private" | "public";
+            };
         };
         AcquiredInput: {
             /** @constant */

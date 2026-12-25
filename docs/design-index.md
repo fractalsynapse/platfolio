@@ -643,6 +643,10 @@ and rejection of unauthenticated session requests with no PostgreSQL connection 
 
 **Accept when** The selected starter's immutable source and CI arrive in the buyer-controlled repository, with a tracked first-build handoff.
 
+**Organization repository creation.** Use the project's existing Add app, review, and operation routes. The owner chooses the name and visibility. Organization ownership and the creation grant come from the team's current GitHub installation. Preparation records a review and has no GitHub write. Apply creates an independent repository and verifies the seeded commit and workflow tree before marking the operation successful. A collision or lost provider response preserves the reviewed source and produces a recoverable state. The delegated prepare tool can build the same review. [Implementation plan](plan.md#organization-backed-starter-repositories)
+
+**Draft mockups** [Choose a repository](design/mockups/viewer.html#reviewed/starter-organization-repository) · [Occupied name](design/mockups/viewer.html#reviewed/starter-organization-repository-taken) · [Approve creation](design/mockups/viewer.html#reviewed/starter-organization-review) · [Verified repository](design/mockups/viewer.html#reviewed/starter-organization-created) · [Desktop and compact links](design/mockups/README.md#draft-organization-starter-repositories)
+
 #### 3.2 Bring an existing Compose project
 
 **Workflow** [Bring an existing Compose project](workflows.md#bring-an-existing-compose-project)

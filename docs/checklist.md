@@ -2168,6 +2168,12 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 
 - The approved revision `0fe509e9ca78388cd53a651f7771a97d0a7359ab` requires the owner to review an exact GitHub tag, repository identity, ordered Compose files, and workflow materials before the hub receives approved metadata. Local HTTP and MCP verified the exact review and recovery of a lost dispatch response without a second dispatch. The local Compose browser rehearsal passed the reviewed starter branch handoff. Staging verified the real GitHub run, public release, and the buyer's pinned receipt. The repository write was exercised locally. The hosted check stopped at repository selection because the connected repositories already contain source. [Publishing workflow](design-index.md#82-create-a-listing-and-publish-a-release)
 
+### Organization-backed starter repositories
+
+- [ ] From an acquired starter, enter a name in the mapped organization and approve a private repository in the existing review. Verify one repository, the seeded commit and workflow tree, and the next environment link across desktop and compact. Verify the same review through REST and the authorized MCP prepare tool.
+- [ ] Refuse a member, another team, a renamed or replaced organization grant that no longer matches the approved review, an existing unrelated repository, and refused visibility. Verify the existing repository flow still works with its original permissions.
+- [ ] Replay double submit, a lost create response, interrupted source push, and lost final response. Verify the same provider repository ID and commit. Exercise revoked access, approval expiry, and a repository that gains unrelated work while the operation is pending.
+
 ## P8 · Agent access and support
 
 [Phase plan](plan.md#p8-agent-access-and-support)

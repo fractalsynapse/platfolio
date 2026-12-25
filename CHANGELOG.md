@@ -5,6 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Create a starter repository in the team's verified GitHub organization after owner review.
 - Add the public and team proposal trackers and immutable reviewed proposal editions.
 - Add reviewed enrollment for a 100-credit monthly team ballot and persistent proposal shortlists.
 - Show buyer-scoped order history and receipts, and bind exact release and development credit checkout to Stripe sandbox.
