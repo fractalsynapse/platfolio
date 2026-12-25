@@ -37,7 +37,8 @@ const acceptedPath = /^\/(?:dashboard|marketplace|docs|integrations|run-private|
 export function safeDestination(candidate: string | null, fallback = '/dashboard'): string {
   if (!candidate || candidate.length > 2048 || !candidate.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(candidate)) return fallback;
   const target = URL.parse(candidate, 'https://installation.invalid');
-  if (!target || target.origin !== 'https://installation.invalid' || !acceptedPath.test(target.pathname) ||
+  if (!target || target.origin !== 'https://installation.invalid' ||
+    (target.pathname !== '/feedback-connect' && !acceptedPath.test(target.pathname)) ||
     /%(?:2f|5c|00)/i.test(target.pathname)) return fallback;
   return target.pathname + target.search;
 }

@@ -2212,8 +2212,8 @@ reversal on partial and full refunds. The retained checkout and Connect provider
 passed in that run. The fixtures exercised locally signed events and simulated provider read-back.
 The publisher gateway fixture verified severity and credit ordering, private reporter data, cross-team
 and member denial, and duplicate clarification requests. The renewal gateway fixture verified owner approval, a lost provider response, an idempotent retry, and quantity, stop, and resume changes without altering the funded month. The isolated Stripe-off Compose browser suite
-passed 89 cases with 51 gated skips. The dedicated Stripe sandbox, exact screenshot capture, and
-hosted acceptance remain open.
+passed 89 cases with 51 gated skips. That run did not exercise the dedicated Stripe sandbox,
+current-tab capture, or hosted acceptance.
 
 The assembled PostgreSQL gateway recorded a scoped proposal draft, rejected a stale revision and a
 non-owner, and completed an approved local decision without publishing the report. It also replayed
@@ -2226,6 +2226,17 @@ responses in these tests were simulated. Migration rehearsal verified a fresh 00
 seeded 084–093 upgrade. A forced failure during 093 rolled the entire upgrade back to 084. The retry
 and a second replay retained the original report, proposal, ballot actor, subscription and invoice
 IDs and records.
+
+The local Starter Web candidate `ab838b27` ran against the assembled Platfolio hub and private
+spoke with Stripe off. A new reporter returned from Keycloak to the consent page and authorized
+the iframe. Headed Chromium preserved the 1,280 × 900 and 390 × 800 capture dimensions, a
+scrolled app pane, an open site dialog, its nested disclosure, unsaved input, and input selection.
+Mandatory masks and user-drawn masks were opaque in the preview. The maximum observed
+difference in sampled unmasked RGB channels was one. The iframe received the flattened PNG
+after approval and connection. The private report returned the same PNG bytes and the
+additional file. Unsupported capture preserved the draft, and the spoke rejected an
+unapproved host. Hosted acceptance and real sandbox payments remain pending.
+[Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7)
 
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 

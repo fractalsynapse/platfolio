@@ -222,6 +222,11 @@ The candidate includes the free ballot, proposal tracker, immutable editions, pr
 handoff and invoice-backed settlement and reversal. Native Support includes feedback and scoped
 attachments, private drafts, technical review, and the worker account and configuration. The host
 dock prepares a locally redacted capture when the browser verifies the requested tab and viewport.
+The Starter Web companion uses the same iframe and hub consent route. Its local Chromium
+rehearsal verified capture, redaction, and private attachment read-back. Verify the same browser
+journey on the approved staging deployment.
+[Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7) · [Local evidence](checklist.md#team-priority-credits-acceptance)
+
 Contributor recognition requires team-owner consent and uses net confirmed paid units.
 
 The native hub exposes first-party release access and one-time and monthly coverage, development
