@@ -661,7 +661,8 @@ export interface Store {
   listMarketplaceSellerOrders(teamId: string): Promise<MarketplaceOrderRecord[]>;
   beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
   beginMarketplaceCheckoutWithSeller(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
-    connect?: { teamId: string; scope: string }): Promise<StoreResult<MarketplaceCheckout>>;
+    connect?: { teamId: string; scope: string },
+    privateRelease?: { buyerTeamId: string; offerId: string }): Promise<StoreResult<MarketplaceCheckout>>;
   getDevelopmentSubscription(teamId: string, projectId: string): Promise<DevelopmentSubscription | undefined>;
   findDevelopmentSubscription(id: string, scope: string): Promise<DevelopmentSubscription | undefined>;
   recordDevelopmentSubscription(subscription: DevelopmentSubscription): Promise<void>;

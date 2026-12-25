@@ -110,7 +110,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         input.revision !== approval.revision || input.purpose !== 'purchase')) return limited();
     const operation = 'beginMarketplaceCheckout';
     try {
-      const selected = await store.beginMarketplaceCheckoutWithSeller(teamId, input, personId, provider.scope, pilot);
+      const selected = await store.beginMarketplaceCheckoutWithSeller(teamId, input, personId, provider.scope, pilot, approval);
       if (!selected.ok) return refuse(operation, selected);
       const checkout = selected.value;
       if (checkout.state !== 'order' || checkout.order.payment !== 'awaiting-payment') return send(operation, 200, checkout);

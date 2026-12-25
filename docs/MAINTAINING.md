@@ -698,6 +698,23 @@ the database. Clearing the setting and redeploying ends candidate discovery
 and new acquisitions. An existing receipt can still resolve the exact
 artifacts through the same current spoke connection.
 
+For a one-time paid staging rehearsal, use a separate listing and exact
+maintenance bundle. Keep it in the private staging slot. The sandbox release
+pilot supplies the buyer and seller teams, exact offer ID, revision 1 and USD
+amount. The designated rehearsal spoke must be connected to the buyer team.
+The same scoped intake verifies the image before making the offer available.
+Open **Orders** on the buyer team using the approved offer ID and review the
+exact price and release before continuing to Stripe. Pause checkout after the
+purchase and leave provider intake enabled for settlement.
+
+For the Platfolio priority-credit pilot, configure a sandbox monthly unit
+price of $0.50 and an explicit team and UTC cutover month in the development
+billing configuration. The staging hub enrolls the chosen team. Other teams
+keep read-back and cancellation for existing subscriptions. New checkout in the
+limited pilot is restricted to the configured app offer and the designated
+team's unit-priced development subscription. Test-clock access remains
+independently scoped to its configured team.
+
 ## Stripe Checkout on a local hub
 
 Use a dedicated Stripe sandbox. Set `PLATFOLIO_STRIPE_MODE=sandbox`,

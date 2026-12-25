@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { createIdentityFixture, dropSchema, MarketplaceArtifactGrantSchema, marketplacePlatformDescriptorDigest, PostgresStore, signToken } from '@platfolio/contracts';
-import type { components } from '@platfolio/api-contract/product-types';
+import type { components, operations } from '@platfolio/api-contract/product-types';
 import { boot, configFromEnv } from '@platfolio/control-plane';
 import { approvedArtifactNamespace, retainedPublicationInstaller } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { applyMigrations } from '../../../packages/contracts/src/migrations.ts';
@@ -34,7 +34,8 @@ function fixtureRegistry(slug: string, version: string) {
   return { registry, backend, read, reference: new URL(registry).host + path.slice(3) + '@' + digest(manifest) };
 }
 
-test('the assembled staging hub keeps a private platform in the normal acquisition flow for one spoke',
+for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the approved buyer to its private paid release' :
+  'the assembled staging hub keeps a private platform in the normal acquisition flow for one spoke',
   { skip: !process.env.PLATFOLIO_DB_URL }, async t => {
     const database = process.env.PLATFOLIO_DB_URL!;
     const schema = 'preview_platform_' + randomUUID().replaceAll('-', '');
@@ -60,7 +61,11 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
     const team = await store.createTeam({ name: 'preview-team' });
     assert.ok(team.ok);
     const teamId = team.value.id;
+    const seller = paid ? await store.createTeam({ name: 'preview-seller' }) : team;
+    assert.ok(seller.ok);
+    const sellerTeamId = seller.value.id;
     assert.ok((await store.putTeamMember({ teamId, personId: ownerId, role: 'owner' })).ok);
+    if (paid) assert.ok((await store.putTeamMember({ teamId: sellerTeamId, personId: ownerId, role: 'owner' })).ok);
 
     async function enroll() {
       const spokeId = randomUUID();
@@ -91,22 +96,34 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
     ];
     source['x-platfolio'] = { dependencies };
     source.services.web.environment = { PGHOST: '${PGHOST}', OIDC_ISSUER: '${OIDC_ISSUER}', REPOSITORY_ID: '${REPOSITORY_ID}' };
-    const descriptor = { ...original, installer: retainedPublicationInstaller, bundle: { ...original.bundle, compose: stringify(source) } };
+    const descriptor = { ...original, installer: retainedPublicationInstaller, bundle: { ...original.bundle, compose: stringify(source),
+      offer: paid ? 'maintenance' as const : 'free' as const } };
     const descriptorDigest = marketplacePlatformDescriptorDigest(descriptor);
     const release = {
-      platform: { id: platformId, publisherTeamId: teamId, slug, title: 'Starter Web', variant: 'hosted-application' },
+      platform: { id: platformId, publisherTeamId: sellerTeamId, slug, title: 'Starter Web', variant: 'hosted-application' },
       descriptor, sourceCommit: 'a'.repeat(40), summary: 'Private staging candidate',
     };
+    const approval = { buyerTeamId: teamId, sellerTeamId, offerId: randomUUID(), revision: 1, amountMinor: 50 };
     process.env.PLATFOLIO_DB_SCHEMA = schema;
     const env = {
-      PLATFOLIO_INSTALLATION_ID: 'platfolio-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub,
+      PLATFOLIO_INSTALLATION_ID: 'platfolio-hub', PLATFOLIO_DEPLOY_PROFILE: 'hub', PLATFOLIO_API_ORIGIN: hub, PLATFOLIO_SITE_ORIGIN: hub, PLATFOLIO_ALLOWED_ORIGINS: hub,
       PLATFOLIO_IDENTITY_ISSUER: identity.issuer, PLATFOLIO_IDENTITY_AUDIENCE: identity.audience,
       PLATFOLIO_IDENTITY_JWKS_URI: identity.issuer + '/certs', PLATFOLIO_HUB_BOOTSTRAP_KEY: secret,
       PLATFOLIO_STAGING_PLATFORM_CANDIDATE: JSON.stringify({ apiOrigin: hub, spokeId: allowed.spokeId, release,
         intakeKeyDigest: createHash('sha256').update(intakeKey).digest('hex') }),
+      ...(paid ? { PLATFOLIO_STRIPE_MODE: 'sandbox', PLATFOLIO_STRIPE_ACCOUNT: 'acct_staging',
+        PLATFOLIO_STRIPE_KEY: 'sk_test_fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_fixture', PLATFOLIO_STRIPE_CHECKOUT: 'paused',
+        PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(approval), PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: JSON.stringify({
+          projectId: 'platfolio', pilot: { teamId, cutoverMonth: new Date().toISOString().slice(0, 7) },
+          prices: [{ stripePriceId: 'price_fixture', unitQuantity: 1, plan: {
+            id: 'pilot-priority-credit', title: 'Priority credits', currency: 'USD', amountMinor: 50, monthlyCredits: 1,
+          } }],
+        }) } : {}),
       HOST: '127.0.0.1', PORT: '0',
     };
     const config = configFromEnv(env);
+    if (paid) config.support = { id: 'platfolio', title: 'Platfolio', role: 'hub', team: 'preview-team',
+      intakeOrigin: hub, hubOrigin: hub, hubApiOrigin: hub, allowedOrigins: [hub], publisherDigest: 'a'.repeat(64) };
     config.artifacts = { origin: oci.registry, backend: oci.backend, key: secret,
       r2: { origin: 'https://' + 'a'.repeat(32) + '.r2.cloudflarestorage.com', bucket: 'private-preview-fixture' } };
     let imageAvailable = false;
@@ -158,6 +175,41 @@ test('the assembled staging hub keeps a private platform in the normal acquisiti
         body: JSON.stringify({ releaseId }) });
     };
     assert.equal((await acquire(sibling.proof)).status, 404);
+    if (paid) {
+      const quotePath = '/api/v2/teams/' + teamId + '/offers/' + approval.offerId + '/quote';
+      const quoted = await fetch(local + quotePath, { headers: auth('preview-owner') });
+      assert.equal(quoted.status, 200);
+      const quote = await quoted.json() as operations['quoteOffer']['responses'][200]['content']['application/json'];
+      assert.equal(quote.initialReleaseId, releaseId);
+      assert.equal(quote.price.amountMinor, approval.amountMinor);
+      assert.equal(quote.eligibility, 'blocked');
+      assert.equal((await fetch(local + quotePath, { headers: auth('foreign-person') })).status, 404);
+      assert.equal((await fetch(local + quotePath.replace(teamId, sellerTeamId), { headers: auth('preview-owner') })).status, 404);
+      const budgetPath = '/api/v2/teams/' + teamId + '/projects/platfolio/credits';
+      const budget = await fetch(local + budgetPath, { headers: auth('preview-owner') });
+      assert.equal(budget.status, 200);
+      assert.equal((await budget.json() as { freeCredits: number }).freeCredits, 100);
+      assert.equal((await fetch(local + budgetPath.replace(teamId, sellerTeamId), { headers: auth('preview-owner') })).status, 404);
+      const creditQuote = await fetch(local + quotePath.replace(approval.offerId, 'development-platfolio') + '?paidCreditQuantity=50',
+        { headers: auth('preview-owner') });
+      assert.equal(creditQuote.status, 200);
+      const credits = await creditQuote.json() as operations['quoteOffer']['responses'][200]['content']['application/json'];
+      assert.equal(credits.price.amountMinor, 2500);
+      assert.equal(credits.eligibility, 'blocked');
+      assert.equal((await fetch(local + exactPath + '/offers')).status, 404);
+      assert.deepEqual(await store.listMarketplaceOffers(platformId), []);
+      assert.equal((await acquire(allowed.proof)).status, 409);
+
+      const input = { offerId: approval.offerId, requestId: randomUUID(), revision: 1, purpose: 'purchase' as const,
+        expectedTerms: { price: { amountMinor: approval.amountMinor, currency: 'USD' },
+          release: { platformId, version, descriptorDigest } } };
+      assert.equal((await store.beginMarketplaceCheckout(teamId, input, ownerId)).ok, false);
+      assert.equal((await store.beginMarketplaceCheckoutWithSeller(sellerTeamId, input, ownerId, 'fixture:hub', undefined, approval)).ok, false);
+      const scoped = await store.beginMarketplaceCheckoutWithSeller(teamId, input, ownerId, 'fixture:hub', undefined, approval);
+      assert.ok(scoped.ok && scoped.value.state === 'order');
+      assert.equal(scoped.value.order.payment, 'awaiting-payment');
+      return;
+    }
     const acquired = await acquire(allowed.proof);
     assert.equal(acquired.status, 200);
     const receipt = await acquired.json() as components['schemas']['Receipt'];

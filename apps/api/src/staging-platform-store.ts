@@ -4,7 +4,7 @@ import { marketplacePublicationDigest } from '../../../packages/contracts/src/ma
 import { safeSchema } from '../../../packages/contracts/src/migrations.ts';
 
 export async function retainStagingPlatform(connectionString: string, schema: string | undefined,
-  release: RetainedCatalogRelease, spokeId: string): Promise<MarketplaceCatalogPublication> {
+  release: RetainedCatalogRelease, spokeId: string, scopedTeamId: string): Promise<MarketplaceCatalogPublication> {
   const table = (name: string) => '"' + safeSchema(schema) + '"."' + name + '"';
   const { platform, descriptor, summary } = release;
   const { id, publisherTeamId, slug, variant, title } = platform;
@@ -14,11 +14,11 @@ export async function retainStagingPlatform(connectionString: string, schema: st
   await db.connect();
   try {
     await db.query('BEGIN');
-    const { rows: [publisher] } = await db.query<{ name: string }>(`SELECT team.name
-      FROM ${table('marketplace_links')} link JOIN ${table('teams')} team ON team.id = link.team_id
-      WHERE link.installation_id = $1 AND team.id = $2 AND NOT link.disconnected
-        AND link.registry_digest IS NOT NULL FOR SHARE OF link`, [spokeId, publisherTeamId]);
-    if (!publisher) throw new Error('The staging spoke has no active marketplace link for the publisher team');
+    const { rows: [publisher] } = await db.query<{ name: string }>(`SELECT publisher.name
+      FROM ${table('marketplace_links')} link JOIN ${table('teams')} publisher ON publisher.id = $3
+      WHERE link.installation_id = $1 AND link.team_id = $2 AND NOT link.disconnected
+        AND link.registry_digest IS NOT NULL FOR SHARE OF link`, [spokeId, scopedTeamId, publisherTeamId]);
+    if (!publisher) throw new Error('The staging spoke has no active marketplace link for the approved team');
     await db.query(`INSERT INTO ${table('marketplace_platforms')} (id, publisher_team_id, slug, variant, title)
       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [id, publisherTeamId, slug, variant, title]);
     const { rows: [platformRow] } = await db.query(`SELECT publisher_team_id = $2 AND slug = $3 AND variant = $4 AND title = $5 AS matches
@@ -46,6 +46,28 @@ export async function retainStagingPlatform(connectionString: string, schema: st
     await db.query('COMMIT');
     return { platform, descriptor, summary, publisher: publisher.name, visibility: 'published', releaseId,
       firstPublishedAt: listing.firstPublishedAt.toISOString(), publishedAt: saved.publishedAt.toISOString(), delivery: 'hub_registry', acquisitions: 0 };
+  } finally {
+    await db.end();
+  }
+}
+
+export async function enrollStagingPriorityTeam(connectionString: string, schema: string | undefined,
+  projectId: string, teamId: string, cutover: string) {
+  const table = (name: string) => '"' + safeSchema(schema) + '"."' + name + '"';
+  const db = new Client({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 10000 });
+  await db.connect();
+  try {
+    await db.query('BEGIN');
+    const { rowCount } = await db.query(`SELECT id FROM ${table('teams')} WHERE id = $1 FOR SHARE`, [teamId]);
+    if (!rowCount) throw new Error('The reviewed staging team is missing');
+    await db.query(`INSERT INTO ${table('priority_credit_programs')} (project_id, cutover_at)
+      VALUES ($1, $2) ON CONFLICT DO NOTHING`, [projectId, cutover]);
+    const result = await db.query(`SELECT project_id FROM ${table('priority_credit_programs')}
+      WHERE project_id = $1 AND cutover_at = $2 FOR SHARE`, [projectId, cutover]);
+    if (!result.rowCount) throw new Error('Use the existing credit program cutover');
+    await db.query(`INSERT INTO ${table('team_priority_enrollments')} (project_id, team_id, admitted_at)
+      VALUES ($1, $2, statement_timestamp()) ON CONFLICT DO NOTHING`, [projectId, teamId]);
+    await db.query('COMMIT');
   } finally {
     await db.end();
   }
