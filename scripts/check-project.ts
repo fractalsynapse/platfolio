@@ -197,9 +197,6 @@ async function checkSkills(): Promise<{ skills: SkillCheck[]; problems: string[]
  */
 async function checkCredentialHygiene(): Promise<string[]> {
   const findings: string[] = [];
-  const out = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  if (out.status !== 0) return ['git ls-files failed; cannot verify credential hygiene'];
-  const tracked = out.stdout.split('\n').filter(Boolean);
   for (const f of tracked) {
     if (/(^|\/)\.?secrets\//i.test(f) || /\.token$/i.test(f)) findings.push(`tracked file looks like a credential: ${f}`);
     if (/^\.env(\..*)?$/.test(f) && !f.endsWith('.example')) findings.push(`tracked env file: ${f}`);
@@ -283,10 +280,8 @@ async function checkDevOverlayPairing(): Promise<string[]> {
 
 async function checkCommittedProjects(): Promise<string[]> {
   const findings: string[] = [];
-  const out = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  if (out.status !== 0) return ['git ls-files failed; cannot verify test targets (D49)'];
-  for (const f of out.stdout.split('\n').filter(Boolean)) {
-    if (!EXECUTABLE_PATH.test(f) || /\.(png|jpg|gif|woff2?|lock)$/i.test(f)) continue;
+  for (const f of tracked) {
+    if (!EXECUTABLE_PATH.test(f) || /\.(avif|gif|gz|jpg|lock|png|webp|woff2?|zip)$/i.test(f)) continue;
     if (f.startsWith('vendor/') || f.includes('/dist/')) continue;
     let text: string;
     try {
@@ -308,10 +303,8 @@ async function checkCommittedProjects(): Promise<string[]> {
 
 async function checkCommittedEndpoints(): Promise<string[]> {
   const findings: string[] = [];
-  const out = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  if (out.status !== 0) return ['git ls-files failed; cannot verify committed endpoints'];
-  for (const f of out.stdout.split('\n').filter(Boolean)) {
-    if (f.startsWith('vendor/') || /\.(png|jpg|gif|woff2?|lock)$/i.test(f)) continue;
+  for (const f of tracked) {
+    if (f.startsWith('vendor/') || /\.(avif|gif|gz|jpg|lock|png|webp|woff2?|zip)$/i.test(f)) continue;
     let text: string;
     try {
       text = await fs.readFile(path.join(ROOT, f), 'utf8');
@@ -499,9 +492,9 @@ say(`scanning ${files.length} markdown files under ${path.relative(ROOT, ROOT) |
 
 /** The tracked file list, from the index rather than the disk: an ignored scratch file is not a claim about the project. */
 function trackedFiles(): string[] {
-  const out = spawnSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' });
-  if (out.status !== 0) throw new Error('git ls-files failed');
-  return out.stdout.split('\n').filter(Boolean);
+  const out = spawnSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 });
+  if (out.error || out.status !== 0) throw new Error('git ls-files failed', { cause: out.error ?? out.stderr });
+  return out.stdout.split('\0').filter(Boolean);
 }
 
 /** platfolio's own environment registry (D52, D58), which makes this repository one of the platforms it hosts. */
@@ -523,7 +516,8 @@ async function registryRows(rel: string): Promise<{ rows: Record<string, unknown
 }
 
 const docProblems = await checkDocuments(files);
-const mockups = await checkMockupLinks(ROOT, trackedFiles(), LINK);
+const tracked = trackedFiles();
+const mockups = await checkMockupLinks(ROOT, tracked, LINK);
 const { skills, problems: skillProblems } = await checkSkills();
 const workflowProblems = await checkWorkflows();
 const hygieneProblems = await checkCredentialHygiene();
