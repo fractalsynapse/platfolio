@@ -2,6 +2,7 @@
 import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import { feedbackProject } from '../server/feedback.ts';
 import SignInControl from '../features/account/SignInControl.astro';
 import '../../../identity/themes/platfolio/login/resources/css/brand.css';
 import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
@@ -25,6 +26,11 @@ const navigation = workspace ? [
   ...gateway.publicNavigation,
   { label: 'Integrations', href: '/integrations' },
 ];
+const support = !setup && Astro.locals.identity?.state === 'authenticated'
+  ? await feedbackProject(Astro.request).catch(() => undefined) : undefined;
+const dockSource = support?.allowedOrigins.includes(Astro.locals.browserOrigin) &&
+  URL.parse('/embed/support/' + encodeURIComponent(support.id) + '/submit', support.intakeOrigin);
+if (dockSource) dockSource.searchParams.set('origin', Astro.locals.browserOrigin);
 const current = Astro.url.pathname;
 const active = (href: string) => current === href || (href === '/integrations' || href === '/proposals') && current.startsWith(href + '/');
 ---
@@ -44,7 +50,8 @@ const active = (href: string) => current === href || (href === '/integrations' |
       } catch {}
     </script>
   </head>
-  <body class:list={[workspace && 'site-workspace']}>
+  <body class:list={[workspace && 'site-workspace', dockSource && 'has-feedback-dock']}>
+    <div class="site-frame">
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="wrap site-header-inner">
@@ -66,6 +73,8 @@ const active = (href: string) => current === href || (href === '/integrations' |
         </nav>}
         <div class="header-end">
           <slot name="workspace-tools" />
+          {dockSource && <button type="button" class="button secondary compact" data-feedback-toggle
+            aria-expanded="false" aria-controls="feedback-dock">Feedback</button>}
           <ThemeControl client:load />
           <SignInControl {account} {setup} {administration} />
         </div>
@@ -82,9 +91,30 @@ const active = (href: string) => current === href || (href === '/integrations' |
         </nav>
       </div>
     </footer>
+    </div>
+    {dockSource && <aside id="feedback-dock" data-feedback-dock hidden aria-label="Feedback panel">
+      <div class="feedback-dock-controls"><button type="button" class="button secondary compact" data-feedback-close>Close feedback</button></div>
+      <p role="status"></p>
+      <iframe title="Feedback" data-src={dockSource.href} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox" referrerpolicy="no-referrer"></iframe>
+    </aside>}
   </body>
 </html>
 
 <script>
   import '../features/account/menu-dismiss.ts';
+  import '../features/feedback/dock.ts';
 </script>
+
+<style is:global>
+  .site-frame { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
+  .site-frame .public-content { flex: 1; }
+  [data-feedback-dock]:not([hidden]) { display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); min-inline-size: 0; }
+  [data-feedback-dock] iframe { inline-size: 100%; border: 0; min-block-size: 30rem; flex: 1; }
+  .feedback-dock-controls, [data-feedback-dock] > [role=status]:not(:empty) { padding: .65rem; }
+  @media (min-width: 64rem) {
+    .feedback-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 31rem); }
+  }
+  @media (max-width: 63.999rem) {
+    [data-feedback-dock]:not([hidden]) { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  }
+</style>

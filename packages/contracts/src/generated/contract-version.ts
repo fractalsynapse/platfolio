@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `13a5615dda00e5c6`.
- * MINOR 58.0.0 -> 58.1.0 (surface diff: 0 removed, 0 widened, 82 added, 28 reordered)
+ * Derived from the baseline digest `7de3aa289fb0892e`.
+ * MINOR 58.1.0 -> 58.2.0 (surface diff: 0 removed, 0 widened, 121 added, 0 reordered)
  */
-export const CONTRACT_VERSION: string = '58.1.0';
+export const CONTRACT_VERSION: string = '58.2.0';

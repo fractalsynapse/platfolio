@@ -94,6 +94,11 @@ export interface SupportReportRecord extends z.infer<typeof SupportSubmissionSch
   history: z.infer<typeof SupportEntrySchema>[];
   revision: number;
   proposalRef: string;
+  priorityIntentId?: string;
+  priorityPreviousIntentId?: string;
+  severity?: 'critical' | 'high' | 'normal' | 'low';
+  verifiedPriority?: { credits: number; validUntil: string };
+
   proposal?: z.infer<typeof SupportProposalTextSchema>;
   published?: boolean;
 }
@@ -148,6 +153,18 @@ export interface SupportWork {
   conversation?: { id: string; reportId: string; message: string; question: boolean; at: string };
   repositoryReview?: { fingerprint: string; repositoryId: number; review: z.infer<typeof SupportRepositoryReviewSchema> };
   templateDraft?: z.infer<typeof SupportTemplateDraftSchema>;
+}
+
+const supportSeverityOrder = { critical: 0, high: 1, normal: 2, low: 3 };
+
+export function compareSupportQueue(a: SupportReportRecord, b: SupportReportRecord, at: string) {
+  const ready = (report: SupportReportRecord) => {
+    const evidence = report.verifiedPriority;
+    const boost = evidence && evidence.validUntil > at ? Math.min(100, evidence.credits) * 60_000 : 0;
+    return Date.parse(report.submittedAt) - boost;
+  };
+  return supportSeverityOrder[a.severity ?? 'normal'] - supportSeverityOrder[b.severity ?? 'normal'] ||
+    ready(a) - ready(b) || a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 }
 
 export function supportInputId(report: SupportReportRecord) {

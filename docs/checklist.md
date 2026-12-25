@@ -2206,9 +2206,18 @@ browser suite passed 89 cases with 51 gated skips. A 286-proposal browser rehear
 after opening a proposal, hid save when the shortlist collapsed, and spent 25 free credits in both
 viewport sizes and themes. Seven retained checkout and Connect fixture tests passed. Sandbox and
 hosted acceptance stay open.
+A separate PostgreSQL run on the migration 088 implementation verified reserve, use and convert,
+a $25 fixture invoice funding 50 paid credits, a funded ballot save, and reservation and ballot
+reversal on partial and full refunds. The retained checkout and Connect provider fixtures also
+passed in that run. The fixtures exercised locally signed events and simulated provider read-back.
+The publisher gateway fixture verified severity and credit ordering, private reporter data, cross-team
+and member denial, and duplicate clarification requests. The isolated Stripe-off Compose browser suite
+passed 89 cases with 51 gated skips. The dedicated Stripe sandbox, exact screenshot capture, and
+hosted acceptance remain open.
+
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 
-- [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.39`, OpenAPI `0.1.65`, and MCP `0.1.50` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)
+- [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.40`, OpenAPI `0.1.66`, and MCP `0.1.51` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)
 - [ ] **TC.1** Migrate a fresh and a production-shaped disposable schema. Preserve IDs, personal history and existing paid periods. Replay at the UTC boundary and after restart, grant 100 exactly once per eligible team and project, and reject racing overspend.
 - [ ] **TC.2** With Stripe off, create a one-owner team and preserve the proposal or private report continuation. Use a 286-proposal, year-plus fixture to search, filter and page, resume the same result set after reading a revision, enable a zero-credit shortlist entry, and allocate from a 100-credit team budget. Confirm active eligible team entry and independent drafts when switching teams. Verify funded removal and stale review, shortlist rollover, report consent, return and expiry. Deny cross-team/report/origin, expired authorization, wrong installation and mismatched replay. Verify public rank, aggregate credits and immutable reviewed revisions in REST and MCP with private shortlist, owner and report details excluded.
 - [ ] **TC.2 · Shortlist and tracker** Collapse and reopen a long shortlist with keyboard and pointer on desktop and compact. Keep its count, direct credit total and team budget available. Hide Review and save while collapsed, then restore the action, filter and draft on expand. Open Proposals through the Team section, switch the Active and Delivered sub-tabs, and open and return from a detail. Confirm the Team section and team identity on each screen, including direct detail entry. Return to the same project, tab, filters and page. Switch to Proposal priorities and back with the unsaved allocations intact. Deny a non-member and a detail belonging to another project. As an anonymous reader, verify the separate public entry and shareable details. Test the REST and MCP group, intersecting filters, paging and verified release evidence, and confirm that clearing filters keeps the current group. Voting, deferred, merged, closed and unverified delivered rows stay outside the tracker. Omitting the group on the public API preserves existing consumers’ full-list behavior.

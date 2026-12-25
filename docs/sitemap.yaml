@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.39
+version: 0.1.40
 governance:
   state: versioned
   initialApproval:
@@ -823,7 +823,7 @@ routes:
     access: team_owner
     operations: [ getOrder, listOrderInvoices, reconcileOrder, quoteOffer, startCheckout, planCoverageRenewal ]
     feature: commerce
-    continuation: A browser payment return always opens this order. It never determines fulfillment.
+    continuation: The provider return resolves the buyer team and order on the hub. Fulfillment uses provider-confirmed evidence.
     description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
       the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
       opens its own payment recovery across a verified provider handoff.

@@ -92,7 +92,7 @@ const budget = ballot.budget;
           <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
             <p>{proposal.summary}</p><p>{proposal.rank ? 'Rank ' + proposal.rank + ' · ' : ''}{proposal.totalCredits ?? 0} total credits</p></div>
           <label><input type="checkbox" checked data-interest={proposal.id} data-original="true" /> Shortlisted</label>
-          <label>Credits <input type="number" min="0" max="100" step="1" value={directCredits} data-credits={proposal.id}
+          <label>Credits <input type="number" min="0" max={budget.freeCredits + budget.paidCredits} step="1" value={directCredits} data-credits={proposal.id}
             data-open={proposal.votingOpen ? 'true' : 'false'} /></label>
         </li>)}
       </ul> : <p>{shortlist?.data ? 'Shortlist proposals below to compare and allocate credits.' : 'Platfolio couldn’t load your shortlist.'}</p>}
@@ -133,7 +133,7 @@ const budget = ballot.budget;
               <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
                 <p>{proposal.summary}</p><p>{states[proposal.state]}{proposal.rank ? ' · Rank ' + proposal.rank : ''} · {proposal.totalCredits ?? 0} total credits</p></div>
               <label><input type="checkbox" checked={shortlisted} data-interest={proposal.id} data-original={String(shortlisted)} /> Shortlisted</label>
-              <label>Credits <input type="number" min="0" max="100" step="1" value={directCredits} data-credits={proposal.id}
+              <label>Credits <input type="number" min="0" max={budget.freeCredits + budget.paidCredits} step="1" value={directCredits} data-credits={proposal.id}
                 data-open={proposal.votingOpen ? 'true' : 'false'} /></label>
             </li>)}
           </ul>

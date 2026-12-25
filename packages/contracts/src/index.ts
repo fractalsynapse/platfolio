@@ -1,5 +1,8 @@
 export * from './infra.ts';
 export { PublicProposalEditionInputSchema, PublicProposalEditionReceiptSchema, reviewedProposalSections, type PublicProposalEditionStore } from './public-proposal-edition.ts';
+export { supportCreditDigest, type SupportPriorityStore, type SupportIntent, type SupportIntentWrite,
+  type SupportReservation, type SupportSettlement } from './support-priority.ts';
+export { developmentUnitPrice } from './development-subscription.ts';
 export { teamPriorityETag, type TeamPriorityStore } from './team-priority.ts';
 export { nextNotificationDigest } from './notification-schedule.ts';
 export { notificationDueAt, notificationEmailId, type NotificationMailLease, type NotificationRecipientDirectory } from './notification-delivery.ts';
@@ -223,6 +226,7 @@ export { SupportAttachmentSchema, SupportAttachmentSummarySchema, SupportCodeSch
 export { SupportMaintainerReportSchema, SupportProposalApprovalSchema, type SupportAgentStore, type SupportCase } from './support.ts';
 export { SupportDraftSchema, SupportWorkerLoginSchema, SupportWorkerStatusSchema, type SupportWork, type SupportWorkInput } from './support.ts';
 export { SupportRepositoryReviewSchema, SupportTemplateDraftSchema } from './support.ts';
+export { compareSupportQueue } from './support.ts';
 export { supportInputId } from './support.ts';
 export { githubSupportIssues, GitHubSupportIssuesConfigSchema, SupportIssueRequestError,
   type SupportIssue, type SupportIssueRepository } from './support-issues.ts';

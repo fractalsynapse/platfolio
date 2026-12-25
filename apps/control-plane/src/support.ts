@@ -102,12 +102,12 @@ export function supportFeedback(
       timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(intake.publisherDigest, 'hex')));
   }
 
-  async function toHub(path: string, method: string, data?: unknown, code?: string): Promise<Response | undefined> {
+  async function toHub(path: string, method: string, data?: unknown, code?: string, key?: string): Promise<Response | undefined> {
     if (!publisher) return;
     try {
       return await fetchImpl(new URL(path, publisher.hubApiOrigin), { method, redirect: 'error',
         headers: { authorization: 'Bearer ' + publisher.publisherKey, 'content-type': 'application/json',
-          ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }) },
+          ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }), ...(key ? { 'Idempotency-Key': key } : {}) },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }), signal: AbortSignal.timeout(8000) });
     } catch {
       return;
@@ -167,7 +167,7 @@ export function supportFeedback(
   }
 
   const delivery = supportDelivery({ config, scoped: owner, now, maintainer: isMaintainer,
-    publisher: matchesPublisher, session, report, toHub, ...(directory ? { directory } : {}) });
+    publisher: matchesPublisher, session, report, toHub: (path, method, body, key) => toHub(path, method, body, undefined, key), ...(directory ? { directory } : {}) });
   return { id: 'project-feedback', requires: ['store', 'identity', 'email'],
     onBoot: delivery.onBoot, routes: [
     ...proposalVoting({ config, scoped: owner, now, ...(development ? { development } : {}), async admit(context, request) {

@@ -33,7 +33,7 @@ function cookieOptions(origin: string) {
 const browserBinding = (browser: string, origin: string) =>
   createHash('sha256').update(JSON.stringify([browser, origin])).digest('base64url');
 
-const acceptedPath = /^\/(?:dashboard|marketplace|docs|integrations|run-private|proposals|contributors|teams|people|invitations)(?:\/|$)/;
+const acceptedPath = /^\/(?:dashboard|marketplace|docs|integrations|run-private|proposals|contributors|teams|people|invitations|priority-credits)(?:\/|$)/;
 export function safeDestination(candidate: string | null, fallback = '/dashboard'): string {
   if (!candidate || candidate.length > 2048 || !candidate.startsWith('/') || /[\\\u0000-\u001f\u007f]/.test(candidate)) return fallback;
   const target = URL.parse(candidate, 'https://installation.invalid');

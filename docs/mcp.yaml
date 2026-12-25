@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.50
+version: 0.1.51
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -193,7 +193,8 @@ bindings:
   teamPriorityCredits: Public proposal tools expose aggregate direct and feedback-derived credits and
     distinct supporting teams. Team balances, report allocations, refund reasons and billing evidence
     remain scoped. Browser owners authorize spending and subscription changes. Private support tools
-    read assigned priority and deliver permitted responses through the spoke.
+    read assigned priority and deliver permitted responses through the spoke. Reporter handoff and
+    credit consent use the browser; publisher bridge credentials never authorize MCP calls.
   agentConfiguration: The spoke configures support workers with persona, goals, measures, constraints and an
     allowlisted tool set. Configuration reuses the audited runner and grant model. It adds no implicit
     tooling or access.

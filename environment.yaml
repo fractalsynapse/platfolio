@@ -624,7 +624,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, and one optional staging test-clock team ID."
+    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, one optional $0.50 unit price, and one optional staging test-clock team ID."
   - name: PLATFOLIO_STRIPE_MODE
     kind: value
     secret: false

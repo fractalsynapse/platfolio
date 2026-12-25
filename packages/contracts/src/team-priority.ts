@@ -18,7 +18,7 @@ type Budget = {
 };
 
 export type TeamPriorityBallot = { budget: Budget; allocations: Allocation[]; shortlistedCount: number };
-export type TeamPriorityState = { ballot: TeamPriorityBallot; shortlisted: string[] };
+export type TeamPriorityState = { ballot: TeamPriorityBallot; shortlisted: string[]; convertedAllocations?: TeamPriorityBallot['allocations'] };
 export type TeamPriorityFailure = { status: 404 | 409 | 412 | 422; reason?: string };
 export type TeamPriorityWrite = { revision: string; key: string; draft: TeamPriorityDraft };
 
@@ -29,17 +29,24 @@ export interface TeamPriorityStore {
 }
 
 export function teamPriorityETag(budget: Budget, teamId: string) {
-  const digest = createHash('sha256').update(JSON.stringify([teamId, budget.projectId, budget.periodId, budget.revision]));
+  const digest = createHash('sha256').update(JSON.stringify([teamId, budget.projectId, budget.periodId, budget.revision, budget.paidCredits]));
   return '"' + digest.digest('base64url') + '"';
 }
 
 export function teamPriorityState(projectId: string, cycle: Cycle, revision: number, allocations: Allocation[], shortlisted: string[]): TeamPriorityState {
+  return fundedTeamPriorityState(projectId, cycle, revision, allocations, shortlisted,
+    { reserved: 0, supportUsed: 0, converted: 0 }, 0);
+}
+
+export function fundedTeamPriorityState(projectId: string, cycle: Cycle, revision: number, allocations: Allocation[], shortlisted: string[],
+  support: { reserved: number; supportUsed: number; converted: number }, paidCredits: number): TeamPriorityState {
   const allocated = allocations.reduce((sum, entry) => sum + entry.credits, 0);
   const budget: Budget = {
-    projectId, periodId: cycle.cycleStart.slice(0, 7), freeCredits: 100, paidCredits: 0, allocated,
-    usable: 100 - allocated, reserved: 0, supportUsed: 0, revision, startsAt: cycle.cycleStart, endsAt: cycle.cycleEnd,
+    projectId, periodId: cycle.cycleStart.slice(0, 7), freeCredits: 100, paidCredits, allocated: allocated + support.converted,
+    usable: 100 + paidCredits - allocated - support.converted - support.reserved - support.supportUsed,
+    reserved: support.reserved, supportUsed: support.supportUsed, revision, startsAt: cycle.cycleStart, endsAt: cycle.cycleEnd,
   };
-  return { ballot: { budget, allocations, shortlistedCount: shortlisted.length }, shortlisted };
+  return { ballot: { budget, allocations, shortlistedCount: shortlisted.length }, shortlisted, convertedAllocations: [] };
 }
 
 export function planTeamPriority(state: TeamPriorityState, write: TeamPriorityWrite, proposals: RankedProposal[], teamId: string): TeamPriorityState | TeamPriorityFailure {
@@ -75,13 +82,38 @@ export function planTeamPriority(state: TeamPriorityState, write: TeamPriorityWr
     allocated += row.credits;
     allocations.push({ proposalId, credits: row.credits });
   }
-  const usable = ballot.budget.usable + ballot.budget.allocated - allocated;
+  const priorDirect = ballot.allocations.reduce((sum, row) => sum + row.credits, 0);
+  const usable = ballot.budget.usable + priorDirect - allocated;
   if (usable < 0) return { status: 422, reason: 'The ballot exceeds the available credits.' };
   allocations.sort((a, b) => a.proposalId.localeCompare(b.proposalId));
   const shortlisted = Array.from(shortlist).sort();
   const modified = !isDeepStrictEqual(allocations, ballot.allocations) || !isDeepStrictEqual(shortlisted, state.shortlisted);
-  return { shortlisted, ballot: {
-    budget: { ...ballot.budget, usable, allocated, revision: ballot.budget.revision + Number(modified) },
+  return { ...state, shortlisted, ballot: {
+    budget: { ...ballot.budget, usable, allocated: allocated + ballot.budget.allocated - priorDirect, revision: ballot.budget.revision + Number(modified) },
     allocations, shortlistedCount: shortlisted.length,
   } };
+}
+
+
+export type FundedVote = { proposalId: string; units: number; at: string };
+
+export function fundTeamVotes(before: Allocation[], after: Allocation[], priorFunding: FundedVote[], freeOutsideBallot: number,
+  now: string): FundedVote[] {
+  const credits = new Map(before.map(vote => [vote.proposalId, vote.credits]));
+  const funding = new Map(priorFunding.map(entry => [entry.proposalId, entry]));
+  const rows = after.map(vote => {
+    const previous = funding.get(vote.proposalId);
+    const beforeCredits = credits.get(vote.proposalId) ?? 0;
+    const retained = Math.max(0, (previous?.units ?? 0) - Math.max(0, beforeCredits - vote.credits));
+    return { proposalId: vote.proposalId, retained, at: previous?.at ?? now,
+      free: Math.min(vote.credits, beforeCredits) - retained, added: Math.max(0, vote.credits - beforeCredits) };
+  });
+  let free = Math.max(0, 100 - freeOutsideBallot - rows.reduce((sum, entry) => sum + entry.free, 0));
+  return rows.flatMap(row => {
+    const useFree = Math.min(free, row.added);
+    free -= useFree;
+    const newPaid = row.added - useFree;
+    const units = row.retained + newPaid;
+    return units ? [{ proposalId: row.proposalId, units, at: newPaid ? now : row.at }] : [];
+  });
 }

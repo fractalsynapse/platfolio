@@ -650,6 +650,7 @@ export interface Store {
   readMarketplaceCatalogPublications(): Promise<MarketplaceCatalogPublication[]>;
   getMarketplacePublisherRelease(teamId: string, platformId: string, version: string): Promise<MarketplacePlatformDescriptor | undefined>;
   saveMarketplaceOfferRevision(revision: MarketplaceOfferRevision, actorRef: string): Promise<StoreResult<MarketplaceOfferRevision>>;
+  getMarketplaceOffer(offerId: string): Promise<MarketplaceOfferRevision | undefined>;
   listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
   getMarketplaceSellerScope(teamId: string): Promise<MarketplaceSellerBinding | undefined>;
   setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean): Promise<boolean>;
@@ -664,6 +665,8 @@ export interface Store {
   getDevelopmentPrice(scope: string, projectId: string, stripePriceId: string): Promise<DevelopmentPrice | undefined>;
   recordDevelopmentPeriod(period: DevelopmentPeriod): Promise<void>;
   getDevelopmentPeriod(teamId: string, projectId: string, cycleStart: string): Promise<DevelopmentPeriod | undefined>;
+  listDevelopmentPeriods(teamId: string, projectId: string, scope: string, subscriptionId: string): Promise<DevelopmentPeriod[]>;
+
   getDevelopmentAllocatedCredits(scope: string, invoiceRef: string): Promise<number>;
   putDevelopmentAllocation(teamId: string, projectId: string, now: string, allocation: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>>;
   getDevelopmentContributor(teamId: string, projectId: string): Promise<DevelopmentContributorProfile | undefined>;

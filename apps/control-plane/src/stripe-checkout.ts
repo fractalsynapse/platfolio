@@ -138,7 +138,7 @@ export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof
     return response.json();
   }
   const call = (path: string, body?: URLSearchParams, idempotency?: string) => request('v1/' + path, body, idempotency);
-  const core = (path: string, body?: object) => request('v2/core/' + path, body);
+  const core = (path: string, body?: object, idempotency?: string) => request('v2/core/' + path, body, idempotency);
 
   async function verifyAccount() {
     accountCheck ??= call('account').then((raw) => {

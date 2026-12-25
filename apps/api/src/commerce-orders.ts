@@ -1,8 +1,16 @@
-import { InvalidCursor, scopedCursor } from '@platfolio/api-contract';
+import { createHash } from 'node:crypto';
+import { projectRelease } from '@platfolio/catalog';
+import { developmentCycle, marketplacePlatformDescriptorDigest, MarketplaceCheckoutSchema } from '@platfolio/contracts';
+import type { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
+import type { StripeDevelopment } from '../../control-plane/src/stripe-development.ts';
+import type { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
+import { bindProtectedOperation } from './protected-operation.ts';
+import { InvalidCursor, paginateById, scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { MarketplaceOrderRecord } from '@platfolio/contracts';
+import type { DevelopmentPeriod, MarketplaceOrderRecord } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
+import type { Groups } from './public-operations.ts';
 import { bindOperatorReader } from './operator-reader.ts';
 
 export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderRecord): components['schemas']['Order'] {
@@ -11,26 +19,170 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
     failed: 'failed', expired: 'expired', paid: order.fulfillment.state === 'fulfilled' ? 'fulfilled' : 'processing',
     'refund-pending': 'processing', 'partially-refunded': 'partially_refunded', refunded: 'refunded',
   } as const;
-  const receipt = order.fulfillment.state === 'fulfilled' ? order.fulfillment.receipt : undefined;
+  const fulfillment = order.fulfillment.state === 'fulfilled' ? order.fulfillment : undefined;
+  const receipt = fulfillment?.receipt;
+  const offer = order.quote.offer;
+  const coverage: components['schemas']['Coverage'] | undefined = offer.kind === 'release' && fulfillment ? {
+    teamId: order.buyerTeamId, listingId: offer.release.platformId,
+    state: order.payment === 'refunded' ? 'revoked' : Date.parse(fulfillment.through) <= Date.now() ? 'expired' : 'active',
+    ...(order.paidAt ? { startsAt: order.paidAt } : {}), endsAt: fulfillment.through,
+  } : undefined;
   return {
     id: order.id, teamId: order.buyerTeamId, offerId: order.quote.id, offerRevision: order.quote.revision,
     price: { amountMinor: order.quote.offer.price.amountMinor, currency: order.quote.offer.price.currency.toLowerCase() },
     state: paymentState[order.payment],
     ...(receipt ? { receiptId: receipt.id } : {}),
+    ...(coverage ? { coverage } : {}),
   };
 }
 
-export function bindCommerceOrderReads(contract: ProductContract, context: KernelContext) {
+type Schemas = components['schemas'];
+type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice'] };
+type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile'>;
+
+function checkoutRequestId(teamId: string, key: string) {
+  const hex = createHash('sha256').update(JSON.stringify(['checkout', teamId, key])).digest('hex');
+  return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-5' + hex.slice(13, 16) + '-8' + hex.slice(17, 20) + '-' + hex.slice(20, 32);
+}
+
+export function bindCommerceOrders(contract: ProductContract, context: KernelContext, checkout?: CheckoutCommands, paused = true, development?: CreditCheckout) {
   const owner = async (teamId: string, personId: string) => {
     const membership = await context.store.getTeamMember(teamId, personId);
     return membership.ok && membership.value.role === 'owner';
   };
-  return [
+  const offer = async (offerId: string) => {
+    const quote = await context.store.getMarketplaceOffer(offerId);
+    if (!quote || quote.offer.kind !== 'release') return;
+    const target = quote.offer.release;
+    const publications = await context.store.readMarketplaceCatalogPublications();
+    const publication = publications.find(row => row.platform.id === target.platformId && row.descriptor.version === target.version &&
+      row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === target.descriptorDigest);
+    if (!publication || publication.visibility === 'retired') return;
+    const release = projectRelease(publication);
+    return { quote, price: { amountMinor: quote.offer.price.amountMinor, currency: quote.offer.price.currency.toLowerCase() },
+      target, releaseId: release.id };
+  };
+
+  const creditOfferId = development && 'development-' + development.projectId;
+  function creditQuote(quantity: number, at: Date): Schemas['DevelopmentCreditQuote'] | undefined {
+    if (!development?.quantityFor(quantity)) return;
+    return { paidCreditQuantity: quantity, unitAmountMinor: 50,
+      monthlyPrice: { amountMinor: 50 * quantity, currency: 'usd' }, effectiveAt: developmentCycle(at).cycleEnd };
+  }
+
+  async function scopedSubscription(teamId: string, id: string) {
+    if (!development) return;
+    const record = await context.store.findDevelopmentSubscription(id, development.scope);
+    if (record?.teamId === teamId && record.projectId === development.projectId) return record;
+  }
+
+  async function projectInvoice(record: NonNullable<Awaited<ReturnType<typeof scopedSubscription>>>, invoice: DevelopmentPeriod): Promise<Schemas['OrderInvoice']> {
+    const recovery = await development?.recoverInvoice(record, invoice).catch(() => undefined);
+    return {
+      id: invoice.invoiceRef, state: invoice.payment === 'unpaid' ? 'open' : invoice.payment,
+      amount: { amountMinor: invoice.price.plan.amountMinor, currency: 'usd' },
+      periodStartsAt: invoice.cycleStart, periodEndsAt: invoice.cycleEnd,
+      ...(recovery ? { paymentRecovery: { rel: 'pay_invoice', href: recovery } } : {}),
+    };
+  }
+
+  async function developmentOrder(teamId: string, orderId: string): Promise<Schemas['Order'] | undefined> {
+    if (!development || !creditOfferId) return;
+    const record = await scopedSubscription(teamId, orderId);
+    if (!record?.next.unitQuantity) return;
+    const at = new Date();
+    const cycle = developmentCycle(at);
+    const invoice = await context.store.getDevelopmentPeriod(teamId, record.projectId, cycle.cycleStart);
+    const paid = invoice?.subscriptionId === record.id && invoice.payment === 'paid';
+    const state = invoice?.subscriptionId === record.id && invoice.payment === 'refunded' ? 'refunded'
+      : paid ? 'fulfilled' : record.status === 'checkout' && record.sessionRef ? 'checkout_open'
+        : record.status === 'past-due' ? 'failed' : record.status === 'canceled' ? 'expired' : 'pending';
+    const price = { amountMinor: record.next.plan.amountMinor, currency: 'usd' };
+    return { id: record.id, teamId, offerId: creditOfferId, offerRevision: 1, price, state,
+      ...(paid ? { creditCycleId: cycle.cycleStart.slice(0, 7) } : {}),
+      developmentCredits: { paidCreditQuantity: record.next.unitQuantity, unitAmountMinor: 50,
+        monthlyPrice: price, effectiveAt: record.startsAt },
+    };
+  }
+
+  function reject(result: { status: number; body: unknown }): { status: 400 | 404 | 409 | 503; reason: string } {
+    const status = result.status;
+    const reason = typeof result.body === 'object' && result.body && 'message' in result.body && typeof result.body.message === 'string'
+      ? result.body.message : 'Platfolio couldn’t verify this checkout.';
+    if (status === 400 || status === 404 || status === 409) return { status, reason };
+    return { status: 503 as const, reason };
+  }
+  const reads = [
+    bindOperatorReader(contract, context, 'quoteOffer', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (!await owner(teamId, personId)) return { status: 404 };
+      if (creditOfferId && path.offerId === creditOfferId && development) {
+        const at = new Date();
+        const quote = typeof query.paidCreditQuantity === 'number' && creditQuote(query.paidCreditQuantity, at);
+        if (!quote) return { status: 400 };
+        const admitted = await context.store.readTeamPriority({ projectId: development.projectId, teamId, personId, now: at.toISOString() });
+        if (!admitted) return { status: 404 };
+        return { status: 200, body: { offerId: creditOfferId, offerRevision: 1, teamId, price: quote.monthlyPrice,
+          eligibility: paused ? 'blocked' : 'eligible', developmentCredits: quote } };
+      }
+      if (query.paidCreditQuantity !== undefined) return { status: 400 };
+      const current = await offer(String(path.offerId));
+      if (!current) return { status: 404 };
+      const { quote, price, releaseId } = current;
+      const blocked = !checkout || paused || !quote.offer.available;
+      return { status: 200, body: {
+        offerId: quote.id, offerRevision: quote.revision, teamId, price, initialReleaseId: releaseId,
+        eligibility: blocked ? 'blocked' : 'eligible',
+        ...(blocked ? { blockers: [{ code: 'provider_unavailable', message: 'This offer is unavailable for checkout.' }] } : {}),
+      } };
+    }),
     bindOperatorReader(contract, context, 'getOrder', async (personId, { path }) => {
       const teamId = String(path.teamId);
       if (!await owner(teamId, personId)) return { status: 404 };
       const record = await context.store.getMarketplaceOrder(teamId, String(path.orderId));
-      return record ? { status: 200, body: projectCommerceOrder(record) } : { status: 404 };
+      const order = record ? projectCommerceOrder(record) : await developmentOrder(teamId, String(path.orderId));
+      return order ? { status: 200, body: order } : { status: 404 };
+    }),
+    bindOperatorReader(contract, context, 'listOrderInvoices', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (!await owner(teamId, personId)) return { status: 404 };
+      const id = String(path.orderId);
+      const record = await scopedSubscription(teamId, id);
+      if (!record) {
+        return await context.store.getMarketplaceOrder(teamId, id)
+          ? { status: 200, body: { items: [] } } : { status: 404 };
+      }
+      const invoices = await context.store.listDevelopmentPeriods(teamId, record.projectId, record.scope, record.id);
+      const page = paginateById(invoices.map(invoice => ({ id: invoice.invoiceRef, invoice })),
+        Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined, ['order-invoices', teamId, id]);
+      return { status: 200, body: { ...page, items: await Promise.all(page.items.map(({ invoice }) => projectInvoice(record, invoice))) } };
+    }),
+    bindOperatorReader(contract, context, 'listSubscriptions', async (personId, { path, query }) => {
+      const teamId = String(path.teamId);
+      if (!development || !await owner(teamId, personId)) return { status: 404 };
+      const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
+      if (!record || record.scope !== development.scope) return { status: 200, body: { items: [] } };
+      const at = new Date();
+      const cycle = developmentCycle(at);
+      const current = await context.store.getDevelopmentPeriod(teamId, development.projectId, cycle.cycleStart);
+      const active = current?.subscriptionId === record.id && current.payment === 'paid';
+      const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
+        : !record.renews ? 'ending' : record.status === 'active' ? 'active' : 'pending';
+      const view: Schemas['Subscription'] = {
+        id: record.id, projectId: record.projectId, status,
+        capacity: active ? current.netPaidCredits ?? current.price.plan.monthlyCredits : 0,
+        nextCapacity: record.renews ? record.next.plan.monthlyCredits : 0,
+        ...(current?.subscriptionId === record.id && current.payment === 'unpaid' ? { outstandingInvoice: await projectInvoice(record, current) } : {}),
+        ...(active ? { cycleId: cycle.cycleStart.slice(0, 7) } : {}),
+        ...(record.renews ? { renewsAt: cycle.cycleEnd } : {}),
+        ...(record.renews && record.next.unitQuantity ? { nextCreditTerms: creditQuote(record.next.unitQuantity, at)! } : {}),
+        ...(active && current.price.unitQuantity ? { currentCreditTerms: {
+          paidCreditQuantity: current.price.unitQuantity, unitAmountMinor: 50,
+          monthlyPrice: { amountMinor: current.price.plan.amountMinor, currency: 'usd' }, effectiveAt: current.cycleStart,
+        } } : {}),
+      };
+      return { status: 200, body: paginateById([view], Number(query.limit ?? 30),
+        typeof query.cursor === 'string' ? query.cursor : undefined, ['subscriptions', teamId]) };
     }),
     bindOperatorReader(contract, context, 'listOrders', async (personId, { path, query }) => {
       const teamId = String(path.teamId);
@@ -47,4 +199,98 @@ export function bindCommerceOrderReads(contract: ProductContract, context: Kerne
       } };
     }),
   ];
+  const writes = [
+    bindProtectedOperation(contract, context, 'startCheckout', async ({ operator, path, headers, body }) => {
+      const teamId = String(path.teamId);
+      if (!await owner(teamId, operator.person.id)) return { status: 404 };
+      if (!checkout || paused) return { status: 503, reason: 'New payments are paused.' };
+      const input = body as Schemas['OrderStart'];
+      if (input.paidCreditQuantity !== undefined || input.expectedCreditPeriodStart !== undefined) {
+        const quantity = input.paidCreditQuantity;
+        if (!development || !quantity || input.offerId !== creditOfferId || input.initialReleaseId || input.renewOrderId) return { status: 422 };
+        const quote = creditQuote(quantity, new Date());
+        if (!quote || input.offerRevision !== 1 || quote.monthlyPrice.amountMinor !== input.expectedPrice.amountMinor ||
+            quote.monthlyPrice.currency !== input.expectedPrice.currency || quote.effectiveAt !== input.expectedCreditPeriodStart) {
+          return { status: 409, reason: 'Review the current credit quantity, price and effective period.' };
+        }
+        const requestId = checkoutRequestId(teamId, headers.get('Idempotency-Key')!);
+        const result = await development.begin(context.store, teamId, operator.person.id, { paidCreditQuantity: quantity, requestId });
+        if (result.status !== 200) return reject(result);
+        const record = await context.store.getDevelopmentSubscription(teamId, development.projectId);
+        const order = record?.scope === development.scope && await developmentOrder(teamId, record.id);
+        if (!order || record?.next.unitQuantity !== quantity) return { status: 409, reason: 'Review the current development subscription.' };
+        const value = result.body as { checkoutUrl?: string };
+        const url = value.checkoutUrl ? URL.parse(value.checkoutUrl) : undefined;
+        if (url && (url.origin !== 'https://checkout.stripe.com' || url.username || url.password)) return { status: 503 };
+        return { status: 200, body: { ...order, ...(url ? { checkout: { rel: 'checkout', href: url.href } } : {}) } };
+      }
+      const current = await offer(input.offerId);
+      if (!current) return { status: 404 };
+      if (current.quote.revision !== input.offerRevision || current.price.currency !== input.expectedPrice.currency ||
+          current.price.amountMinor !== input.expectedPrice.amountMinor || current.releaseId !== input.initialReleaseId) {
+        return { status: 409, reason: 'Review the exact current release and price before paying.' };
+      }
+      if (input.renewOrderId) {
+        const prior = await context.store.getMarketplaceOrder(teamId, input.renewOrderId);
+        if (!prior || prior.order.quote.id !== current.quote.id || prior.order.fulfillment.state !== 'fulfilled') return { status: 404 };
+      }
+      const started = await checkout.begin(context.store, teamId, operator.person.id, {
+        requestId: checkoutRequestId(teamId, headers.get('Idempotency-Key')!), offerId: current.quote.id,
+        revision: current.quote.revision, purpose: input.renewOrderId ? 'renew-maintenance' : 'purchase',
+        expectedTerms: { price: current.quote.offer.price, release: current.target },
+      });
+      if (started.status !== 200) return reject(started);
+      const accepted = MarketplaceCheckoutSchema.safeParse(started.body);
+      if (!accepted.success) return { status: 503 };
+      if (accepted.data.state !== 'order') return { status: 409, reason: 'Your team already has access to this release.' };
+      const record = await context.store.getMarketplaceOrder(teamId, accepted.data.order.id);
+      if (!record) return { status: 503 };
+      const url = accepted.data.checkoutUrl ? new URL(accepted.data.checkoutUrl) : undefined;
+      if (url && (url.origin !== 'https://checkout.stripe.com' || url.username || url.password)) return { status: 503 };
+      return { status: 200, body: { ...projectCommerceOrder(record), ...(url ? { checkout: { rel: 'checkout', href: url.href } } : {}) } };
+    }),
+    bindProtectedOperation(contract, context, 'reconcileOrder', async ({ operator, path }) => {
+      const teamId = String(path.teamId);
+      const orderId = String(path.orderId);
+      if (!await owner(teamId, operator.person.id)) return { status: 404 };
+      if (!checkout) return { status: 503 };
+      const record = await context.store.getMarketplaceOrder(teamId, orderId);
+      if (!record) {
+        const order = await developmentOrder(teamId, orderId);
+        return order ? { status: 200, body: order } : { status: 404 };
+      }
+      // A read-back button may never create a Checkout session.
+      if (!record.sessionRef) return { status: 200, body: projectCommerceOrder(record) };
+      const refreshed = await checkout.reconcile(context.store, teamId, orderId, 'reconcileMarketplaceOrder');
+      if (refreshed.status !== 200) return reject(refreshed);
+      const saved = await context.store.getMarketplaceOrder(teamId, orderId);
+      return saved ? { status: 200, body: projectCommerceOrder(saved) } : { status: 503 };
+    }),
+  ];
+  const publicOperations = {
+    async listOffers({ path, query }: Groups) {
+      const listingId = String(path.listingId);
+      const publications = (await context.store.readMarketplaceCatalogPublications())
+        .filter(row => row.platform.id === listingId && row.visibility === 'published');
+      if (!publications.length) return;
+      const offers = await context.store.listMarketplaceOffers(listingId);
+      const items = offers.flatMap(quote => {
+        if (quote.offer.kind !== 'release') return [];
+        const { offer } = quote;
+        const release = publications.find(row => row.descriptor.version === offer.release.version &&
+          row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === offer.release.descriptorDigest);
+        if (!release) return [];
+        return [{
+          id: quote.id, revision: quote.revision, listingId, kind: 'release', state: 'active',
+          benefit: 'maintenance_coverage', interval: 'once', coverageDays: offer.maintenanceDays,
+          releaseId: release.releaseId, terms: offer.title,
+          seller: { handle: release.publisher, displayName: release.publisher, public: true },
+          price: { amountMinor: offer.price.amountMinor, currency: offer.price.currency.toLowerCase() },
+        }];
+      });
+      return paginateById(items, Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined,
+        ['release-offers', listingId]);
+    },
+  };
+  return { reads, writes, publicOperations };
 }

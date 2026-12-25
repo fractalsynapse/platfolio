@@ -1,0 +1,97 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
+import { orderPrice } from '../../../../features/commerce/order-labels.ts';
+import { feedbackProject } from '../../../../server/feedback.ts';
+import { readTeamPage } from '../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const project = await feedbackProject(Astro.request);
+const projectId = project?.id ?? 'platfolio';
+const path = { teamId: team.id };
+const offerId = 'development-' + projectId;
+const quantity = Number(Astro.url.searchParams.get('quantity'));
+const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000;
+let error: string | undefined;
+if (Astro.request.method === 'POST' && valid) {
+  const form = await Astro.request.formData();
+  const result = await client.POST('/teams/{teamId}/orders', {
+    params: { path, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
+    body: { offerId, offerRevision: Number(form.get('revision')), paidCreditQuantity: quantity,
+      expectedCreditPeriodStart: String(form.get('effectiveAt') ?? ''),
+      expectedPrice: { amountMinor: Number(form.get('amount')), currency: String(form.get('currency') ?? '') } },
+  }).catch(() => undefined);
+  if (result?.data) {
+    const checkout = result.data.checkout && URL.parse(result.data.checkout.href);
+    if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
+    return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders/' + encodeURIComponent(result.data.id));
+  }
+  error = result?.error?.title ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
+  Astro.response.status = result?.response.status ?? 503;
+}
+const [budget, subscriptions, quote] = await Promise.all([
+  client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { ...path, projectId } } }).catch(() => undefined),
+  client.GET('/teams/{teamId}/subscriptions', { params: { path } }).catch(() => undefined),
+  valid ? client.GET('/teams/{teamId}/offers/{offerId}/quote', {
+    params: { path: { ...path, offerId }, query: { paidCreditQuantity: quantity } },
+  }).catch(() => undefined) : undefined,
+]);
+const subscription = subscriptions?.data?.items[0];
+const terms = quote?.data?.developmentCredits;
+const canStart = Boolean(budget?.data && subscriptions?.data && (!subscription || ['ended', 'pending'].includes(subscription.status)));
+const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', ending: 'Renewal stopped', ended: 'Ended' };
+const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
+---
+<Workspace title="Development subscriptions" {team} {teams}>
+  <WorkspaceHeading title="Development subscriptions" />
+  {error && <p role="alert">{error}</p>}
+  {budget?.data && <section class="workspace-block panel">
+    <h2>Current team credits</h2>
+    <dl>
+      <dt>Free monthly allowance</dt><dd>{budget.data.freeCredits}</dd>
+      <dt>Invoice-funded credits</dt><dd>{budget.data.paidCredits}</dd>
+      <dt>Credits available</dt><dd>{budget.data.usable}</dd>
+    </dl>
+    <a class="button secondary" href={priorityHref}>Proposal priorities</a>
+  </section>}
+  {subscription && <section class="workspace-block panel">
+    <h2>Monthly subscription</h2>
+    <p>{labels[subscription.status]}</p>
+    <dl>
+      <dt>Funded paid credits this month</dt><dd>{subscription.capacity}</dd>
+      <dt>Next paid quantity</dt><dd>{subscription.nextCapacity}</dd>
+    </dl>
+    {subscription.outstandingInvoice && <p>Payment due · {orderPrice(subscription.outstandingInvoice.amount)}
+      {subscription.outstandingInvoice.paymentRecovery && <a class="button secondary" href={subscription.outstandingInvoice.paymentRecovery.href} rel="noreferrer">Pay invoice on Stripe</a>}
+    </p>}
+    {subscription.nextCreditTerms && <p>{orderPrice(subscription.nextCreditTerms.monthlyPrice)} per month</p>}
+  </section>}
+  {canStart && <section class="workspace-block panel">
+    <h2>Add monthly paid credits</h2>
+    <p>$0.50 per credit per month.</p>
+    <form method="get" class="workspace-form">
+      <label for="quantity">Monthly paid credits</label>
+      <input id="quantity" name="quantity" type="number" min="1" max="1000" step="1" required value={valid ? quantity : (subscription?.nextCapacity || 50)} />
+      <button class="button secondary" type="submit">Review purchase</button>
+    </form>
+    {valid && (terms && quote?.data ? <>
+      <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
+      <p>Effective {terms.effectiveAt.slice(0, 10)} UTC</p>
+      {quote.data.eligibility === 'eligible' && <form method="post" class="workspace-form">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="revision" value={quote.data.offerRevision} />
+        <input type="hidden" name="effectiveAt" value={terms.effectiveAt} />
+        <input type="hidden" name="amount" value={terms.monthlyPrice.amountMinor} />
+        <input type="hidden" name="currency" value={terms.monthlyPrice.currency} />
+        <button class="button primary" type="submit">Continue to Stripe</button>
+      </form>}
+    </> : <p role="status">This quote is unavailable.</p>)}
+  </section>}
+  {!subscription && !canStart && <p role="status">Development checkout is unavailable for this team.</p>}
+</Workspace>

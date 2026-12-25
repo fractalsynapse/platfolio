@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.65
+  version: 0.1.66
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -10761,7 +10761,7 @@ paths:
         Require the project’s current publisher grant. Bind the intent to the publisher, project, reporter’s current hub identity, report alias, exact units, and a ten-minute expiry. Resolve the return from the registered spoke origin and its opaque continuation. Record only scoped identifiers.
       x-installation: hub
       security:
-        - InstallationGrant: []
+        - SupportPublisherGrant: []
       x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: record, feature: priority_credits, availability: feature_flag }
       parameters:
         - { $ref: "#/components/parameters/Idempotency" }
@@ -10797,7 +10797,7 @@ paths:
         Read only the issuing publisher’s intent. Return the verified reservation and safe status without buyer identity or billing records.
       x-installation: hub
       security:
-        - InstallationGrant: []
+        - SupportPublisherGrant: []
       x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read, feature: priority_credits, availability: feature_flag }
       parameters:
         - name: intentId
@@ -10906,7 +10906,7 @@ paths:
         Resolve the publisher and project from the grant. Return the reservation version and effective boost after release, expiry, or funding reversal.
       x-installation: hub
       security:
-        - InstallationGrant: []
+        - SupportPublisherGrant: []
       x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read, feature: priority_credits, availability: feature_flag }
       parameters:
         - name: reservationId
@@ -10940,7 +10940,7 @@ paths:
         active period, or release an unused reservation. Preserve outcomes and original attribution.
       x-installation: hub
       security:
-        - InstallationGrant: []
+        - SupportPublisherGrant: []
       x-policy:
         actor: installation
         scope: installation_grant
@@ -13646,6 +13646,10 @@ components:
         bearerFormat: JWT,
         description: "Revocable bilateral hub–spoke grant tied to the spoke, team, operation class and resource."
       }
+    SupportPublisherGrant:
+      type: http
+      scheme: bearer
+      description: Opaque credential restricted to the configured publisher and feedback project. The hub validates it against the active project binding.
     ServerRunnerEnrollmentCode:
       type: http
       scheme: bearer
@@ -20289,7 +20293,7 @@ components:
       additionalProperties: false
       required: [ message, kind ]
       properties:
-        message: { type: string, minLength: 1, maxLength: 8000 }
+        message: { type: string, minLength: 1, maxLength: 4000 }
         kind: { type: string, enum: [ clarification, substantive ] }
     SupportWorkerMessage:
       oneOf:
@@ -20931,6 +20935,7 @@ components:
         id: { $ref: "#/components/schemas/Id" }
         state: { type: string, enum: [ pending, confirmed, expired ] }
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        requestedCredits: { type: integer, minimum: 0, maximum: 100 }
         continuation: { $ref: "#/components/schemas/Link" }
         reservation: { $ref: "#/components/schemas/CreditReservation" }
     FeedbackCreditReview:
@@ -20966,7 +20971,7 @@ components:
     CreditReservation:
       type: object
       additionalProperties: false
-      required: [ id, periodId, credits, activeCredits, state, revision, observedAt ]
+      required: [ id, periodId, credits, activeCredits, state, revision, observedAt, reservedAt ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         periodId: { $ref: "#/components/schemas/Id" }
@@ -20976,6 +20981,7 @@ components:
         proposalId: { $ref: "#/components/schemas/Id" }
         supportUsedAt: { $ref: "#/components/schemas/Timestamp" }
         revision: { type: integer, minimum: 0 }
+        reservedAt: { $ref: "#/components/schemas/Timestamp" }
         observedAt: { $ref: "#/components/schemas/Timestamp" }
     CreditSettlement:
       type: object

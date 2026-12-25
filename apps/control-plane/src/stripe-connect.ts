@@ -55,18 +55,23 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
       ...(account.display_name ? { merchant: { name: account.display_name, supportUrl } } : {}) };
   }
 
-  async function onboard(team: string): Promise<string> {
-    const back = new URL(workspacePaths.teamConnections(team), config.siteOrigin).href;
-    const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url() }).parse(await platform.core('account_links', {
+  async function onboardFlow(team: string, key?: string, destination: 'connections' | 'seller' = 'connections') {
+    const path = destination === 'seller' ? workspacePaths.team(encodeURIComponent(team)) + '/seller' : workspacePaths.teamConnections(team);
+    const back = new URL(path, config.siteOrigin).href;
+    const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url(), expires_at: z.iso.datetime({ offset: true }).optional() }).parse(await platform.core('account_links', {
       account: accountId, use_case: { type: 'account_onboarding', account_onboarding: {
         return_url: back, refresh_url: back,
       } },
-    }));
+    }, key));
     const url = new URL(result.url);
     const stripeLink = (url.origin === 'https://accounts.stripe.com' && url.pathname.startsWith('/r/')) ||
       (url.origin === 'https://connect.stripe.com' && url.pathname.startsWith('/setup/s/'));
     if (!stripeLink || url.username || url.password) throw new Error('Unexpected Stripe onboarding URL.');
-    return url.href;
+    return { href: url.href, expiresAt: result.expires_at };
+  }
+
+  async function onboard(team: string) {
+    return (await onboardFlow(team)).href;
   }
 
   async function paymentCharge(paymentRef: string) {
@@ -131,7 +136,7 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
       isDeepStrictEqual(offer.connectedSeller, observed.merchant);
   }
 
-  return { teamId, provider, status, onboard, canSell, settlement, refundFee };
+  return { teamId, provider, status, onboard, onboardFlow, canSell, settlement, refundFee };
 }
 
 export type StripeConnect = NonNullable<ReturnType<typeof stripeConnect>>;

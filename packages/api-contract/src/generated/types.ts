@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/0f9842da23506fdb
+ * Input digest: sha256/54ea991b1b8825c6
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -616,6 +616,17 @@ export interface MarketplaceCheckoutInput {
   offerId: string;
   revision: number;
   purpose: 'purchase' | 'renew-maintenance';
+  expectedTerms?: {
+    price: {
+      amountMinor: number;
+      currency: string;
+    };
+    release: {
+      platformId: string;
+      version: string;
+      descriptorDigest: string;
+    };
+  };
 }
 
 export type MarketplaceCopyStatus = {
@@ -2928,10 +2939,13 @@ export interface ApiRequestBodies {
     });
   };
   /** POST /api/v1/teams/{teamId}/marketplace/development */
-  beginDevelopmentSubscription: {
-    planId: string;
+  beginDevelopmentSubscription: ({
     requestId: string;
-  };
+    planId: string;
+  } | {
+    requestId: string;
+    paidCreditQuantity: number;
+  });
   /** POST /api/v1/teams/{teamId}/marketplace/checkout */
   beginMarketplaceCheckout: MarketplaceCheckoutInput;
   /** POST /api/v1/teams/{teamId}/starter-launch/railway */
@@ -3240,6 +3254,9 @@ export interface ApiRequestBodies {
   updateDevelopmentSubscription: ({
     action: 'change-plan';
     planId: string;
+  } | {
+    action: 'change-quantity';
+    paidCreditQuantity: number;
   } | {
     action: 'cancel-renewal';
   });

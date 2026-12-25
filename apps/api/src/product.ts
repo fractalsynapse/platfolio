@@ -1,4 +1,13 @@
-import { bindCommerceOrderReads } from './commerce-orders.ts';
+import { bindSupportTriage } from './support-triage.ts';
+import { bindCommerceSeller } from './commerce-seller.ts';
+import { bindCommerceOrders } from './commerce-orders.ts';
+import { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
+import { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
+import { stripeDevelopment } from '../../control-plane/src/stripe-development.ts';
+import { stripeCheckout } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeConnect } from '../../control-plane/src/stripe-connect.ts';
+import { scoped } from '../../control-plane/src/capabilities.ts';
+import { bindSupportPriority } from './support-priority.ts';
 import { bindTeamPriority } from './team-priority.ts';
 import { publicProposalReaders } from './public-proposals.ts';
 import { isPlatformCatalogOperation, loadStagingPlatform, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
@@ -716,6 +725,22 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const proposals = publicProposalReaders(context.store, proposalProject);
+      const stripe = config.stripeCheckout?.mode === 'sandbox' ? config.stripeCheckout : undefined;
+      const development = stripe?.development && hostsMarketplace ? stripeDevelopment(stripe, fetchKeys) : undefined;
+      const creditCheckout = development ? {
+        ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
+          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
+        async () => ({ ok: false, response: { status: 404, body: {} } })),
+        projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice,
+      } : undefined;
+      const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
+      const seller = bindCommerceSeller(contract, context, connect);
+      const commerce = bindCommerceOrders(contract, context, stripe && hostsMarketplace
+        ? marketplaceCheckout(scoped, true, stripeCheckout(stripe, fetchKeys), undefined, undefined,
+          connect, stripe.checkout)
+        : undefined, !stripe || stripe.checkout?.paused === true, creditCheckout);
+      const supportTriage = bindSupportTriage(contract, context, config.support);
+      const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys);
       const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read);
       Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {
@@ -732,6 +757,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (result && typeof result === 'object' && !Array.isArray(result)) return result;
         };
       }
+      Object.assign(publicOperations, commerce.publicOperations);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -755,7 +781,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, ...teamPriority.reads, ...bindCommerceOrderReads(contract, context), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...commerce.reads, ...seller.reads, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
@@ -798,6 +824,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mountRoutes = productRouteRegistry(app, contract, permits);
       if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
       mountRoutes([teamPriority.write], 262_144);
+      mountRoutes([...commerce.writes, ...seller.writes], 8192);
+      mountRoutes(supportPriority.writes, 8192);
+      mountRoutes(supportTriage.writes, 40_000);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);

@@ -9981,6 +9981,7 @@ export interface components {
             /** @enum {string} */
             state: "pending" | "confirmed" | "expired";
             expiresAt: components["schemas"]["Timestamp"];
+            requestedCredits?: number;
             continuation?: components["schemas"]["Link"];
             reservation?: components["schemas"]["CreditReservation"];
         };
@@ -10014,6 +10015,7 @@ export interface components {
             proposalId?: components["schemas"]["Id"];
             supportUsedAt?: components["schemas"]["Timestamp"];
             revision: number;
+            reservedAt: components["schemas"]["Timestamp"];
             observedAt: components["schemas"]["Timestamp"];
         };
         CreditSettlement: {

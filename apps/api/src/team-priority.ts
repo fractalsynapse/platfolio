@@ -41,9 +41,10 @@ export function bindTeamPriority(contract: ProductContract, context: KernelConte
         const page = paginateById(matches, Number(limit), cursor as string | undefined, ['team-priority',
           path.teamId, projectId, view, periodId, revision, Object.entries(filters).sort()]);
         const direct = new Map(state.ballot.allocations.map(({ proposalId, credits }) => [proposalId, credits]));
+        const converted = new Map((state.convertedAllocations ?? []).map(({ proposalId, credits }) => [proposalId, credits]));
         return { status: 200, body: {
           ...page, items: page.items.map(proposal => ({
-            proposal: compactProposal(proposal), shortlisted: shortlist.has(proposal.id), directCredits: direct.get(proposal.id) ?? 0, convertedCredits: 0,
+            proposal: compactProposal(proposal), shortlisted: shortlist.has(proposal.id), directCredits: direct.get(proposal.id) ?? 0, convertedCredits: converted.get(proposal.id) ?? 0,
           })),
           matchingCount: matches.length, projectCount: rows.length, topics,
         } };

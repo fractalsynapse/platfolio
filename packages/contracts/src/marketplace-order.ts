@@ -8,8 +8,22 @@ export const MarketplaceCheckoutInputSchema = z.object({
   offerId: MarketplaceOfferRevisionSchema.shape.id,
   revision: MarketplaceOfferRevisionSchema.shape.revision,
   purpose: z.enum(['purchase', 'renew-maintenance']),
+  expectedTerms: z.object({
+    price: z.object({ amountMinor: z.number().int().positive(), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
+    release: MarketplacePlatformAcquisitionInputSchema,
+  }).strict().optional(),
 }).strict();
 export type MarketplaceCheckoutInput = z.infer<typeof MarketplaceCheckoutInputSchema>;
+
+export function marketplaceQuoteMatches(quote: MarketplaceOfferRevision, input: MarketplaceCheckoutInput) {
+  const expected = input.expectedTerms;
+  if (!expected) return true;
+  const { offer } = quote;
+  return quote.revision === input.revision && offer.kind === 'release' &&
+    offer.price.amountMinor === expected.price.amountMinor && offer.price.currency === expected.price.currency &&
+    offer.release.platformId === expected.release.platformId && offer.release.version === expected.release.version &&
+    offer.release.descriptorDigest === expected.release.descriptorDigest;
+}
 
 const ReceiptSchema = MarketplacePlatformAcquisitionSchema.pick({ id: true, teamId: true, acquiredAt: true }).strict();
 const FulfillmentSchema = z.discriminatedUnion('state', [

@@ -4361,12 +4361,14 @@ Use the [staging review policy](sitemap.yaml#L4) for new revisions. The entries 
 
 **Status.** Approved for staging implementation under #288. The reviewed draft based on
 `37bd0fbb` was carried onto staging `6b917047`. The matched versions are Sitemap
-`0.1.39`, OpenAPI `0.1.65`, and MCP `0.1.50`. Use the reviewed project-level Proposal
+`0.1.40`, OpenAPI `0.1.66`, and MCP `0.1.51`. Use the reviewed project-level Proposal
 priorities workspace. Older personal-credit and fixed-bundle captures remain review history.
 
 **Retained interfaces.** Existing public proposal URLs remain stable. A list caller can omit
-`delivery` to include the full public history. The portal exposes owner-scoped order reads using
-already recorded checkout and receipt evidence. The retained publisher-scoped edition ingress and
+`delivery` to include the full public history. The portal exposes buyer-owned order reads and checkout with reviewed release pins, offer revisions
+and prices. Development checkout and the connected-seller bindings require sandbox configuration.
+Private feedback credit bridge operations require the configured publisher grant. The new browser
+and machine bindings retain the existing order and subscription return addresses. The retained publisher-scoped edition ingress and
 maintainer review preserve immutable editions on the hub. Legacy personal and fixed-bundle records
 remain historical. A credit program has no enrollment or activation by default. For a project with
 an effective cutover, legacy ballot writes return a conflict and the current legacy budget has no

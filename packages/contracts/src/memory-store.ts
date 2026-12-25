@@ -21,7 +21,7 @@ import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedem
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import type { PublicProposalEdition, PublicProposalEditionInput } from './public-proposal-edition.ts';
-import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
+import { compareSupportQueue, supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
 import type { HubSignInTrust } from './persistence.ts';
@@ -31,7 +31,7 @@ import { ineligibleSharedFollows, staleProfile, type PersonProfile, type PersonP
 import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, staleMembership, staleTeamProfile,
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import { MarketplaceOfferRevisionSchema, marketplaceOfferRevisionAudit, marketplaceOfferAnchor, type MarketplaceOfferRevision } from './marketplace-offer.ts';
-import { applyMarketplacePayment, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
+import { applyMarketplacePayment, marketplaceQuoteMatches, marketplaceCheckoutAccess, marketplaceConnectFee, MarketplaceCheckoutInputSchema, marketplaceOrderAudit, marketplaceOrderOpen,
   marketplaceOrderProject, marketplaceOrderTerm, MarketplacePaymentObservationSchema, marketplacePaymentRef, type MarketplaceCheckoutInput,
   type MarketplaceOrder, type MarketplaceOrderRecord, type MarketplacePaymentEvent, type MarketplacePaymentObservation,
   type MarketplacePaymentWork, type MarketplaceSellerBinding } from './marketplace-order.ts';
@@ -681,6 +681,13 @@ export class MemoryStore implements Store {
     }));
   }
 
+  async registerSupportIntent() { return { status: 404 as const }; }
+  async readSupportIntent() { return undefined; }
+  async approveSupportIntent() { return { status: 404 as const }; }
+  async readSupportReservation() { return undefined; }
+  async supportReservationOwnedBy() { return false; }
+  async settleSupportReservation() { return { status: 404 as const }; }
+
   async readTeamPriority() { return undefined; }
 
   async writeTeamPriority() { return { status: 404 as const }; }
@@ -780,10 +787,11 @@ export class MemoryStore implements Store {
   async listSupportInputs(projectId: string, type?: string) {
     const handled = new Set((await this.listSupportWork(projectId))
       .flatMap(work => work.inputs.map(input => input.entryId)));
+    const at = this.clock();
     return [...this.supportReports.values()].filter(report => report.projectId === projectId && (!type || report.type === type) &&
       ['received', 'under-review'].includes(report.status) && !report.published &&
       supportInputId(report) && !handled.has(supportInputId(report)!))
-      .sort((a, b) => a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id)).slice(0, 24).map(copy);
+      .sort((a, b) => compareSupportQueue(a, b, at)).slice(0, 24).map(copy);
   }
 
   async listSupportReports(projectId: string, reporter?: string) {
@@ -1374,6 +1382,11 @@ export class MemoryStore implements Store {
     return ok(copy(revision));
   }
 
+  async getMarketplaceOffer(offerId: string) {
+    const current = this.marketplaceOffers.get(offerId.toLowerCase())?.at(-1);
+    return !this.closed && current ? copy(current) : undefined;
+  }
+
   async listMarketplaceOffers(projectId: string) {
     if (this.closed) return [];
     return [...this.marketplaceOffers.values()].flatMap((revisions) => {
@@ -1427,10 +1440,11 @@ export class MemoryStore implements Store {
     const { offer } = quote;
     const scope = this.ordersFor(teamId, offer.kind, project);
     let order = scope.find(marketplaceOrderOpen);
-    if (order && (order.quote.id !== quote.id || order.purpose !== input.purpose)) {
+    if (order && (order.quote.id !== quote.id || order.purpose !== input.purpose || !marketplaceQuoteMatches(order.quote, input))) {
       return err({ code: 'conflict', reason: 'Finish the existing checkout for this project before starting another.' });
     }
     if (!order) {
+      if (!marketplaceQuoteMatches(quote, input)) return err({ code: 'conflict', reason: 'Review the exact current price and release again.' });
       if (!offer.available || input.revision !== quote.revision) return err({ code: 'conflict', reason: 'Refresh the offer to see the current terms.' });
       const saved = offer.kind === 'release' ? this.marketplaceAcquisitions.get(JSON.stringify([teamId, project, offer.release.version])) : undefined;
       if (offer.kind === 'release' && saved && saved.descriptorDigest !== offer.release.descriptorDigest) {
@@ -2012,11 +2026,13 @@ export class MemoryStore implements Store {
     if (!subscription) throw new Error('Development period has no matching subscription.');
     const key = JSON.stringify([subscription.teamId, subscription.projectId, period.cycleStart]);
     const previous = this.developmentPeriods.get(key);
-    if ((previous && !isDeepStrictEqual({ ...previous, payment: period.payment }, period)) ||
+    if ((previous && !isDeepStrictEqual({ ...previous, payment: period.payment, ...(period.netPaidCredits === undefined ? {} : { netPaidCredits: period.netPaidCredits }) }, period)) ||
       [...this.developmentPeriods].some(([id, r]) => id !== key && r.scope === period.scope && r.invoiceRef === period.invoiceRef)) {
       throw new Error('The development invoice does not match the stored billing period.');
     }
-    if (previous?.payment === 'refunded' || (previous?.payment === 'paid' && period.payment === 'unpaid')) return;
+    if (previous?.payment === 'refunded' || (previous?.payment === 'paid' &&
+      (period.payment === 'unpaid' || period.payment === 'paid' && previous.netPaidCredits !== undefined &&
+        period.netPaidCredits !== undefined && previous.netPaidCredits < period.netPaidCredits))) return;
     this.developmentPeriods.set(key, period);
   }
 
@@ -2025,6 +2041,14 @@ export class MemoryStore implements Store {
   }
 
   private readonly developmentAllocations = new Map<string, Map<string, DevelopmentAllocation>>();
+
+  async listDevelopmentPeriods(teamId: string, projectId: string, scope: string, subscriptionId: string) {
+    return [...this.developmentPeriods].flatMap(([key, period]) => {
+      const [savedTeam, savedProject] = JSON.parse(key);
+      return savedTeam === teamId && savedProject === projectId && period.scope === scope &&
+        period.subscriptionId === subscriptionId ? [copy(period)] : [];
+    }).sort((a, b) => b.cycleStart.localeCompare(a.cycleStart));
+  }
 
   async getDevelopmentAllocatedCredits(scope: string, invoiceRef: string) {
     const budget = this.developmentAllocations.get(JSON.stringify([scope, invoiceRef]));

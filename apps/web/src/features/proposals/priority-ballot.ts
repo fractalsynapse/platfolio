@@ -45,7 +45,7 @@ export function mountPriorityBallot(view: HTMLElement) {
       if (input.dataset.open === 'false') input.max = String(prior);
       if (input.value !== String(current)) input.value = String(current);
     }
-    const available = ballot.budget.usable + ballot.budget.allocated - pending().reduce((sum, row) => sum + row.credits, 0);
+    const available = ballot.budget.usable + ballot.allocations.reduce((sum, row) => sum + row.credits, 0) - pending().reduce((sum, row) => sum + row.credits, 0);
     const changes = Object.keys(draft.entries).length;
     status.hidden = changes === 0;
     status.textContent = draft.revision !== revision

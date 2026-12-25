@@ -52,11 +52,15 @@ if (!integrations && !result?.data) return sessionUnavailable();
 const app = appId && create ? (await client.GET('/teams/{teamId}/apps/{appId}', {
   params: { path: { teamId: team.id, appId } },
 }).catch(() => null))?.data : undefined;
+const seller = hub && team.role === 'owner' ? await client.GET('/teams/{teamId}/seller', {
+  params: { path: { teamId: team.id } },
+}).catch(() => undefined) : undefined;
 const items = result?.data?.items ?? [];
 const nextCursor = result?.data?.nextCursor;
 ---
 <Workspace title="Publishing" team={team} teams={teams}>
   <WorkspaceHeading title="Publishing" description="Manage listings and releases from your private workspace.">
+    {seller?.data && <a class="button secondary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/seller'}>Seller and offers</a>}
     {!integrations && team.role === 'owner' && !create && <a class="button primary" href={base + '?create=1'}>Create listing</a>}
   </WorkspaceHeading>
   {integrations ? <PublishingIntegrations data={integrations} {base} owner={team.role === 'owner'} /> : <>

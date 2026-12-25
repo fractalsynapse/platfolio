@@ -1,6 +1,6 @@
 import type { AgentJournal, ProposalDeliveryStore, ProposalVotingStore, SupportAgentStore, SupportStore } from '@platfolio/contracts';
 import { Context, Service } from 'cordis';
-import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult, type TeamPriorityStore, type PublicProposalEditionStore } from '@platfolio/contracts';
+import { MemoryStore, PostgresStore, applyMigrations, safeSchema, type Store, type StoreError, type StoreResult, type TeamPriorityStore, type SupportPriorityStore, type PublicProposalEditionStore } from '@platfolio/contracts';
 import { z } from 'zod';
 
 /**
@@ -30,7 +30,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   readonly inner: Store;
   get runtimeIntegrations() { return this.inner.runtimeIntegrations; }
-  private readonly feedback: Store & SupportAgentStore & ProposalVotingStore & ProposalDeliveryStore & TeamPriorityStore & PublicProposalEditionStore;
+  private readonly feedback: Store & SupportAgentStore & ProposalVotingStore & ProposalDeliveryStore & TeamPriorityStore & SupportPriorityStore & PublicProposalEditionStore;
   readonly supportWorkerStorage?: SupportAgentStore & AgentJournal & Pick<Store, 'ping'>;
   readonly config: z.infer<typeof StoreConfigSchema>;
 
@@ -116,6 +116,12 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getProposalBallot(...args: Parameters<ProposalVotingStore['getProposalBallot']>) { return this.feedback.getProposalBallot(...args); }
   putProposalBallot(...args: Parameters<ProposalVotingStore['putProposalBallot']>) { return this.feedback.putProposalBallot(...args); }
   putAttributedProposalBallot(...args: Parameters<ProposalVotingStore['putAttributedProposalBallot']>) { return this.feedback.putAttributedProposalBallot(...args); }
+  registerSupportIntent(...args: Parameters<SupportPriorityStore['registerSupportIntent']>) { return this.feedback.registerSupportIntent(...args); }
+  readSupportIntent(...args: Parameters<SupportPriorityStore['readSupportIntent']>) { return this.feedback.readSupportIntent(...args); }
+  approveSupportIntent(...args: Parameters<SupportPriorityStore['approveSupportIntent']>) { return this.feedback.approveSupportIntent(...args); }
+  readSupportReservation(...args: Parameters<SupportPriorityStore['readSupportReservation']>) { return this.feedback.readSupportReservation(...args); }
+  supportReservationOwnedBy(...args: Parameters<SupportPriorityStore['supportReservationOwnedBy']>) { return this.feedback.supportReservationOwnedBy(...args); }
+  settleSupportReservation(...args: Parameters<SupportPriorityStore['settleSupportReservation']>) { return this.feedback.settleSupportReservation(...args); }
   readTeamPriority(...args: Parameters<TeamPriorityStore['readTeamPriority']>) { return this.feedback.readTeamPriority(...args); }
   writeTeamPriority(...args: Parameters<TeamPriorityStore['writeTeamPriority']>) { return this.feedback.writeTeamPriority(...args); }
   listTeamProposalRanking(...args: Parameters<TeamPriorityStore['listTeamProposalRanking']>) { return this.feedback.listTeamProposalRanking(...args); }
@@ -247,6 +253,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   hasMarketplaceAcquisition(...args: Parameters<Store['hasMarketplaceAcquisition']>) { return this.inner.hasMarketplaceAcquisition(...args); }
   getMarketplacePublisherRelease(...args: Parameters<Store['getMarketplacePublisherRelease']>) { return this.inner.getMarketplacePublisherRelease(...args); }
   saveMarketplaceOfferRevision(...args: Parameters<Store['saveMarketplaceOfferRevision']>) { return this.inner.saveMarketplaceOfferRevision(...args); }
+  getMarketplaceOffer(...args: Parameters<Store['getMarketplaceOffer']>) { return this.inner.getMarketplaceOffer(...args); }
   listMarketplaceOffers(...args: Parameters<Store['listMarketplaceOffers']>) { return this.inner.listMarketplaceOffers(...args); }
   getMarketplaceSellerScope(...args: Parameters<Store['getMarketplaceSellerScope']>) { return this.inner.getMarketplaceSellerScope(...args); }
   setMarketplaceSellerScope(...args: Parameters<Store['setMarketplaceSellerScope']>) { return this.inner.setMarketplaceSellerScope(...args); }
@@ -260,6 +267,7 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   getDevelopmentPrice(...args: Parameters<Store['getDevelopmentPrice']>) { return this.inner.getDevelopmentPrice(...args); }
   recordDevelopmentPeriod(...args: Parameters<Store['recordDevelopmentPeriod']>) { return this.inner.recordDevelopmentPeriod(...args); }
   getDevelopmentPeriod(...args: Parameters<Store['getDevelopmentPeriod']>) { return this.inner.getDevelopmentPeriod(...args); }
+  listDevelopmentPeriods(...args: Parameters<Store['listDevelopmentPeriods']>) { return this.inner.listDevelopmentPeriods(...args); }
   getDevelopmentAllocatedCredits(...args: Parameters<Store['getDevelopmentAllocatedCredits']>) { return this.inner.getDevelopmentAllocatedCredits(...args); }
   putDevelopmentAllocation(...args: Parameters<Store['putDevelopmentAllocation']>) { return this.inner.putDevelopmentAllocation(...args); }
   getDevelopmentContributor(...args: Parameters<Store['getDevelopmentContributor']>) { return this.inner.getDevelopmentContributor(...args); }

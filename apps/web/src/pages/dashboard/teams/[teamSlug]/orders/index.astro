@@ -1,0 +1,66 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import { orderPrice, orderStates } from '../../../../../features/commerce/order-labels.ts';
+import { readTeamPage } from '../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders';
+const offerId = Astro.url.searchParams.get('offerId');
+const cursor = Astro.url.searchParams.get('cursor');
+const key = randomUUID();
+let error: string | undefined;
+if (Astro.request.method === 'POST' && offerId) {
+  const form = await Astro.request.formData();
+  const currency = String(form.get('currency') ?? '');
+  const initialReleaseId = String(form.get('release') ?? '');
+  const response = await client.POST('/teams/{teamId}/orders', {
+    params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
+    body: {
+      offerId, offerRevision: Number(form.get('revision')), expectedPrice: { currency, amountMinor: Number(form.get('amount')) },
+      ...(initialReleaseId ? { initialReleaseId } : {}),
+    },
+  }).catch(() => undefined);
+  if (response?.data) {
+    const checkout = response.data.checkout && URL.parse(response.data.checkout.href);
+    if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
+    return redirect(base + '/' + encodeURIComponent(response.data.id));
+  }
+  error = response?.error?.title ?? 'Checkout is temporarily unavailable. Review the offer before trying again.';
+  Astro.response.status = response?.response.status ?? 503;
+}
+const [orders, quote] = await Promise.all([
+  client.GET('/teams/{teamId}/orders', { params: { path: { teamId: team.id }, ...(cursor ? { query: { cursor } } : {}) } }).catch(() => undefined),
+  offerId ? client.GET('/teams/{teamId}/offers/{offerId}/quote', { params: { path: { teamId: team.id, offerId } } }).catch(() => undefined) : undefined,
+]);
+---
+<Workspace title="Orders" {team} {teams}>
+  <WorkspaceHeading title="Orders" />
+  {error && <p role="alert">{error}</p>}
+  {offerId && <section>
+    <h2>Review purchase</h2>
+    {quote?.data ? <>
+      <p>Release {quote.data.initialReleaseId} · {orderPrice(quote.data.price)}</p>
+      {quote.data.eligibility === 'eligible' ? <form method="post" action={base + '?offerId=' + encodeURIComponent(offerId)}>
+        <input type="hidden" name="key" value={key} />
+        <input type="hidden" name="revision" value={quote.data.offerRevision} />
+        <input type="hidden" name="release" value={quote.data.initialReleaseId} />
+        <input type="hidden" name="amount" value={quote.data.price.amountMinor} />
+        <input type="hidden" name="currency" value={quote.data.price.currency} />
+        <button class="button primary" type="submit">Continue to Stripe</button>
+      </form> : <p>{quote.data.blockers?.[0]?.message ?? 'This offer is unavailable for checkout.'}</p>}
+    </> : <p>Platfolio couldn’t load this offer.</p>}
+  </section>}
+  {orders?.data ? <>
+    {orders.data.items.length ? <ul>{orders.data.items.map(order => <li>
+      <a href={base + '/' + encodeURIComponent(order.id)}>{orderStates[order.state]}</a> · {orderPrice(order.price)}
+    </li>)}</ul> : <p>No orders yet.</p>}
+    {orders.data.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(orders.data.nextCursor)}>Next page</a>}
+  </> : <p role="status">Platfolio couldn’t load the orders.</p>}
+</Workspace>

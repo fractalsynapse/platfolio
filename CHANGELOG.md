@@ -7,7 +7,9 @@ change; entries describe merged intent, not aspirations.
 
 - Add the public and team proposal trackers and immutable reviewed proposal editions.
 - Add reviewed enrollment for a 100-credit monthly team ballot and persistent proposal shortlists.
-- Show buyer-scoped order history and receipt references from existing commerce records.
+- Show buyer-scoped order history and receipts, and bind exact release and development credit checkout to Stripe sandbox.
+- Add project-scoped feedback intake, publisher replies, and team credit reservations with refund reversal.
+- Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
 
 - Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
