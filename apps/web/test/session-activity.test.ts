@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { safeDestination } from '../src/server/session.ts';
 import { isOperatorActivity } from '../src/server/session-activity.ts';
 import { runnerPlanContinuation } from '../../../integrations/server/web/runner-expired-review.ts';
 
@@ -18,6 +19,14 @@ test('browser navigation and same-origin form submissions extend an idle session
   assert.equal(isOperatorActivity(request({ method: 'POST', headers: {
     Origin: 'https://other.example.test', 'Sec-Fetch-Site': 'cross-site',
   } }), origin), false);
+});
+
+test('sign-in resumes only the exact same-origin feedback consent route', () => {
+  const continuation = '/feedback-connect?origin=https%3A%2F%2Fstarter.example.test&project=platfolio&nonce=2d543ed5-69fc-4767-a3b7-3d2f7839b14f';
+  assert.equal(safeDestination(continuation), continuation);
+  assert.equal(safeDestination('/feedback-connect/elsewhere'), '/dashboard');
+  assert.equal(safeDestination('/feedback-connect%2f'), '/dashboard');
+  assert.equal(safeDestination('//starter.example.test' + continuation), '/dashboard');
 });
 
 test('an expired Server review retains the submitted digest and request key for the original account', async () => {

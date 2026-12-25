@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platfolio mockup viewer</title>
+  <script>
+    const viewer = new URL("viewer.html", location.href);
+    viewer.search = location.search;
+    viewer.hash = location.hash || new URLSearchParams(location.search).get("screen") || "proposals";
+    location.replace(viewer.href);
+  </script>
+</head>
+<body>
+  <a href="viewer.html#proposals">Open the Platfolio mockup viewer</a>
+</body>
+</html>

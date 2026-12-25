@@ -14,6 +14,7 @@ Use this with the [implementation plan](plan.md) and [design index](design-index
 | Latest local verification | The catalog fix at `81f23302` passed 872 tests with 33 environment-dependent skips. A separate Chromium rehearsal on the exact Starter Web `0.1.1-staging.3` source passed successor sign-in, scoped revocation, and email-verified enrollment against Keycloak, PostgreSQL, and Mailpit. [Local evidence](#rebuilt-staging-workspace-read-back) |
 | Latest hosted acceptance | The checkpoint-backed Starter Web schema upgrade, offline restore, and rollback to `0.1.4` verified the original record digest. Railway accepted deletion of the disposable schema test project and accounted for all three volumes. [Phase 6 evidence](#p63-staging-checkpoint) |
 | Remaining checks | P6.1 replacement and retirement passed. The disposable provider spoke is removed. P6.3 still has hosted app enrollment and selective revocation. Hosted callback revocation passed. Phase 5 still needs a completed scheduled backup and isolated environment removal with the sibling preserved. The hosted third-party registry check is carried forward under P4.2. [Phase 6](#p6-shared-services-and-application-identity) · [Phase 5](#p5-daily-operations-and-recovery) · [Phase 4](#p4-app-launch-ci-and-release-artifacts) |
+| Team priority credits | Contract policy and mockups approved for staging implementation under #288. [Review](design-index.md#proposed-team-priority-credits-and-support) · [Acceptance](#team-priority-credits-acceptance) |
 | Next checkpoint | Finish the outstanding Phase 6 hosted checks and pass the [hosting extensibility gate](#hosting-extensibility-before-production) on staging. Then verify the production hub, private spoke, and company platform before Phase 8. |
 
 Update this table and the affected task boxes as each implementation slice or acceptance check lands. Include the exact commit, target, and evidence links in the same change where possible. Keep local, CI, and staging results separate. Record a failed or unavailable check with its reason and the task it blocks. Refresh the evidence after a change to the candidate, data, permission, or target.
@@ -2179,7 +2180,7 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 
 [Phase plan](plan.md#p9-proposals-voting-and-delivery)
 
-- [ ] **P9.1** Verify public proposal projections, personal/team ballots, feedback credit conversion and return, merge and conflict, and ranked results on the spoke.
+- [ ] **P9.1** Verify public proposal projections, discoverable and paged proposal history, persistent team shortlists, one team ballot per project and cycle, free team credits, feedback use and conversion, return and expiry, merge and conflict, and ranked results on the spoke.
 - [ ] **P9.2** Verify technical review, issue/PR and release evidence, visibility rules, status and notifications to eligible participants.
 - [ ] **P9.3 · Staging** Verify P7–P9 with the approved publisher, spoke worker and Starter Web. Trace a released artifact and a report to verified delivery. Record privacy/access checks and the state of payment gates.
 
@@ -2191,6 +2192,83 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 - [ ] **P10.2** Verify one-time and recurring coverage, paid-through cancellation and invoice recovery. Prove the real paid invoice creates one budget, the team can spend those credits, and four opt-in tiers expose no exact totals. Use provider test-clock evidence for simulated dates.
 - [ ] **P10.3** Verify Connect sandbox seller eligibility, connected checkout and service handoff, fees, payout/refund/dispute reconciliation and event retry. Confirm seller and buyer separation.
 - [ ] **P10.4 · Staging** Verify P10 on the dedicated sandbox through the staging UI and provider evidence. Capture mode and account scope, actual payments and resulting access, recorded credit use, retries, and live payment gating.
+
+### Team priority credits acceptance
+
+**Local implementation evidence.** A disposable PostgreSQL schema advanced from version 084 with an
+existing personal ballot and verified an upgrade retry after a transaction failure, stable ranking
+history, exactly one current free allowance, a stale concurrent write, and shortlist rollover.
+The hub/spoke fixture verified publisher authorization, immutable editions, stale revision rejection
+and identical retry results. The assembled HTTP and MCP gateway verified public list parity, buyer-only
+order history and cursor paging. The 286-proposal fixture verified delivery filtering before paging
+and exclusion of rehearsal releases and private rationale. With Stripe off, the isolated Compose
+browser suite passed 89 cases with 51 gated skips. A 286-proposal browser rehearsal restored the draft
+after opening a proposal, hid save when the shortlist collapsed, and spent 25 free credits in both
+viewport sizes and themes. Seven retained checkout and Connect fixture tests passed. Sandbox and
+hosted acceptance stay open.
+A separate PostgreSQL run on the migration 088 implementation verified reserve, use and convert,
+a $25 fixture invoice funding 50 paid credits, a funded ballot save, and reservation and ballot
+reversal on partial and full refunds. The retained checkout and Connect provider fixtures also
+passed in that run. The fixtures exercised locally signed events and simulated provider read-back.
+The publisher gateway fixture verified severity and credit ordering, private reporter data, cross-team
+and member denial, and duplicate clarification requests. The renewal gateway fixture verified owner approval, a lost provider response, an idempotent retry, and quantity, stop, and resume changes without altering the funded month. The isolated Stripe-off Compose browser suite
+passed 89 cases with 51 gated skips. That run did not exercise the dedicated Stripe sandbox,
+current-tab capture, or hosted acceptance.
+
+The assembled PostgreSQL gateway recorded a scoped proposal draft, rejected a stale revision and a
+non-owner, and completed an approved local decision without publishing the report. It also replayed
+an interrupted attachment submission and verified cross-reporter and cross-team denial. Opt-in
+recognition exercised all four tiers and a refund-driven tier change. The monthly coverage fixture
+used the native offer review, buyer checkout, raw signed ingress and provider read-back. An unpaid
+renewal preserved the prior paid-through date, a recovered invoice extended it, a reviewed stop was
+idempotent, and a full invoice refund retained the exact receipt while shortening coverage. Stripe
+responses in these tests were simulated. Migration rehearsal verified a fresh 001–093 schema and a
+seeded 084–093 upgrade. A forced failure during 093 rolled the entire upgrade back to 084. The retry
+and a second replay retained the original report, proposal, ballot actor, subscription and invoice
+IDs and records.
+
+The local Starter Web candidate `ab838b27` ran against the assembled Platfolio hub and private
+spoke with Stripe off. A new reporter returned from Keycloak to the consent page and authorized
+the iframe. Headed Chromium preserved the 1,280 × 900 and 390 × 800 capture dimensions, a
+scrolled app pane, an open site dialog, its nested disclosure, unsaved input, and input selection.
+Mandatory masks and user-drawn masks were opaque in the preview. The maximum observed
+difference in sampled unmasked RGB channels was one. The iframe received the flattened PNG
+after approval and connection. The private report returned the same PNG bytes and the
+additional file. Unsupported capture preserved the draft, and the spoke rejected an
+unapproved host. Hosted acceptance and real sandbox payments remain pending.
+[Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7)
+
+The configured staging Stripe account returned `livemode: false`. Local Checkout created
+real sessions after exact quote review for one-time release access, one-time coverage,
+monthly coverage, and a connected seller's service. The connected session was readable
+only from its connected account, and the seller view denied an unrelated operator. Stripe's
+CLI fixtures completed the actual application-created sessions. Both scoped listeners received
+signed events and Platfolio verified the receipts and exact Starter Web release pins. Replaying a
+provider event kept one applied event. The wrong endpoint and signature were rejected. Paid
+coverage refunds revoked coverage and retained its receipt.
+A separate Stripe test-clock subscription used the local team's saved 50-credit intent.
+Stripe charged $25, signed the invoice event, and confirmed the payment on read-back.
+The native ballot displayed 150 credits and allocated 125, including 25 paid units.
+Sandbox refunds of $15 and $10 first reduced the ballot to 120 funded units and then to
+100, with the free grant intact. The next simulated renewal failed, created no grant,
+and recovered the same invoice before a reviewed stop and resume. A separate monthly coverage
+Checkout used a test-clock customer in the local fixture. Its failed renewal preserved the
+paid-through date. Recovered payment extended that date, reviewed cancellation preserved it, and
+refund retained the exact receipt. A real connected-account dispute appeared in seller
+settlements. Payout lookup uses the verified ledger timestamp because Stripe accepts a payout or
+source filter independently. Hosted acceptance remains pending.
+
+[Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
+
+- [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.41`, OpenAPI `0.1.67`, and MCP `0.1.52` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)
+- [ ] **TC.1** Migrate a fresh and a production-shaped disposable schema. Preserve IDs, personal history and existing paid periods. Replay at the UTC boundary and after restart, grant 100 exactly once per eligible team and project, and reject racing overspend.
+- [ ] **TC.2** With Stripe off, create a one-owner team and preserve the proposal or private report continuation. Use a 286-proposal, year-plus fixture to search, filter and page, resume the same result set after reading a revision, enable a zero-credit shortlist entry, and allocate from a 100-credit team budget. Confirm active eligible team entry and independent drafts when switching teams. Verify funded removal and stale review, shortlist rollover, report consent, return and expiry. Deny cross-team/report/origin, expired authorization, wrong installation and mismatched replay. Verify public rank, aggregate credits and immutable reviewed revisions in REST and MCP with private shortlist, owner and report details excluded.
+- [ ] **TC.2 · Shortlist and tracker** Collapse and reopen a long shortlist with keyboard and pointer on desktop and compact. Keep its count, direct credit total and team budget available. Hide Review and save while collapsed, then restore the action, filter and draft on expand. Open Proposals through the Team section, switch the Active and Delivered sub-tabs, and open and return from a detail. Confirm the Team section and team identity on each screen, including direct detail entry. Return to the same project, tab, filters and page. Switch to Proposal priorities and back with the unsaved allocations intact. Deny a non-member and a detail belonging to another project. As an anonymous reader, verify the separate public entry and shareable details. Test the REST and MCP group, intersecting filters, paging and verified release evidence, and confirm that clearing filters keeps the current group. Voting, deferred, merged, closed and unverified delivered rows stay outside the tracker. Omitting the group on the public API preserves existing consumers’ full-list behavior.
+- [ ] **TC.2 · Dock and evidence** Exercise Platfolio and the approved Starter Web target on desktop and compact. Open Feedback with an active modal, nested popover, scrolled host viewport and unsaved edit. Verify the dock never covers the host, the host viewport dimensions and instance stay stable, and focus, keyboard shortcuts, uploads and navigation stay scoped. Close and reopen with the host intact. Capture the viewport as it appeared before focus moved. Compare unmasked pixels to the reference, inspect the flattened mandatory and optional masks at full size, and verify the original pixels and mask-underlying values never reach the feedback frame or network. Test discard, unsupported capture, multi-file selection, policy rejection, upload retry and removal, attachment ID scope, retry without duplicates and a text-only report.
+- [ ] **TC.2 · Native integration** Enter proposals, priorities, subscriptions, invoice review and publisher support through existing Platfolio navigation on desktop and compact. Verify shared shells, authentication, team/project context and return paths on direct entry and linked detail. Verify Feedback, Drafts, Technical review and Agent stay under the publisher's existing Support navigation. Disable the worker and verify humans can still triage and review inside Platfolio. Verify the one feedback iframe mounts in Platfolio and Starter Web without moving the native Platfolio site into the iframe.
+- [ ] **TC.3** Verify severity, bounded boost, stable age order and worker claim/retry. Check disabled or unavailable worker and hub, response evidence, concurrent refund, conversion and merged targets. Verify one reporter can follow the issue, PR and approved release or a local resolution. Repeat with approved Starter Web.
+- [ ] **TC.4** Use Stripe sandbox evidence and its test clock for 50 credits at $25, next-cycle quantity changes, stop/resume, failed-invoice recovery, late payment and partial/full refund. Show exactly one grant and an actual UI spend. Check duplicate and out-of-order events, wrong mode/account, free-funding isolation and contributor recognition from net paid units.
+- [ ] **TC.5** Verify the exact candidate in isolated Compose and on existing approved staging targets. Record review reference, build, ledger and provider read-back, report-to-release evidence, and production payments off. Keep prototype results separate from local and hosted acceptance.
 
 ## P11 · Integrated release rehearsal
 

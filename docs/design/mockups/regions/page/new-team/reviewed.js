@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["page/new-team"] = {
+  "dashboard-create-team-74a6dac9": {"compact-dark":[[0,55,360,709,"regions/page/new-team/dashboard-create-team-74a6dac9/compact-dark.avif"]],"desktop-dark":[[0,57,1440,803,"regions/page/new-team/dashboard-create-team-74a6dac9/desktop-dark.avif"]],"desktop-light":[[0,57,1440,803,"regions/page/new-team/dashboard-create-team-74a6dac9/desktop-light.avif"]],"compact-light":[[0,55,360,709,"regions/page/new-team/dashboard-create-team-74a6dac9/compact-light.avif"]]},
+  "dashboard-create-team-team-credits-draft-06a700bf": {"desktop-dark":[[0,57,1440,791,"regions/page/new-team/dashboard-create-team-team-credits-draft-06a700bf/desktop-dark.avif"]],"desktop-light":[[0,57,1440,791,"regions/page/new-team/dashboard-create-team-team-credits-draft-06a700bf/desktop-light.avif"]],"compact-dark":[[0,57,360,711,"regions/page/new-team/dashboard-create-team-team-credits-draft-06a700bf/compact-dark.avif"]],"compact-light":[[0,57,360,711,"regions/page/new-team/dashboard-create-team-team-credits-draft-06a700bf/compact-light.avif"]]}
+};

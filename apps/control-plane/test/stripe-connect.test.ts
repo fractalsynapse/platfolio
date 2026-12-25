@@ -92,11 +92,17 @@ test('sandbox Connect scopes checkout and webhooks to the seller, then reconcile
       return Response.json({ id: 'fr_connect', fee: 'fee_connect', amount });
     }
     if (path === '/v1/balance_transactions/txn_connect') return Response.json({ id: 'txn_connect', source: 'ch_connect',
-      currency: 'usd', status: 'available', amount: 2000, net: 1712, fee_details: [{ type: 'stripe_fee', amount: 88 }] });
+      created: 1_790_000_000, currency: 'usd', status: 'available', amount: 2000, net: 1712, fee_details: [{ type: 'stripe_fee', amount: 88 }] });
     if (path === '/v1/payouts') return Response.json({ data: [{ id: 'po_connect', status: 'paid', automatic: true, currency: 'usd' }] });
     if (path === '/v1/balance_transactions') {
       assert.equal(url.searchParams.get('payout'), 'po_connect');
-      return Response.json({ data: [{ id: 'txn_connect', source: 'ch_connect' }] });
+      assert.equal(url.searchParams.get('created'), '1790000000');
+      assert.equal(url.searchParams.has('source'), false);
+      if (!url.searchParams.has('starting_after')) {
+        return Response.json({ has_more: true, data: [{ id: 'txn_previous', source: 'ch_other' }] });
+      }
+      assert.equal(url.searchParams.get('starting_after'), 'txn_previous');
+      return Response.json({ has_more: false, data: [{ id: 'txn_connect', source: 'ch_connect' }] });
     }
     assert.fail('Unexpected Stripe test request ' + path);
   };

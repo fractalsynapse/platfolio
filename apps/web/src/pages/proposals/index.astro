@@ -1,0 +1,17 @@
+---
+import Public from '../../layouts/Public.astro';
+import Tracker from '../../features/proposals/Tracker.astro';
+import { trackerQuery } from '../../features/proposals/tracker.ts';
+import { productClient } from '../../server/product.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const query = trackerQuery(Astro.url.searchParams);
+const result = await productClient(Astro.request).GET('/proposals', { params: { query } }).catch(() => null);
+if (!result?.data) Astro.response.status = result?.response.status === 400 ? 400 : 503;
+---
+<Public title="Proposals">
+  <div class="wrap section-band">
+    <h1 class="public-title">Proposals</h1>
+    <Tracker base="/proposals" {query} page={result?.data} />
+  </div>
+</Public>

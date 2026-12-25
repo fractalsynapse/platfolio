@@ -1,0 +1,66 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
+
+const { projectId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const saved = await client.PUT('/teams/{teamId}/support/projects/{projectId}/embed', {
+    params: { path, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
+    body: { allowedOrigins: form.getAll('origin').map(String), registrationRequired: true, revision: Number(form.get('revision')) },
+  }).catch(() => undefined);
+  if (saved?.data) return redirect(Astro.url.pathname);
+  error = saved?.error?.detail ?? 'Platfolio couldn’t update the allowed origins.';
+  Astro.response.status = saved?.response.status ?? 503;
+}
+const current = await client.GET('/teams/{teamId}/support/projects/{projectId}/embed', { params: { path } }).catch(() => undefined);
+if (current?.response.status === 404) return Astro.rewrite('/404');
+const view = current?.data;
+const required = view?.requiredOrigins ?? [];
+function iframe(origin: string) {
+  const url = new URL(view!.embedUrl);
+  url.searchParams.set('origin', origin);
+  return '<iframe title="Platfolio feedback" src="' + url.href + '" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer"></iframe>';
+}
+---
+<Workspace title="Feedback iframe" {team} {teams}>
+  <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="embed" />
+  <h2>Feedback iframe</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {view ? <>
+    <form method="post" class="workspace-form panel">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="revision" value={view.revision} />
+      <fieldset>
+        <legend>Allow these sites to embed feedback</legend>
+        {(view.approvedOrigins ?? view.allowedOrigins).map(origin => <label>
+          <input type="checkbox" name="origin" value={origin} checked={view.allowedOrigins.includes(origin)} disabled={required.includes(origin)} />
+          {origin}{required.includes(origin) && ' · Platfolio'}
+        </label>)}
+      </fieldset>
+      <button class="button primary" type="submit">Save allowed sites</button>
+    </form>
+    {view.allowedOrigins.filter(origin => !required.includes(origin)).map(origin => {
+      const starter = new URL('/support/', view.embedUrl);
+      starter.searchParams.set('host', origin);
+      return <section class="workspace-block panel">
+        <h3>{origin}</h3>
+        <label>Iframe code<textarea readonly rows="4">{iframe(origin)}</textarea></label>
+        <label>Starter Web iframe URL<input readonly value={starter.href} /></label>
+      </section>;
+    })}
+  </> : <p role="status">Platfolio couldn’t load the feedback settings.</p>}
+</Workspace>

@@ -1,0 +1,90 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
+
+const { projectId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const status = await client.GET('/teams/{teamId}/support/projects/{projectId}/agent', { params: { path } }).catch(() => undefined);
+if (status?.response.status === 404) {
+  const support = await client.GET('/teams/{teamId}/support/projects/{projectId}/reports', { params: { path, query: { limit: 1 } } }).catch(() => undefined);
+  if (support?.response.status === 404) return Astro.rewrite('/404');
+}
+const config = status?.data?.config;
+const labels = { disabled: 'Paused', awaiting_auth: 'Connect a support account', ready: 'Ready', busy: 'Working', failed: 'Temporarily unavailable' };
+let error: string | undefined;
+let login: components['schemas']['SupportAgentLogin'] | undefined;
+let yaml = config?.yaml;
+if (Astro.request.method === 'POST' && config) {
+  const form = await Astro.request.formData();
+  const key = String(form.get('key') ?? '');
+  if (form.get('action') === 'authorize') {
+    const response = await client.POST('/teams/{teamId}/support/projects/{projectId}/agent/authorization', {
+      params: { path, header: { 'Idempotency-Key': key } }, body: { continuation: 'support-agent' },
+    }).catch(() => undefined);
+    if (response?.data && URL.parse(response.data.href)?.origin === 'https://auth.openai.com') login = response.data;
+    else {
+      error = response?.error?.detail ?? 'Platfolio couldn’t open the support account sign-in.';
+      Astro.response.status = response?.response.status ?? 503;
+    }
+  } else if (form.get('action') === 'disconnect') {
+    const response = await client.DELETE('/teams/{teamId}/support/projects/{projectId}/agent/authorization', {
+      params: { path, header: { 'Idempotency-Key': key } },
+    }).catch(() => undefined);
+    if (response?.response.ok) return redirect(Astro.url.pathname);
+    error = response?.error?.detail ?? 'Platfolio couldn’t verify the support account was disconnected.';
+    Astro.response.status = response?.response.status ?? 503;
+  } else {
+    yaml = String(form.get('yaml') ?? '');
+    const response = await client.PUT('/teams/{teamId}/support/projects/{projectId}/agent', {
+      params: { path, header: { 'Idempotency-Key': key, 'If-Match': String(form.get('etag') ?? '') } },
+      body: { ...config, yaml, revision: Number(form.get('revision')) },
+    }).catch(() => undefined);
+    if (response?.data) return redirect(Astro.url.pathname);
+    error = response?.error?.detail ?? 'Platfolio couldn’t save the configuration.';
+    Astro.response.status = response?.response.status ?? 503;
+  }
+}
+---
+<Workspace title="Support agent" {team} {teams}>
+  <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="agent" />
+  <h2>Support agent</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {status?.data && config ? <>
+    <section class="workspace-block panel">
+      <p role="status">{labels[status.data.state]}</p>
+      {status.data.lastObservedAt && <p>Last checked <time datetime={status.data.lastObservedAt}>{status.data.lastObservedAt.slice(0, 16).replace('T', ' ')} UTC</time></p>}
+      {login ? <p>Enter <strong><code>{login.userCode}</code></strong> at <a href={login.href} target="_blank" rel="noopener noreferrer">Codex sign-in</a>, then <a href={Astro.url.pathname}>refresh status</a>.</p>
+        : <form method="post" class="workspace-form">
+          <input type="hidden" name="key" value={randomUUID()} />
+          {status.data.state === 'awaiting_auth'
+            ? <button class="button primary" name="action" value="authorize" type="submit">Connect support account</button>
+            : <button class="button secondary" name="action" value="disconnect" type="submit">Disconnect support account</button>}
+        </form>}
+    </section>
+    <section class="workspace-block panel">
+      <h3>Worker configuration</h3>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="revision" value={config.revision} />
+        <input type="hidden" name="etag" value={status.response.headers.get('ETag')} />
+        <label>Configuration YAML<textarea name="yaml" maxlength="24000" rows="18" required spellcheck={false}>{yaml}</textarea></label>
+        <button class="button primary" name="action" value="save" type="submit">Save configuration</button>
+      </form>
+      <details><summary>Available sources and actions</summary>
+        <ul>{[...(status.data.sources ?? []), ...(status.data.tools ?? [])].map(item => <li><code>{item}</code></li>)}</ul>
+      </details>
+    </section>
+  </> : <p role="status">The support worker is unavailable. You can continue reviewing feedback and drafts.</p>}
+</Workspace>

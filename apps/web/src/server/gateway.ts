@@ -49,7 +49,7 @@ function composeWebGateway() {
     },
     ...installationPresentation[role],
     publicNavigation: publicMarketplace ? [
-      browse, { label: 'How it works', href: '/#how-it-works' },
+      browse, { label: 'Proposals', href: '/proposals' }, { label: 'How it works', href: '/#how-it-works' },
       { label: 'Hosting & privacy', href: '/#hosting' }, { label: 'For publishers', href: '/#publishing' },
     ] : [],
     workspaceNavigation: publicMarketplace ? [browse] : [],

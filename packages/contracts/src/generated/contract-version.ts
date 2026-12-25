@@ -8,7 +8,7 @@
  * surface, so every version bump would classify as a REMOVED declaration and the drift gate would
  * demand a breaking ack for its own arithmetic.
  *
- * Derived from the baseline digest `76701c7c9140c1c9`.
- * MAJOR 57.4.0 -> 58.0.0 (surface diff: 34 removed, 0 widened, 0 added, 0 reordered); acknowledged: Remove the superseded application-specific worker commands and contract exports. Generic deployment dependencies remain available.
+ * Derived from the baseline digest `39ea29ecca5e9155`.
+ * MAJOR 58.3.0 -> 59.0.0 (surface diff: 0 removed, 2 widened, 216 added, 37 reordered); acknowledged: The staging migration adds reviewed public proposal topics and issue repository evidence. Existing stored proposals and issue cases remain readable.
  */
-export const CONTRACT_VERSION: string = '58.0.0';
+export const CONTRACT_VERSION: string = '59.0.0';

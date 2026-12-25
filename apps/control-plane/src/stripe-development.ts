@@ -1,12 +1,12 @@
+import { invoiceForStripePayment, readStripeInvoicePayment, stripeRef as reference } from './stripe-invoice-payment.ts';
 import { z } from 'zod';
 import {
   developmentCycle, type DevelopmentPrice, type DevelopmentSubscription,
-  type MarketplacePaymentEvent,
+  type MarketplacePaymentEvent, type DevelopmentPeriod,
 } from '@platfolio/contracts';
 import { workspacePaths } from './provider-return-paths.ts';
 import { stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
-const reference = (kind: string) => z.string().regex(new RegExp('^' + kind + '_[A-Za-z0-9]+$'));
 const metadata = z.object({
   platfolio_development: z.uuid(),
   platfolio_scope: z.string(),
@@ -32,11 +32,12 @@ const subscriptionSchema = z.object({
   cancel_at_period_end: z.boolean(), status: z.enum(['incomplete', 'incomplete_expired', 'trialing', 'active', 'past_due', 'canceled', 'unpaid', 'paused']),
   items: z.object({ has_more: z.literal(false), data: z.array(z.object({
     id: reference('si'), current_period_end: z.number().int().positive(),
-    price: priceSchema, quantity: z.literal(1),
+    price: priceSchema, quantity: z.number().int().min(1).max(1000),
   })).length(1) }),
 });
 const invoiceSchema = z.object({
   id: reference('in'), livemode: allowed, status: z.enum(['draft', 'open', 'paid', 'uncollectible', 'void']),
+  hosted_invoice_url: z.url().nullish(),
   total: z.number(), amount_paid: z.number(), currency: z.literal('usd'),
   parent: z.object({ subscription_details: z.object({ subscription: reference('sub'), metadata }).nullish() }).nullish(),
   lines: z.object({ has_more: z.boolean(), data: z.array(z.object({
@@ -46,7 +47,6 @@ const invoiceSchema = z.object({
     pricing: z.object({ price_details: z.object({ price: reference('price') }).nullish() }).nullish(),
   })) }),
 });
-const list = <T extends z.ZodType>(entry: T) => z.object({ has_more: z.literal(false), data: z.array(entry) });
 const toDate = (seconds: number) => new Date(seconds * 1000);
 
 export type StripeDevelopment = ReturnType<typeof stripeDevelopment>;
@@ -75,7 +75,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
 
   async function verifyPrice(price: DevelopmentPrice) {
     const actual = priceSchema.parse(await call('prices/' + price.stripePriceId));
-    if (!actual.active || actual.id !== price.stripePriceId || actual.unit_amount !== price.plan.amountMinor) {
+    if (!actual.active || actual.id !== price.stripePriceId || actual.unit_amount !== (price.unitQuantity === undefined ? price.plan.amountMinor : 50)) {
       throw new Error('The Stripe monthly price differs from the reviewed development offer.');
     }
   }
@@ -122,7 +122,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       mode: 'subscription', client_reference_id: record.id, success_url: returnTo, cancel_url: returnTo,
       expires_at: String(Math.floor(expires / 1000)), payment_method_collection: 'always',
       'payment_method_types[0]': 'card', 'automatic_tax[enabled]': 'false', 'adaptive_pricing[enabled]': 'false',
-      'line_items[0][price]': record.next.stripePriceId, 'line_items[0][quantity]': '1',
+      'line_items[0][price]': record.next.stripePriceId, 'line_items[0][quantity]': String(record.next.unitQuantity ?? 1),
       'subscription_data[billing_cycle_anchor]': String(Math.floor(start / 1000)),
       'subscription_data[proration_behavior]': 'none',
       'metadata[platfolio_development]': record.id, 'metadata[platfolio_scope]': scope,
@@ -130,22 +130,25 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     }), 'platfolio-development-' + record.id));
   }
 
-  async function change(record: DevelopmentSubscription, next: DevelopmentPrice | undefined) {
+  async function change(record: DevelopmentSubscription, next: DevelopmentPrice | undefined, expectedPeriod?: string,
+    idempotencyKey?: string) {
     await verifyAccount();
     if (!record.subscriptionRef) throw new Error('Finish Checkout before changing renewal.');
     const actual = await retrieveSubscription(record.subscriptionRef, record.id);
     const item = actual.items.data[0]!;
+    if (expectedPeriod && toDate(item.current_period_end).toISOString() !== expectedPeriod) throw new Error('Stripe advanced the billing period. Review the change again.');
     if (!['active', 'past_due', 'trialing'].includes(actual.status)) throw new Error('This Stripe subscription cannot renew.');
     if (item.current_period_end * 1000 - clock() < 60_000) throw new Error('The billing period is closing. Retry after renewal.');
     if (next) await verifyPrice(next);
     const body = next ? new URLSearchParams({
-      'items[0][id]': item.id, 'items[0][price]': next.stripePriceId, 'items[0][quantity]': '1',
+      'items[0][id]': item.id, 'items[0][price]': next.stripePriceId, 'items[0][quantity]': String(next.unitQuantity ?? 1),
       proration_behavior: 'none', cancel_at_period_end: 'false',
     }) : new URLSearchParams({ proration_behavior: 'none', cancel_at_period_end: 'true' });
-    const updated = subscriptionSchema.parse(await call('subscriptions/' + actual.id, body));
+    const updated = subscriptionSchema.parse(await call('subscriptions/' + actual.id, body, idempotencyKey));
     if (updated.id !== actual.id || updated.metadata.platfolio_development !== record.id ||
         updated.metadata.platfolio_scope !== scope || updated.cancel_at_period_end !== !next ||
-        (next && updated.items.data[0]?.price.id !== next.stripePriceId)) throw new Error('Stripe did not confirm renewal settings.');
+        (next && (updated.items.data[0]?.price.id !== next.stripePriceId ||
+          updated.items.data[0]?.quantity !== (next.unitQuantity ?? 1)))) throw new Error('Stripe did not confirm renewal settings.');
     return updated;
   }
 
@@ -180,46 +183,50 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
         return;
       }
       case 'payment': {
-        const matches = list(z.object({ invoice: reference('in'), livemode: allowed, payment: z.object({
-          type: z.literal('payment_intent'), payment_intent: z.literal(event.reference),
-        }) })).parse(await call('invoice_payments?' + new URLSearchParams({
-          'payment[type]': 'payment_intent', 'payment[payment_intent]': event.reference, limit: '2',
-        })));
-        if (!matches.data.length) return;
-        if (matches.data.length !== 1) throw new Error('A development payment resolved to multiple invoices.');
-        return resolve({ ...event, billingResource: 'invoice', reference: matches.data[0]!.invoice });
+        const invoice = await invoiceForStripePayment(call, event.reference);
+        if (invoice) return resolve({ ...event, billingResource: 'invoice', reference: invoice });
       }
     }
   }
 
   async function invoicePayment(invoice: z.infer<typeof invoiceSchema>, plan: DevelopmentPrice) {
     if (invoice.total !== plan.plan.amountMinor) throw new Error('The Stripe invoice differs from the reviewed development price.');
-    if (invoice.status !== 'paid') return 'unpaid';
+    if (invoice.status !== 'paid') return { payment: 'unpaid' as const, ...(plan.unitQuantity === undefined ? {} : { netPaidCredits: 0 }) };
     if (invoice.amount_paid !== plan.plan.amountMinor) throw new Error('The development invoice was not fully paid.');
-    const payments = list(z.object({
-      status: z.literal('paid'), livemode: allowed, amount_paid: z.literal(invoice.amount_paid),
-      invoice: z.literal(invoice.id), currency: z.literal('usd'),
-      payment: z.object({ type: z.literal('payment_intent'), payment_intent: reference('pi') }),
-    })).parse(await call('invoice_payments?' + new URLSearchParams({ invoice: invoice.id, status: 'paid', limit: '2' })));
-    if (payments.data.length !== 1) throw new Error('A development renewal requires a single captured payment.');
-    const paymentId = payments.data[0]!.payment.payment_intent;
-    const payment = z.object({
-      id: z.literal(paymentId), livemode: allowed, status: z.literal('succeeded'), currency: z.literal('usd'),
-      amount_received: z.literal(invoice.amount_paid), latest_charge: z.object({
-        id: reference('ch'), livemode: allowed, paid: z.literal(true), captured: z.literal(true),
-        status: z.literal('succeeded'), currency: z.literal('usd'), amount_captured: z.literal(invoice.amount_paid),
-        payment_intent: z.literal(paymentId),
-      }),
-    }).parse(await call('payment_intents/' + paymentId + '?expand[]=latest_charge'));
-    const charge = payment.latest_charge.id;
-    const refunds = list(z.object({
-      status: z.string(), amount: z.number().int().nonnegative(), charge: z.literal(charge), currency: z.literal('usd'),
-    })).parse(await call('refunds?' + new URLSearchParams({ charge, limit: '100' })));
-    return refunds.data.filter((refund) => refund.status === 'succeeded').reduce((total, refund) => total + refund.amount, 0)
-      >= invoice.amount_paid ? 'refunded' : 'paid';
+    const remaining = await readStripeInvoicePayment(call, invoice.id, invoice.amount_paid);
+    return { payment: remaining === 0 ? 'refunded' as const : 'paid' as const,
+      ...(plan.unitQuantity === undefined ? {} : { netPaidCredits: Math.floor(remaining / 50) }) };
   }
 
-  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment, testClockTime };
+  async function renewalTerms(record: DevelopmentSubscription) {
+    if (!record.subscriptionRef || record.scope !== scope) return;
+    await verifyAccount();
+    const subscription = await retrieveSubscription(record.subscriptionRef, record.id);
+    const item = subscription.items.data[0]!;
+    if (!['active', 'past_due', 'trialing'].includes(subscription.status)) return;
+    return {
+      effectiveAt: toDate(item.current_period_end).toISOString(), renews: !subscription.cancel_at_period_end,
+      priceId: item.price.id, quantity: item.quantity,
+    };
+  }
+
+  async function recoverInvoice(record: DevelopmentSubscription, period: DevelopmentPeriod) {
+    if (record.scope !== scope || period.scope !== scope || record.id !== period.subscriptionId ||
+        period.payment !== 'unpaid' || !record.subscriptionRef) return;
+    await verifyAccount();
+    const invoice = invoiceSchema.parse(await call('invoices/' + reference('in').parse(period.invoiceRef)));
+    const parent = invoice.parent?.subscription_details;
+    if (invoice.id !== period.invoiceRef || parent?.subscription !== record.subscriptionRef ||
+        parent.metadata.platfolio_development !== record.id || parent.metadata.platfolio_scope !== scope ||
+        invoice.status !== 'open' || invoice.total !== period.price.plan.amountMinor || invoice.amount_paid !== 0) return;
+    const line = developmentInvoiceLine(invoice, record);
+    if (!line || line.cycleStart !== period.cycleStart || line.cycleEnd !== period.cycleEnd ||
+        line.priceRef !== period.price.stripePriceId || line.quantity !== (period.price.unitQuantity ?? 1)) return;
+    const link = invoice.hosted_invoice_url && URL.parse(invoice.hosted_invoice_url);
+    return link && link.origin === 'https://invoice.stripe.com' && !link.username && !link.password ? link.href : undefined;
+  }
+
+  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment, testClockTime, recoverInvoice, renewalTerms };
 }
 
 export function developmentInvoiceLine(invoice: z.infer<typeof invoiceSchema>, subscription: DevelopmentSubscription) {
@@ -227,12 +234,12 @@ export function developmentInvoiceLine(invoice: z.infer<typeof invoiceSchema>, s
   if (invoice.total === 0 && !invoice.amount_paid) return;
   const line = invoice.lines.data[0];
   const priceRef = line?.pricing?.price_details?.price;
-  if (invoice.lines.has_more || invoice.lines.data.length !== 1 || line?.quantity !== 1 ||
+  if (invoice.lines.has_more || invoice.lines.data.length !== 1 || !line?.quantity || !Number.isInteger(line.quantity) || line.quantity < 1 || line.quantity > 1000 ||
       !priceRef || line.parent?.subscription_item_details?.proration !== false || line.amount !== invoice.total) {
     throw new Error('Expected a single, full-price development subscription line.');
   }
   const { cycleStart, cycleEnd } = developmentCycle(toDate(line.period.start));
   if (cycleStart < subscription.startsAt || Date.parse(cycleStart) !== line.period.start * 1000 ||
       Date.parse(cycleEnd) !== line.period.end * 1000) throw new Error('The invoice does not cover a full development cycle.');
-  return { priceRef, cycleStart, cycleEnd };
+  return { priceRef, cycleStart, cycleEnd, quantity: line.quantity };
 }

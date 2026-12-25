@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platfolio mockup viewer</title>
+  <link rel="stylesheet" href="assets/mockup-viewer/viewer.css">
+  <script defer src="assets/mockup-viewer/reviewed-index.js"></script>
+  <script defer src="assets/mockup-viewer/library.js"></script>
+</head>
+<body>
+  <header class="review" id="review">
+    <div class="review-title"><strong>Platfolio mockup viewer</strong><span id="reference-details" hidden></span></div>
+    <nav class="review-controls" aria-label="Review controls">
+      <a href="#public-home" class="button">Public home</a>
+      <a href="#workspace-home" class="button">Workspace home</a>
+      <label>Workflow<select id="journey" aria-label="Workflow"></select></label>
+      <label>Screen<select id="screen" aria-label="Screen"></select></label>
+      <label>Theme<select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label>Viewport<select id="viewport" aria-label="Viewport"><option value="auto">Browser width</option><option value="desktop">Desktop · 1440 px</option><option value="compact">Compact · 360 px</option></select></label>
+      <label>Region<select id="region" aria-label="Region"><option value="">Full screen</option></select></label>
+    </nav>
+  </header>
+  <div class="mockup-stage"><div id="product"></div></div>
+</body>
+</html>

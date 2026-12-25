@@ -58,6 +58,7 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
     { audience: mcpResource, scope: 'system:read', expected: ['platfolio_get_installation'] },
     { audience: mcpResource, scope: 'integration:read', expected: ['platfolio_list_integrations', 'platfolio_get_integration'] },
     { audience: mcpResource, scope: 'marketplace:read', expected: [] },
+    { audience: mcpResource, scope: 'proposals:read', expected: ['platfolio_list_proposals', 'platfolio_get_proposal', 'platfolio_list_proposal_revisions', 'platfolio_list_contributors'] },
   ]) {
     const token = signToken(issuer, { audience: testGrant.audience, scope: testGrant.scope });
     const mcp = new Client({ name: 'product-acceptance', version: '0.1.0' }, {
@@ -78,6 +79,15 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
         assert.deepEqual(list.structuredContent, { ok: true, result: integrations.data });
         const detail = await mcp.callTool({ name: 'platfolio_get_integration', arguments: { integrationId: 'railway' } });
         assert.deepEqual(detail.structuredContent, { ok: true, result: railway.data });
+      } else if (testGrant.scope === 'proposals:read') {
+        const result = await rest.GET('/proposals', { params: { query: { delivery: 'delivered' } } });
+        const tool = await mcp.callTool({ name: 'platfolio_list_proposals', arguments: { delivery: 'delivered' } });
+        assert.equal(result.response.status, 200);
+        assert.deepEqual(tool.structuredContent, { ok: true, result: result.data });
+        const contributors = await rest.GET('/projects/{projectId}/contributors', { params: { path: { projectId: 'unconfigured' } } });
+        const contributorTool = await mcp.callTool({ name: 'platfolio_list_contributors', arguments: { projectId: 'unconfigured' } });
+        assert.equal(contributors.response.status, 404);
+        assert.equal(contributorTool.isError, true);
       } else {
         const system = await mcp.callTool({ name: 'platfolio_get_installation', arguments: {} });
         assert.deepEqual(system.structuredContent, { ok: true, result: installation.data });
@@ -142,6 +152,32 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
     headers: { Authorization: 'Bearer ' + outsider } })).response.status, 404);
   const list = await rest.GET('/teams', { headers });
   assert.equal(list.data?.items.length, 1);
+  const seller = await app.ctx.store.createTeam({ name: 'seller-fixture' });
+  assert.ok(seller.ok);
+  const pendingIds: string[] = [];
+  for (const projectId of ['public-program-fixture', 'another-program-fixture']) {
+    const offerId = randomUUID();
+    const offer = await app.ctx.store.saveMarketplaceOfferRevision({ id: offerId, sellerTeamId: seller.value.id, revision: 1,
+      offer: { kind: 'service', service: 'development-participation', projectId, title: 'Development fixture',
+        available: true, monthlyPriorityCredits: 20, price: { amountMinor: 1200, currency: 'USD' } },
+    }, 'seller-fixture');
+    assert.ok(offer.ok);
+    const pending = await app.ctx.store.beginMarketplaceCheckout(teamId, { requestId: randomUUID(), offerId,
+      revision: 1, purpose: 'purchase' }, verified.data.subjectId, 'stripe:sandbox:fixture-account');
+    assert.ok(pending.ok && pending.value.state === 'order');
+    pendingIds.push(pending.value.order.id);
+  }
+  const orders = await rest.GET('/teams/{teamId}/orders', { params: { path, query: { limit: 1 } }, headers });
+  assert.equal(orders.response.status, 200);
+  assert.ok(orders.data?.nextCursor);
+  const nextOrders = await rest.GET('/teams/{teamId}/orders', { params: { path, query: { limit: 1, cursor: orders.data.nextCursor } }, headers });
+  assert.deepEqual(new Set([orders.data.items[0]?.id, nextOrders.data?.items[0]?.id]), new Set(pendingIds));
+  const orderPath = { ...path, orderId: pendingIds[0]! };
+  const order = await rest.GET('/teams/{teamId}/orders/{orderId}', { params: { path: orderPath }, headers });
+  assert.equal(order.data?.state, 'pending');
+  assert.deepEqual(order.data?.price, { amountMinor: 1200, currency: 'usd' });
+  assert.equal((await rest.GET('/teams/{teamId}/orders/{orderId}', { params: { path: orderPath },
+    headers: { Authorization: 'Bearer ' + outsider } })).response.status, 404);
 
   const query = { q: 'private studio', scope: 'team', teamId } as const;
   const search = await rest.GET('/search', { headers, params: { query } });

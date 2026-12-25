@@ -1019,7 +1019,10 @@ The Production candidate exercises the packaged API and both worker apps with
 fresh PostgreSQL, Keycloak and OpenBao on an isolated Compose network. The smoke test
 checks that each worker rejects the other’s credential and shuts down cleanly.
 
-For design work, review linked routes, anchors, mockup assets and claims.
+For design work, review linked routes, anchors, mockup assets and claims. Install Chromium
+with `pnpm exec playwright install --with-deps chromium` before running the repository gate.
+`pnpm run mockups:verify` runs the mockup gate on its own and writes comparison reports
+to `test-results/mockup-viewer/`. CI retains these reports. [Mockup viewer audit](design/mockups/assets/mockup-viewer/audit.md)
 For backend work, verify normal runtime construction and preserve scope,
 credential custody, database readiness and provider read-back. Exercise fresh
 startup and restart against the [rebuild database baseline](../db/migrations/README.md). Use the

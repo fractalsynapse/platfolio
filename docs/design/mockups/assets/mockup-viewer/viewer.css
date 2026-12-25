@@ -1,0 +1,49 @@
+:root {
+  color-scheme: light;
+  --canvas: #f4f6fb;
+  --surface: #fff;
+  --text: #172238;
+  --sub: #4b5a71;
+  --line: #d5ddeb;
+  --control: #7d899f;
+  --accent: #24478f;
+  font: 15px/1.5 "Instrument Sans", system-ui, sans-serif;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --canvas: #101825;
+  --surface: #172233;
+  --text: #eef3ff;
+  --sub: #afbdd3;
+  --line: #34455f;
+  --control: #7588a4;
+  --accent: #a4bfff;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--text); }
+a:focus-visible, select:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.review { padding: 12px 24px; border-bottom: 1px solid var(--control); }
+.review-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; }
+.review-title span { color: var(--sub); font-size: .85rem; }
+.review-controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: end; margin-top: 8px; }
+.review-controls label { display: grid; gap: 2px; font-size: .76rem; max-width: 100%; }
+.review-controls select { width: 100%; min-width: 0; padding: 8px; border: 1px solid var(--control);
+  border-radius: 6px; background: var(--surface); color: var(--text); font: inherit; }
+.review-controls .button { display: inline-flex; color: var(--text); background: var(--surface);
+  text-decoration: none; font-size: .88rem; font-weight: 650; padding: 8px 12px;
+  border: 1px solid var(--line); border-radius: 6px; }
+.review-controls .button:hover { border-color: var(--control); }
+.review-controls > label:has(#journey) { flex: 1 1 16rem; min-width: 0; max-width: 22rem; }
+.review-controls > label:has(#screen) { flex: 1 1 14rem; min-width: 0; max-width: 19rem; }
+[data-capture] .review { display: none; }
+
+.mockup-stage { overflow-x: auto; }
+.reviewed-frame { display: block; height: auto; max-width: 100%; margin-inline: auto; }
+.reviewed-frame[data-native] { max-width: none; }
+
+@media (max-width: 540px) {
+  .review { padding-inline: 12px; }
+  .review-controls > label:has(#journey, #screen) { flex-basis: 100%; max-width: none; }
+}

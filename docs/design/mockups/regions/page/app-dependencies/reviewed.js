@@ -1,0 +1,4 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["page/app-dependencies"] = {
+  "dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85": {"desktop-light":[[0,164,1440,696,"regions/page/app-dependencies/dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85/desktop-light.avif"]],"compact-dark":[[0,160,360,604,"regions/page/app-dependencies/dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85/compact-dark.avif"]],"desktop-dark":[[0,164,1440,696,"regions/page/app-dependencies/dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85/desktop-dark.avif"]],"compact-light":[[0,160,360,604,"regions/page/app-dependencies/dashboard-teams-product-engineering-apps-workbench-dependencies-cd200e85/compact-light.avif"]]}
+};

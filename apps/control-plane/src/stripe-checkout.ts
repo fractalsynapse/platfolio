@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
-import { type MarketplaceCheckoutProvider, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
+import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
 import { DevelopmentBillingConfigSchema, type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
@@ -112,7 +112,7 @@ const sessionSchema = z.object({
       payment_intent: z.string() }).nullish(),
   })]).nullish(),
   line_items: z.object({ has_more: z.boolean(), data: z.array(z.object({ quantity: z.number(), amount_total: z.number(),
-    currency: z.string(), price: z.object({ unit_amount: z.number(), currency: z.string(), type: z.literal('one_time') }) })) }).optional(),
+    currency: z.string(), price: z.object({ unit_amount: z.number(), currency: z.string(), type: z.enum(['one_time', 'recurring']) }) })) }).optional(),
 });
 type StripeSession = z.infer<typeof sessionSchema>;
 const sessionList = z.object({ data: z.array(z.unknown()), has_more: z.boolean() });
@@ -138,7 +138,7 @@ export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof
     return response.json();
   }
   const call = (path: string, body?: URLSearchParams, idempotency?: string) => request('v1/' + path, body, idempotency);
-  const core = (path: string, body?: object) => request('v2/core/' + path, body);
+  const core = (path: string, body?: object, idempotency?: string) => request('v2/core/' + path, body, idempotency);
 
   async function verifyAccount() {
     accountCheck ??= call('account').then((raw) => {
@@ -169,8 +169,10 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
   function requireQuote(session: StripeSession, order: MarketplaceOrder) {
     const match = target(session);
     const { price } = order.quote.offer;
+    const monthly = monthlyCoverage(order);
+    if (monthly && (live || connectedAccount)) throw new Error('Recurring coverage requires the first-party Stripe sandbox.');
     if (!!connectedAccount !== (order.connectFeeMinor !== undefined) ||
-        !match || session.mode !== 'payment' || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
+        !match || session.mode !== (monthly ? 'subscription' : 'payment') || match.orderId !== order.id || match.buyerTeamId !== order.buyerTeamId ||
         session.metadata?.platfolio_offer !== order.quote.id || session.metadata?.platfolio_revision !== String(order.quote.revision) ||
         session.currency !== price.currency.toLowerCase() || session.amount_subtotal !== price.amountMinor ||
         session.amount_total !== price.amountMinor || session.total_details?.amount_discount !== 0 ||
@@ -213,6 +215,8 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       else if (clock() - Date.parse(order.createdAt) >= restartWindowMs) session = await recoverExpiredKey(order);
       else {
         const { price, title } = order.quote.offer;
+        const monthly = monthlyCoverage(order);
+        if (monthly && (live || connectedAccount)) throw new Error('Recurring coverage requires the first-party Stripe sandbox.');
         const back = new URL(workspacePaths.marketplaceOrder(order.buyerTeamId, order.id), config.siteOrigin);
         const data = new URLSearchParams({
           mode: 'payment', ui_mode: 'hosted', client_reference_id: order.id,
@@ -224,6 +228,15 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           'metadata[platfolio_order]': order.id, 'metadata[platfolio_buyer]': order.buyerTeamId,
           'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
         });
+        if (monthly) {
+          data.set('mode', 'subscription');
+          data.delete('payment_intent_data[capture_method]');
+          data.set('line_items[0][price_data][recurring][interval]', 'month');
+          for (const key of ['platfolio_order', 'platfolio_buyer', 'platfolio_offer', 'platfolio_revision', 'platfolio_scope']) {
+            data.set('subscription_data[metadata][' + key + ']', data.get('metadata[' + key + ']')!);
+          }
+          data.set('subscription_data[metadata][platfolio_coverage]', 'monthly');
+        }
         if (order.connectFeeMinor !== undefined) data.set('payment_intent_data[application_fee_amount]', String(order.connectFeeMinor));
         session = sessionSchema.parse(await call('checkout/sessions', data, 'platfolio-checkout-' + order.id));
       }
@@ -252,7 +265,7 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const type = event.data.type;
       const resource = type.startsWith('checkout.session.') ? 'session' : type.startsWith('invoice.') ? 'invoice'
         : type.startsWith('customer.subscription.') ? 'subscription' : 'payment';
-      if (!config.development && (resource === 'invoice' || resource === 'subscription')) return null;
+      if ((live || connectedAccount) && (resource === 'invoice' || resource === 'subscription')) return null;
       const ref = resource === 'payment' ? object.payment_intent : object.id;
       if (!ref || !reference[resource].test(ref) || (resource === 'session' && !ref.startsWith(prefix))) return null;
       const billingResource = resource === 'invoice' || resource === 'subscription' ? resource : undefined;
@@ -263,7 +276,10 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       if (event.billingResource) return;
       await verifyAccount();
       if (event.scope !== scope || !reference[event.resource].test(event.reference)) throw new Error('Stripe event scope changed.');
-      if (event.resource === 'session') return target(await retrieve(event.reference));
+      if (event.resource === 'session') {
+        const session = await retrieve(event.reference);
+        return session.mode === 'subscription' && session.status !== 'expired' ? undefined : target(session);
+      }
       if (event.resource !== 'payment') return;
       const listing = sessionList.parse(await call('checkout/sessions?' + new URLSearchParams({ payment_intent: event.reference, limit: '2' })));
       const matches = listing.data.flatMap((raw) => {
@@ -283,10 +299,11 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
       const currency = price.currency.toLowerCase();
       if (!line || session.line_items?.has_more || session.line_items?.data.length !== 1 || line.quantity !== 1 ||
           line.amount_total !== price.amountMinor || line.price.unit_amount !== price.amountMinor ||
-          line.price.currency !== currency || line.currency !== currency) throw new Error('Stripe line item differs from the order.');
+          line.price.type !== (monthlyCoverage(order) ? 'recurring' : 'one_time') || line.price.currency !== currency || line.currency !== currency) throw new Error('Stripe line item differs from the order.');
       const coordinates = { orderId: order.id, sessionRef };
       const payment = session.payment_intent;
       if (session.status === 'expired' && session.payment_status === 'unpaid') return { ...coordinates, status: 'expired' };
+      if (monthlyCoverage(order)) return { ...coordinates, status: 'awaiting-payment' };
       if (session.payment_status !== 'paid' || session.status !== 'complete') {
         const failed = session.status === 'complete' && payment && typeof payment === 'object' &&
           ['canceled', 'requires_payment_method'].includes(payment.status);

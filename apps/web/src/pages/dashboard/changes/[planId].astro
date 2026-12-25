@@ -1,4 +1,5 @@
 ---
+import Markdown from '@platfolio/ui/components/Markdown.astro';
 import { confirmRunnerAction } from '../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
@@ -67,6 +68,15 @@ if (managed && Astro.request.method === 'GET') {
   }
 }
 const releasePublication = plan.action === 'publish_release' && plan.publication;
+const developmentRenewal = plan.action === 'review_development_renewal';
+const coverageRenewal = plan.action === 'review_coverage_renewal';
+const renewalBack = coverageRenewal ? plan.evidence?.find(({ link }) => link?.rel === 'order')?.link?.href : undefined;
+const renewalPath = renewalBack ? new URL(renewalBack).pathname : teamPath + '/development';
+const supportDecision = plan.action.startsWith('review_proposal_') && plan.proposalDecision;
+const connectedSellerDecision = plan.action.startsWith('review_seller_');
+const reviewBack = plan.evidence?.find(({ link }) => link?.rel === (supportDecision ? 'draft' : 'seller'))?.link?.href;
+const reviewPath = reviewBack ? new URL(reviewBack).pathname : teamPath;
+const reviewedTitle = supportDecision ? 'Review proposal decision' : 'Review seller change';
 const sellerDecision = plan.action === 'marketplace_listing_visibility' || plan.action === 'marketplace_buyer_coverage';
 const sellerRetirement = plan.action === 'marketplace_listing_visibility' && plan.changes[1]?.endsWith(' → retired');
 const sellerCoverage = plan.action === 'marketplace_buyer_coverage';
@@ -102,7 +112,7 @@ const binding = successor || plan.action === 'bind_service' || plan.action === '
 const dependencyChange = binding || retiring;
 const revokingBinding = plan.action === 'revoke_service_binding';
 const system = dependencyChange ? await client.GET('/system').catch(() => null) : undefined;
-if ((publication || releasePublication || dependencyChange || appAccessChange || sellerDecision) && Astro.request.method === 'GET') {
+if ((publication || releasePublication || dependencyChange || appAccessChange || sellerDecision || developmentRenewal || coverageRenewal || supportDecision || connectedSellerDecision) && Astro.request.method === 'GET') {
   const operation = await client.GET('/operations/{operationId}', { params: { path: { operationId: plan.id } } }).catch(() => null);
   if (operation?.data?.action === plan.action) return redirect('/dashboard/operations/' + encodeURIComponent(plan.id));
 }
@@ -129,7 +139,7 @@ const integrationReviewTitle = plan.action === 'disable_integration' ? 'Review d
 const integrationBack = plan.evidence?.find(item => item.link?.rel === 'integration_marketplace')?.link?.href;
 const integrationPath = integrationBack ? new URL(integrationBack).pathname + new URL(integrationBack).search
   : teamPath + '/marketplace?view=installed';
-const title = appEnrollment ? publicEnrollment ? 'Review public app registration' : 'Review app enrollment' : appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
+const title = coverageRenewal ? 'Review coverage renewal' : developmentRenewal ? 'Review development renewal' : appEnrollment ? publicEnrollment ? 'Review public app registration' : 'Review app enrollment' : appAccessRevocation ? 'Review removal of app access' : retiring ? 'Review service retirement' : cutover ? 'Review identity switch' : successor ? 'Review identity replacement' : binding ? revokingBinding ? 'Review identity revocation' : 'Review service connection' : publication ? 'Review service publication' : handover ? 'Review app handover' : removing ? plan.blockers.length ? 'Removal blocked' : 'Review permanent removal'
   : removingSpoke ? 'Review workspace removal'
   : configuring ? headerLabel ? 'Review header label change' : 'Review configuration change'
   : schemaUpgrade ? 'Review staging schema upgrade' : stop ? 'Review stop with data retained' : resume ? 'Review resume' : restore ? 'Review checkpoint restore' : rollback ? 'Review image rollback' : promotion ? 'Review production promotion' : redeploy ? 'Review cold redeploy' : deployment ? `Review ${deployment.environment} deployment` : starter ? 'Review starter import'
@@ -299,7 +309,48 @@ if (Astro.request.method === 'POST') {
     </>}
     <a class="button secondary" href={back}>Back to Publishing</a>
   </form>
-</Workspace>  : sellerDecision ? <Workspace title={sellerHeading} {team} teams={teams ?? [team]} navigationPath={teamPath + '/publishing'}>
+</Workspace> : (developmentRenewal || coverageRenewal) ? <Workspace title={title} {team} teams={teams ?? [team]} navigationPath={renewalPath}>
+  <WorkspaceHeading title={title} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block panel">
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    {plan.blockers.map(blocker => <p role="status">{blocker.message}</p>)}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" type="submit" disabled={Boolean(plan.blockers.length)}>Approve renewal change</button>
+      <a href={renewalPath}>Cancel</a>
+    </form>
+  </section>
+</Workspace> : (supportDecision || connectedSellerDecision) ? <Workspace title={reviewedTitle} {team} teams={teams ?? [team]} navigationPath={reviewPath}>
+  <WorkspaceHeading title={reviewedTitle} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block panel">
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    {supportDecision && <>
+      {supportDecision.canonicalProposalId && <p>Canonical proposal <code>{supportDecision.canonicalProposalId}</code></p>}
+      {supportDecision.publicSummary && <><h2>Public summary</h2><p>{supportDecision.publicSummary}</p></>}
+      {supportDecision.publicTopic && <p>Topic · {supportDecision.publicTopic}</p>}
+      {supportDecision.publicChangeNote && <p>Revision note · {supportDecision.publicChangeNote}</p>}
+      {supportDecision.publicDocument && <><h2>Public proposal</h2><Markdown document={supportDecision.publicDocument} /></>}
+    </>}
+    {plan.sellerOfferReview && <>
+      <h2>Offer revision {plan.sellerOfferReview.offer.revision}</h2>
+      <p>{plan.sellerOfferReview.offer.terms}</p>
+      {plan.sellerOfferReview.offer.releaseId && <p>Release <code>{plan.sellerOfferReview.offer.releaseId}</code></p>}
+      {plan.sellerOfferReview.offer.coverageDays && <p>Coverage · {plan.sellerOfferReview.offer.coverageDays} days</p>}
+      {plan.sellerOfferReview.serviceDelivery && <p>Buyer delivery link · {plan.sellerOfferReview.serviceDelivery.href}</p>}
+    </>}
+    {expired && <p role="status">Prepare a new review to continue.</p>}
+    {plan.blockers.map(blocker => <p role="status">{blocker.message}</p>)}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" type="submit" disabled={expired || Boolean(plan.blockers.length)}>Approve change</button>
+      <a href={reviewPath}>Cancel</a>
+    </form>
+  </section>
+</Workspace> : sellerDecision ? <Workspace title={sellerHeading} {team} teams={teams ?? [team]} navigationPath={teamPath + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/publishing'}>Publishing</a> /
     <a href={sellerBack ?? teamPath + '/publishing'}>{plan.changes[0]}</a> / <span aria-current="page">Review</span></nav>
   <WorkspaceHeading title={sellerHeading} description={plan.changes[0] + ' · ' + team.displayName} />
