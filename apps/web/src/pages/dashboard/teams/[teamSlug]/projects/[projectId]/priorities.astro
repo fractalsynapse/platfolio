@@ -1,0 +1,163 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components, operations } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import Detail from '../../../../../../features/proposals/Detail.astro';
+import { sorts, states, trackerQuery } from '../../../../../../features/proposals/tracker.ts';
+import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../server/team.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'hub' || !projectId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
+const { q, sort, cursor, topic, state, changedSince } = trackerQuery(Astro.url.searchParams, projectId);
+const votable = Astro.url.searchParams.get('votable') === 'true' ? true : undefined;
+const query: NonNullable<operations['listTeamPriorityProposals']['parameters']['query']> = {
+  ...(q ? { q } : {}), ...(sort ? { sort } : {}), ...(cursor ? { cursor } : {}), ...(topic ? { topic } : {}),
+  ...(state ? { state } : {}), ...(changedSince ? { changedSince } : {}), ...(votable ? { votable } : {}),
+};
+const shortlistCursor = Astro.url.searchParams.get('shortlistCursor');
+const link = (changes: Record<string, string | undefined>) => {
+  const params = new URLSearchParams(Astro.url.search);
+  params.delete('saved');
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) params.delete(key);
+    else params.set(key, value);
+  }
+  const encoded = params.toString();
+  return encoded ? base + '?' + encoded : base;
+};
+
+const initial = await client.GET('/teams/{teamId}/projects/{projectId}/ballot', { params: { path } }).catch(() => null);
+if (initial?.response.status === 404) return Astro.rewrite('/404');
+const revision = initial?.response.headers.get('ETag');
+if (!initial?.data || !revision) return sessionUnavailable();
+const ballot = initial.data;
+let failure: string | undefined;
+if (Astro.request.method === 'POST') {
+  const values = await Astro.request.formData().catch(() => null);
+  const input = values?.get('ballot');
+  const match = values?.get('revision');
+  const key = values?.get('idempotency');
+  if (typeof input !== 'string' || typeof match !== 'string' || typeof key !== 'string') {
+    return new Response(null, { status: 400 });
+  }
+  let draft: components['schemas']['TeamBallotWrite'];
+  try { draft = JSON.parse(input) as typeof draft; } catch { return new Response(null, { status: 400 }); }
+  const result = await client.PUT('/teams/{teamId}/projects/{projectId}/ballot', {
+    params: { path, header: { 'If-Match': match, 'Idempotency-Key': key } }, body: draft,
+  }).catch(() => null);
+  if (result?.data) return redirect(link({ saved: '1' }));
+  Astro.response.status = result?.response.status ?? 503;
+  failure = result?.error?.title ?? 'Platfolio couldn’t save the ballot.';
+}
+
+const proposalId = Astro.url.searchParams.get('proposalId');
+const revisionId = Astro.url.searchParams.get('revisionId');
+const [directory, shortlist, detail] = await Promise.all([
+  client.GET('/teams/{teamId}/projects/{projectId}/proposals', { params: { path, query } }).catch(() => null),
+  client.GET('/teams/{teamId}/projects/{projectId}/proposals', { params: {
+    path, query: { view: 'shortlisted', limit: 100, ...(shortlistCursor ? { cursor: shortlistCursor } : {}) },
+  } }).catch(() => null),
+  proposalId ? client.GET('/proposals/{proposalId}', { params: {
+    path: { proposalId }, ...(revisionId ? { query: { revisionId } } : {}),
+  } }).catch(() => null) : null,
+]);
+if (detail?.response.status === 404 || (detail?.data && detail.data.projectId !== projectId)) return Astro.rewrite('/404');
+const saved = Astro.url.searchParams.get('saved') === '1';
+const budget = ballot.budget;
+---
+<Workspace title="Proposal priorities" {team} {teams}>
+  <WorkspaceHeading title="Proposal priorities" />
+  <div data-priority-workspace data-ballot={JSON.stringify(ballot)} data-revision={revision}
+    data-scope={JSON.stringify([team.id, projectId, budget.periodId])} data-saved={saved ? 'true' : undefined}>
+    <section class="panel panel-body" aria-label="Team budget">
+      <h2>Team budget</h2>
+      <p><strong>{budget.usable}</strong> credits available · {budget.allocated} allocated</p>
+      <p>{budget.freeCredits} free · {budget.paidCredits} paid · {budget.periodId} UTC</p>
+      {saved && <p role="status">Team ballot saved.</p>}
+      {failure && <p class="workspace-error" role="alert">{failure}</p>}
+      <p data-draft-status role="status" hidden></p>
+    </section>
+    <details class="panel panel-body" open>
+      <summary>Shortlisted proposals <span>({ballot.shortlistedCount})</span></summary>
+      {shortlist?.data?.items.length ? <ul class="priority-list">
+        {shortlist.data.items.map(({ proposal, directCredits }) => <li>
+          <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
+            <p>{proposal.summary}</p><p>{proposal.rank ? 'Rank ' + proposal.rank + ' · ' : ''}{proposal.totalCredits ?? 0} total credits</p></div>
+          <label><input type="checkbox" checked data-interest={proposal.id} data-original="true" /> Shortlisted</label>
+          <label>Credits <input type="number" min="0" max="100" step="1" value={directCredits} data-credits={proposal.id}
+            data-open={proposal.votingOpen ? 'true' : 'false'} /></label>
+        </li>)}
+      </ul> : <p>{shortlist?.data ? 'Shortlist proposals below to compare and allocate credits.' : 'Platfolio couldn’t load your shortlist.'}</p>}
+      {shortlist?.data?.nextCursor && <p><a href={link({ shortlistCursor: shortlist.data.nextCursor })}>Next shortlisted page</a></p>}
+      {Astro.url.searchParams.has('shortlistCursor') && <p><a href={link({ shortlistCursor: undefined })}>First shortlisted page</a></p>}
+      <form method="post" action={link({})} data-save-priority hidden>
+        <input type="hidden" name="revision" value={revision} />
+        <input type="hidden" name="idempotency" value={randomUUID()} />
+        <input type="hidden" name="ballot" />
+        <button class="button primary" type="submit">Save team ballot</button>
+      </form>
+    </details>
+    <section class="panel panel-body" aria-label={detail?.data?.title ?? 'Find proposals'}>
+      {detail?.data ? <>
+        <a href={link({ proposalId: undefined, revisionId: undefined })}>Back to proposal search</a>
+        <h2>{detail.data.title}</h2><Detail proposal={detail.data} />
+      </> : <>
+        <h2>Find proposals</h2>
+        <form method="get" class="priority-filters" action={base}>
+          <label>Search proposals <input type="search" name="q" maxlength="140" value={q} /></label>
+          <label>Topic <select name="topic"><option value="">Any</option>
+            {directory?.data?.topics.map(item => <option value={item.id} selected={topic === item.id}>{item.label}</option>)}
+          </select></label>
+          <label>State <select name="state"><option value="">Any</option>
+            {Object.entries(states).map(([value, label]) => <option value={value} selected={state === value}>{label}</option>)}
+          </select></label>
+          <label>Sort <select name="sort">
+            {Object.entries(sorts).map(([value, label]) => <option value={value} selected={sort === value}>{label}</option>)}
+          </select></label>
+          <label>Changed since <input type="date" name="changedSince" value={changedSince?.slice(0, 10)} /></label>
+          <label><input type="checkbox" name="votable" value="true" checked={votable} /> Open for voting</label>
+          <button class="button secondary" type="submit">Filter</button>
+        </form>
+        {directory?.data ? <>
+          <p>{directory.data.matchingCount} of {directory.data.projectCount} proposals</p>
+          <ul class="priority-list">
+            {directory.data.items.map(({ proposal, shortlisted, directCredits }) => <li>
+              <div><a href={link({ proposalId: proposal.id, revisionId: undefined })}>{proposal.title}</a>
+                <p>{proposal.summary}</p><p>{states[proposal.state]}{proposal.rank ? ' · Rank ' + proposal.rank : ''} · {proposal.totalCredits ?? 0} total credits</p></div>
+              <label><input type="checkbox" checked={shortlisted} data-interest={proposal.id} data-original={String(shortlisted)} /> Shortlisted</label>
+              <label>Credits <input type="number" min="0" max="100" step="1" value={directCredits} data-credits={proposal.id}
+                data-open={proposal.votingOpen ? 'true' : 'false'} /></label>
+            </li>)}
+          </ul>
+          {directory.data.nextCursor && <a class="button secondary" href={link({ cursor: directory.data.nextCursor })}>Next page</a>}
+        </> : <p role="status">Platfolio couldn’t load the proposals. <a href={link({ cursor: undefined })}>Restart the list</a></p>}
+      </>}
+    </section>
+  </div>
+</Workspace>
+<script>
+  import { mountPriorityBallot } from '../../../../../../features/proposals/priority-ballot.ts';
+  for (const view of document.querySelectorAll<HTMLElement>('[data-priority-workspace]')) mountPriorityBallot(view);
+</script>
+<style>
+  [data-priority-workspace] { display: grid; gap: 1rem; }
+  summary { cursor: pointer; font-weight: 700; }
+  .priority-list { list-style: none; padding: 0; }
+  .priority-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto 5.5rem; gap: .75rem; align-items: start; padding: .75rem 0; }
+  .priority-list p { margin: .25rem 0; }
+  .priority-list input[type='number'] { width: 100%; }
+  .priority-filters { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; }
+  .priority-filters input:not([type='checkbox']), .priority-filters select { display: block; max-width: 100%; }
+  @media (max-width: 640px) {
+    .priority-list li { grid-template-columns: 1fr 5.5rem; }
+    .priority-list li > div { grid-column: 1 / -1; }
+  }
+</style>

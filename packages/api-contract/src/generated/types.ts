@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/211a217d180418b4
+ * Input digest: sha256/9c48da46043f1302
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -1572,6 +1572,22 @@ export interface ProposalStatus {
   explanation?: string;
 }
 
+export interface PublicProposalEditionInput {
+  id: string;
+  expectedRevision: number;
+  title: string;
+  summary: string;
+  document: string;
+  changeNote: string;
+}
+
+export interface PublicProposalEditionReceipt {
+  id: string;
+  revision: number;
+  publishedAt: string;
+  changeNote: string;
+}
+
 export interface ReadinessCheck {
   /** Dependency identifier, stable across builds (`database`, `identity`). */
   name: string;
@@ -2617,6 +2633,11 @@ export interface ApiParameters {
     teamId: string;
     reportId: string;
   };
+  /** PUT /api/v1/teams/{teamId}/support/proposals/{proposalId}/editions */
+  publishSupportProposalEdition: {
+    teamId: string;
+    proposalId: string;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: {
     teamId: string;
@@ -2682,6 +2703,10 @@ export interface ApiParameters {
   };
   /** PUT /api/v1/support/proposals/{proposalId} */
   receiveSupportProposal: {
+    proposalId: string;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/editions */
+  receiveSupportProposalEdition: {
     proposalId: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
@@ -3052,6 +3077,8 @@ export interface ApiRequestBodies {
   publishMarketplaceRelease: MarketplaceReleasePublication;
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
   publishSupportProposal: SupportProposalApproval;
+  /** PUT /api/v1/teams/{teamId}/support/proposals/{proposalId}/editions */
+  publishSupportProposalEdition: PublicProposalEditionInput;
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: {
     action: 'preview' | 'publish' | 'withdraw';
@@ -3091,6 +3118,8 @@ export interface ApiRequestBodies {
   receiveProposalReviewStatus: ProposalStatus;
   /** PUT /api/v1/support/proposals/{proposalId} */
   receiveSupportProposal: SupportProposalText;
+  /** PUT /api/v1/support/proposals/{proposalId}/editions */
+  receiveSupportProposalEdition: PublicProposalEditionInput;
   /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */
   recordStagingRecoveryCheckpoint: MarketplaceRecoveryInput;
   /** POST /api/v1/marketplace/installations/{installationId}/enrollment */
@@ -4470,6 +4499,16 @@ export interface ApiResponses {
     '409': Error;
     '503': Error;
   };
+  /** PUT /api/v1/teams/{teamId}/support/proposals/{proposalId}/editions */
+  publishSupportProposalEdition: {
+    '200': PublicProposalEditionReceipt;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
+  };
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: {
     '200': {
@@ -4622,6 +4661,16 @@ export interface ApiResponses {
     '401': Error;
     '404': Error;
     '409': Error;
+  };
+  /** PUT /api/v1/support/proposals/{proposalId}/editions */
+  receiveSupportProposalEdition: {
+    '200': PublicProposalEditionReceipt;
+    '400': Error;
+    '401': Error;
+    '403': Error;
+    '404': Error;
+    '409': Error;
+    '503': Error;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
   reconcileMarketplaceOrder: {
@@ -5459,6 +5508,8 @@ export const ENDPOINTS = {
   publishSharedIdentityCapability: { method: 'put', path: '/api/v1/instances/{instanceId}/capability/identity' },
   /** PUT /api/v1/teams/{teamId}/support/reports/{reportId}/proposal */
   publishSupportProposal: { method: 'put', path: '/api/v1/teams/{teamId}/support/reports/{reportId}/proposal' },
+  /** PUT /api/v1/teams/{teamId}/support/proposals/{proposalId}/editions */
+  publishSupportProposalEdition: { method: 'put', path: '/api/v1/teams/{teamId}/support/proposals/{proposalId}/editions' },
   /** PUT /api/v1/teams/{teamId}/marketplace/development/contributor */
   putDevelopmentContributor: { method: 'put', path: '/api/v1/teams/{teamId}/marketplace/development/contributor' },
   /** PUT /api/v1/support/reports/{reportId}/credits */
@@ -5493,6 +5544,8 @@ export const ENDPOINTS = {
   receiveProposalReviewStatus: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/status' },
   /** PUT /api/v1/support/proposals/{proposalId} */
   receiveSupportProposal: { method: 'put', path: '/api/v1/support/proposals/{proposalId}' },
+  /** PUT /api/v1/support/proposals/{proposalId}/editions */
+  receiveSupportProposalEdition: { method: 'put', path: '/api/v1/support/proposals/{proposalId}/editions' },
   /** POST /api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile */
   reconcileMarketplaceOrder: { method: 'post', path: '/api/v1/teams/{teamId}/marketplace/orders/{orderId}/reconcile' },
   /** POST /api/v1/instances/{instanceId}/recovery-checkpoints/staging */

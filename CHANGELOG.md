@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Add the public and team proposal trackers and immutable reviewed proposal editions.
+- Add reviewed enrollment for a 100-credit monthly team ballot and persistent proposal shortlists.
+- Show buyer-scoped order history and receipt references from existing commerce records.
+
 - Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
 - Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.

@@ -669,6 +669,7 @@ export interface Store {
   getDevelopmentContributor(teamId: string, projectId: string): Promise<DevelopmentContributorProfile | undefined>;
   setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined): Promise<void>;
   listDevelopmentContributorCapacity(projectId: string, cycleStart: string): Promise<DevelopmentContributorCapacity[]>;
+  listMarketplaceBuyerOrders(teamId: string, limit: number, afterId?: string): Promise<MarketplaceOrderRecord[] | undefined>;
   getMarketplaceOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
   recordMarketplaceCheckoutSession(teamId: string, orderId: string, sessionRef: string): Promise<StoreResult<MarketplaceOrderRecord>>;
   /** Bind the provider scope to one existing order. The same order can recover after a lost response. */

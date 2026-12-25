@@ -34,6 +34,8 @@ import { initialTeamPresentation, lastOwnerRequired, pendingTeamInvitation, stal
   type TeamDirectoryEntry, type TeamInvitationWrite, type TeamMemberChangeProof, type TeamPresentation, type TeamProfileUpdate, type TeamSeed } from './team-directory.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
+import type { PublicProposalEdition, PublicProposalEditionInput } from './public-proposal-edition.ts';
+import { planTeamPriority, teamPriorityState, type TeamPriorityStore } from './team-priority.ts';
 import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
 import type { SupportCase, SupportGrant, SupportProposal, SupportReportRecord, SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
@@ -485,8 +487,17 @@ export class PostgresStore implements Store {
       WHERE id=$1 AND lease_id=$2`, [notice.id, notice.leaseId, retryAt ?? null, sentAt ?? null]);
   }
 
+  private async priorityProgramActive(client: Pool | PoolClient, projectId: string, cycleStart: string) {
+    const program = await client.query(
+      `SELECT 1 FROM ${this.q('priority_credit_programs')} WHERE project_id=$1 AND cutover_at <= $2`, [projectId, cycleStart]);
+    return Boolean(program.rowCount);
+  }
+
   private async proposalBallotBudget(client: Pool | PoolClient, projectId: string, actor: ProposalBallotActor,
     cycle: ReturnType<typeof developmentCycle>) {
+    if (await this.priorityProgramActive(client, projectId, cycle.cycleStart)) {
+      return { ballot: ballotValue(cycle, 0, 0) };
+    }
     const ballots = this.q('proposal_ballots');
     const keys = [projectId, actor.kind, actor.id, cycle.cycleStart];
     const prior = await client.query<Pick<ProposalBallotInput, 'revision' | 'allocations'>>(
@@ -528,6 +539,9 @@ export class PostgresStore implements Store {
         await client.query(`SELECT invoice_ref FROM ${this.q('development_periods')}
           WHERE team_id=$1 AND project_id=$2 AND cycle_start=$3 FOR UPDATE`, [actor.id, projectId, cycle.cycleStart]);
       }
+      if (await this.priorityProgramActive(client, projectId, cycle.cycleStart)) {
+        return err({ code: 'conflict', reason: 'Use the project’s Proposal priorities page to allocate team credits.' });
+      }
       const { ballot, period } = await this.proposalBallotBudget(client, projectId, actor, cycle);
       const result = checkProposalBallot(input, ballot, await this.proposalRanking(client, projectId, cycle.cycleStart));
       if (!result.ok || result.value.revision === ballot.revision) return result;
@@ -544,18 +558,89 @@ export class PostgresStore implements Store {
     return actor.kind === 'team' ? this.withMarketplaceBuyer(actor.id, write) : this.inTransaction(write);
   }
 
-  private async proposalRanking(client: Pool | PoolClient, projectId: string, cycleStart: string) {
+  private async teamPriorityAt(client: Pool | PoolClient, scope: Parameters<TeamPriorityStore['readTeamPriority']>[0]) {
+    const { projectId, teamId, personId, now } = scope;
+    const cycle = developmentCycle(new Date(now));
+    const { rows: [row] } = await client.query<{ revision: number | null; allocations: ProposalBallotInput['allocations'] | null; shortlist: string[] }>(`
+      SELECT b.revision, b.allocations, ARRAY(
+        SELECT proposal_id::text FROM ${this.q('team_priority_shortlists')} s
+        WHERE s.project_id=e.project_id AND s.team_id=e.team_id ORDER BY proposal_id
+      ) AS shortlist
+      FROM ${this.q('team_priority_enrollments')} e
+      JOIN ${this.q('priority_credit_programs')} p USING (project_id)
+      JOIN ${this.q('team_members')} m ON m.team_id=e.team_id AND m.person_id=$3 AND m.role='owner'
+      LEFT JOIN ${this.q('team_priority_periods')} b ON b.project_id=e.project_id
+        AND b.team_id=e.team_id AND b.cycle_start=$5
+      WHERE e.project_id=$1 AND e.team_id=$2 AND e.admitted_at <= $4 AND p.cutover_at <= $5
+    `, [projectId, teamId, personId, now, cycle.cycleStart]);
+    if (row) return teamPriorityState(projectId, cycle, row.revision ?? 0, row.allocations ?? [], row.shortlist);
+  }
+
+  readTeamPriority(scope: Parameters<TeamPriorityStore['readTeamPriority']>[0]) {
+    return this.teamPriorityAt(this.pool, scope);
+  }
+
+  async writeTeamPriority(scope: Parameters<TeamPriorityStore['writeTeamPriority']>[0],
+    write: Parameters<TeamPriorityStore['writeTeamPriority']>[1]): ReturnType<TeamPriorityStore['writeTeamPriority']> {
+    const { projectId, teamId, personId } = scope;
+    type Outcome = Awaited<ReturnType<TeamPriorityStore['writeTeamPriority']>>;
+    const result = await this.withMarketplaceBuyer<Outcome>(teamId, async client => {
+      await this.lockProposalProject(client, projectId);
+      await client.query(`SELECT role FROM ${this.q('team_members')} WHERE team_id=$1 AND person_id=$2 FOR SHARE`, [teamId, personId]);
+      const state = await this.teamPriorityAt(client, scope);
+      if (!state) return ok({ status: 404 });
+      const period = [projectId, teamId, state.ballot.budget.startsAt];
+      const coordinates = [...period, personId, write.key];
+      const requests = this.q('team_priority_ballot_requests');
+      const payload = { revision: write.revision, draft: write.draft };
+      const prior = await client.query<{ payload: unknown; result: typeof state.ballot }>(
+        `SELECT payload,result FROM ${requests} WHERE project_id=$1 AND team_id=$2 AND cycle_start=$3 AND person_id=$4 AND request_key=$5`, coordinates);
+      if (prior.rows[0]) return ok(isDeepStrictEqual(prior.rows[0].payload, payload)
+        ? prior.rows[0].result : { status: 409, reason: 'That idempotency key was already used for a different ballot.' });
+
+      const next = planTeamPriority(state, write, await this.proposalRanking(client, projectId, state.ballot.budget.startsAt, 'team'), teamId);
+      if ('status' in next) return ok(next);
+      const table = this.q('team_priority_periods');
+      await client.query(`INSERT INTO ${table} (project_id,team_id,cycle_start,cast_by,revision,allocations)
+        VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT (project_id,team_id,cycle_start)
+        DO UPDATE SET cast_by=EXCLUDED.cast_by, revision=EXCLUDED.revision, allocations=EXCLUDED.allocations`,
+      [...period, personId, next.ballot.budget.revision, JSON.stringify(next.ballot.allocations)]);
+      if (!isDeepStrictEqual(state.shortlisted, next.shortlisted)) {
+        const shortlist = this.q('team_priority_shortlists');
+        await client.query(`DELETE FROM ${shortlist} WHERE project_id=$1 AND team_id=$2 AND NOT (proposal_id = ANY($3::uuid[]))`,
+          [projectId, teamId, next.shortlisted]);
+        await client.query(`INSERT INTO ${shortlist} (project_id,team_id,proposal_id)
+          SELECT $1,$2,id FROM unnest($3::uuid[]) AS id ON CONFLICT DO NOTHING`, [projectId, teamId, next.shortlisted]);
+      }
+      await client.query(`INSERT INTO ${requests} (project_id,team_id,cycle_start,person_id,request_key,payload,result)
+        VALUES ($1,$2,$3,$4,$5,$6,$7)`, [...coordinates, payload, next.ballot]);
+      return ok(next.ballot);
+    });
+    return result.ok ? result.value : { status: 404 };
+  }
+
+  private async proposalRanking(client: Pool | PoolClient, projectId: string, cycleStart: string,
+    actorKind?: ProposalBallotActor['kind']) {
     const result = await client.query<{ proposal_record: SupportProposal; credits: string; supporters: string; feedback: string; status: ProposalStatus | null; milestone: ProposalMilestone | null }>(`
       WITH votes AS (
         SELECT item ->> 'proposalId' AS id, (item ->> 'credits')::bigint AS credits, b.actor_kind, b.actor_id, false AS from_feedback
         FROM ${this.q('proposal_ballots')} b
         LEFT JOIN ${this.q('development_periods')} p USING (scope, invoice_ref)
         CROSS JOIN LATERAL jsonb_array_elements(b.allocations) item
-        WHERE b.project_id=$1 AND b.cycle_start=$2 AND (b.actor_kind='person' OR p.payment='paid')
+        WHERE b.project_id=$1 AND b.cycle_start=$2 AND ($3::text IS NULL OR b.actor_kind=$3)
+          AND (b.actor_kind='person' OR p.payment='paid')
+          AND NOT EXISTS (SELECT 1 FROM ${this.q('priority_credit_programs')} program WHERE program.project_id=$1 AND program.cutover_at <= $2)
         UNION ALL
         SELECT c.proposal_id::text, c.credits, c.actor_kind, c.actor_id, true
         FROM ${this.q('support_credits')} c LEFT JOIN ${this.q('development_periods')} p USING (scope, invoice_ref)
-        WHERE c.project_id=$1 AND c.cycle_start=$2 AND c.proposal_id IS NOT NULL AND (c.actor_kind='person' OR p.payment='paid')
+        WHERE c.project_id=$1 AND c.cycle_start=$2 AND c.proposal_id IS NOT NULL AND ($3::text IS NULL OR c.actor_kind=$3)
+          AND (c.actor_kind='person' OR p.payment='paid')
+          AND NOT EXISTS (SELECT 1 FROM ${this.q('priority_credit_programs')} program WHERE program.project_id=$1 AND program.cutover_at <= $2)
+        UNION ALL
+        SELECT item ->> 'proposalId', (item ->> 'credits')::bigint, 'team', b.team_id, false
+        FROM ${this.q('team_priority_periods')} b
+        CROSS JOIN LATERAL jsonb_array_elements(b.allocations) item
+        WHERE b.project_id=$1 AND b.cycle_start=$2 AND ($3::text IS NULL OR $3='team')
       ), totals AS (
         SELECT id, sum(credits) AS credits, sum(credits) FILTER (WHERE from_feedback) AS feedback,
           count(DISTINCT (actor_kind,actor_id)) AS supporters FROM votes GROUP BY id
@@ -566,7 +651,7 @@ export class PostgresStore implements Store {
       FROM ${this.q('support_proposals')} p
       LEFT JOIN totals t ON t.id = p.id::text
       LEFT JOIN ${this.q('proposal_status')} s ON s.project_id = p.project_id AND s.proposal_id = p.id
-      WHERE p.project_id=$1`, [projectId, cycleStart]);
+      WHERE p.project_id=$1`, [projectId, cycleStart, actorKind ?? null]);
     const rows: RankedProposal[] = result.rows.map(row => ({ ...row.proposal_record, credits: Number(row.credits),
       supporters: Number(row.supporters), ...(Number(row.feedback) ? { feedbackCredits: Number(row.feedback) } : {}),
       ...(row.milestone ? { milestone: row.milestone } : {}), ...(row.status ? { reviewStatus: row.status } : {}) }));
@@ -575,6 +660,10 @@ export class PostgresStore implements Store {
 
   listProposalRanking(projectId: string, cycleStart: string) {
     return this.proposalRanking(this.pool, projectId, cycleStart);
+  }
+
+  listTeamProposalRanking(projectId: string, cycleStart: string) {
+    return this.proposalRanking(this.pool, projectId, cycleStart, 'team');
   }
 
   async projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>> {
@@ -714,6 +803,45 @@ export class PostgresStore implements Store {
     const result = await this.pool.query<{ proposal_record: SupportProposal }>(
       `SELECT proposal_record FROM ${table} WHERE project_id = $1 AND id = $2`, [projectId, proposal.id]);
     return result.rows[0]!.proposal_record;
+  }
+
+  async listLatestPublicProposalEditions(projectId: string) {
+    const { rows } = await this.pool.query<{ proposalId: string; edition: PublicProposalEdition }>(
+      `SELECT DISTINCT ON (proposal_id) proposal_id AS "proposalId", content AS edition
+        FROM ${this.q('public_proposal_editions')} WHERE project_id=$1 ORDER BY proposal_id, revision DESC`, [projectId]);
+    return rows;
+  }
+
+  async listPublicProposalEditions(projectId: string, proposalId: string) {
+    const { rows } = await this.pool.query<{ content: PublicProposalEdition }>(
+      `SELECT content FROM ${this.q('public_proposal_editions')} WHERE project_id=$1 AND proposal_id=$2 ORDER BY revision DESC`,
+      [projectId, proposalId]);
+    return rows.map(row => row.content);
+  }
+
+  async publishPublicProposalEdition(projectId: string, proposalId: string, input: PublicProposalEditionInput, at: string) {
+    const result = await this.inTransaction<PublicProposalEdition | 'missing' | 'conflict'>(async client => {
+      await this.lockProposalProject(client, projectId);
+      const keys = [projectId, proposalId];
+      const parent = await client.query(`SELECT 1 FROM ${this.q('support_proposals')} WHERE project_id=$1 AND id=$2`, keys);
+      if (!parent.rowCount) return ok('missing');
+      const { expectedRevision, ...text } = input;
+      const table = this.q('public_proposal_editions');
+      const { rows: [replay] } = await client.query<{ content: PublicProposalEdition }>(
+        `SELECT content FROM ${table} WHERE project_id=$1 AND proposal_id=$2 AND id=$3`, [...keys, input.id]);
+      if (replay) {
+        const { revision, publishedAt: _publishedAt, ...previous } = replay.content;
+        return ok(revision === expectedRevision + 1 && isDeepStrictEqual(previous, text) ? replay.content : 'conflict');
+      }
+      const latest = await client.query<{ revision: number }>(
+        `SELECT revision FROM ${table} WHERE project_id=$1 AND proposal_id=$2 ORDER BY revision DESC LIMIT 1`, keys);
+      if ((latest.rows[0]?.revision ?? 0) !== expectedRevision) return ok('conflict');
+      const content = { ...text, revision: expectedRevision + 1, publishedAt: at };
+      await client.query(`INSERT INTO ${table} (project_id,proposal_id,id,revision,published_at,content)
+        VALUES ($1,$2,$3,$4,$5,$6)`, [...keys, input.id, content.revision, at, content]);
+      return ok(content);
+    });
+    return result.ok ? result.value : 'missing' as const;
   }
 
   async listSupportProposals(projectId: string) {
@@ -1322,6 +1450,18 @@ export class PostgresStore implements Store {
   private marketplaceOrderRecord(row: { record: unknown; session_ref?: string; payment_ref?: string; provider_scope?: string }): MarketplaceOrderRecord {
     return { order: MarketplaceOrderSchema.parse(row.record), ...(row.session_ref ? { sessionRef: String(row.session_ref) } : {}),
       ...(row.payment_ref ? { paymentRef: String(row.payment_ref) } : {}), ...(row.provider_scope ? { providerScope: String(row.provider_scope) } : {}) };
+  }
+
+  async listMarketplaceBuyerOrders(teamId: string, limit: number, afterId?: string) {
+    const table = this.q('marketplace_orders');
+    const after = afterId ? await this.readMarketplaceOrder(this.pool, teamId, afterId) : undefined;
+    if (afterId && !after) return;
+    const { rows } = await this.pool.query(`
+      SELECT record, session_ref, payment_ref, provider_scope FROM ${table}
+      WHERE buyer_team_id=$1 AND ($2::text IS NULL OR (record ->> 'createdAt', id) < ($2,$3::uuid))
+      ORDER BY record ->> 'createdAt' DESC, id DESC LIMIT $4`,
+    [teamId, after?.order.createdAt ?? null, after?.order.id ?? null, limit]);
+    return rows.map(row => this.marketplaceOrderRecord(row));
   }
 
   getMarketplaceOrder(teamId: string, orderId: string) { return this.readMarketplaceOrder(this.pool, teamId, orderId); }

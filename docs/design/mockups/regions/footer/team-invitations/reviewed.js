@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["footer/team-invitations"] = {
+  "dashboard-teams-fractalsynapse-members-invitations-b9dd2fd2": {"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,1014,360,56,"regions/footer/all/workspace-deployments/compact-light.webp"]],"compact-dark":[[0,1014,360,56,"regions/footer/team-invitations/dashboard-teams-fractalsynapse-members-invitations-b9dd2fd2/compact-dark.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]]},
+  "dashboard-teams-product-engineering-members-invitations-8208c6d7": {"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]],"compact-dark":[[0,1014,360,56,"regions/footer/all/workspace-deployments/compact-dark.webp"]],"compact-light":[[0,1014,360,56,"regions/footer/all/workspace-deployments/compact-light.webp"]]}
+};

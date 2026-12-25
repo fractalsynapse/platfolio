@@ -1,4 +1,6 @@
 export * from './infra.ts';
+export { reviewedProposalSections, type PublicProposalEditionStore } from './public-proposal-edition.ts';
+export { teamPriorityETag, type TeamPriorityStore } from './team-priority.ts';
 export { nextNotificationDigest } from './notification-schedule.ts';
 export { notificationDueAt, notificationEmailId, type NotificationMailLease, type NotificationRecipientDirectory } from './notification-delivery.ts';
 export { notificationKinds, notificationRequest, notificationRevision,

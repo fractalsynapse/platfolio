@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["page/contributors"] = {
+  "contributors-5725bafd": {"compact-light":[[0,59,360,1815,"regions/page/contributors/contributors-5725bafd/compact-light.avif"]],"desktop-light":[[0,59,1440,1241,"regions/page/contributors/contributors-5725bafd/desktop-light.avif"]],"compact-dark":[[0,59,360,1815,"regions/page/contributors/contributors-5725bafd/compact-dark.avif"]],"desktop-dark":[[0,59,1440,1241,"regions/page/contributors/contributors-5725bafd/desktop-dark.avif"]]},
+  "contributors-team-credits-draft-cf3782fc": {"desktop-dark":[[0,57,1440,791,"regions/page/contributors/contributors-team-credits-draft-cf3782fc/desktop-dark.avif"]],"compact-dark":[[0,57,360,849,"regions/page/contributors/contributors-team-credits-draft-cf3782fc/compact-dark.avif"]],"desktop-light":[[0,57,1440,791,"regions/page/contributors/contributors-team-credits-draft-cf3782fc/desktop-light.avif"]],"compact-light":[[0,57,360,849,"regions/page/contributors/contributors-team-credits-draft-cf3782fc/compact-light.avif"]]}
+};

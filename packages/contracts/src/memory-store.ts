@@ -20,6 +20,7 @@ import type { PublicationDraftRecord } from './spoke-publication-draft.ts';
 import type { MarketplaceReauthorizationRequest, MarketplaceReauthorizationRedemption } from './marketplace-reauthorization.ts';
 import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalNotice, SupportContact } from './proposal-delivery.ts';
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
+import type { PublicProposalEdition, PublicProposalEditionInput } from './public-proposal-edition.ts';
 import { supportInputId, type SupportCase, type SupportGrant, type SupportProposal, type SupportReportRecord, type SupportWork } from './support.ts';
 import { developmentCycle, DevelopmentAllocationSchema, DevelopmentContributorProfileSchema, DevelopmentPeriodSchema, DevelopmentPriceSchema, DevelopmentSubscriptionSchema,
   type DevelopmentAllocation, type DevelopmentContributorProfile, type DevelopmentPeriod, type DevelopmentPrice, type DevelopmentSubscription } from './development-subscription.ts';
@@ -648,7 +649,7 @@ export class MemoryStore implements Store {
     return copy(result);
   }
 
-  private proposalRanking(projectId: string, cycleStart: string): RankedProposal[] {
+  private proposalRanking(projectId: string, cycleStart: string, actorKind?: ProposalBallotActor['kind']): RankedProposal[] {
     const totals = new Map<string, { credits: number; feedbackCredits: number; supporters: Set<string> }>();
     const add = (id: string, actor: string, amount: number, feedback: boolean) => {
       const total = totals.get(id) ?? { credits: 0, feedbackCredits: 0, supporters: new Set<string>() };
@@ -658,14 +659,14 @@ export class MemoryStore implements Store {
       totals.set(id, total);
     };
     for (const { projectId: project, actor, input } of this.proposalBallots.values()) {
-      if (project !== projectId || input.cycleStart !== cycleStart) continue;
+      if (project !== projectId || input.cycleStart !== cycleStart || (actorKind && actor.kind !== actorKind)) continue;
       if (actor.kind === 'team' && this.developmentPeriods.get(JSON.stringify([actor.id, projectId, cycleStart]))?.payment !== 'paid') continue;
       for (const row of input.allocations) {
         add(row.proposalId, actor.kind + ':' + actor.id, row.credits, false);
       }
     }
     for (const [key, credit] of this.feedbackCredits) {
-      if (JSON.parse(key)[0] !== projectId || !credit.proposalId || credit.cycleStart !== cycleStart) continue;
+      if (JSON.parse(key)[0] !== projectId || !credit.proposalId || credit.cycleStart !== cycleStart || (actorKind && credit.actorKind !== actorKind)) continue;
       if (credit.actorKind === 'team' && this.developmentPeriods.get(JSON.stringify([credit.actorId, projectId, cycleStart]))?.payment !== 'paid') continue;
       add(credit.proposalId, credit.actorKind + ':' + credit.actorId, credit.credits, true);
     }
@@ -680,8 +681,16 @@ export class MemoryStore implements Store {
     }));
   }
 
+  async readTeamPriority() { return undefined; }
+
+  async writeTeamPriority() { return { status: 404 as const }; }
+
   async listProposalRanking(projectId: string, cycleStart: string) {
     return copy(this.proposalRanking(projectId, cycleStart));
+  }
+
+  async listTeamProposalRanking(projectId: string, cycleStart: string) {
+    return copy(this.proposalRanking(projectId, cycleStart, 'team'));
   }
 
   async projectProposalStatus(projectId: string, proposalId: string, status: ProposalStatus): Promise<StoreResult<ProposalStatus>> {
@@ -794,6 +803,36 @@ export class MemoryStore implements Store {
     if (current) return copy(current);
     byId.set(proposal.id, copy(proposal));
     return copy(proposal);
+  }
+
+  private readonly proposalEditions = new Map<string, PublicProposalEdition[]>();
+
+  async listLatestPublicProposalEditions(projectId: string) {
+    const editions = Array.from(this.supportProposals.get(projectId)?.keys() ?? []).flatMap(proposalId => {
+      const edition = this.proposalEditions.get(JSON.stringify([projectId, proposalId]))?.[0];
+      return edition ? [{ proposalId, edition }] : [];
+    });
+    return copy(editions);
+  }
+
+  async listPublicProposalEditions(projectId: string, proposalId: string) {
+    return copy(this.proposalEditions.get(JSON.stringify([projectId, proposalId])) ?? []);
+  }
+
+  async publishPublicProposalEdition(projectId: string, proposalId: string, input: PublicProposalEditionInput, at: string) {
+    if (!this.supportProposals.get(projectId)?.has(proposalId)) return 'missing' as const;
+    const key = JSON.stringify([projectId, proposalId]);
+    const editions = this.proposalEditions.get(key) ?? [];
+    const { expectedRevision, ...text } = input;
+    const replay = editions.find(row => row.id === input.id);
+    if (replay) {
+      const { revision, publishedAt: _publishedAt, ...previous } = replay;
+      return revision === expectedRevision + 1 && isDeepStrictEqual(previous, text) ? copy(replay) : 'conflict' as const;
+    }
+    if ((editions[0]?.revision ?? 0) !== expectedRevision) return 'conflict' as const;
+    const edition = { ...text, revision: expectedRevision + 1, publishedAt: at };
+    this.proposalEditions.set(key, [edition, ...editions]);
+    return copy(edition);
   }
 
   async listSupportProposals(projectId: string) {
@@ -1440,6 +1479,14 @@ export class MemoryStore implements Store {
   private marketplaceOrderFor(teamId: string, orderId: string) {
     const record = this.marketplaceOrders.get(orderId.toLowerCase());
     return !this.closed && record?.order.buyerTeamId === teamId ? record : undefined;
+  }
+
+  async listMarketplaceBuyerOrders(teamId: string, limit: number, afterId?: string) {
+    const rows = Array.from(this.marketplaceOrders.values()).filter(({ order }) => order.buyerTeamId === teamId)
+      .sort((a, b) => b.order.createdAt.localeCompare(a.order.createdAt) || b.order.id.localeCompare(a.order.id));
+    const start = afterId ? rows.findIndex(row => row.order.id === afterId) + 1 : 0;
+    if (afterId && start === 0) return;
+    return copy(rows.slice(start, start + limit));
   }
 
   async getMarketplaceOrder(teamId: string, orderId: string) {

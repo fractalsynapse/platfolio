@@ -1,3 +1,6 @@
+import { bindCommerceOrderReads } from './commerce-orders.ts';
+import { bindTeamPriority } from './team-priority.ts';
+import { publicProposalReaders } from './public-proposals.ts';
 import { isPlatformCatalogOperation, loadStagingPlatform, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
@@ -711,7 +714,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = hostsApps ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
-      Object.assign(publicOperations, integrations?.publicOperations);
+      const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
+      const proposals = publicProposalReaders(context.store, proposalProject);
+      const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read);
+      Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {
         publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();
         publicOperations.readMarketplaceCatalog = async ({ path, query }) => {
@@ -749,7 +755,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, ...teamPriority.reads, ...bindCommerceOrderReads(contract, context), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
@@ -791,6 +797,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
       if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
+      mountRoutes([teamPriority.write], 262_144);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);

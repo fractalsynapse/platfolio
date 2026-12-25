@@ -1,0 +1,37 @@
+---
+import Public from '../../layouts/Public.astro';
+import Editions from '../../features/proposals/Editions.astro';
+import Detail from '../../features/proposals/Detail.astro';
+import { trackerHref, trackerQuery } from '../../features/proposals/tracker.ts';
+import { productClient } from '../../server/product.ts';
+
+if (Astro.locals.gateway.role !== 'hub' || !Astro.params.proposalId) return Astro.rewrite('/404');
+const revisionId = Astro.url.searchParams.get('revisionId');
+const result = await productClient(Astro.request).GET('/proposals/{proposalId}', { params: {
+  path: { proposalId: Astro.params.proposalId }, ...(revisionId ? { query: { revisionId } } : {}),
+} }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+const proposal = result?.data;
+const cursor = Astro.url.searchParams.get('editionCursor') ?? undefined;
+const revisions = proposal ? await productClient(Astro.request).GET('/proposals/{proposalId}/revisions', { params: {
+  path: { proposalId: proposal.id }, query: cursor ? { cursor } : {},
+} }).catch(() => null) : null;
+const updateLink = (values: Record<string, string | undefined>) => {
+  const url = new URL(Astro.url);
+  for (const [key, value] of Object.entries(values)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  return url.pathname + url.search;
+};
+if (!proposal) Astro.response.status = result?.response.status === 400 ? 400 : 503;
+---
+<Public title={proposal?.title ?? 'Proposal'}>
+  <div class="wrap section-band">
+    <a href={trackerHref('/proposals', trackerQuery(Astro.url.searchParams))}>Back to proposals</a>
+    <h1 class="public-title">{proposal?.title ?? 'Proposal'}</h1>
+    {proposal ? <Detail {proposal} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
+    {proposal && revisions?.data && <Editions page={revisions.data} active={proposal.edition?.id}
+      editionHref={(id) => updateLink({ revisionId: id })} nextHref={(next) => updateLink({ editionCursor: next })} />}
+  </div>
+</Public>

@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.49
+version: 0.1.50
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -190,6 +190,10 @@ bindings:
     - inviteAppUser
     - planAppAccessChange
     - planCoverageRenewal
+  teamPriorityCredits: Public proposal tools expose aggregate direct and feedback-derived credits and
+    distinct supporting teams. Team balances, report allocations, refund reasons and billing evidence
+    remain scoped. Browser owners authorize spending and subscription changes. Private support tools
+    read assigned priority and deliver permitted responses through the spoke.
   agentConfiguration: The spoke configures support workers with persona, goals, measures, constraints and an
     allowlisted tool set. Configuration reuses the audited runner and grant model. It adds no implicit
     tooling or access.
@@ -2120,7 +2124,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: marketplace-listing
   platfolio_list_proposals:
-    description: Search public proposals with priority, newest, and supporter ordering
+    description: Read public proposals, optionally scoped to the active or delivered tracker view
     audience: product
     operationId: listProposals
     installation: hub
@@ -2133,13 +2137,17 @@ tools:
         cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
         limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
         projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        delivery: { $ref: openapi.yaml#/components/schemas/ProposalDeliveryGroup }
         state:
           type: string
           enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
         q: { type: string, minLength: 1, maxLength: 140 }
         sort: { $ref: openapi.yaml#/components/schemas/ProposalSort }
+        topic: { $ref: openapi.yaml#/components/schemas/Id }
+        changedSince: { $ref: openapi.yaml#/components/schemas/Timestamp }
+        votable: { type: boolean }
     argumentBindings:
-      { cursor: query:cursor, limit: query:limit, projectId: query:projectId, state: query:state, q: query:q, sort: query:sort }
+      { cursor: query:cursor, limit: query:limit, projectId: query:projectId, delivery: query:delivery, state: query:state, q: query:q, sort: query:sort, topic: query:topic, changedSince: query:changedSince, votable: query:votable }
     outputSchema:
       oneOf:
         - type: object
@@ -2156,7 +2164,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: proposals
   platfolio_get_proposal:
-    description: Read the reviewed public proposal document, progress, and published delivery
+    description: Read the reviewed proposal, aggregate team support and verified public progress
     audience: product
     operationId: getProposal
     installation: hub
@@ -2168,7 +2176,8 @@ tools:
       required: [ proposalId ]
       properties:
         proposalId: { $ref: openapi.yaml#/components/schemas/Id }
-    argumentBindings: { proposalId: path:proposalId }
+        revisionId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { proposalId: path:proposalId, revisionId: query:revisionId }
     outputSchema:
       oneOf:
         - type: object
@@ -2177,6 +2186,37 @@ tools:
           properties:
             ok: { const: true }
             result: { $ref: openapi.yaml#/components/schemas/Proposal }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: proposal
+  platfolio_list_proposal_revisions:
+    description: Read paginated publisher-approved proposal editions and their public change notes
+    audience: product
+    operationId: listProposalRevisions
+    installation: hub
+    policy: { scope: public, actor: public, capability: proposals:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ proposalId ]
+      properties:
+        proposalId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { proposalId: path:proposalId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/PublicProposalEditionPage }
         - type: object
           additionalProperties: false
           required: [ ok, problem ]
@@ -3464,7 +3504,7 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
   platfolio_support_read_intake:
-    description: Read minimized inputs already assigned to this configured worker
+    description: Read assigned minimized inputs in the spoke’s priority order
     audience: support_worker
     operationId: readSupportIntake
     installation: spoke
@@ -3540,7 +3580,7 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
   platfolio_support_send_clarification:
-    description: Send a permitted clarification message as the support worker
+    description: Send a permitted clarification or an approved answer on an assigned report
     audience: support_worker
     operationId: sendSupportAgentMessage
     installation: spoke
@@ -3550,8 +3590,7 @@ tools:
       capability: worker:write
       effect: record
       feature: support_agent
-      confirmation: Requires the publisher’s opt-in communication policy for an assigned reporter thread. Cannot
-        publish to the hub or GitHub.
+      confirmation: Requires the publisher’s opt-in communication policy for an assigned reporter thread. The spoke verifies substantive delivery and settles an eligible reservation.
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
       type: object
@@ -3562,7 +3601,7 @@ tools:
         projectId: { $ref: openapi.yaml#/components/schemas/Id }
         reportId: { $ref: openapi.yaml#/components/schemas/Id }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/MessageWrite }
+        input: { $ref: openapi.yaml#/components/schemas/SupportWorkerMessage }
     argumentBindings:
       {
         teamId: path:teamId,

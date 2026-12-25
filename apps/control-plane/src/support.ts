@@ -3,7 +3,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportMaintainerReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { SupportCase, SupportGrant, SupportReportRecord, SupportWork } from '@platfolio/contracts';
-import { publicMilestone, supportInputId } from '@platfolio/contracts';
+import { publicMilestone, reviewedProposalSections, supportInputId } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
@@ -376,6 +376,42 @@ export function supportFeedback(
         history: [...prior.history, { id: randomUUID(), by: 'maintainer', at: published.publishedAt, status: 'proposed' }] };
       return await context.store.saveSupportReport(next, prior.revision) ? privateResponse('publishSupportProposal', reportView(next)) : conflict();
     }, true),
+    owner('PUT', '/api/v1/teams/{teamId}/support/proposals/{proposalId}/editions', 'publishSupportProposalEdition', 'support.manage',
+      async ({ context, teamId }, request, params) => {
+        if (!await isMaintainer(context, teamId)) return missing();
+        const operation = 'publishSupportProposalEdition';
+        const proposalId = params.proposalId;
+        const draft = body(operation, request);
+        if (!proposalId || !reportPattern.test(proposalId) || !draft || !reviewedProposalSections(draft.document)) {
+          return badRequest('Review the proposal document and include Problem, Proposed outcome, and Acceptance criteria.');
+        }
+        const response = await toHub(proposalsPath + '/' + proposalId.toLowerCase() + '/editions', 'PUT', draft);
+        if (response?.status === 409) return conflict();
+        if (response?.status === 404) return missing();
+        const receipt = response?.ok ? await response.json().catch(() => undefined) : undefined;
+        if (!validateResponse(spec(), operation, 200, receipt).ok) return unavailable();
+        const confirmed = receipt as SuccessOf<typeof operation>;
+        if (confirmed.id !== draft.id.toLowerCase() || confirmed.revision !== draft.expectedRevision + 1 ||
+            confirmed.changeNote !== draft.changeNote.trim()) return unavailable();
+        return privateResponse(operation, confirmed);
+      }, true),
+    plain('PUT', proposalsPath + '/{proposalId}/editions', 'receiveSupportProposalEdition', async (request, params, context) => {
+      if (!intake) return missing();
+      if (!matchesPublisher(request)) return unauthorized('publisher-credential');
+      const operation = 'receiveSupportProposalEdition';
+      const draft = body(operation, request);
+      const proposalId = params.proposalId;
+      if (!proposalId || !reportPattern.test(proposalId) || !draft?.title.trim() || !draft.summary.trim() ||
+          !draft.changeNote.trim() || !reviewedProposalSections(draft.document)) return badRequest('Supply the exact reviewed public edition.');
+      const edition = await context.store.publishPublicProposalEdition(config!.id, proposalId.toLowerCase(), {
+        ...draft, id: draft.id.toLowerCase(), title: draft.title.trim(), summary: draft.summary.trim(),
+        document: draft.document.trim(), changeNote: draft.changeNote.trim(),
+      }, timestamp());
+      if (edition === 'missing') return missing();
+      if (edition === 'conflict') return conflict();
+      const { id, revision, publishedAt, changeNote } = edition;
+      return privateResponse(operation, { id, revision, publishedAt, changeNote });
+    }),
     plain('GET', proposalsPath, 'listSupportProposals', async (_request, _params, context) =>
       intake ? privateResponse('listSupportProposals', await context.store.listSupportProposals(config!.id)) : missing()),
     plain('PUT', proposalsPath + '/{proposalId}', 'receiveSupportProposal', async (request, params, context) => {

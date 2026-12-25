@@ -16,6 +16,7 @@ const { slug, name, owner, backups, path, menu } = Astro.props;
 const base = '/dashboard/teams/' + encodeURIComponent(slug);
 const pathname = path ?? Astro.url.pathname;
 const gateway = Astro.locals.gateway;
+const project = Astro.params.projectId ?? 'platfolio';
 function destination(name: string, suffix: string, icon: LineIconName, group = 'Workspace') {
   const href = base + suffix;
   const match = pathname === href || (suffix ? pathname.startsWith(href + '/') : pathname.startsWith(base + '/spokes/'));
@@ -26,6 +27,9 @@ const destinations = [
   ...(gateway.has('app-hosting') ? [destination('Apps', '/apps', 'apps'), destination('Deployments', '/deployments', 'activity')] : []),
   ...(gateway.has('marketplace-spoke') || gateway.runtimeIntegrations ? [destination('Marketplace', '/marketplace', 'marketplace')] : []),
   destination('Publishing', '/publishing', 'publish'),
+  ...(gateway.role === 'hub' ? [destination('Proposals', '/projects/' + encodeURIComponent(project) + '/proposals', 'activity', 'Team'),
+    ...(owner && pathname.endsWith('/priorities') ? [destination('Proposal priorities', '/projects/' + encodeURIComponent(project) + '/priorities', 'activity', 'Team')] : []),
+  ] : []),
   destination('Members', '/members', 'person', 'Team'),
   destination('Activity', '/activity', 'activity', 'Team'),
   ...(backups ? [destination('Backups', '/backups', 'backup', 'Team')] : []),
