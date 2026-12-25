@@ -175,6 +175,7 @@ for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the
         body: JSON.stringify({ releaseId }) });
     };
     assert.equal((await acquire(sibling.proof)).status, 404);
+    let paidReceiptId: string | undefined;
     if (paid) {
       const quotePath = '/api/v2/teams/' + teamId + '/offers/' + approval.offerId + '/quote';
       const quoted = await fetch(local + quotePath, { headers: auth('preview-owner') });
@@ -208,11 +209,20 @@ for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the
       const scoped = await store.beginMarketplaceCheckoutWithSeller(teamId, input, ownerId, 'fixture:hub', undefined, approval);
       assert.ok(scoped.ok && scoped.value.state === 'order');
       assert.equal(scoped.value.order.payment, 'awaiting-payment');
-      return;
+      const { id: orderId } = scoped.value.order;
+      const sessionRef = 'session-' + orderId;
+      assert.ok((await store.recordMarketplaceCheckoutSession(teamId, orderId, sessionRef)).ok);
+      assert.ok((await store.recordMarketplacePayment(teamId, orderId, { orderId, sessionRef, status: 'paid',
+        amountMinor: approval.amountMinor, currency: 'USD', paidAt: new Date().toISOString(), paymentRef: 'payment-' + orderId })).ok);
+      const settled = await store.fulfillMarketplaceOrder(teamId, orderId);
+      assert.ok(settled.ok && settled.value.fulfillment.state === 'fulfilled');
+      paidReceiptId = settled.value.fulfillment.receipt?.id;
+      assert.ok(paidReceiptId);
     }
     const acquired = await acquire(allowed.proof);
     assert.equal(acquired.status, 200);
     const receipt = await acquired.json() as components['schemas']['Receipt'];
+    if (paid) assert.equal(receipt.id, paidReceiptId);
     assert.equal(receipt.pin.digest, 'sha256:' + marketplacePlatformDescriptorDigest(descriptor));
     assert.deepEqual(await (await acquire(allowed.proof)).json(), receipt);
     assert.equal(await store.findMarketplaceAcquisition(sibling.spokeId, sibling.credentialDigest, receipt.id), undefined);
