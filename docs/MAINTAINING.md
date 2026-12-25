@@ -519,6 +519,16 @@ and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Local Compose
 selects `PLATFOLIO_DEPLOY_PROFILE=hub` by default for marketplace development.
 Set it to `spoke` when exercising spoke capabilities or the optional support worker.
 
+For hosted staging acceptance, use the `support-sha-<commit>` image and digest
+from the Integration job's published image summary. Add the worker only to the
+approved publisher spoke as `support-worker-<environment>`, with a private
+address and a `/healthz` health check. Supply the spoke database and support
+project settings, a repository-scoped GitHub App, and the matching private
+worker connection key on the API. Use the Support Agent page to authorize
+the maintainer account after explicitly enabling redacted-text processing.
+The staging pilot's Stripe clock selects the team's funding period. Report
+timestamps, the approval deadline, and response evidence use UTC wall time.
+
 ## Hosted verification costs
 
 Run routine verification with local Compose and the CI test services. Use the named

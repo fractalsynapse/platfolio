@@ -17,10 +17,16 @@ const reportIdPattern = /^[a-f\d]{8}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{4}-[a-f\d]{12
 const bearer = (request: Request) => /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('Authorization') ?? '')?.[1];
 
 export function bindSupportPriority(contract: ProductContract, context: KernelContext, config: SupportConfig | undefined,
-  now = () => new Date(), requestProvider: typeof fetch = fetch) {
+  now = () => new Date(), requestProvider: typeof fetch = fetch,
+  sandboxClock?: { teamId: string; read(): Promise<Date | undefined> }) {
   const { store } = context;
   const api = contract.api;
   const operation = (name: string) => contract.operations.get(name)!;
+
+  async function creditClock() {
+    const time = await sandboxClock?.read();
+    if (time && sandboxClock) return { teamId: sandboxClock.teamId, at: time.toISOString() };
+  }
 
   function bridge(name: string, handle: (input: Groups, body: unknown, key?: string) => Promise<Response>) {
     const op = operation(name);
@@ -68,7 +74,7 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
   async function projectIntent(intent: SupportIntent, at: string): Promise<Schemas['FeedbackCreditIntent']> {
     const state = intent.result ? 'confirmed' : intent.expiresAt <= at ? 'expired' : 'pending';
     const reservation = intent.result
-      ? await store.readSupportReservation(intent.projectId, intent.publisherId, intent.result.reservationId, at) : undefined;
+      ? await store.readSupportReservation(intent.projectId, intent.publisherId, intent.result.reservationId, at, await creditClock()) : undefined;
     const destination = intent.result
       ? new URL('/embed/support/' + encodeURIComponent(intent.projectId) + '/feedback', intake!.intakeOrigin)
       : new URL(reviewHref(intent.id));
@@ -93,7 +99,7 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
       const reporter = await store.getSupportContact(intake.id, input.reporterLinkId);
       if (!reporter) return productProblem(404);
       const at = now().toISOString();
-      const record = await store.registerSupportIntent(keyId, reporter.personId, key!, input, at);
+      const record = await store.registerSupportIntent(keyId, reporter.personId, key!, input, at, await creditClock());
       return 'status' in record ? productProblem(record.status, record.reason) : reply(register, await projectIntent(record, at));
     }),
     publisherRoute(inspect, async ({ path }) => {
@@ -101,12 +107,12 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
       return record?.publisherId === keyId ? reply(inspect, await projectIntent(record, now().toISOString())) : productProblem(404);
     }),
     publisherRoute(reservationRead, async ({ path }) => {
-      const reservation = await store.readSupportReservation(intake.id, keyId, String(path.reservationId), now().toISOString());
+      const reservation = await store.readSupportReservation(intake.id, keyId, String(path.reservationId), now().toISOString(), await creditClock());
       return reservation ? reply(reservationRead, reservation) : productProblem(404);
     }),
     publisherRoute(settle, async ({ path }, raw, key) => {
       const input = raw as Schemas['CreditSettlement'];
-      const result = await store.settleSupportReservation(intake.id, keyId, String(path.reservationId), key!, input, now().toISOString());
+      const result = await store.settleSupportReservation(intake.id, keyId, String(path.reservationId), key!, input, now().toISOString(), await creditClock());
       return 'status' in result ? productProblem(result.status, result.reason) : reply(settle, result);
     }),
     bindProtectedOperation(contract, context, 'approveFeedbackCredit', async ({ operator, path, headers, body }) => {
@@ -115,9 +121,11 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
       if (!intent || intent.publisherId !== keyId || intent.reporterId !== operator.person.id) return { status: 404 };
       const input = body as Schemas['FeedbackCreditApproval'];
       const at = now().toISOString();
+      const clock = input.teamId === sandboxClock?.teamId ? await creditClock() : undefined;
       const approved = await store.approveSupportIntent({
         intentId: intent.id, reporterId: operator.person.id, teamId: input.teamId, digest: input.reviewDigest,
         key: headers.get('Idempotency-Key')!, now: at,
+        ...(clock ? { clock } : {}),
       }, intake.id);
       return 'status' in approved ? approved : { status: 200, body: await projectIntent(approved, at) };
     }),
@@ -131,11 +139,13 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
       if (!intent || intent.reporterId !== personId || intent.publisherId !== keyId || intent.expiresAt <= at || intent.result) return { status: 404 };
       const priorId = intent.payload.priorReservationId;
       const teams = await store.readTeamDirectory(personId);
-      const eligible = await Promise.all(teams.filter(team => team.role === 'owner').map(async ({ team, profile }) => {
-        const state = await store.readTeamPriority({ projectId: intake.id, personId, teamId: team.id, now: at });
+      const owned = teams.filter(team => team.role === 'owner');
+      const clock = owned.some(({ team }) => team.id === sandboxClock?.teamId) ? await creditClock() : undefined;
+      const eligible = await Promise.all(owned.map(async ({ team, profile }) => {
+        const state = await store.readTeamPriority({ projectId: intake.id, personId, teamId: team.id, now: clock?.teamId === team.id ? clock.at : at });
         if (!state) return;
         if (priorId) {
-          if (!await store.supportReservationOwnedBy(intake.id, keyId, priorId, team.id, personId, at)) return;
+          if (!await store.supportReservationOwnedBy(intake.id, keyId, priorId, team.id, personId, at, clock)) return;
         }
         const { budget } = state.ballot;
         return { id: team.id, slug: team.name, name: profile.displayName, budget,

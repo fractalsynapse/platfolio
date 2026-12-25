@@ -90,6 +90,8 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/platfolio-build
         id: build
+        with:
+          publish-support-worker: 'true'
       - name: Verify Server-hosted spoke and rollback with the candidate images
         if: github.event_name == 'push' && needs.checks.outputs.rehearsal-only != 'true'
         run: pnpm exec tsx scripts/smoke-server-spoke.ts release-candidate.json postgres:17@sha256:2c8b5bd9fc09bfde001dd6a6f7cd19294a20be098d555b64c945a1de8a233a49
