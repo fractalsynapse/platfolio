@@ -2201,7 +2201,11 @@ history, exactly one current free allowance, a stale concurrent write, and short
 The hub/spoke fixture verified publisher authorization, immutable editions, stale revision rejection
 and identical retry results. The assembled HTTP and MCP gateway verified public list parity, buyer-only
 order history and cursor paging. The 286-proposal fixture verified delivery filtering before paging
-and exclusion of rehearsal releases and private rationale. The remaining acceptance items stay open.
+and exclusion of rehearsal releases and private rationale. With Stripe off, the isolated Compose
+browser suite passed 89 cases with 51 gated skips. A 286-proposal browser rehearsal restored the draft
+after opening a proposal, hid save when the shortlist collapsed, and spent 25 free credits in both
+viewport sizes and themes. Seven retained checkout and Connect fixture tests passed. Sandbox and
+hosted acceptance stay open.
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 
 - [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.39`, OpenAPI `0.1.65`, and MCP `0.1.50` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)

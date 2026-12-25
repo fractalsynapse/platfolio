@@ -1,11 +1,19 @@
-export interface PublicProposalEditionInput {
-  id: string;
-  expectedRevision: number;
-  title: string;
-  summary: string;
-  document: string;
-  changeNote: string;
-}
+import { z } from 'zod';
+
+export const PublicProposalEditionInputSchema = z.object({
+  id: z.uuid(),
+  expectedRevision: z.number().int().min(0).max(2_147_483_646),
+  title: z.string().min(1).max(160),
+  summary: z.string().min(1).max(4000),
+  document: z.string().min(1).max(24000),
+  changeNote: z.string().min(1).max(500),
+}).strict();
+export type PublicProposalEditionInput = z.infer<typeof PublicProposalEditionInputSchema>;
+
+export const PublicProposalEditionReceiptSchema = PublicProposalEditionInputSchema.pick({ id: true, changeNote: true }).extend({
+  revision: z.number().int().min(1).max(2_147_483_647),
+  publishedAt: z.iso.datetime(),
+}).strict();
 
 export interface PublicProposalEdition extends Omit<PublicProposalEditionInput, 'expectedRevision'> {
   revision: number;
