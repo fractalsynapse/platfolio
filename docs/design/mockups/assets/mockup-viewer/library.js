@@ -167,11 +167,18 @@
         // An invalid bookmark falls back to Public home.
       }
     } else if (id.startsWith("reviewed-workflow/")) {
-      const [, anchor, requested] = id.split("/");
+      const [, anchor, requested, variant] = id.split("/");
       const ids = Object.hasOwn(journeys, anchor) ? journeys[anchor][1] : undefined;
       if (ids) {
         selectedWorkflow = anchor;
-        return show(ids.includes(requested) ? requested : ids[0]);
+        const screenId = ids.includes(requested) ? requested : ids[0];
+        if (variant && Object.hasOwn(screens[screenId][3], variant)) {
+          const [size, appearance] = variant.split("-");
+          viewport.value = size;
+          theme.value = document.documentElement.dataset.theme = appearance;
+          return show(screenId, variant);
+        }
+        return show(screenId);
       }
     } else if (id.startsWith("reviewed-route/")) {
       const route = id.slice("reviewed-route/".length);

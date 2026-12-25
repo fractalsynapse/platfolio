@@ -183,6 +183,14 @@ Use the stateful local provider to prove the seam before committing to another c
 
 **Gate.** Platfolio and the approved projects prove the publishing path. Onboard TreeDX through the same workflow as the first planned external catalog offering when its reviewed release is available. Keep its scheduling and external setup distinct from proving the Platfolio workflow. [Publish and access workflows](design-index.md#8-publish-platforms-and-manage-marketplace-access)
 
+### Organization-backed starter repositories
+
+Reuse the team-owned GitHub connection and verified installation. Bind repository creation to the provider's numeric organization and installation IDs. Request GitHub's repository creation permission for an organization connection. Keep existing personal accounts and selected-repository imports available. Additional permission on an existing GitHub App requires its organization owner's approval.
+
+Add repository name and visibility to the starter form. Default to private and display the mapped organization in the form and review. Review the acquired source pin, Compose and workflow materials before writes. During apply, verify the current GitHub installation, create the empty repository under the reviewed organization, and issue a short-lived source-writing token for that exact numeric repository ID. Reuse the starter seed and read-back. Recover an interrupted create only from the matching provider record for the saved review. Return collisions and scoped grant or policy failures with a path back to the existing review.
+
+[Workflow](workflows.md#start-a-new-source-project-from-a-starter-template) · [Acceptance](checklist.md#organization-backed-starter-repositories) · [GitHub repository creation permission](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management/)
+
 ## P8 · Agent access and support
 
 | Task | Work and completion evidence |

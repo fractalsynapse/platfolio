@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.52
+version: 0.1.53
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -3247,7 +3247,8 @@ tools:
     uiRoute: connections
   platfolio_prepare_app_draft:
     description: Prepare a Compose import with optional hosting defaults from the selected Git tag or a separate
-      file-only attachment, a source starter, or an exact acquired release.
+      file-only attachment, a source starter, or an exact acquired release. A source starter can request a new
+      repository in the team's verified GitHub organization.
     audience: product
     operationId: prepareApp
     installation: spoke
@@ -3257,7 +3258,7 @@ tools:
       capability: apps:write
       effect: record
       confirmation: An explicit delegated capability is required. Creates scoped preparatory state only. Applying
-        a deployment requires a separately approved plan.
+        a deployment or creating a GitHub repository requires a separately approved plan.
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
       type: object

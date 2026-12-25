@@ -8,6 +8,16 @@ Desktop and compact links below open the corresponding variant in that viewer. R
 remain on disk as visual baselines. The viewer assembles independently editable artwork from
 `regions/<region>/<route-id or all>/`. [Edit or compose a region](regions/README.md)
 
+## Draft organization starter repositories
+
+The existing starter workflow includes a new repository form, an occupied-name state, the approval, and the verified outcome. All screens reuse the existing chrome and have light and dark variants. [Workflow and acceptance](../../design-index.md#31-start-a-new-source-project-from-a-starter-template)
+
+| Screen | Route | Desktop | Compact |
+| --- | --- | --- | --- |
+| Enter a repository name | [Add app](../../design-index.md#app-new) | [Desktop](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-repository/desktop-light) | [Compact](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-repository/compact-light) |
+| Repository name taken | [Add app](../../design-index.md#app-new) | [Desktop](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-repository-taken/desktop-light) | [Compact](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-repository-taken/compact-light) |
+| Review repository creation | [Review change](../../design-index.md#review-plan) | [Desktop](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-review/desktop-light) | [Compact](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-review/compact-light) |
+| Verify the new repository | [Operation](../../design-index.md#operation) | [Desktop](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-created/desktop-light) | [Compact](viewer.html#reviewed-workflow/31-start-a-new-source-project-from-a-starter-template/starter-organization-created/compact-light) |
 
 ## Team priority credits draft
 
