@@ -1,0 +1,23 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { orderPrice } from './order-labels.ts';
+type Model = components['schemas'];
+interface Props {
+  offers: Model['Offer'][];
+  owners: { slug: string; displayName: string }[];
+}
+const { offers, owners } = Astro.props;
+---
+{offers.length > 0 && <section class="panel panel-body" aria-label="Paid offers">
+  <h2>Paid offers</h2>
+  <ul>{offers.map(offer => <li>
+    <p>{offer.terms} · {orderPrice(offer.price)}{offer.interval === 'month' && ' per month'}</p>
+    {owners.length ? <ul>{owners.map(team => <li>
+      <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders?offerId=' + encodeURIComponent(offer.id)}>
+        Review for {team.displayName}
+      </a>
+    </li>)}</ul> : Astro.locals.identity.state === 'anonymous'
+      ? <a href={'/sign-in?next=' + encodeURIComponent(Astro.url.pathname)}>Sign in to review purchase</a>
+      : <a href="/dashboard/create-team">Create a team to review purchase</a>}
+  </li>)}</ul>
+</section>}

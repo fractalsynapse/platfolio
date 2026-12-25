@@ -22,10 +22,11 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
   const fulfillment = order.fulfillment.state === 'fulfilled' ? order.fulfillment : undefined;
   const receipt = fulfillment?.receipt;
   const offer = order.quote.offer;
-  const coverage: components['schemas']['Coverage'] | undefined = offer.kind === 'release' && fulfillment ? {
+  const paidThrough = offer.kind === 'release' && offer.coverageInterval ? order.renewal?.paidThrough : fulfillment?.through;
+  const coverage: components['schemas']['Coverage'] | undefined = offer.kind === 'release' && !offer.releaseAccessOnly && fulfillment ? {
     teamId: order.buyerTeamId, listingId: offer.release.platformId,
-    state: order.payment === 'refunded' ? 'revoked' : Date.parse(fulfillment.through) <= Date.now() ? 'expired' : 'active',
-    ...(order.paidAt ? { startsAt: order.paidAt } : {}), endsAt: fulfillment.through,
+    state: order.payment === 'refunded' ? 'revoked' : Date.parse(paidThrough ?? '') <= Date.now() ? 'expired' : 'active',
+    ...(order.paidAt ? { startsAt: order.paidAt } : {}), ...(paidThrough ? { endsAt: paidThrough } : {}),
   } : undefined;
   return {
     id: order.id, teamId: order.buyerTeamId, offerId: order.quote.id, offerRevision: order.quote.revision,
@@ -33,6 +34,13 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
     state: paymentState[order.payment],
     ...(receipt ? { receiptId: receipt.id } : {}),
     ...(coverage ? { coverage } : {}),
+    ...(order.renewal ? { renewal: { state: order.renewal.state,
+      ...(order.renewal.paidThrough ? { paidThrough: order.renewal.paidThrough } : {}),
+      ...(order.renewal.nextChargeAt ? { nextChargeAt: order.renewal.nextChargeAt,
+        nextCharge: { amountMinor: offer.price.amountMinor, currency: offer.price.currency.toLowerCase() } } : {}),
+    } } : {}),
+    ...(offer.kind === 'service-delivery' && fulfillment && ['paid', 'partially-refunded'].includes(order.payment)
+      ? { serviceDelivery: { rel: 'service', href: offer.deliveryUrl } } : {}),
   };
 }
 
@@ -52,9 +60,15 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
   };
   const offer = async (offerId: string) => {
     const quote = await context.store.getMarketplaceOffer(offerId);
-    if (!quote || quote.offer.kind !== 'release') return;
-    const target = quote.offer.release;
+    if (!quote || quote.offer.kind === 'service' || quote.offer.sellerRevisionState === 'draft') return;
     const publications = await context.store.readMarketplaceCatalogPublications();
+    if (quote.offer.kind === 'service-delivery') {
+      const listingId = quote.offer.projectId;
+      if (!publications.some(row => row.platform.id === listingId && row.platform.publisherTeamId === quote.sellerTeamId && row.visibility === 'published')) return;
+      const price = { amountMinor: quote.offer.price.amountMinor, currency: quote.offer.price.currency.toLowerCase() };
+      return { quote, price, target: undefined, releaseId: undefined };
+    }
+    const target = quote.offer.release;
     const publication = publications.find(row => row.platform.id === target.platformId && row.descriptor.version === target.version &&
       row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === target.descriptorDigest);
     if (!publication || publication.visibility === 'retired') return;
@@ -131,7 +145,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const { quote, price, releaseId } = current;
       const blocked = !checkout || paused || !quote.offer.available;
       return { status: 200, body: {
-        offerId: quote.id, offerRevision: quote.revision, teamId, price, initialReleaseId: releaseId,
+        offerId: quote.id, offerRevision: quote.revision, teamId, price, ...(releaseId ? { initialReleaseId: releaseId } : {}),
         eligibility: blocked ? 'blocked' : 'eligible',
         ...(blocked ? { blockers: [{ code: 'provider_unavailable', message: 'This offer is unavailable for checkout.' }] } : {}),
       } };
@@ -149,8 +163,15 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const id = String(path.orderId);
       const record = await scopedSubscription(teamId, id);
       if (!record) {
-        return await context.store.getMarketplaceOrder(teamId, id)
-          ? { status: 200, body: { items: [] } } : { status: 404 };
+        const order = await context.store.getMarketplaceOrder(teamId, id);
+        if (!order) return { status: 404 };
+        const items = (await context.store.listMarketplaceCoverageInvoices(teamId, id)).map(invoice => ({
+          id: invoice.id, state: invoice.state, amount: { amountMinor: order.order.quote.offer.price.amountMinor,
+            currency: order.order.quote.offer.price.currency.toLowerCase() }, periodStartsAt: invoice.start, periodEndsAt: invoice.end,
+          ...(invoice.recovery ? { paymentRecovery: { rel: 'pay_invoice', href: invoice.recovery } } : {}),
+        }));
+        return { status: 200, body: paginateById(items, Number(query.limit ?? 30), typeof query.cursor === 'string' ? query.cursor : undefined,
+          ['coverage-invoices', teamId, id]) };
       }
       const invoices = await context.store.listDevelopmentPeriods(teamId, record.projectId, record.scope, record.id);
       const page = paginateById(invoices.map(invoice => ({ id: invoice.invoiceRef, invoice })),
@@ -240,7 +261,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const started = await checkout.begin(context.store, teamId, operator.person.id, {
         requestId: checkoutRequestId(teamId, headers.get('Idempotency-Key')!), offerId: current.quote.id,
         revision: current.quote.revision, purpose: input.renewOrderId ? 'renew-maintenance' : 'purchase',
-        expectedTerms: { price: current.quote.offer.price, release: current.target },
+        expectedTerms: { price: current.quote.offer.price, ...(current.target ? { release: current.target } : {}) },
       });
       if (started.status !== 200) return reject(started);
       const accepted = MarketplaceCheckoutSchema.safeParse(started.body);
@@ -278,15 +299,24 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       if (!publications.length) return;
       const offers = await context.store.listMarketplaceOffers(listingId);
       const items = offers.flatMap(quote => {
-        if (quote.offer.kind !== 'release') return [];
+        if (quote.offer.kind === 'service') return [];
+        if (quote.offer.kind === 'service-delivery') {
+          const seller = publications.find(row => row.platform.publisherTeamId === quote.sellerTeamId);
+          return seller ? [{ id: quote.id, revision: quote.revision, listingId, kind: 'service', state: 'active',
+            benefit: 'service_delivery', interval: 'once', terms: quote.offer.description ?? quote.offer.title,
+            seller: { handle: seller.publisher, displayName: seller.publisher, public: true },
+            price: { amountMinor: quote.offer.price.amountMinor, currency: quote.offer.price.currency.toLowerCase() },
+          }] : [];
+        }
         const { offer } = quote;
         const release = publications.find(row => row.descriptor.version === offer.release.version &&
           row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === offer.release.descriptorDigest);
         if (!release) return [];
         return [{
           id: quote.id, revision: quote.revision, listingId, kind: 'release', state: 'active',
-          benefit: 'maintenance_coverage', interval: 'once', coverageDays: offer.maintenanceDays,
-          releaseId: release.releaseId, terms: offer.title,
+          benefit: offer.releaseAccessOnly ? 'release_access' : 'maintenance_coverage', interval: offer.coverageInterval ?? 'once',
+          ...(!offer.releaseAccessOnly && !offer.coverageInterval ? { coverageDays: offer.maintenanceDays } : {}),
+          releaseId: release.releaseId, terms: offer.description ?? offer.title,
           seller: { handle: release.publisher, displayName: release.publisher, public: true },
           price: { amountMinor: offer.price.amountMinor, currency: offer.price.currency.toLowerCase() },
         }];

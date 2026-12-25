@@ -1,0 +1,16 @@
+---
+interface Props { base: string; active: 'feedback' | 'drafts' | 'reviews' | 'agent' | 'embed' }
+const { base, active } = Astro.props;
+const tabs = [
+  ['feedback', 'Feedback', ''], ['drafts', 'Drafts', '/drafts'], ['reviews', 'Technical review', '/reviews'], ['agent', 'Agent', '/agent'], ['embed', 'Feedback iframe', '/embed'],
+];
+---
+<nav class="support-tabs" aria-label="Project support">
+  {tabs.map(([key, label, suffix]) => <a href={base + suffix} aria-current={key === active ? 'page' : undefined}>{label}</a>)}
+</nav>
+
+<style>
+  .support-tabs { display: flex; gap: .3rem 1.1rem; flex-wrap: wrap; border-block-end: 1px solid var(--line); margin-block: 0 1.25rem; }
+  a { padding-block: .5rem; border-block-end: 2px solid transparent; }
+  a[aria-current] { border-block-end-color: currentColor; font-weight: 600; }
+</style>

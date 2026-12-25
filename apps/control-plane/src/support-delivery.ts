@@ -326,6 +326,8 @@ export function supportDelivery(access: Access) {
       const id = params.proposalId;
       const parsed = ProposalMilestoneSchema.safeParse(input(operation, request));
       if (!id || !uuid.test(id) || !parsed.success || (parsed.data.state === 'delivered') !== !!parsed.data.release ||
+          (parsed.data.phase && (parsed.data.state !== 'in-progress' || parsed.data.phaseAt !== parsed.data.at)) ||
+          (!parsed.data.phase && parsed.data.phaseAt) ||
           (parsed.data.release?.kind === 'rehearsal' && config?.rehearsal !== true)) return badRequest('Supply a valid public delivery milestone.');
       if (!await context.store.saveProposalMilestone(project, id, parsed.data)) return conflict('This milestone does not follow the recorded proposal history.');
       wake?.();

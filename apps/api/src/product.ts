@@ -1,3 +1,15 @@
+import { bindSupportEmbed } from './support-embed.ts';
+import { bindFeedbackHandoffs } from './feedback-handoffs.ts';
+import { stripeCoverage } from '../../control-plane/src/stripe-coverage.ts';
+import { bindCommerceWebhooks } from './commerce-webhooks.ts';
+import { bindSupportAgent } from './support-agent.ts';
+import { supportWorkerClient } from '../../control-plane/src/support-worker-client.ts';
+import { bindSupportDrafts } from './support-drafts.ts';
+import { bindCommerceSellerReviews } from './commerce-seller-reviews.ts';
+import { bindSupportReviews } from './support-reviews.ts';
+import { bindFeedbackReporter } from './feedback-reporter.ts';
+import { feedbackFileLimit } from '@platfolio/contracts';
+import { bindContributorRecognition } from './contributor-recognition.ts';
 import { bindCommerceRenewals } from './commerce-renewals.ts';
 import { bindSupportTriage } from './support-triage.ts';
 import { bindCommerceSeller } from './commerce-seller.ts';
@@ -649,15 +661,21 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         async () => ({ ok: false, response: { status: 404, body: {} } })),
         projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
       } : undefined;
-      const commerceRenewals = creditCheckout ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout) : undefined;
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals);
+      const supportDrafts = config.support?.role === 'private'
+        ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
+      const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
+      const coverage = stripe && hostsMarketplace ? stripeCoverage(stripe, fetchKeys) : undefined;
+      const firstParty = coverage && config.marketplacePublisherTeam && { teamId: config.marketplacePublisherTeam, scope: coverage.scope };
+      const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
+      const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const previewSpec = marketplaceBridgeKey && id === 'platfolio-hub' && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE;
       const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys)
@@ -735,12 +753,18 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const proposals = publicProposalReaders(context.store, proposalProject);
-      const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
+      const contributors = bindContributorRecognition(contract, context, config.support);
       const seller = bindCommerceSeller(contract, context, connect);
-      const commerce = bindCommerceOrders(contract, context, stripe && hostsMarketplace
-        ? marketplaceCheckout(scoped, true, stripeCheckout(stripe, fetchKeys), undefined, undefined,
+      const commerceProvider = stripe && hostsMarketplace ? stripeCheckout(stripe, fetchKeys) : undefined;
+      const commerce = bindCommerceOrders(contract, context, stripe && commerceProvider
+        ? marketplaceCheckout(scoped, true, commerceProvider, undefined, undefined,
           connect, stripe.checkout)
         : undefined, !stripe || stripe.checkout?.paused === true, creditCheckout);
+      const feedbackReporter = bindFeedbackReporter(contract, context, config.support, fetchKeys);
+      const supportEmbed = bindSupportEmbed(contract, context, config.support);
+      const supportAgent = bindSupportAgent(contract, context, config.support,
+        config.supportWorker ? supportWorkerClient(config.supportWorker, fetchKeys) : undefined);
+      const supportReviews = bindSupportReviews(contract, context, siteOrigin, config.support, fetchKeys);
       const supportTriage = bindSupportTriage(contract, context, config.support);
       const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys);
       const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read);
@@ -759,7 +783,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (result && typeof result === 'object' && !Array.isArray(result)) return result;
         };
       }
-      Object.assign(publicOperations, commerce.publicOperations);
+      Object.assign(publicOperations, commerce.publicOperations, contributors.publicOperations);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -783,7 +807,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...commerce.reads, ...seller.reads, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...supportEmbed.reads, ...supportAgent.reads, ...supportReviews.reads, ...(supportDrafts?.reads ?? []), contributors.read, ...commerce.reads, ...seller.reads, ...(sellerReviews?.reads ?? []), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
@@ -826,9 +850,13 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mountRoutes = productRouteRegistry(app, contract, permits);
       if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
       mountRoutes([teamPriority.write], 262_144);
-      mountRoutes([...commerce.writes, ...seller.writes, ...(commerceRenewals ? [commerceRenewals.route] : [])], 8192);
+      mountRoutes([contributors.write, ...commerce.writes, ...seller.writes, ...(sellerReviews?.writes ?? []), ...(commerceRenewals?.writes ?? [])], 8192);
+      mountRoutes(bindCommerceWebhooks(contract, context, commerceProvider, connect?.provider), 1_048_576);
       mountRoutes(supportPriority.writes, 8192);
-      mountRoutes(supportTriage.writes, 40_000);
+      mountRoutes([...supportTriage.writes, ...supportEmbed.writes, ...supportAgent.writes, ...supportReviews.writes, ...(supportDrafts?.writes ?? [])], 40_000);
+      mountRoutes(bindFeedbackHandoffs(contract, context, config.support, config.hubIdentity?.issuer, fetchKeys), 8192);
+      mountRoutes(feedbackReporter.routes, 40_000);
+      mountRoutes(feedbackReporter.upload, feedbackFileLimit + 16_384);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);

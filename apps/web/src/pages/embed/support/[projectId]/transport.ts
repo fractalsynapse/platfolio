@@ -1,17 +1,16 @@
 import type { APIRoute } from 'astro';
+import { feedbackFileLimit } from '@platfolio/contracts';
 import { productApiOrigin } from '../../../../server/product.ts';
-import { feedbackProject, feedbackResponse, retainedFeedback } from '../../../../server/feedback.ts';
+import { feedbackProject, feedbackResponse } from '../../../../server/feedback.ts';
 
 const credential = /^Bearer [A-Za-z0-9_-]{43}$/;
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const limit = 800_000;
-async function readInput(request: Request): Promise<unknown> {
+async function readBytes(request: Request, limit: number): Promise<Uint8Array<ArrayBuffer> | undefined> {
   const reader = request.body?.getReader();
   if (!reader) return;
-  const decoder = new TextDecoder();
+  const chunks: Uint8Array[] = [];
   let size = 0;
-  let text = '';
   try {
     for (;;) {
       const chunk = await reader.read();
@@ -21,9 +20,15 @@ async function readInput(request: Request): Promise<unknown> {
         await reader.cancel();
         return;
       }
-      text += decoder.decode(chunk.value, { stream: true });
+      chunks.push(chunk.value);
     }
-    return JSON.parse(text + decoder.decode());
+    const bytes = new Uint8Array(size);
+    let offset = 0;
+    for (const chunk of chunks) {
+      bytes.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return bytes;
   } catch { return; } finally { reader.releaseLock(); }
 }
 
@@ -34,12 +39,26 @@ export const POST: APIRoute = async ({ params, locals, request }) => {
   if (project?.role !== 'private' || project.id !== params.projectId || project.intakeOrigin !== locals.browserOrigin) {
     return new Response(null, { status: 404 });
   }
-  const raw = await readInput(request);
+  const address = '/api/v2/support/projects/' + encodeURIComponent(project.id);
+  async function postProduct(path: string, key: string, type: string, body: BodyInit) {
+    const response = await fetch(new URL(address + path, productApiOrigin()), {
+      method: 'POST', redirect: 'error', signal: AbortSignal.any([request.signal, AbortSignal.timeout(20_000)]),
+      headers: { Authorization: token, 'Content-Type': type, 'Idempotency-Key': key }, body,
+    }).catch(() => undefined);
+    return response ? feedbackResponse(response) : new Response(null, { status: 503 });
+  }
+  if (new URL(request.url).searchParams.has('upload')) {
+    const key = request.headers.get('Idempotency-Key') ?? '';
+    const type = request.headers.get('Content-Type') ?? '';
+    if (!uuid.test(key) || !type.toLowerCase().startsWith('multipart/form-data;')) return new Response(null, { status: 400 });
+    const data = await readBytes(request, feedbackFileLimit + 16_384);
+    return data ? postProduct('/attachments', key, type, data) : new Response(null, { status: 400 });
+  }
+  const bytes = await readBytes(request, 40_000);
+  let raw: unknown;
+  try { raw = bytes && JSON.parse(new TextDecoder().decode(bytes)); } catch { return new Response(null, { status: 400 }); }
   if (!raw || typeof raw !== 'object') return new Response(null, { status: 400 });
-  const input = raw as { action?: unknown; origin?: unknown; issuer?: unknown; id?: unknown; payload?: unknown };
-  let path: string;
-  let body: unknown;
-  let method: 'POST' | 'GET' = 'POST';
+  const input = raw as { action?: unknown; origin?: unknown; issuer?: unknown; frameNonce?: unknown; id?: unknown; payload?: unknown };
   switch (input.action) {
     case 'priority': {
       if (typeof input.id !== 'string' || !uuid.test(input.id) || typeof input.payload !== 'object' || !input.payload) {
@@ -59,32 +78,48 @@ export const POST: APIRoute = async ({ params, locals, request }) => {
     }
     case 'session':
       if (typeof input.origin !== 'string' || !project.allowedOrigins.includes(input.origin) ||
+          typeof input.frameNonce !== 'string' || !uuid.test(input.frameNonce) ||
           (input.issuer !== 'hub' && input.issuer !== 'private') ||
           (input.issuer === 'private' && input.origin !== project.intakeOrigin) ||
           (input.issuer === 'hub' && input.origin === project.intakeOrigin && project.hubOrigin !== project.intakeOrigin)) {
         return new Response(null, { status: 400 });
       }
-      path = 'session';
-      body = { origin: input.origin, issuer: input.issuer };
-      break;
+      return postProduct('/session', crypto.randomUUID(), 'application/json', JSON.stringify({
+        origin: input.origin, issuer: input.issuer, frameNonce: input.frameNonce, handoff: token.slice(7),
+      }));
     case 'list':
-      method = 'GET';
-      path = 'reports';
-      break;
-    case 'submit':
-      path = 'reports';
-      body = input.payload;
-      break;
-    case 'reply':
-      if (typeof input.id !== 'string' || !uuid.test(input.id)) return new Response(null, { status: 400 });
-      path = 'reports/' + input.id + '/reply';
-      body = input.payload;
-      break;
+    case 'detail':
+    case 'messages':
+    case 'attachment': {
+      if (input.action !== 'list' && (typeof input.id !== 'string' || !uuid.test(input.id))) return new Response(null, { status: 400 });
+      const suffix = input.action === 'list' ? '' : '/' + encodeURIComponent(String(input.id));
+      const endpoint = new URL(address + '/reports' + suffix, productApiOrigin());
+      if (input.action === 'attachment') {
+        if (typeof input.payload !== 'string' || !uuid.test(input.payload)) return new Response(null, { status: 400 });
+        endpoint.pathname += '/attachments/' + encodeURIComponent(input.payload);
+      } else {
+        if (input.action === 'messages') endpoint.pathname += '/messages';
+        if (typeof input.payload === 'string' && input.payload.length <= 2048) endpoint.searchParams.set('cursor', input.payload);
+      }
+      const result = await fetch(endpoint, { headers: { Authorization: token }, redirect: 'error',
+        signal: AbortSignal.any([request.signal, AbortSignal.timeout(8000)]) }).catch(() => undefined);
+      if (!result) return new Response(null, { status: 503 });
+      if (input.action !== 'attachment' || !result.ok) return feedbackResponse(result);
+      return new Response(result.body, { status: 200, headers: { 'Content-Type': 'application/octet-stream',
+        'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' } });
+    }
+    case 'submit': {
+      if (typeof input.id !== 'string' || !uuid.test(input.id) || typeof input.payload !== 'object' || !input.payload) {
+        return new Response(null, { status: 400 });
+      }
+      return postProduct('/reports', input.id, 'application/json', JSON.stringify(input.payload));
+    }
+    case 'reply': {
+      if (typeof input.id !== 'string' || !uuid.test(input.id) || typeof input.payload !== 'object' || !input.payload) return new Response(null, { status: 400 });
+      const payload = input.payload as { id?: unknown; message?: unknown };
+      if (typeof payload.id !== 'string' || !uuid.test(payload.id) || typeof payload.message !== 'string') return new Response(null, { status: 400 });
+      return postProduct('/reports/' + encodeURIComponent(input.id) + '/messages', payload.id, 'application/json', JSON.stringify({ message: payload.message }));
+    }
     default: return new Response(null, { status: 400 });
   }
-  const response = await retainedFeedback(request, path, { method,
-    headers: { 'Content-Type': 'application/json', Authorization: token },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  }).catch(() => undefined);
-  return response ? feedbackResponse(response) : new Response(null, { status: 503 });
 };

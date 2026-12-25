@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.66
+  version: 0.1.67
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -11317,9 +11317,39 @@ paths:
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/projects/{projectId}/contributor:
+    get:
+      operationId: getContributorPreference
+      summary: Read the team’s contributor visibility and published profile
+      tags: [ Proposals ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: proposals:read, effect: read, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: projectId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Current owner preference
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContributorWrite" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: setContributor
       summary: Opt in or withdraw the public supporter profile
+      description: Return the current preference independently of whether paid credits qualify for a public tier.
       tags: [ Proposals ]
       x-installation: hub
       security:
@@ -11351,7 +11381,7 @@ paths:
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Contributor" }
+              schema: { $ref: "#/components/schemas/ContributorWrite" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11392,7 +11422,8 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: configureEmbed
-      summary: Configure allowed host origins and reporter account policy
+      summary: Select feedback host origins from the approved deployment list
+      description: Keep signed-in reporter admission and the hub and intake origins. Reject stale revisions.
       tags: [ Feedback ]
       x-installation: spoke
       security:
@@ -11459,7 +11490,7 @@ paths:
               schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BrowserFlow" }
+              schema: { $ref: "#/components/schemas/FeedbackHandoffFlow" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11490,11 +11521,14 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmbedSessionRequest" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Report-only session credential for the authorized iframe
           headers:
             Cache-Control:
               schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporterSession" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Hidden" }
@@ -11790,8 +11824,8 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/Id" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Scoped file bytes returned as an attachment
           headers:
             Cache-Control:
               schema: { const: no-store }
@@ -11989,8 +12023,8 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/Id" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Scoped file bytes returned as an attachment
           headers:
             Cache-Control:
               schema: { const: no-store }
@@ -12171,7 +12205,7 @@ paths:
               schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BrowserFlow" }
+              schema: { $ref: "#/components/schemas/SupportAgentLogin" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -18875,6 +18909,14 @@ components:
           description: Present on a reviewed staging schema transition. The same plan binds its restorePointId,
             original pin, and proposed pin. The worker also verifies the saved provider placement and data.
         publication: { $ref: "#/components/schemas/ReleasePublicationProjection" }
+        proposalDecision: { $ref: "#/components/schemas/ProposalDecision" }
+        sellerOfferReview:
+          type: object
+          additionalProperties: false
+          required: [ offer ]
+          properties:
+            offer: { $ref: "#/components/schemas/Offer" }
+            serviceDelivery: { $ref: "#/components/schemas/Link" }
         handover: { $ref: "#/components/schemas/AppHandoverDetails" }
         targetConnection: { $ref: "#/components/schemas/Id" }
         services:
@@ -19860,7 +19902,7 @@ components:
     EmbedConfig:
       type: object
       additionalProperties: false
-      required: [ projectId, embedUrl, allowedOrigins ]
+      required: [ projectId, embedUrl, allowedOrigins, revision ]
       properties:
         projectId: { $ref: "#/components/schemas/Id" }
         embedUrl: { $ref: "#/components/schemas/WebUrl" }
@@ -19868,17 +19910,27 @@ components:
           type: array
           maxItems: 30
           items: { $ref: "#/components/schemas/WebUrl" }
-        registrationRequired: { type: boolean }
+        approvedOrigins:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/WebUrl" }
+        requiredOrigins:
+          type: array
+          maxItems: 2
+          items: { $ref: "#/components/schemas/WebUrl" }
+        registrationRequired: { const: true }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
     EmbedSettings:
       type: object
       additionalProperties: false
-      required: [ allowedOrigins, registrationRequired ]
+      required: [ allowedOrigins, registrationRequired, revision ]
       properties:
         allowedOrigins:
           type: array
           maxItems: 30
           items: { $ref: "#/components/schemas/WebUrl" }
-        registrationRequired: { type: boolean }
+        registrationRequired: { const: true }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
     FeedbackContext:
       type: object
       additionalProperties: false
@@ -19996,6 +20048,8 @@ components:
           items: { type: string, minLength: 1, maxLength: 96 }
         maxConcurrent: { type: integer, minimum: 1, maximum: 20 }
         cadenceMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        yaml: { type: string, minLength: 1, maxLength: 24000 }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
         repositoryConnectionId: { $ref: "#/components/schemas/Id" }
     AgentStatus:
       type: object
@@ -20006,10 +20060,26 @@ components:
           type: string
           enum: [ disabled, awaiting_auth, ready, busy, failed ]
         config: { $ref: "#/components/schemas/AgentConfig" }
+        tools:
+          type: array
+          maxItems: 80
+          items: { type: string, minLength: 1, maxLength: 96 }
+        sources:
+          type: array
+          maxItems: 24
+          items: { type: string, minLength: 1, maxLength: 96 }
         queued: { type: integer, minimum: 0, maximum: 2147483647 }
         active: { type: integer, minimum: 0, maximum: 2147483647 }
         lastObservedAt: { $ref: "#/components/schemas/Timestamp" }
         evidence: { $ref: "#/components/schemas/Observation" }
+    SupportAgentLogin:
+      type: object
+      additionalProperties: false
+      required: [ id, href, userCode ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        href: { $ref: "#/components/schemas/WebUrl" }
+        userCode: { type: string, minLength: 1, maxLength: 64 }
     ProposalWrite:
       type: object
       additionalProperties: false
@@ -20330,12 +20400,15 @@ components:
     ReviewWrite:
       type: object
       additionalProperties: false
-      required: [ decision, rationale ]
+      required: [ decision, rationale, feasibility, cost, risk ]
       properties:
         decision:
           type: string
           enum: [ under_review, accepted, deferred, closed ]
-        rationale: { type: string, minLength: 1, maxLength: 4000 }
+        rationale: { type: string, minLength: 1, maxLength: 2000 }
+        feasibility: { type: string, minLength: 1, maxLength: 2000 }
+        cost: { type: string, minLength: 1, maxLength: 2000 }
+        risk: { type: string, minLength: 1, maxLength: 2000 }
         activeCreditsConsidered: { type: integer, minimum: 0 }
         supportingTeamsConsidered: { type: integer, minimum: 0 }
         rankingObservedAt: { $ref: "#/components/schemas/Timestamp" }
@@ -20347,11 +20420,13 @@ components:
       properties:
         state:
           type: string
-          enum: [ implementing, staging, return_for_revision, delivered ]
+          enum: [ implementing, staging, approve_candidate, return_for_revision, delivered ]
         issue: { $ref: "#/components/schemas/WebUrl" }
         pullRequest: { $ref: "#/components/schemas/WebUrl" }
         candidateDeploymentId: { $ref: "#/components/schemas/Id" }
         releaseId: { $ref: "#/components/schemas/Id" }
+        listingId: { $ref: "#/components/schemas/Id" }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
     Contributor:
       type: object
       additionalProperties: false
@@ -20454,13 +20529,29 @@ components:
         projectId: { $ref: "#/components/schemas/Id" }
         origin: { $ref: "#/components/schemas/WebUrl" }
         frameNonce: { type: string, minLength: 32, maxLength: 128 }
+    FeedbackHandoffFlow:
+      type: object
+      additionalProperties: false
+      required: [ code, expiresAt ]
+      properties:
+        code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    ReporterSession:
+      type: object
+      additionalProperties: false
+      required: [ sessionCredential, expiresAt ]
+      properties:
+        sessionCredential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
     EmbedSessionRequest:
       type: object
       additionalProperties: false
-      required: [ handoff, frameNonce ]
+      required: [ handoff, frameNonce, origin, issuer ]
       properties:
-        handoff: { type: string, minLength: 1, maxLength: 4096, writeOnly: true }
-        frameNonce: { type: string, minLength: 32, maxLength: 128 }
+        handoff: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+        frameNonce: { type: string, pattern: '^[A-Za-z0-9_-]{32,120}$' }
+        origin: { $ref: "#/components/schemas/WebUrl" }
+        issuer: { type: string, enum: [ private, hub ] }
     SupportIntake:
       type: object
       additionalProperties: false
@@ -20519,6 +20610,7 @@ components:
         offerRevision: { type: integer, minimum: 0, maximum: 2147483647 }
         teamId: { $ref: "#/components/schemas/Id" }
         price: { $ref: "#/components/schemas/Price" }
+        billingInterval: { type: string, enum: [ once, month ] }
         initialReleaseId: { $ref: "#/components/schemas/Id" }
         eligibility:
           type: string

@@ -157,6 +157,7 @@ const publicationProblems = {
 
 export function supportWorkflow(deps: { store: SupportAgentStore; projectId: string;
   issues: SupportIssueRepository; publish: (record: SupportCase) => Promise<SupportProposal | undefined>;
+  publishEdition?: (proposalId: string, edition: NonNullable<SupportWork['publishEdition']>) => Promise<boolean>;
   answers?: Readonly<Record<string, string>> }) {
   const { store, projectId } = deps;
   async function deliver(work: SupportWork) {
@@ -193,11 +194,18 @@ export function supportWorkflow(deps: { store: SupportAgentStore; projectId: str
       work = { ...work, revision: work.revision + 1 };
     }
     try {
+      const selectedRef = root.proposalRef;
       const result = await approveSupportCase(store, deps.issues, root, {
         title: draft.title, summary: draft.summary, issueTitle: draft.issueTitle, issueBody: draft.issueBody,
         ...(draft.issueNumber ? { issueNumber: draft.issueNumber } : {}),
         ...(work.distinct ? { distinct: true } : {}),
-      }, deps.publish);
+      }, async record => {
+        const published = await deps.publish(record);
+        if (published && work.publishEdition && record.id === selectedRef) {
+          if (!await deps.publishEdition?.(record.id, work.publishEdition)) return;
+        }
+        return published;
+      });
       if ('reason' in result) {
         await next(result.reason === 'issue-pending' ? 'publishing' : 'blocked', publicationProblems[result.reason]);
         return;
@@ -216,7 +224,10 @@ export function supportWorkflow(deps: { store: SupportAgentStore; projectId: str
           return;
         }
       }
-      await next('published');
+      if (work.decision) {
+        await store.saveSupportWork({ ...work, revision: work.revision + 1, draft: { ...draft, state: 'published' },
+          decision: { ...work.decision, state: 'published' } }, work.revision);
+      } else await next('published');
     } catch {
       await next('publishing', 'Waiting to confirm GitHub or hub publication. The worker will retry.');
     }

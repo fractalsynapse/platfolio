@@ -1,0 +1,61 @@
+---
+import Public from '../layouts/Public.astro';
+import { feedbackProject, retainedFeedback } from '../server/feedback.ts';
+import { redirect } from '../server/session.ts';
+
+const project = await feedbackProject(Astro.request);
+const value = Astro.request.method === 'POST' ? await Astro.request.formData().catch(() => undefined) : Astro.url.searchParams;
+const params = (name: string) => String(value?.get(name) ?? '');
+const origin = params('origin');
+const nonce = params('nonce');
+const frameNonce = params('frameNonce');
+if (project?.role !== 'hub' || project.id !== params('project') || project.hubOrigin !== Astro.locals.browserOrigin ||
+    !project.allowedOrigins.includes(origin) || !/^[a-f0-9-]{36}$/.test(nonce) || !/^[a-f0-9-]{36}$/.test(frameNonce)) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'private, no-store');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+if (Astro.locals.identity.state !== 'authenticated') {
+  return redirect('/sign-in?next=' + encodeURIComponent(Astro.url.pathname + Astro.url.search));
+}
+let code: string | undefined;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const response = await retainedFeedback(Astro.request, 'handoffs', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + Astro.locals.identity.access },
+    body: JSON.stringify({ origin, frameNonce }),
+  }).catch(() => undefined);
+  const data = response?.ok && await response.json().catch(() => undefined) as { code?: string } | undefined;
+  if (data && /^[A-Za-z0-9_-]{43}$/.test(data.code ?? '')) code = data.code;
+  if (!code) {
+    Astro.response.status = response?.status ?? 503;
+    error = 'Platfolio couldn’t connect the feedback panel. Try again.';
+  }
+}
+---
+<Public title="Connect feedback">
+  <section class="section">
+    <h1>Connect feedback</h1>
+    {code ? <p data-feedback-code={code} data-feedback-target={project.intakeOrigin} data-feedback-nonce={nonce}>
+      Feedback is connected. You can close this window.
+    </p> : <>
+      <p>Use your Platfolio account to send private feedback to {project.title} from {origin}.</p>
+      {error && <p role="alert">{error}</p>}
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="origin" value={origin} />
+        <input type="hidden" name="nonce" value={nonce} />
+        <input type="hidden" name="frameNonce" value={frameNonce} />
+        <input type="hidden" name="project" value={project.id} />
+        <button type="submit" class="button primary">Connect feedback</button>
+      </form>
+    </>}
+  </section>
+</Public>
+<script>
+  const relay = document.querySelector<HTMLElement>('[data-feedback-code]');
+  if (relay && window.opener) {
+    window.opener.postMessage({ type: 'platfolio-feedback-hub-grant', code: relay.dataset.feedbackCode,
+      nonce: relay.dataset.feedbackNonce }, relay.dataset.feedbackTarget!);
+    delete relay.dataset.feedbackCode;
+    window.close();
+  }
+</script>

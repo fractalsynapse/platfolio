@@ -4,15 +4,17 @@ import '@platfolio/ui/styles/public.css';
 import type { SupportProject } from '@platfolio/api-contract/generated/types';
 interface Props { project: SupportProject; origin: string }
 const { project, origin } = Astro.props;
+const external = origin !== project.hubOrigin && origin !== project.intakeOrigin;
 ---
 <!doctype html>
 <html lang="en">
 <head><meta charset="utf-8" /><meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="referrer" content="no-referrer" /><title>Feedback · {project.title}</title></head>
 <body>
-  <main data-feedback-widget data-project={project.id} data-parent-origin={origin} data-hub-origin={project.hubOrigin}>
+  <main data-feedback-widget data-project={project.id} data-parent-origin={origin} data-hub-origin={project.hubOrigin} data-external={String(external)}>
     <h1>Feedback</h1>
-    <p role="status" data-feedback-status>Connecting to your feedback account.</p>
+    <p role="status" data-feedback-status>{external ? 'Connect your Platfolio account to send and view feedback.' : 'Connecting to your feedback account.'}</p>
+    {external && <button type="button" class="button secondary" data-feedback-sign-in>Connect to Platfolio</button>}
     <nav aria-label="Feedback">
       <button type="button" class="button secondary" data-feedback-tab="submit" aria-pressed="true">Submit</button>
       <button type="button" class="button secondary" data-feedback-tab="list" aria-pressed="false">My feedback</button>
@@ -24,7 +26,10 @@ const { project, origin } = Astro.props;
       </select></label>
       <label>Message <textarea name="message" maxlength="8000" rows="6" required></textarea></label>
       <label>Files <input type="file" name="files" multiple accept="image/png,image/jpeg,text/plain" /></label>
-      <p>Attach up to two PNG, JPEG, or text files. Each file can be up to 288 KiB.</p>
+      <p>Attach up to eight PNG, JPEG or text files, up to 8 MiB each and 16 MiB total.</p>
+      <div data-feedback-screenshot hidden>Redacted screenshot attached
+        <button type="button" class="button secondary">Remove screenshot</button>
+      </div>
       <button type="submit" class="button primary" disabled>Send feedback</button>
     </form>
     <section data-feedback-list hidden aria-label="My feedback"></section>

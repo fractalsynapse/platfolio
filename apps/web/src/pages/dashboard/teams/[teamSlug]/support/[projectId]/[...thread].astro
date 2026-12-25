@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../features/support/SupportTabs.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
@@ -21,10 +22,17 @@ let error: string | undefined;
 if (Astro.request.method === 'POST' && reportId) {
   const form = await Astro.request.formData();
   const kind = form.get('kind') === 'clarification' ? 'clarification' : 'substantive';
-  const saved = await client.POST('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages', {
-    params: { path: { ...path, reportId }, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
-    body: { kind, message: String(form.get('message') ?? '') },
-  }).catch(() => undefined);
+  const params = { path: { ...path, reportId }, header: { 'Idempotency-Key': String(form.get('key') ?? '') } };
+  const decision = form.get('decision');
+  const reason = String(form.get('reason') ?? '').trim();
+  const duplicateOf = String(form.get('duplicateOf') ?? '').trim();
+  const saved = decision === 'acknowledge' || decision === 'close' || decision === 'reopen' || decision === 'mark_duplicate'
+    ? await client.PUT('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/triage', {
+      params, body: { decision, ...(reason ? { reason } : {}), ...(decision === 'mark_duplicate' && duplicateOf ? { duplicateOf } : {}) },
+    }).catch(() => undefined)
+    : await client.POST('/teams/{teamId}/support/projects/{projectId}/reports/{reportId}/messages', {
+      params, body: { kind, message: String(form.get('message') ?? '') },
+    }).catch(() => undefined);
   if (saved?.data) return redirect(base + '/feedback/' + encodeURIComponent(reportId));
   error = saved?.error?.detail ?? 'Platfolio couldn’t send this response.';
   Astro.response.status = saved?.response.status ?? 503;
@@ -44,6 +52,7 @@ const reasons = { severity: 'Severity', age: 'Queue age', team_boost: 'Team cred
 ---
 <Workspace title="Support" {team} {teams}>
   <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="feedback" />
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {detail && detail.data ? <>
     <a href={base}>Back to feedback</a>
@@ -51,6 +60,26 @@ const reasons = { severity: 'Severity', age: 'Queue age', team_boost: 'Team cred
       <h2>Feedback and conversation</h2>
       <p>{detail.data.report.message}</p>
       <p>{detail.data.report.status.replaceAll('_', ' ')} · {detail.data.report.context.path}</p>
+      {detail.data.report.attachments?.length ? <ul class="workspace-list">{detail.data.report.attachments.map(file => <li>
+        <a href={base + '/feedback/' + encodeURIComponent(detail.data!.report.id) + '/files/' + encodeURIComponent(file.id)}>{file.name}</a>
+        {file.screenshotRedacted && <small>Redacted screenshot</small>}
+      </li>)}</ul> : null}
+      {!['proposed', 'closed'].includes(detail.data.report.status) && detail.data.report.kind !== 'other' &&
+        <p><a href={base + '/drafts?report=' + encodeURIComponent(detail.data.report.id)}>Draft a proposal</a></p>}
+      {detail.data.report.status !== 'proposed' && <details>
+        <summary>Review feedback status</summary>
+        <form class="workspace-form" method="post">
+          <input type="hidden" name="key" value={randomUUID()} />
+          <label>Decision<select name="decision">
+            {detail.data.report.status === 'closed' ? <option value="reopen">Reopen</option> : <>
+              <option value="acknowledge">Acknowledge</option><option value="close">Resolve locally</option><option value="mark_duplicate">Mark duplicate</option>
+            </>}
+          </select></label>
+          {detail.data.report.status !== 'closed' && <label>Canonical report ID for a duplicate<input name="duplicateOf" /></label>}
+          <label>Private review note<textarea name="reason" maxlength="800"></textarea></label>
+          <button class="button secondary" type="submit">Save decision</button>
+        </form>
+      </details>}
       {messages && messages.data && <>
         <ul class="workspace-list">{messages.data.items.map(entry => <li>
           <div><strong>{author[entry.authorKind]}</strong><span>{entry.message}</span></div>

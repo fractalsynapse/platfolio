@@ -86,6 +86,7 @@ for (const driver of ['memory', 'postgres'] as const) {
         saveConfiguration: async () => 400 as const,
         status: async () => ({ state: 'idle' }),
         connect: async () => ({ verificationUrl: 'https://auth.openai.com/codex/device', userCode: 'fixture-only' }),
+        disconnect: async () => {},
       });
       const owner = spoke.user('owner');
       const teamId = await spoke.team(config.team, 'owner');

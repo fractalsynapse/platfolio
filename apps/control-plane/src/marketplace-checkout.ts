@@ -1,10 +1,11 @@
 import {
-  MarketplaceCheckoutInputSchema, MarketplaceOrderSchema, reasonOf,
+  MarketplaceCheckoutInputSchema, MarketplaceOrderSchema, monthlyCoverage, reasonOf,
   type MarketplaceCheckoutInput, type MarketplaceCheckoutProvider, type MarketplaceOrderRecord, type Store, type StoreError,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, Request, Response_ } from '@platfolio/kernel';
 import type { MarketplaceSellerSale } from '@platfolio/api-contract/generated/types';
 import { reconcileDevelopmentEvent } from './development-subscriptions.ts';
+import type { StripeCoverage } from './stripe-coverage.ts';
 import type { StripeDevelopment } from './stripe-development.ts';
 import type { scoped } from './capabilities.ts';
 import type { StripeConnect } from './stripe-connect.ts';
@@ -23,7 +24,7 @@ function refuse(operation: string, error: StoreError) {
 
 export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, provider?: MarketplaceCheckoutProvider,
   development?: StripeDevelopment, now = () => new Date(), connect?: StripeConnect,
-  policy: MarketplaceCheckoutPolicy = { paused: false }) {
+  policy: MarketplaceCheckoutPolicy = { paused: false }, coverage?: StripeCoverage) {
   const base = '/api/v1/teams/{teamId}/marketplace';
   const orderPath = base + '/orders/{orderId}';
   const sellerPath = base + '/seller';
@@ -82,6 +83,9 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       if (!session) return unavailable();
       if (expectedSession && expectedSession !== session) return send(operation, 409, { error: 'payment-session-mismatch', message: 'Review the session associated with this order.' });
       const observed = await processor.read(session, record.order);
+      if (monthlyCoverage(record.order) && observed.status === 'awaiting-payment') {
+        return expectedSession ? send(operation, 204, undefined) : send(operation, 200, record.order);
+      }
       if (!expectedScope && !record.paymentRef && 'paymentRef' in observed) {
         return send(operation, 200, record.order);
       }
@@ -163,9 +167,13 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
               let success = false;
               try {
                 const target = await processor.resolveEvent(work);
-                success = target ? (await reconcile(context.store, target.buyerTeamId, target.orderId,
-                  'receiveMarketplacePaymentEvent', target.sessionRef, processor.scope)).status === 204
-                  : processor !== provider || !development || await reconcileDevelopmentEvent(context.store, development, work, now());
+                if (target) success = (await reconcile(context.store, target.buyerTeamId, target.orderId,
+                  'receiveMarketplacePaymentEvent', target.sessionRef, processor.scope)).status === 204;
+                else if (processor !== provider) success = true;
+                else {
+                  const covered = await coverage?.reconcile(context.store, work);
+                  success = covered ?? (!development || await reconcileDevelopmentEvent(context.store, development, work, now()));
+                }
               } catch { /* The durable work row records a bounded retry reason. */ }
               await context.store.finishMarketplacePaymentEvent(work, success);
               if (!success && work.attempts === 3) context.logger.warn('A marketplace payment event still needs reconciliation.');
@@ -227,6 +235,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       if (policy.paused) return checkoutPaused();
       const input = MarketplaceCheckoutInputSchema.safeParse(request.body);
       if (request.bodyError || !input.success) return badRequest('Supply the offer revision, checkout purpose, and a request ID.');
+      if ((await store.getMarketplaceOffer(input.data.offerId))?.offer.kind === 'service-delivery') return notFound('offer', '');
       return begin(store, teamId, personId, input.data);
     }),
     owner('GET', orderPath, 'getMarketplaceOrder', 'marketplace.manage', async ({ context: { store }, teamId }, _request, { orderId }) => {
@@ -235,7 +244,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       if (!id.success) return badRequest('Supply an order ID.');
       try {
         const record = await store.getMarketplaceOrder(teamId, id.data);
-        return record ? send('getMarketplaceOrder', 200, record.order) : notFound('order', '');
+        return record && record.order.quote.offer.kind !== 'service-delivery' ? send('getMarketplaceOrder', 200, record.order) : notFound('order', '');
       } catch { return unavailable(); }
     }),
     owner('POST', orderPath + '/reconcile', 'reconcileMarketplaceOrder', 'marketplace.manage', async ({ context: { store }, teamId }, _request, { orderId }) => {
@@ -243,6 +252,8 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       const id = MarketplaceOrderSchema.shape.id.safeParse(orderId);
       if (!id.success) return badRequest('Supply an order ID.');
       try {
+        const record = await store.getMarketplaceOrder(teamId, id.data);
+        if (record?.order.quote.offer.kind === 'service-delivery') return notFound('order', '');
         return await reconcile(store, teamId, id.data, 'reconcileMarketplaceOrder');
       } catch { return unavailable(); }
     }),

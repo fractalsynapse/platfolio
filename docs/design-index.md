@@ -4304,6 +4304,7 @@ HTTP paths are relative to the draft API base `/api/v2`. Placement, actor and ef
 | [`listTeamPriorityProposals`](openapi.yaml#L11095) | `GET /teams/{teamId}/projects/{projectId}/proposals` | `hub` · `owner` · `read` | [Proposal priorities](#team-proposal-priorities) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
 | [`setTeamBallot`](openapi.yaml#L11233) | `PUT /teams/{teamId}/projects/{projectId}/ballot` | `hub` · `owner` · `record` | [Proposal priorities](#team-proposal-priorities) | [9.4](#94-reserve-feedback-credits-and-vote-on-proposals) | — |
 | [`listContributors`](openapi.yaml#L11285) | `GET /projects/{projectId}/contributors` | `hub` · `public` · `read` | [Contributors](#contributors) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | [`platfolio_list_contributors`](mcp.yaml#L2228) |
+| [`getContributorPreference`](openapi.yaml#/paths/~1teams~1%7BteamId%7D~1projects~1%7BprojectId%7D~1contributor) | `GET /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `read` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
 | [`setContributor`](openapi.yaml#L11322) | `PUT /teams/{teamId}/projects/{projectId}/contributor` | `hub` · `owner` · `record` | [Development subscriptions](#subscriptions) | [9.3](#93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition) | — |
 
 ### Operations for Feedback
@@ -4361,7 +4362,7 @@ Use the [staging review policy](sitemap.yaml#L4) for new revisions. The entries 
 
 **Status.** Approved for staging implementation under #288. The reviewed draft based on
 `37bd0fbb` was carried onto staging `6b917047`. The matched versions are Sitemap
-`0.1.40`, OpenAPI `0.1.66`, and MCP `0.1.51`. Use the reviewed project-level Proposal
+`0.1.41`, OpenAPI `0.1.67`, and MCP `0.1.52`. Use the reviewed project-level Proposal
 priorities workspace. Older personal-credit and fixed-bundle captures remain review history.
 
 **Retained interfaces.** Existing public proposal URLs remain stable. A list caller can omit
@@ -4436,6 +4437,13 @@ publication and release decisions.
 | Support scheduling and response | [`listTriageReports`](openapi.yaml#L11810) · [`getTriageReport`](openapi.yaml#L11853) · [`sendClarification`](openapi.yaml#L11922) · [`readSupportIntake`](openapi.yaml#L12659) · [`sendSupportAgentMessage`](openapi.yaml#L12748) | The ready queue supplies the same calculated priority to owners and the private worker. The worker uses authorized clarification or approved answers via [`platfolio_support_read_intake`](mcp.yaml#L3507) and [`platfolio_support_send_clarification`](mcp.yaml#L3583). The spoke ties a verified substantive response to the single durable settlement. Hub outages fall back to severity and age. |
 | Paid top-up | [`quoteOffer`](openapi.yaml#L9870) · [`startCheckout`](openapi.yaml#L10069) · [`planSubscription`](openapi.yaml#L10305) · [`receiveStripeEvent`](openapi.yaml#L10553) | Reviewed quantity and exact charge, scoped subscription and invoice, event replay and invoice read-back. Keep paid grants independent from free grants and keep production payments disabled. |
 | Roadmap and release | [`getProposal`](openapi.yaml#L11036) · [`setTechnicalReview`](openapi.yaml#L12532) · [`trackProposalDelivery`](openapi.yaml#L12576) | Public totals count distinct teams. The spoke retains the reviewed ranking, technical decision, PR and candidate evidence. Only approved progress and a verified release reach eligible reporters and voters. |
+
+Native drafts and connected seller offers reuse the browser approval screen. Review the full public
+proposal edition and exact offer terms on that screen before applying. The hub accepts separate raw
+Stripe event streams for first-party and connected payments. A buyer sees scoped invoices and
+verified paid-through coverage independently from renewal status. The Starter Web compatibility
+address opens the same authorized feedback iframe, and external hosts use a hub consent popup with
+a nonce bound to the originating frame. [Proposal draft](#proposal-draft) · [Seller](#seller) · [Support](#support)
 
 **Migration.** Add forward-only schema changes and switch at a UTC month boundary. Keep old
 personal ballots and reservations as history, without transferring units. Preserve existing

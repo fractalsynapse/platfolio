@@ -1,3 +1,4 @@
+import { supportHostOrigins } from '../../control-plane/src/support-handoffs.ts';
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { paginateById, validateAgainst, validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
@@ -161,9 +162,9 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
         const session = await store.readSupportGrant({
           projectId: publisher.id, purpose: 'session', digest: createHash('sha256').update(token).digest('hex'),
         }, at);
-        if (!session) return productProblem(401);
+        if (!session || !(await supportHostOrigins(context, publisher)).origins.includes(session.origin)) return productProblem(401);
         const report = await store.getSupportReport(publisher.id, groups.path.reportId.toLowerCase());
-        if (!report || report.reporter !== session.reporter || report.status === 'closed' || report.type === 'general-feedback') return productProblem(404);
+        if (!report || report.reporter !== session.reporter || report.site !== session.origin || report.status === 'closed' || report.type === 'general-feedback') return productProblem(404);
         const key = request.headers.get('Idempotency-Key');
         const header = declaredParameters(api, operation(startName)).find(row => row.in === 'header' && row.name === 'Idempotency-Key');
         const input: unknown = await request.json().catch(() => undefined);

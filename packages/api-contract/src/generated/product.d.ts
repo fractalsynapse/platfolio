@@ -4978,8 +4978,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        /** Opt in or withdraw the public supporter profile */
+        /** Read the team’s contributor visibility and published profile */
+        get: operations["getContributorPreference"];
+        /**
+         * Opt in or withdraw the public supporter profile
+         * @description Return the current preference independently of whether paid credits qualify for a public tier.
+         */
         put: operations["setContributor"];
         post?: never;
         delete?: never;
@@ -4997,7 +5001,10 @@ export interface paths {
         };
         /** Read the authorized iframe URL and configured origins */
         get: operations["getEmbed"];
-        /** Configure allowed host origins and reporter account policy */
+        /**
+         * Select feedback host origins from the approved deployment list
+         * @description Keep signed-in reporter admission and the hub and intake origins. Reject stale revisions.
+         */
         put: operations["configureEmbed"];
         post?: never;
         delete?: never;
@@ -8860,6 +8867,11 @@ export interface components {
             /** @description Present on a reviewed staging schema transition. The same plan binds its restorePointId, original pin, and proposed pin. The worker also verifies the saved provider placement and data. */
             stagingSchemaUpgrade?: components["schemas"]["PlannedStagingSchemaUpgrade"];
             publication?: components["schemas"]["ReleasePublicationProjection"];
+            proposalDecision?: components["schemas"]["ProposalDecision"];
+            sellerOfferReview?: {
+                offer: components["schemas"]["Offer"];
+                serviceDelivery?: components["schemas"]["Link"];
+            };
             handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
@@ -9394,11 +9406,17 @@ export interface components {
             projectId: components["schemas"]["Id"];
             embedUrl: components["schemas"]["WebUrl"];
             allowedOrigins: components["schemas"]["WebUrl"][];
-            registrationRequired?: boolean;
+            approvedOrigins?: components["schemas"]["WebUrl"][];
+            requiredOrigins?: components["schemas"]["WebUrl"][];
+            /** @constant */
+            registrationRequired?: true;
+            revision: number;
         };
         EmbedSettings: {
             allowedOrigins: components["schemas"]["WebUrl"][];
-            registrationRequired: boolean;
+            /** @constant */
+            registrationRequired: true;
+            revision: number;
         };
         FeedbackContext: {
             origin: components["schemas"]["WebUrl"];
@@ -9459,16 +9477,25 @@ export interface components {
             allowedActions: string[];
             maxConcurrent: number;
             cadenceMinutes: number;
+            yaml?: string;
+            revision?: number;
             repositoryConnectionId?: components["schemas"]["Id"];
         };
         AgentStatus: {
             /** @enum {string} */
             state: "disabled" | "awaiting_auth" | "ready" | "busy" | "failed";
             config: components["schemas"]["AgentConfig"];
+            tools?: string[];
+            sources?: string[];
             queued?: number;
             active?: number;
             lastObservedAt?: components["schemas"]["Timestamp"];
             evidence?: components["schemas"]["Observation"];
+        };
+        SupportAgentLogin: {
+            id: components["schemas"]["Id"];
+            href: components["schemas"]["WebUrl"];
+            userCode: string;
         };
         ProposalWrite: {
             title: string;
@@ -9677,6 +9704,9 @@ export interface components {
             /** @enum {string} */
             decision: "under_review" | "accepted" | "deferred" | "closed";
             rationale: string;
+            feasibility: string;
+            cost: string;
+            risk: string;
             activeCreditsConsidered?: number;
             supportingTeamsConsidered?: number;
             rankingObservedAt?: components["schemas"]["Timestamp"];
@@ -9684,11 +9714,13 @@ export interface components {
         };
         DeliveryWrite: {
             /** @enum {string} */
-            state: "implementing" | "staging" | "return_for_revision" | "delivered";
+            state: "implementing" | "staging" | "approve_candidate" | "return_for_revision" | "delivered";
             issue?: components["schemas"]["WebUrl"];
             pullRequest?: components["schemas"]["WebUrl"];
             candidateDeploymentId?: components["schemas"]["Id"];
             releaseId?: components["schemas"]["Id"];
+            listingId?: components["schemas"]["Id"];
+            reason?: string;
         };
         Contributor: {
             team: components["schemas"]["Id"];
@@ -9751,9 +9783,20 @@ export interface components {
             origin: components["schemas"]["WebUrl"];
             frameNonce: string;
         };
+        FeedbackHandoffFlow: {
+            code: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ReporterSession: {
+            sessionCredential: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
         EmbedSessionRequest: {
             handoff: string;
             frameNonce: string;
+            origin: components["schemas"]["WebUrl"];
+            /** @enum {string} */
+            issuer: "private" | "hub";
         };
         SupportIntake: {
             reportId: components["schemas"]["Id"];
@@ -9790,6 +9833,8 @@ export interface components {
             offerRevision: number;
             teamId: components["schemas"]["Id"];
             price: components["schemas"]["Price"];
+            /** @enum {string} */
+            billingInterval?: "once" | "month";
             initialReleaseId?: components["schemas"]["Id"];
             /** @enum {string} */
             eligibility: "eligible" | "already_covered" | "blocked";
@@ -20492,6 +20537,35 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getContributorPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                projectId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current owner preference */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributorWrite"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     setContributor: {
         parameters: {
             query?: never;
@@ -20516,7 +20590,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Contributor"];
+                    "application/json": components["schemas"]["ContributorWrite"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20619,7 +20693,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BrowserFlow"];
+                    "application/json": components["schemas"]["FeedbackHandoffFlow"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20649,13 +20723,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Report-only session credential for the authorized iframe */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReporterSession"];
+                };
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];
@@ -20931,8 +21007,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Scoped file bytes returned as an attachment */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
@@ -21099,8 +21175,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Scoped file bytes returned as an attachment */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
@@ -21250,7 +21326,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BrowserFlow"];
+                    "application/json": components["schemas"]["SupportAgentLogin"];
                 };
             };
             400: components["responses"]["Invalid"];

@@ -4,7 +4,7 @@ import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
 import InboxReturn from '../../../../features/notifications/InboxReturn.astro';
 import { readMarketplaceRelease } from '../../../../server/marketplace-deployment.ts';
 import { readWorkspaceTeams } from '../../../../server/team.ts';
-import { orderPrice } from '../../../../features/commerce/order-labels.ts';
+import PaidOffers from '../../../../features/commerce/PaidOffers.astro';
 import { productClient } from '../../../../server/product.ts';
 
 const listingId = Astro.params.listingId!;
@@ -28,17 +28,5 @@ const owners = teams?.filter(team => team.role === 'owner') ?? [];
 <ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedReleaseId={release.id}>
   <InboxReturn />
   <ReleaseEntry {listing} {release} detail />
-  {offers.length > 0 && <section aria-label="Paid offers">
-    <h2>Paid offers</h2>
-    <ul>{offers.map(offer => <li>
-      <p>{offer.terms} · {orderPrice(offer.price)}</p>
-      {owners.length ? <ul>{owners.map(team => <li>
-        <a href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders?offerId=' + encodeURIComponent(offer.id)}>
-          Review for {team.displayName}
-        </a>
-      </li>)}</ul> : Astro.locals.identity.state === 'anonymous'
-        ? <a href={'/sign-in?next=' + encodeURIComponent(Astro.url.pathname)}>Sign in to review purchase</a>
-        : <a href="/dashboard/create-team">Create a team to review purchase</a>}
-    </li>)}</ul>
-  </section>}
+  <PaidOffers {offers} {owners} />
 </ListingLayout>

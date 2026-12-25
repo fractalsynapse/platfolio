@@ -1,0 +1,121 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
+
+const { projectId, reviewId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId || !reviewId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, projectId, reviewId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+let error: string | undefined;
+let draft: FormData | undefined;
+if (Astro.request.method === 'POST') {
+  draft = await Astro.request.formData();
+  const value = (key: string) => String(draft?.get(key) ?? '').trim();
+  const key = value('key');
+  const action = value('action');
+  const result = action === 'decision' ? await client.PUT('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}', {
+    params: { path, header: { 'Idempotency-Key': key, 'If-Match': value('etag') } },
+    body: { decision: value('decision') as components['schemas']['ReviewWrite']['decision'],
+      rationale: value('rationale'), feasibility: value('feasibility'), cost: value('cost'), risk: value('risk') },
+  }).catch(() => undefined) : await client.PUT('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery', {
+    params: { path, header: { 'Idempotency-Key': key } },
+    body: { state: action as components['schemas']['DeliveryWrite']['state'],
+      ...Object.fromEntries(['pullRequest', 'candidateDeploymentId', 'listingId', 'releaseId', 'reason']
+        .flatMap(field => value(field) ? [[field, value(field)]] : [])) },
+  }).catch(() => undefined);
+  if (result?.data) return redirect(Astro.url.pathname);
+  error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t verify this change.';
+  Astro.response.status = result?.response.status ?? 503;
+}
+const result = await client.GET('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}', { params: { path } }).catch(() => undefined);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data && !error) Astro.response.status = result?.response.status ?? 503;
+const info = result?.data;
+const evidence = info?.evidence ?? [];
+const name = evidence[0]?.reference;
+const stage = evidence.find(item => item.link?.rel === 'staging');
+const release = evidence.find(item => item.link?.rel === 'release');
+const status = info?.state;
+const nextKey = String(draft?.get('key') ?? randomUUID());
+const etag = result?.response.headers.get('ETag');
+---
+<Workspace title="Review and delivery" {team} {teams} navigationPath={base}>
+  <WorkspaceHeading title="Review and delivery" {...(name ? { description: name } : {})} />
+  <SupportTabs {base} active="reviews" />
+  <a href={base + '/reviews'}>Back to technical review</a>
+  {error && <p role="alert">{error}</p>}
+  {info && <>
+    <p>Rank {info.rank} · {info.state.replaceAll('_', ' ')}</p>
+    {etag && status && ['ready', 'accepted', 'under_review', 'deferred', 'closed'].includes(status) && <section class="workspace-block panel">
+      <h2>Technical decision</h2>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="decision" />
+        <input type="hidden" name="key" value={nextKey} />
+        <input type="hidden" name="etag" value={String(draft?.get('etag') || etag)} />
+        <label for="decision">Decision</label>
+        <select id="decision" name="decision">
+          <option value="under_review">Keep under review</option><option value="accepted">Accept for implementation</option>
+          <option value="deferred">Defer</option><option value="closed">Close</option>
+        </select>
+        {['rationale', 'feasibility', 'cost', 'risk'].map(field => <>
+          <label for={field}>{field === 'rationale' ? 'Scope and rationale' : field[0]!.toUpperCase() + field.slice(1)}</label>
+          <textarea required id={field} name={field} maxlength="2000">{String(draft?.get(field) ?? '')}</textarea>
+        </>)}
+        <button type="submit" class="button primary">Save technical decision</button>
+      </form>
+    </section>}
+    {status === 'accepted' && <section class="workspace-block panel">
+      <h2>Start implementation</h2>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="implementing" />
+        <input type="hidden" name="key" value={randomUUID()} />
+        <label for="pull-request">Implementation pull request URL</label>
+        <input type="url" required name="pullRequest" id="pull-request" />
+        <button type="submit" class="button secondary">Track implementation</button>
+      </form>
+    </section>}
+    {status === 'implementing' && <section class="workspace-block panel">
+      <h2>Record candidate</h2>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="staging" />
+        <input type="hidden" name="key" value={randomUUID()} />
+        <label for="candidate">Verified staging operation ID</label>
+        <input required name="candidateDeploymentId" id="candidate" />
+        <button type="submit" class="button secondary">Verify staging evidence</button>
+      </form>
+    </section>}
+    {status === 'staging' && stage?.link && <section class="workspace-block panel">
+      <h2>Staging and release</h2>
+      <a href={stage.link.href}>Verified staging operation</a>
+      <p>{stage.reference}</p>
+      <form method="post">
+        <input type="hidden" name="action" value="approve_candidate" /><input type="hidden" name="key" value={randomUUID()} />
+        <button type="submit" class="button secondary">Approve candidate</button>
+      </form>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="return_for_revision" /><input type="hidden" name="key" value={randomUUID()} />
+        <label for="return-reason">Changes needed</label><textarea required id="return-reason" name="reason" maxlength="1000"></textarea>
+        <button type="submit" class="button secondary">Return for revision</button>
+      </form>
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="delivered" /><input type="hidden" name="key" value={randomUUID()} />
+        <label for="listing">Public listing ID</label><input id="listing" name="listingId" required />
+        <label for="release">Published release ID</label><input id="release" name="releaseId" required />
+        <button type="submit" class="button primary">Verify delivery</button>
+      </form>
+    </section>}
+    {release?.link && <section class="workspace-block panel">
+      <h2>Verified delivery</h2>
+      <a href={release.link.href}>Release {release.reference}</a>
+    </section>}
+  </>}
+</Workspace>

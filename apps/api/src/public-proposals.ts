@@ -13,7 +13,7 @@ function editionMetadata({ id, revision, publishedAt, changeNote }: StoredEditio
 
 function withEdition(proposal: Proposal, current: StoredEdition, edition = current): Proposal {
   return { ...proposal, title: edition.title, summary: edition.summary, document: edition.document,
-    edition: editionMetadata(edition), currentEditionId: current.id,
+    edition: editionMetadata(edition), currentEditionId: current.id, ...(edition.topic ? { topic: edition.topic } : {}),
     updatedAt: Date.parse(current.publishedAt) > Date.parse(proposal.updatedAt ?? '') ? current.publishedAt : (proposal.updatedAt ?? current.publishedAt) };
 }
 
@@ -28,7 +28,7 @@ function publicProposal(projectId: string, proposal: RankedProposal, cycleStart:
   const release = milestone?.state === 'delivered' && milestone.release?.kind === 'published' ? milestone.release : undefined;
   let state: Proposal['state'] = 'voting';
   if (release) state = 'delivered';
-  else if (milestone) state = 'implementing';
+  else if (milestone) state = milestone.phase ?? 'implementing';
   else if (reviewStatus?.decision === 'accepted') state = 'accepted';
   else if (reviewStatus?.decision === 'deferred') state = 'deferred';
   else if (reviewStatus?.decision === 'declined') state = 'closed';
@@ -37,7 +37,7 @@ function publicProposal(projectId: string, proposal: RankedProposal, cycleStart:
   const votingOpen = !release && !milestone && proposalOpen(reviewStatus);
   return {
     id: proposal.id, projectId, title: proposal.title, summary: proposal.summary, state,
-    publishedAt: proposal.publishedAt, updatedAt: milestone?.at ?? proposal.publishedAt,
+    publishedAt: proposal.publishedAt, updatedAt: milestone?.phaseAt ?? milestone?.at ?? proposal.publishedAt,
     totalCredits: proposal.credits, voteCredits: proposal.credits - (proposal.feedbackCredits ?? 0),
     feedbackCredits: proposal.feedbackCredits ?? 0, supporters: proposal.supporters, votingOpen,
     priorityPeriodId: cycleStart.slice(0, 7), priorityObservedAt: observedAt,

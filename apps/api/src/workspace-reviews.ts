@@ -1,3 +1,5 @@
+import type { bindSupportDrafts, SupportDraftReview } from './support-drafts.ts';
+import type { bindCommerceSellerReviews, CommerceSellerReview } from './commerce-seller-reviews.ts';
 import type { bindCommerceRenewals, CommerceRenewalReview } from './commerce-renewals.ts';
 import type { FleetCertificateReview, bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import type { SharedFleetReview, bindSharedFleetReviews } from './shared-fleet-reviews.ts';
@@ -47,7 +49,7 @@ export type ManagedUpdateServices = {
 
 export type StoredReviewDocument = FleetCertificateReview | SharedFleetReview | ManagedRunnerReview | WorkspaceFabricReview | ServerSpokeReview | LocalWorkspaceUpdateReview | WorkspaceReview | DomainReview | ConnectionReview | StarterReview | DeploymentReview | AppDomainReview |
   WorkspaceRemovalReview | SpokeRestoreReview | AppHealthReview | HandoverSelection | ServicePublicationReview | ServiceBindingReview | ServiceReplacementReview |
-  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview | CommerceRenewalReview;
+  ServiceRetirementReview | AppAccessReview | ReleasePublicationReview | ListingDecisionReview | IntegrationReview | CommerceRenewalReview | CommerceSellerReview | SupportDraftReview;
 
 const hash = (input: unknown) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 type WorkspacePreview = { status: 201; body: components['schemas']['Plan']; location: string } |
@@ -55,7 +57,7 @@ type WorkspacePreview = { status: 201; body: components['schemas']['Plan']; loca
 
 export function bindWorkspaceReviews(contract: ProductContract, context: KernelContext, config: BootConfig, siteOrigin: string,
   installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined, deploymentAvailable: boolean,
-  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>, sharedFleet?: ReturnType<typeof bindSharedFleetReviews>, fleetCertificates?: ReturnType<typeof bindFleetCertificateReviews>, commerceRenewals?: ReturnType<typeof bindCommerceRenewals>) {
+  removal?: ReturnType<typeof workspaceRemoval>, recovery?: ReturnType<typeof bindSpokeRecovery>, servicePublicationAvailable = false, managedUpdates?: ManagedUpdateServices, integrations?: ReturnType<typeof bindIntegrationMarketplace>, serverSpokes?: ReturnType<typeof bindServerRunners>, managedRunners?: ReturnType<typeof managedRunnerReviews>, sharedFleet?: ReturnType<typeof bindSharedFleetReviews>, fleetCertificates?: ReturnType<typeof bindFleetCertificateReviews>, commerceRenewals?: ReturnType<typeof bindCommerceRenewals>, sellerReviews?: ReturnType<typeof bindCommerceSellerReviews>, supportDrafts?: ReturnType<typeof bindSupportDrafts>) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const packages = workspacePackages(store, config.installation?.configuration, config.build);
@@ -146,7 +148,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       return { status: 200, body };
     }
     if ('kind' in review) {
-      if (review.kind === 'development-renewal') return operator?.claims.clientId === 'platfolio-web' &&
+      if (review.kind === 'support-draft') return operator?.claims.clientId === 'platfolio-web' &&
+        await supportDrafts?.readable(review, personId, stored.teamId) ? { status: 200, body: review.plan } : { status: 404 };
+      if (review.kind === 'commerce-seller') return operator?.claims.clientId === 'platfolio-web' &&
+        await sellerReviews?.readable(review, personId, stored.teamId) ? { status: 200, body: review.plan } : { status: 404 };
+      if ((review.kind === 'development-renewal' || review.kind === 'coverage-renewal')) return operator?.claims.clientId === 'platfolio-web' &&
         await commerceRenewals?.readable(review, personId, stored.teamId) ? { status: 200, body: review.plan } : { status: 404 };
       if (review.kind === 'server-certificate-renewal') return await fleetCertificates?.readable(review, stored.teamId, personId)
         ? { status: 200, body: review.plan } : { status: 404 };
@@ -205,7 +211,11 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     if (input.intendedExecutorGrantId) return { status: 422, reason: 'Apply this change from the first-party browser' };
     const review = stored.document as StoredReviewDocument;
     if (isManagedWorkspaceUpdate(review)) return { status: 403, reason: 'Approve this update from the private workspace.' };
-    if ('kind' in review && review.kind === 'development-renewal' && (operator.claims.clientId !== 'platfolio-web' ||
+    if ('kind' in review && review.kind === 'support-draft' && (operator.claims.clientId !== 'platfolio-web' ||
+        !await supportDrafts?.readable(review, operator.person.id, stored.teamId))) return { status: 404 };
+    if ('kind' in review && review.kind === 'commerce-seller' && (operator.claims.clientId !== 'platfolio-web' ||
+        !await sellerReviews?.readable(review, operator.person.id, stored.teamId))) return { status: 404 };
+    if ('kind' in review && (review.kind === 'development-renewal' || review.kind === 'coverage-renewal') && (operator.claims.clientId !== 'platfolio-web' ||
         !await commerceRenewals?.readable(review, operator.person.id, stored.teamId))) return { status: 404 };
     if ('kind' in review && review.kind === 'managed-update-local') {
       if (!managedUpdates?.local) return { status: 404 };

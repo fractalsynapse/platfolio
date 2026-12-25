@@ -1,3 +1,7 @@
+import { MarketplaceCoverageInvoiceSchema, MarketplaceCoverageStatusSchema, monthlyCoverage, updateMarketplaceCoverage, type MarketplaceCoverageStatus, type MarketplaceCoverageInvoice } from './marketplace-coverage-billing.ts';
+import { feedbackFileLimit, type StagedSupportFile, type SupportFileScope, type SupportFileUpload } from './support-attachment.ts';
+import type { ContributorRecognition, ContributorRecognitionProfile, ContributorRecognitionResult, ContributorRecognitionScope,
+  ContributorRecognitionUpdate } from './contributor-recognition.ts';
 import { postgresServerRunners } from './server-runner-store.ts';
 import { postgresIntegrationState } from './postgres-integration-state.ts';
 import { postgresSpokePackages } from './postgres-spoke-packages.ts';
@@ -301,6 +305,21 @@ export class PostgresStore implements Store {
     [projectId, runId, { ...outcome, finishedAt: new Date().toISOString() }]);
   }
 
+  async getSupportEmbedOrigins(projectId: string) {
+    const { rows } = await this.pool.query<{ revision: number; origins: string[] }>(
+      `SELECT revision,origins FROM ${this.q('support_embed_origins')} WHERE project_id=$1`, [projectId]);
+    return rows[0];
+  }
+
+  async saveSupportEmbedOrigins(projectId: string, revision: number, origins: string[]) {
+    const table = this.q('support_embed_origins');
+    const args = [projectId, JSON.stringify(origins)];
+    const result = revision === 0 ? await this.pool.query(`INSERT INTO ${table} (project_id,revision,origins)
+      VALUES ($1,1,$2) ON CONFLICT DO NOTHING`, args) : await this.pool.query(`UPDATE ${table} SET origins=$2,revision=revision+1
+      WHERE project_id=$1 AND revision=$3`, [...args, revision]);
+    return result.rowCount === 1;
+  }
+
   async getSupportContact(projectId: string, reporter: string) {
     const { rows } = await this.pool.query<{ person_id: string; hub_alias: string | null }>(
       `SELECT person_id, hub_alias FROM ${this.q('support_contacts')} WHERE project_id=$1 AND reporter=$2`, [projectId, reporter]);
@@ -402,7 +421,14 @@ export class PostgresStore implements Store {
       SELECT m.person_id FROM voters v JOIN ${this.q('team_members')} m ON m.team_id=v.actor_id
         WHERE v.actor_kind='team' AND v.cast_by IS NULL AND m.role='owner'
       UNION
-      SELECT person_id FROM ${this.q('support_credits')} WHERE project_id=$1 AND proposal_id=$2::uuid`, [projectId, id]);
+      SELECT person_id FROM ${this.q('support_credits')} WHERE project_id=$1 AND proposal_id=$2::uuid
+      UNION
+      SELECT b.cast_by FROM ${this.q('team_priority_periods')} b
+        JOIN ${this.q('team_members')} m ON m.team_id=b.team_id AND m.person_id=b.cast_by AND m.role='owner'
+        WHERE b.project_id=$1 AND b.allocations @> jsonb_build_array(jsonb_build_object('proposalId', $2::text))
+      UNION
+      SELECT reporter_id FROM ${this.q('priority_credit_support')}
+        WHERE project_id=$1 AND proposal_id=$2::uuid AND state='converted' AND credits>reversed_units`, [projectId, id]);
     return rows.map(row => row.person_id);
   }
 
@@ -415,7 +441,7 @@ export class PostgresStore implements Store {
   async listPendingProposalDelivery(projectId: string) {
     const { rows } = await this.pool.query<{ proposal_id: string; record: ProposalDeliveryStep }>(
       `SELECT proposal_id, record FROM ${this.q('proposal_delivery')} WHERE project_id=$1 AND NOT projected
-        AND record ->> 'action' IN ('start','publish') ORDER BY revision`, [projectId]);
+        AND record ->> 'action' IN ('start','stage','request-changes','publish') ORDER BY revision`, [projectId]);
     return rows.map(row => ({ proposalId: row.proposal_id, event: row.record }));
   }
 
@@ -439,8 +465,18 @@ export class PostgresStore implements Store {
       const keys = [projectId, id];
       const { rows } = await client.query<{ record: ProposalMilestone }>(
         `SELECT record FROM ${table} WHERE project_id=$1 AND proposal_id=$2`, keys);
-      const prior = rows.find(row => row.record.state === milestone.state);
-      if (prior) return ok(isDeepStrictEqual(prior.record, milestone));
+      const prior = rows.find(row => row.record.state === milestone.state)?.record;
+      if (milestone.phase) {
+        if (!prior || !milestone.phaseAt || prior.at > milestone.phaseAt) return ok(false);
+        if (rows.some(row => row.record.state === 'delivered') || (prior.phaseAt && prior.phaseAt >= milestone.phaseAt)) return ok(true);
+        await client.query(`UPDATE ${table} SET record=$3 WHERE project_id=$1 AND proposal_id=$2 AND state='in-progress'`,
+          [...keys, { ...prior, phase: milestone.phase, phaseAt: milestone.phaseAt }]);
+        return ok(true);
+      }
+      if (prior) {
+        const { phase: _phase, phaseAt: _phaseAt, ...saved } = prior;
+        return ok(isDeepStrictEqual(saved, milestone));
+      }
       if (milestone.state === 'delivered' && !rows.some(row => row.record.state === 'in-progress' && row.record.at <= milestone.at)) {
         return ok(false);
       }
@@ -912,6 +948,70 @@ export class PostgresStore implements Store {
           WHERE project_id = $1 AND id = $2 AND revision = $5 AND reporter = $6`,
         [report.projectId, report.id, report.revision, report, previousRevision, report.reporter]);
     return result.rowCount === 1;
+  }
+
+  async stageSupportFile(scope: SupportFileScope, upload: SupportFileUpload): Promise<StagedSupportFile | 'quota' | 'conflict'> {
+    const target = this.q('support_attachments');
+    const values = [scope.projectId, scope.reporter, scope.origin];
+    type Outcome = StagedSupportFile | 'quota' | 'conflict';
+    const result = await this.inTransaction<Outcome>(async client => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [JSON.stringify([this.schema, 'feedback-files', ...values])]);
+      await client.query(`DELETE FROM ${target} WHERE project_id=$1 AND reporter=$2 AND origin=$3
+        AND report_id IS NULL AND expires_at <= $4`, [...values, upload.now]);
+      const { rows: [prior] } = await client.query<{ metadata: StagedSupportFile; content: Buffer }>(`
+        SELECT metadata,content FROM ${target} WHERE project_id=$1 AND reporter=$2 AND origin=$3 AND request_key=$4`,
+        [...values, upload.key]);
+      const { id: _id, ...fields } = upload.metadata;
+      if (prior) return ok(isDeepStrictEqual({ ...fields, id: prior.metadata.id }, prior.metadata) &&
+        prior.content.equals(upload.content) ? prior.metadata : 'conflict');
+      const { rows: [quota] } = await client.query<{ bytes: number }>(`
+        SELECT coalesce(sum(octet_length(content)),0)::integer AS bytes FROM ${target}
+        WHERE project_id=$1 AND reporter=$2 AND origin=$3 AND report_id IS NULL`, values);
+      if ((quota?.bytes ?? 0) + upload.content.byteLength > 2 * feedbackFileLimit) return ok('quota');
+      await client.query(`INSERT INTO ${target} (project_id,reporter,origin,request_key,id,metadata,content,expires_at)
+        VALUES ($1,$2,$3,$4,$5,$6,$7,$8::timestamptz+interval '1 day')`,
+        [...values, upload.key, upload.metadata.id, upload.metadata, Buffer.from(upload.content), upload.now]);
+      return ok(upload.metadata);
+    });
+    return result.ok ? result.value : 'conflict';
+  }
+
+  async attachSupportFiles(report: SupportReportRecord, ids: string[]): Promise<SupportReportRecord | 'missing' | 'conflict'> {
+    const files = this.q('support_attachments');
+    const reports = this.q('support_reports');
+    const { projectId, reporter, site, id, submittedAt } = report;
+    const result = await this.inTransaction<SupportReportRecord | 'missing' | 'conflict'>(async client => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))',
+        [JSON.stringify([this.schema, 'feedback-files', projectId, reporter, site])]);
+      const { rows: [prior] } = await client.query<{ report_record: SupportReportRecord }>(
+        `SELECT report_record FROM ${reports} WHERE project_id=$1 AND id=$2`, [projectId, id]);
+      if (prior) {
+        const row = prior.report_record;
+        return ok(row.reporter !== reporter || row.site !== site ? 'missing'
+          : row.reportRequestHash === report.reportRequestHash ? row : 'conflict');
+      }
+      const { rows } = await client.query<{ id: string; metadata: StagedSupportFile }>(`
+        SELECT id,metadata FROM ${files} WHERE project_id=$1 AND reporter=$2 AND origin=$3
+        AND report_id IS NULL AND expires_at>$4 AND id=ANY($5::uuid[]) FOR UPDATE`,
+        [projectId, reporter, site, submittedAt, ids]);
+      if (rows.length !== ids.length) return ok('missing');
+      const metadata = new Map(rows.map(row => [row.id, row.metadata]));
+      const saved = { ...report, stagedAttachments: ids.map(file => metadata.get(file)!) };
+      const insert = await client.query(`INSERT INTO ${reports} (project_id,id,reporter,submitted_at,revision,report_record)
+        VALUES ($1,$2,$3,$4,0,$5) ON CONFLICT DO NOTHING`, [projectId, id, reporter, submittedAt, saved]);
+      if (!insert.rowCount) return ok('conflict');
+      await client.query(`UPDATE ${files} SET report_id=$2 WHERE project_id=$1 AND id=ANY($3::uuid[])`, [projectId, id, ids]);
+      return ok(saved);
+    });
+    return result.ok ? result.value : 'conflict';
+  }
+
+  async getSupportFile(projectId: string, reportId: string, attachmentId: string) {
+    const { rows: [row] } = await this.pool.query<{ metadata: StagedSupportFile; content: Uint8Array }>(
+      `SELECT metadata,content FROM ${this.q('support_attachments')} WHERE project_id=$1 AND report_id=$2 AND id=$3`,
+      [projectId, reportId, attachmentId]);
+    return row;
   }
 
   async getSupportReport(projectId: string, reportId: string) {
@@ -1457,10 +1557,11 @@ export class PostgresStore implements Store {
     const revision = MarketplaceOfferRevisionSchema.parse({ ...input, id: input.id.toLowerCase() });
     const { id, sellerTeamId, offer } = revision;
     const target = marketplaceOfferAnchor(offer);
-    const { title, price, available } = offer;
-    const terms = { title, price, available, ...(offer.kind === 'release'
-      ? { maintenanceDays: offer.maintenanceDays }
-      : { monthlyPriorityCredits: offer.monthlyPriorityCredits }) };
+    const { title, price, available, description, sellerRevisionState } = offer;
+    const terms = { title, price, available, ...(description ? { description } : {}), ...(sellerRevisionState ? { sellerRevisionState } : {}), ...(offer.kind === 'release'
+      ? { maintenanceDays: offer.maintenanceDays, ...(offer.coverageInterval ? { coverageInterval: offer.coverageInterval } : {}), ...(offer.releaseAccessOnly ? { releaseAccessOnly: true } : {}) }
+      : offer.kind === 'service' ? { monthlyPriorityCredits: offer.monthlyPriorityCredits }
+        : { deliveryUrl: offer.deliveryUrl }) };
     const offers = this.q('marketplace_offers');
     const revisions = this.q('marketplace_offer_revisions');
     const client = await this.pool.connect();
@@ -1559,6 +1660,24 @@ export class PostgresStore implements Store {
     }
   }
 
+  async listSellerMarketplaceOffers(teamId: string) {
+    const { rows } = await this.pool.query(`
+      SELECT anchor.id, anchor.seller_team_id AS "sellerTeamId", latest.revision, anchor.target || latest.terms AS offer
+      FROM ${this.q('marketplace_offers')} anchor
+      CROSS JOIN LATERAL (SELECT revision, terms FROM ${this.q('marketplace_offer_revisions')}
+        WHERE offer_id=anchor.id ORDER BY revision DESC LIMIT 1) latest
+      WHERE anchor.seller_team_id=$1 ORDER BY anchor.id`, [teamId]);
+    return rows.map(row => MarketplaceOfferRevisionSchema.parse(row));
+  }
+
+  async getMarketplaceSellerOrder(teamId: string, orderId: string) {
+    if (!MarketplaceOrderSchema.shape.id.safeParse(orderId).success) return;
+    const { rows: [row] } = await this.pool.query(`
+      SELECT record,session_ref,payment_ref,provider_scope FROM ${this.q('marketplace_orders')}
+      WHERE id=$1 AND record #>> '{quote,sellerTeamId}'=$2 AND record ? 'connectFeeMinor'`, [orderId, teamId]);
+    return row ? this.marketplaceOrderRecord(row) : undefined;
+  }
+
   async listMarketplaceSellerOrders(teamId: string) {
     const result = await this.pool.query(`SELECT record, session_ref, payment_ref, provider_scope FROM ${this.q('marketplace_orders')}
       WHERE record #>> '{quote,sellerTeamId}'=$1 AND record ? 'connectFeeMinor'
@@ -1608,13 +1727,18 @@ export class PostgresStore implements Store {
           return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
         }
         const receipt = receiptRow ? { id: String(receiptRow.id), teamId, acquiredAt: iso(receiptRow.acquired_at) } : undefined;
-        const listing = offer.kind === 'release'
+        const listing = offer.kind !== 'service'
           ? (await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [project])).rows[0] : undefined;
         const through = (await client.query(`SELECT max(cover.through) AS through FROM (
           SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
           UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}
           WHERE NOT revoked AND buyer_team_id = $1 AND $2 = 'release' AND platform_id = $3
         ) AS cover WHERE cover.through > statement_timestamp()`, [teamId, offer.kind, project])).rows[0]?.through;
+        if (offer.kind === 'release' && offer.coverageInterval === 'month') {
+          const active = await client.query(`SELECT 1 FROM ${orders} WHERE buyer_team_id=$1 AND kind='release' AND project_id=$2
+            AND record #>> '{renewal,state}' IN ('pending','renewing','past_due','ending') LIMIT 1`, [teamId, project]);
+          if (active.rowCount) return err({ code: 'conflict', reason: 'Review the existing coverage subscription.' });
+        }
         const access = marketplaceCheckoutAccess(quote, input.purpose, receipt, through ? iso(through) : undefined);
         if (!access.ok) return access;
         if (listing?.visibility === 'retired' && access.value?.state !== 'acquired') {
@@ -1667,6 +1791,46 @@ export class PostgresStore implements Store {
   }
 
   getMarketplaceOrder(teamId: string, orderId: string) { return this.readMarketplaceOrder(this.pool, teamId, orderId); }
+
+  async listMarketplaceCoverageInvoices(teamId: string, orderId: string) {
+    if (!MarketplaceOrderSchema.shape.id.safeParse(orderId).success) return [];
+    const { rows } = await this.pool.query(`SELECT record FROM ${this.q('marketplace_coverage_invoices')}
+      WHERE team_id=$1 AND order_id=$2 ORDER BY period_start DESC, invoice_ref DESC`, [teamId, orderId]);
+    return rows.map(row => MarketplaceCoverageInvoiceSchema.parse(row.record));
+  }
+
+  async recordMarketplaceCoverage(teamId: string, orderId: string, scope: string, status: MarketplaceCoverageStatus,
+    invoice?: MarketplaceCoverageInvoice) {
+    return this.withMarketplaceBuyer<MarketplaceOrder>(teamId, async client => {
+      const record = await this.readMarketplaceOrder(client, teamId, orderId);
+      if (!record || record.providerScope !== scope || !record.sessionRef || !monthlyCoverage(record.order)) {
+        return err({ code: 'not-found', what: 'coverage order', id: orderId });
+      }
+      const current = record.order.renewal;
+      const verified = MarketplaceCoverageStatusSchema.parse(status);
+      if (current && current.subscriptionRef !== verified.subscriptionRef) return err({ code: 'conflict', reason: 'The subscription changed.' });
+      const invoices = this.q('marketplace_coverage_invoices');
+      if (invoice) {
+        const next = MarketplaceCoverageInvoiceSchema.parse(invoice);
+        const written = await client.query(`INSERT INTO ${invoices} AS previous
+          (scope,invoice_ref,team_id,order_id,period_start,record) VALUES ($1,$2,$3,$4,$5,$6)
+          ON CONFLICT (scope,invoice_ref) DO UPDATE SET record=EXCLUDED.record
+          WHERE previous.team_id=EXCLUDED.team_id AND previous.order_id=EXCLUDED.order_id AND
+            previous.period_start=EXCLUDED.period_start AND previous.record->>'end'=EXCLUDED.record->>'end' AND
+            (previous.record->>'state'=EXCLUDED.record->>'state' OR
+              (previous.record->>'state'<>'refunded' AND (previous.record->>'state'<>'paid' OR EXCLUDED.record->>'state'='refunded')))`,
+        [scope, next.id, teamId, orderId, next.start, next]);
+        if (!written.rowCount) return err({ code: 'conflict', reason: 'The invoice evidence conflicts with the saved period.' });
+      }
+      const { rows } = await client.query(`SELECT record FROM ${invoices} WHERE team_id=$1 AND order_id=$2
+        ORDER BY period_start DESC,invoice_ref DESC`, [teamId, orderId]);
+      const order = updateMarketplaceCoverage(record.order, verified, rows.map(row => MarketplaceCoverageInvoiceSchema.parse(row.record)));
+      if (isDeepStrictEqual(order, record.order)) return ok(order);
+      await client.query(`UPDATE ${this.q('marketplace_orders')} SET record=$3 WHERE buyer_team_id=$1 AND id=$2`, [teamId, orderId, order]);
+      const audited = await this.appendAuditRecord(client, marketplaceOrderAudit(order, 'payment'));
+      return audited.ok ? ok(order) : audited;
+    });
+  }
 
   async enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent) {
     await this.pool.query(`INSERT INTO ${this.q('marketplace_payment_events')} (scope, event_id, resource, reference, billing_resource)
@@ -2503,6 +2667,48 @@ export class PostgresStore implements Store {
       [...coordinates, allocation.credits, allocation.state]);
       return ok(allocation);
     });
+  }
+
+  async getContributorRecognition(teamId: string, projectId: string) {
+    const { rows: [row] } = await this.pool.query<{ profile: ContributorRecognitionProfile }>(
+      `SELECT profile FROM ${this.q('contributor_recognition')} WHERE project_id=$1 AND team_id=$2`, [projectId, teamId]);
+    return row?.profile;
+  }
+
+  async saveContributorRecognition(scope: ContributorRecognitionScope, update: ContributorRecognitionUpdate): Promise<ContributorRecognitionResult> {
+    const { projectId, teamId, personId } = scope;
+    const saved = await this.withMarketplaceBuyer<ContributorRecognitionResult>(teamId, async client => {
+      const member = await client.query(`SELECT 1 FROM ${this.q('team_members')}
+        WHERE team_id=$1 AND person_id=$2 AND role='owner' FOR SHARE`, [teamId, personId]);
+      if (!member.rowCount) return ok({ status: 404 });
+      const request = this.q('contributor_recognition_requests');
+      const target = this.q('contributor_recognition');
+      const input = { profile: update.profile ?? null };
+      const { rows: [prior] } = await client.query<{ input: typeof input }>(
+        `SELECT input FROM ${request} WHERE project_id=$1 AND team_id=$2 AND person_id=$3 AND request_key=$4`,
+        [projectId, teamId, personId, update.key]);
+      if (prior) return ok({ status: isDeepStrictEqual(prior.input, input) ? 200 : 409 });
+      if (update.profile) {
+        await client.query(`INSERT INTO ${target} (project_id,team_id,profile) VALUES ($1,$2,$3)
+          ON CONFLICT (project_id,team_id) DO UPDATE SET profile=EXCLUDED.profile`, [projectId, teamId, update.profile]);
+      } else {
+        await client.query(`DELETE FROM ${target} WHERE project_id=$1 AND team_id=$2`, [projectId, teamId]);
+      }
+      await client.query(`INSERT INTO ${request} (project_id,team_id,person_id,request_key,input)
+        VALUES ($1,$2,$3,$4,$5)`, [projectId, teamId, personId, update.key, input]);
+      return ok({ status: 200 });
+    });
+    return saved.ok ? saved.value : { status: 404 };
+  }
+
+  async listContributorRecognition(projectId: string, startsAt: string, asOf: string) {
+    const { rows } = await this.pool.query<Omit<ContributorRecognition, 'paidUnits'> & { paidUnits: string }>(`
+      SELECT c.team_id AS id, c.profile, sum(coalesce(
+        (p.record->>'netPaidCredits')::integer, (p.record#>>'{price,plan,monthlyCredits}')::integer)) AS "paidUnits"
+      FROM ${this.q('contributor_recognition')} c JOIN ${this.q('development_periods')} p USING (project_id,team_id)
+      WHERE c.project_id=$1 AND p.cycle_start >= $2 AND p.cycle_start <= $3 AND p.payment='paid'
+      GROUP BY c.team_id, c.profile`, [projectId, startsAt, asOf]);
+    return rows.map(row => ({ ...row, paidUnits: Number(row.paidUnits) }));
   }
 
   async getDevelopmentContributor(teamId: string, projectId: string) {

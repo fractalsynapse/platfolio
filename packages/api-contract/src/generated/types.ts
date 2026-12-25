@@ -4,7 +4,7 @@
  * hand, because every line reproduces from the specification.
  *
  * Source: apps/control-plane/backend-operation-schemas.yaml (OpenAPI 3.1.0, info.version 0.1.0)
- * Input digest: sha256/54ea991b1b8825c6
+ * Input digest: sha256/4858a4e6deb3fd03
  *
  * Reproduce it with `pnpm run api:types`. `pnpm run api:types:check` fails when this file stops matching
  * what the committed spec produces, which is the only way a generated type deserves to be trusted.
@@ -37,6 +37,24 @@ export interface AgentConfigurationInput {
 export interface AgentConfigurationView {
   revision: number;
   yaml: string;
+  settings?: {
+    concurrency: number;
+    agents: Array<{
+      id: string;
+      persona: string;
+      objectives: string[];
+      goals: string[];
+      measures: string[];
+      constraints: string[];
+      enabled: boolean;
+      intervalMinutes: number;
+      sources: Array<{
+        name: string;
+        filter?: string;
+      }>;
+      tools: string[];
+    }>;
+  };
   concurrency: number;
   tools: Array<{
     name: string;
@@ -548,6 +566,8 @@ export type MarketplaceCheckout = {
           currency: string;
         };
         available: boolean;
+        description?: string;
+        sellerRevisionState?: 'draft' | 'inactive';
         kind: 'release';
         release: {
           platformId: string;
@@ -555,6 +575,8 @@ export type MarketplaceCheckout = {
           descriptorDigest: string;
         };
         maintenanceDays: number;
+        releaseAccessOnly?: true;
+        coverageInterval?: 'month';
         connectedSeller?: {
           name: string;
           supportUrl: string;
@@ -566,10 +588,28 @@ export type MarketplaceCheckout = {
           currency: string;
         };
         available: boolean;
+        description?: string;
+        sellerRevisionState?: 'draft' | 'inactive';
         kind: 'service';
         projectId: string;
         service: 'development-participation';
         monthlyPriorityCredits: number;
+      } | {
+        title: string;
+        price: {
+          amountMinor: number;
+          currency: string;
+        };
+        available: boolean;
+        description?: string;
+        sellerRevisionState?: 'draft' | 'inactive';
+        kind: 'service-delivery';
+        projectId: string;
+        deliveryUrl: string;
+        connectedSeller: {
+          name: string;
+          supportUrl: string;
+        };
       });
     };
     purpose: 'purchase' | 'renew-maintenance';
@@ -590,6 +630,12 @@ export type MarketplaceCheckout = {
       };
     });
     connectFeeMinor?: number;
+    renewal?: {
+      subscriptionRef: string;
+      state: 'pending' | 'renewing' | 'past_due' | 'ending' | 'ended';
+      nextChargeAt?: string;
+      paidThrough?: string;
+    };
   };
   checkoutUrl?: string;
 } | {
@@ -621,7 +667,7 @@ export interface MarketplaceCheckoutInput {
       amountMinor: number;
       currency: string;
     };
-    release: {
+    release?: {
       platformId: string;
       version: string;
       descriptorDigest: string;
@@ -694,6 +740,8 @@ export type MarketplaceOfferInput = {
     currency: string;
   };
   available: boolean;
+  description?: string;
+  sellerRevisionState?: 'draft' | 'inactive';
   kind: 'release';
   release: {
     platformId: string;
@@ -701,6 +749,8 @@ export type MarketplaceOfferInput = {
     descriptorDigest: string;
   };
   maintenanceDays: number;
+  releaseAccessOnly?: true;
+  coverageInterval?: 'month';
   connectedSeller?: {
     name: string;
     supportUrl: string;
@@ -712,10 +762,28 @@ export type MarketplaceOfferInput = {
     currency: string;
   };
   available: boolean;
+  description?: string;
+  sellerRevisionState?: 'draft' | 'inactive';
   kind: 'service';
   projectId: string;
   service: 'development-participation';
   monthlyPriorityCredits: number;
+} | {
+  title: string;
+  price: {
+    amountMinor: number;
+    currency: string;
+  };
+  available: boolean;
+  description?: string;
+  sellerRevisionState?: 'draft' | 'inactive';
+  kind: 'service-delivery';
+  projectId: string;
+  deliveryUrl: string;
+  connectedSeller: {
+    name: string;
+    supportUrl: string;
+  };
 };
 
 export interface MarketplaceOfferRevision {
@@ -729,6 +797,8 @@ export interface MarketplaceOfferRevision {
       currency: string;
     };
     available: boolean;
+    description?: string;
+    sellerRevisionState?: 'draft' | 'inactive';
     kind: 'release';
     release: {
       platformId: string;
@@ -736,6 +806,8 @@ export interface MarketplaceOfferRevision {
       descriptorDigest: string;
     };
     maintenanceDays: number;
+    releaseAccessOnly?: true;
+    coverageInterval?: 'month';
     connectedSeller?: {
       name: string;
       supportUrl: string;
@@ -747,10 +819,28 @@ export interface MarketplaceOfferRevision {
       currency: string;
     };
     available: boolean;
+    description?: string;
+    sellerRevisionState?: 'draft' | 'inactive';
     kind: 'service';
     projectId: string;
     service: 'development-participation';
     monthlyPriorityCredits: number;
+  } | {
+    title: string;
+    price: {
+      amountMinor: number;
+      currency: string;
+    };
+    available: boolean;
+    description?: string;
+    sellerRevisionState?: 'draft' | 'inactive';
+    kind: 'service-delivery';
+    projectId: string;
+    deliveryUrl: string;
+    connectedSeller: {
+      name: string;
+      supportUrl: string;
+    };
   });
 }
 
@@ -768,6 +858,8 @@ export interface MarketplaceOrder {
         currency: string;
       };
       available: boolean;
+      description?: string;
+      sellerRevisionState?: 'draft' | 'inactive';
       kind: 'release';
       release: {
         platformId: string;
@@ -775,6 +867,8 @@ export interface MarketplaceOrder {
         descriptorDigest: string;
       };
       maintenanceDays: number;
+      releaseAccessOnly?: true;
+      coverageInterval?: 'month';
       connectedSeller?: {
         name: string;
         supportUrl: string;
@@ -786,10 +880,28 @@ export interface MarketplaceOrder {
         currency: string;
       };
       available: boolean;
+      description?: string;
+      sellerRevisionState?: 'draft' | 'inactive';
       kind: 'service';
       projectId: string;
       service: 'development-participation';
       monthlyPriorityCredits: number;
+    } | {
+      title: string;
+      price: {
+        amountMinor: number;
+        currency: string;
+      };
+      available: boolean;
+      description?: string;
+      sellerRevisionState?: 'draft' | 'inactive';
+      kind: 'service-delivery';
+      projectId: string;
+      deliveryUrl: string;
+      connectedSeller: {
+        name: string;
+        supportUrl: string;
+      };
     });
   };
   purpose: 'purchase' | 'renew-maintenance';
@@ -810,6 +922,12 @@ export interface MarketplaceOrder {
     };
   });
   connectFeeMinor?: number;
+  renewal?: {
+    subscriptionRef: string;
+    state: 'pending' | 'renewing' | 'past_due' | 'ending' | 'ended';
+    nextChargeAt?: string;
+    paidThrough?: string;
+  };
 }
 
 export interface MarketplacePlatform {
@@ -1469,6 +1587,8 @@ export interface ProposalMilestone {
   id: string;
   state: 'in-progress' | 'delivered';
   at: string;
+  phase?: 'implementing' | 'staging';
+  phaseAt?: string;
   release?: {
     kind: 'published' | 'rehearsal';
     version: string;
@@ -1506,6 +1626,8 @@ export interface ProposalRanking {
       id: string;
       state: 'in-progress' | 'delivered';
       at: string;
+      phase?: 'implementing' | 'staging';
+      phaseAt?: string;
       release?: {
         kind: 'published' | 'rehearsal';
         version: string;
@@ -1552,6 +1674,8 @@ export interface ProposalReviewQueue {
       id: string;
       state: 'in-progress' | 'delivered';
       at: string;
+      phase?: 'implementing' | 'staging';
+      phaseAt?: string;
       release?: {
         kind: 'published' | 'rehearsal';
         version: string;
@@ -1588,6 +1712,7 @@ export interface PublicProposalEditionInput {
   expectedRevision: number;
   title: string;
   summary: string;
+  topic?: string;
   document: string;
   changeNote: string;
 }
@@ -1892,6 +2017,7 @@ export interface SupportEntry {
 export interface SupportHandoff {
   origin: string;
   projectId: string;
+  frameNonce?: string;
 }
 
 export interface SupportMaintainerReport {
@@ -1919,6 +2045,8 @@ export interface SupportMaintainerReport {
     id: string;
     state: 'in-progress' | 'delivered';
     at: string;
+    phase?: 'implementing' | 'staging';
+    phaseAt?: string;
     release?: {
       kind: 'published' | 'rehearsal';
       version: string;
@@ -2006,6 +2134,8 @@ export interface SupportReport {
     id: string;
     state: 'in-progress' | 'delivered';
     at: string;
+    phase?: 'implementing' | 'staging';
+    phaseAt?: string;
     release?: {
       kind: 'published' | 'rehearsal';
       version: string;
@@ -3020,6 +3150,7 @@ export interface ApiRequestBodies {
   /** POST /api/v1/support/session */
   exchangeSupportHandoff: {
     origin: string;
+    frameNonce?: string;
     issuer: 'hub' | 'private';
   };
   /** POST /api/v1/teams/{teamId}/starter-launch/openbao */
@@ -3035,6 +3166,7 @@ export interface ApiRequestBodies {
   /** POST /api/v1/support/handoffs */
   issueSupportHandoff: {
     origin: string;
+    frameNonce?: string;
   };
   /** POST /api/v1/teams/{teamId}/marketplace/installation-launches/{launchId}/maintenance */
   maintainHubInstallation: ({

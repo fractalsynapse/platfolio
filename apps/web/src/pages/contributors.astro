@@ -1,0 +1,48 @@
+---
+import Public from '../layouts/Public.astro';
+import { feedbackProject } from '../server/feedback.ts';
+import { productClient } from '../server/product.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const projectId = Astro.url.searchParams.get('projectId') ?? (await feedbackProject(Astro.request))?.id ?? 'platfolio';
+const cursor = Astro.url.searchParams.get('cursor');
+const result = await productClient(Astro.request).GET('/projects/{projectId}/contributors', {
+  params: { path: { projectId }, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) Astro.response.status = result?.response.status ?? 503;
+const tiers = [1, 2, 3, 4].map(tier => ({ tier, items: result?.data?.items.filter(row => row.tier === tier) ?? [] }))
+  .filter(group => group.items.length);
+const pageLink = (key: string) => '/contributors?' + new URLSearchParams({ projectId, cursor: key });
+---
+<Public title="Contributors">
+  <div class="wrap section-band">
+    <h1 class="public-title">Contributors</h1>
+    <p>Teams that publicly support development through paid priority credits.</p>
+    {tiers.map(({ tier, items }) => <section class="supporter-tier" aria-labelledby={'tier-' + tier} data-tier={tier}>
+      <h2 id={'tier-' + tier}>Tier {tier}</h2>
+      <ul>{items.map(({ profile }) => <li class="panel">
+        {profile.avatarUrl && <img src={profile.avatarUrl} alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" />}
+        <div>
+          <h3>{profile.website ? <a href={profile.website} rel="noreferrer">{profile.displayName}</a> : profile.displayName}</h3>
+          {profile.bio && <p>{profile.bio}</p>}
+        </div>
+      </li>)}</ul>
+    </section>)}
+    {result?.data ? <>
+      {tiers.length === 0 && <p>No teams are publicly listed yet.</p>}
+      {result.data.nextCursor && <a class="button secondary" href={pageLink(result.data.nextCursor)}>More contributors</a>}
+    </> : <p role="status">Contributors could not load. <a href={'/contributors?projectId=' + encodeURIComponent(projectId)}>Refresh the list</a></p>}
+  </div>
+</Public>
+
+<style>
+  .supporter-tier { margin-block: 2.5rem; text-align: center; }
+  .supporter-tier ul { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; padding: 0; }
+  .supporter-tier li { display: flex; align-items: start; gap: .75rem; padding: 1rem; width: min(var(--supporter-card, 16rem), 100%); text-align: start; overflow-wrap: anywhere; }
+  [data-tier="1"] { --supporter-card: 26rem; }
+  [data-tier="2"] { --supporter-card: 22rem; }
+  [data-tier="3"] { --supporter-card: 19rem; }
+  .supporter-tier h3 { margin: 0; }
+  .supporter-tier img { object-fit: contain; border-radius: .5rem; }
+</style>

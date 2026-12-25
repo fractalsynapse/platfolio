@@ -106,6 +106,34 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
     }
   }
 
+  async function refund(order: MarketplaceOrder, paymentRef: string, sessionRef: string, planId: string,
+    amountMinor: number, observedRefunds: number, reason: 'duplicate' | 'requested_by_customer' | 'seller_decision') {
+    await platform.verifyAccount();
+    if (!order.connectFeeMinor || order.quote.sellerTeamId !== teamId) throw new Error('Seller scope changed.');
+    const current = await provider.read(sessionRef, order);
+    if (!('paymentRef' in current) || current.paymentRef !== paymentRef) throw new Error('The charge changed.');
+    const captured = await paymentCharge(paymentRef);
+    const refundSchema = z.object({
+      id: z.string().regex(/^re_[A-Za-z0-9]+$/), charge: z.literal(captured.id), payment_intent: z.literal(paymentRef),
+      currency: z.literal('usd'), amount: z.number().int().positive(), status: z.string(), metadata: z.record(z.string(), z.string()),
+    });
+    const prior = z.object({ has_more: z.literal(false), data: z.array(refundSchema) }).parse(await seller.call(
+      'refunds?' + new URLSearchParams({ charge: captured.id, limit: '100' })));
+    const replay = prior.data.find(item => item.metadata.platfolio_refund_plan === planId);
+    if (replay) {
+      return replay.amount === amountMinor && ['succeeded', 'pending', 'requires_action'].includes(replay.status) ? replay : undefined;
+    }
+    if (captured.disputed || prior.data.some(item => ['pending', 'requires_action'].includes(item.status)) ||
+        captured.amount_refunded !== observedRefunds || amountMinor > order.quote.offer.price.amountMinor - captured.amount_refunded) return;
+    const params = new URLSearchParams({ payment_intent: paymentRef, amount: String(amountMinor), 'metadata[platfolio_refund_plan]': planId });
+    if (reason !== 'seller_decision') params.set('reason', reason);
+    const created = refundSchema.parse(await seller.call('refunds', params, 'platfolio-refund-' + planId));
+    const result = refundSchema.parse(await seller.call('refunds/' + created.id));
+    if (result.id !== created.id) throw new Error('Unexpected Stripe refund reference.');
+    return result.amount === amountMinor && result.metadata.platfolio_refund_plan === planId &&
+      ['succeeded', 'pending', 'requires_action'].includes(result.status) ? result : undefined;
+  }
+
   async function settlement(order: MarketplaceOrder, paymentRef: string): Promise<Settlement> {
     await platform.verifyAccount();
     const captured = await paymentCharge(paymentRef);
@@ -132,11 +160,11 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
   async function canSell(order: MarketplaceOrder) {
     const observed = await status();
     const { offer } = order.quote;
-    return order.quote.sellerTeamId === teamId && offer.kind === 'release' && observed.state === 'ready' &&
+    return order.quote.sellerTeamId === teamId && offer.kind !== 'service' && observed.state === 'ready' &&
       isDeepStrictEqual(offer.connectedSeller, observed.merchant);
   }
 
-  return { teamId, provider, status, onboard, onboardFlow, canSell, settlement, refundFee };
+  return { teamId, provider, status, onboard, onboardFlow, canSell, settlement, refundFee, refund };
 }
 
 export type StripeConnect = NonNullable<ReturnType<typeof stripeConnect>>;

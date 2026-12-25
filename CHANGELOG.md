@@ -11,6 +11,10 @@ change; entries describe merged intent, not aspirations.
 - Add project-scoped feedback intake, publisher replies, and team credit reservations with refund reversal.
 - Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
 - Require an owner review for next-month credit quantities and renewal changes.
+- Add scoped feedback file uploads, host-side screenshot redaction, private technical reviews, and verified proposal delivery tracking.
+- Show opt-in contributor tiers using confirmed net paid development credits.
+- Review connected offers, seller disconnection, and refunds through the owner approval flow.
+- Renew first-party release coverage from verified monthly sandbox invoices, with reviewed cancellation and retained release receipts.
 
 - Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.

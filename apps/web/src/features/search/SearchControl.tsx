@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import type { components } from '@platfolio/api-contract/product-types';
 import './search.css';
+import { showSiteDialog } from '@platfolio/ui/components/site-dialog.ts';
 
 type Hit = components['schemas']['SearchHit'];
 type SearchPage = components['schemas']['SearchHitPage'];
@@ -55,7 +56,7 @@ export default function SearchControl({ team, teams, installation }: { team?: Te
 
   function show() {
     if (!dialog.current || dialog.current.open) return;
-    dialog.current.showModal();
+    showSiteDialog(dialog.current);
     setOpen(true);
     input.current?.focus();
   }

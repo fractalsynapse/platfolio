@@ -5,6 +5,7 @@ export const PublicProposalEditionInputSchema = z.object({
   expectedRevision: z.number().int().min(0).max(2_147_483_646),
   title: z.string().min(1).max(160),
   summary: z.string().min(1).max(4000),
+  topic: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/).optional(),
   document: z.string().min(1).max(24000),
   changeNote: z.string().min(1).max(500),
 }).strict();

@@ -58,7 +58,7 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
     { audience: mcpResource, scope: 'system:read', expected: ['platfolio_get_installation'] },
     { audience: mcpResource, scope: 'integration:read', expected: ['platfolio_list_integrations', 'platfolio_get_integration'] },
     { audience: mcpResource, scope: 'marketplace:read', expected: [] },
-    { audience: mcpResource, scope: 'proposals:read', expected: ['platfolio_list_proposals', 'platfolio_get_proposal', 'platfolio_list_proposal_revisions'] },
+    { audience: mcpResource, scope: 'proposals:read', expected: ['platfolio_list_proposals', 'platfolio_get_proposal', 'platfolio_list_proposal_revisions', 'platfolio_list_contributors'] },
   ]) {
     const token = signToken(issuer, { audience: testGrant.audience, scope: testGrant.scope });
     const mcp = new Client({ name: 'product-acceptance', version: '0.1.0' }, {
@@ -84,6 +84,10 @@ test('live REST and the scoped MCP tool resolve the same installation', async (t
         const tool = await mcp.callTool({ name: 'platfolio_list_proposals', arguments: { delivery: 'delivered' } });
         assert.equal(result.response.status, 200);
         assert.deepEqual(tool.structuredContent, { ok: true, result: result.data });
+        const contributors = await rest.GET('/projects/{projectId}/contributors', { params: { path: { projectId: 'unconfigured' } } });
+        const contributorTool = await mcp.callTool({ name: 'platfolio_list_contributors', arguments: { projectId: 'unconfigured' } });
+        assert.equal(contributors.response.status, 404);
+        assert.equal(contributorTool.isError, true);
       } else {
         const system = await mcp.callTool({ name: 'platfolio_get_installation', arguments: {} });
         assert.deepEqual(system.structuredContent, { ok: true, result: installation.data });

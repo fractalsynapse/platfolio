@@ -92,6 +92,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
 
   // Pass-through surface. Kept as methods rather than exposing the inner store so the capability can add
   // instrumentation (timing, audit) later without every call site changing.
+  getSupportEmbedOrigins(...args: Parameters<SupportStore['getSupportEmbedOrigins']>) { return this.feedback.getSupportEmbedOrigins(...args); }
+  saveSupportEmbedOrigins(...args: Parameters<SupportStore['saveSupportEmbedOrigins']>) { return this.feedback.saveSupportEmbedOrigins(...args); }
   getSupportContact(...args: Parameters<ProposalDeliveryStore['getSupportContact']>) { return this.feedback.getSupportContact(...args); }
   putSupportContact(...args: Parameters<ProposalDeliveryStore['putSupportContact']>) { return this.feedback.putSupportContact(...args); }
   getFeedbackCredit(...args: Parameters<ProposalDeliveryStore['getFeedbackCredit']>) { return this.feedback.getFeedbackCredit(...args); }
@@ -132,6 +134,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   saveSupportGrant(...args: Parameters<SupportStore['saveSupportGrant']>) { return this.feedback.saveSupportGrant(...args); }
   readSupportGrant(...args: Parameters<SupportStore['readSupportGrant']>) { return this.feedback.readSupportGrant(...args); }
   saveSupportReport(...args: Parameters<SupportStore['saveSupportReport']>) { return this.feedback.saveSupportReport(...args); }
+  stageSupportFile(...args: Parameters<SupportStore['stageSupportFile']>) { return this.feedback.stageSupportFile(...args); }
+  attachSupportFiles(...args: Parameters<SupportStore['attachSupportFiles']>) { return this.feedback.attachSupportFiles(...args); }
+  getSupportFile(...args: Parameters<SupportStore['getSupportFile']>) { return this.feedback.getSupportFile(...args); }
   getSupportReport(...args: Parameters<SupportStore['getSupportReport']>) { return this.feedback.getSupportReport(...args); }
   listSupportReports(...args: Parameters<SupportStore['listSupportReports']>) { return this.feedback.listSupportReports(...args); }
   saveSupportProposal(...args: Parameters<SupportStore['saveSupportProposal']>) { return this.feedback.saveSupportProposal(...args); }
@@ -257,6 +262,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listMarketplaceOffers(...args: Parameters<Store['listMarketplaceOffers']>) { return this.inner.listMarketplaceOffers(...args); }
   getMarketplaceSellerScope(...args: Parameters<Store['getMarketplaceSellerScope']>) { return this.inner.getMarketplaceSellerScope(...args); }
   setMarketplaceSellerScope(...args: Parameters<Store['setMarketplaceSellerScope']>) { return this.inner.setMarketplaceSellerScope(...args); }
+  listSellerMarketplaceOffers(...args: Parameters<Store['listSellerMarketplaceOffers']>) { return this.inner.listSellerMarketplaceOffers(...args); }
+  getMarketplaceSellerOrder(...args: Parameters<Store['getMarketplaceSellerOrder']>) { return this.inner.getMarketplaceSellerOrder(...args); }
   listMarketplaceSellerOrders(...args: Parameters<Store['listMarketplaceSellerOrders']>) { return this.inner.listMarketplaceSellerOrders(...args); }
   beginMarketplaceCheckout(...args: Parameters<Store['beginMarketplaceCheckout']>) { return this.inner.beginMarketplaceCheckout(...args); }
   beginMarketplaceCheckoutWithSeller(...args: Parameters<Store['beginMarketplaceCheckoutWithSeller']>) { return this.inner.beginMarketplaceCheckoutWithSeller(...args); }
@@ -270,6 +277,9 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   listDevelopmentPeriods(...args: Parameters<Store['listDevelopmentPeriods']>) { return this.inner.listDevelopmentPeriods(...args); }
   getDevelopmentAllocatedCredits(...args: Parameters<Store['getDevelopmentAllocatedCredits']>) { return this.inner.getDevelopmentAllocatedCredits(...args); }
   putDevelopmentAllocation(...args: Parameters<Store['putDevelopmentAllocation']>) { return this.inner.putDevelopmentAllocation(...args); }
+  getContributorRecognition(...args: Parameters<Store['getContributorRecognition']>) { return this.inner.getContributorRecognition(...args); }
+  saveContributorRecognition(...args: Parameters<Store['saveContributorRecognition']>) { return this.inner.saveContributorRecognition(...args); }
+  listContributorRecognition(...args: Parameters<Store['listContributorRecognition']>) { return this.inner.listContributorRecognition(...args); }
   getDevelopmentContributor(...args: Parameters<Store['getDevelopmentContributor']>) { return this.inner.getDevelopmentContributor(...args); }
   setDevelopmentContributor(...args: Parameters<Store['setDevelopmentContributor']>) { return this.inner.setDevelopmentContributor(...args); }
   listDevelopmentContributorCapacity(...args: Parameters<Store['listDevelopmentContributorCapacity']>) { return this.inner.listDevelopmentContributorCapacity(...args); }
@@ -278,6 +288,8 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   recordMarketplaceCheckoutSession(...args: Parameters<Store['recordMarketplaceCheckoutSession']>) { return this.inner.recordMarketplaceCheckoutSession(...args); }
   recordMarketplacePayment(...args: Parameters<Store['recordMarketplacePayment']>) { return this.inner.recordMarketplacePayment(...args); }
   fulfillMarketplaceOrder(...args: Parameters<Store['fulfillMarketplaceOrder']>) { return this.inner.fulfillMarketplaceOrder(...args); }
+  recordMarketplaceCoverage(...args: Parameters<Store['recordMarketplaceCoverage']>) { return this.inner.recordMarketplaceCoverage(...args); }
+  listMarketplaceCoverageInvoices(...args: Parameters<Store['listMarketplaceCoverageInvoices']>) { return this.inner.listMarketplaceCoverageInvoices(...args); }
   enqueueMarketplacePaymentEvent(...args: Parameters<Store['enqueueMarketplacePaymentEvent']>) { return this.inner.enqueueMarketplacePaymentEvent(...args); }
   claimMarketplacePaymentEvent(...args: Parameters<Store['claimMarketplacePaymentEvent']>) { return this.inner.claimMarketplacePaymentEvent(...args); }
   finishMarketplacePaymentEvent(...args: Parameters<Store['finishMarketplacePaymentEvent']>) { return this.inner.finishMarketplacePaymentEvent(...args); }

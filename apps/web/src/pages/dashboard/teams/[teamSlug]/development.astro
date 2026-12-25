@@ -38,6 +38,20 @@ if (Astro.request.method === 'POST') {
     }
     error = result?.error?.detail ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
     Astro.response.status = result?.response.status ?? 503;
+  } else if (action === 'publish_contributor' || action === 'withdraw_contributor') {
+    const listed = action === 'publish_contributor';
+    const optional = (field: string) => String(form.get(field) ?? '').trim();
+    const [bio, website, avatarUrl] = ['bio', 'website', 'avatarUrl'].map(optional);
+    const result = await client.PUT('/teams/{teamId}/projects/{projectId}/contributor', {
+      params: { path: { ...path, projectId }, header: { 'Idempotency-Key': key } },
+      body: { listed, ...(listed ? { profile: {
+        handle: team.slug, displayName: optional('displayName'), public: true,
+        ...(bio ? { bio } : {}), ...(website ? { website } : {}), ...(avatarUrl ? { avatarUrl } : {}),
+      } } : {}) },
+    }).catch(() => undefined);
+    if (result?.data) return redirect(Astro.url.pathname + '#contributor');
+    error = result?.error?.detail ?? 'Platfolio couldn’t save the contributor preference.';
+    Astro.response.status = result?.response.status ?? 503;
   } else if (action === 'change_next_quantity' || action === 'stop_renewal' || action === 'resume_renewal') {
     const requested = Number(form.get('paidCreditQuantity'));
     const command = action === 'change_next_quantity' && requested === 0 ? 'stop_renewal' : action;
@@ -57,12 +71,13 @@ if (Astro.request.method === 'POST') {
     Astro.response.status = 400;
   }
 }
-const [budget, subscriptions, quote] = await Promise.all([
+const [budget, subscriptions, quote, contributor] = await Promise.all([
   client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { ...path, projectId } } }).catch(() => undefined),
   client.GET('/teams/{teamId}/subscriptions', { params: { path } }).catch(() => undefined),
   valid ? client.GET('/teams/{teamId}/offers/{offerId}/quote', {
     params: { path: { ...path, offerId }, query: { paidCreditQuantity: quantity } },
   }).catch(() => undefined) : undefined,
+  client.GET('/teams/{teamId}/projects/{projectId}/contributor', { params: { path: { ...path, projectId } } }).catch(() => undefined),
 ]);
 const subscription = subscriptions?.data?.items[0];
 const terms = quote?.data?.developmentCredits;
@@ -127,6 +142,30 @@ const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/pro
         <button class="button primary" type="submit">Continue to Stripe</button>
       </form>}
     </> : <p role="status">This quote is unavailable.</p>)}
+  </section>}
+  {contributor?.data && <section id="contributor" class="workspace-block panel">
+    <h2>Contributor profile</h2>
+    <p>{contributor.data.listed ? 'Public recognition enabled' : 'Private'}</p>
+    <p>Publish a team profile when its paid credits qualify for a public tier.</p>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="action" value="publish_contributor" />
+      <input type="hidden" name="key" value={randomUUID()} />
+      <label for="display-name">Public name</label>
+      <input id="display-name" name="displayName" required maxlength="120" value={contributor.data.profile?.displayName ?? team.displayName} />
+      <label for="profile-bio">Description</label>
+      <textarea id="profile-bio" name="bio" maxlength="1200">{contributor.data.profile?.bio ?? ''}</textarea>
+      <label for="profile-site">Website</label>
+      <input id="profile-site" name="website" type="url" value={contributor.data.profile?.website ?? ''} />
+      <label for="profile-avatar">Image URL</label>
+      <input id="profile-avatar" name="avatarUrl" type="url" value={contributor.data.profile?.avatarUrl ?? ''} />
+      <button class="button secondary" type="submit">{contributor.data.listed ? 'Save public profile' : 'Publish contributor profile'}</button>
+    </form>
+    {contributor.data.listed && <form method="post" class="workspace-form">
+      <input type="hidden" name="action" value="withdraw_contributor" />
+      <input type="hidden" name="key" value={randomUUID()} />
+      <button class="button secondary" type="submit">Withdraw public profile</button>
+    </form>}
+    <a href={'/contributors?projectId=' + encodeURIComponent(projectId)}>View contributors</a>
   </section>}
   {!subscription && !canStart && <p role="status">Development checkout is unavailable for this team.</p>}
 </Workspace>

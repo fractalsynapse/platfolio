@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.40
+version: 0.1.41
 governance:
   state: versioned
   initialApproval:
@@ -835,7 +835,7 @@ routes:
     access: team_owner
     description: Show free and invoice-funded credits, current and next paid quantity, invoice status,
       and scoped recovery. Quote recurring additions at the approved per-credit price.
-    operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, setContributor ]
+    operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
     feature: commerce
   seller:
     label: Seller and offers
@@ -1103,6 +1103,13 @@ routes:
     description: Use the existing team workspace with Feedback, Drafts, Technical review and Agent
       sub-tabs. Show severity, ready age and verified priority reason for open reports.
     actions: [ copy_iframe, preview_origins, triage, review ]
+  support-embed:
+    label: Feedback iframe
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/embed
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ getEmbed, configureEmbed ]
   support-report:
     label: Feedback and conversation
     path: /dashboard/teams/{teamSlug}/support/{projectId}/feedback/{reportId}
@@ -1118,6 +1125,13 @@ routes:
         triageFeedback,
         draftProposal
       ]
+  proposal-drafts:
+    label: Proposal drafts
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ listProposalDrafts, draftProposal ]
   proposal-draft:
     label: Proposal draft
     path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts/{draftId}
@@ -1167,6 +1181,14 @@ routes:
     navigation: false
     description: Choose the funding team, review the exact amount and cycle, and return to the verified
       private report after the hub confirms the result. Use Create team when no eligible team exists.
+  feedback-connect:
+    label: Connect feedback
+    path: /feedback-connect
+    role: hub
+    access: signed_in
+    operations: []
+    navigation: false
+    description: Approve a short-lived, origin-bound reporter handoff from an allowlisted external iframe.
   feedback-submit:
     label: Submit feedback
     path: /embed/support/{projectId}/submit
@@ -1268,7 +1290,7 @@ workflowReview:
   ship: [ deployments, deployment, review-plan, operation, listing-editor ]
   recover: [ team-backups, installation-recovery, lifecycle, review-plan, operation ]
   publishAndBuy: [ publishing, listing-editor, hub-publishing, orders, order, seller ]
-  supportAndPrioritize: [ feedback-submit, feedback-thread, support-agent, proposal-draft, proposal, proposal-review ]
+  supportAndPrioritize: [ feedback-submit, feedback-thread, support-agent, proposal-drafts, proposal-draft, proposal, proposal-review ]
   delegate: [ agent-grants, review-plan, operation ]
 acceptance:
   [

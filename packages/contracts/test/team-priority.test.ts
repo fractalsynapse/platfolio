@@ -24,7 +24,9 @@ test('admitted teams atomically spend a free UTC allowance and retain their shor
   const baseline = await mkdtemp(join(tmpdir(), 'platfolio-priority-baseline-'));
   t.after(() => rm(baseline, { recursive: true, force: true }));
   const shipped = fileURLToPath(new URL('../../../db/migrations/', import.meta.url));
-  const legacyFiles = (await readdir(shipped)).filter(name => /^\d{3}_.*\.sql$/.test(name) && Number(name.slice(0, 3)) <= 84);
+  const migrationFiles = (await readdir(shipped)).filter(name => /^\d{3}_.*\.sql$/.test(name)).sort();
+  const expected = migrationFiles.map(name => Number(name.slice(0, 3)));
+  const legacyFiles = migrationFiles.slice(0, 84);
   await Promise.all(legacyFiles.map(name => copyFile(join(shipped, name), join(baseline, name))));
   assert.equal((await applyMigrations({ ...db, dir: baseline })).applied.at(-1)?.version, 84);
 
@@ -40,7 +42,7 @@ test('admitted teams atomically spend a free UTC allowance and retain their shor
   // A transaction that fails during an upgrade leaves the shipped prefix and its data intact.
   await writeFile(join(baseline, '085_team_priority_ballots.sql'), 'CREATE TABLE priority_credit_programs(id text); SELECT 1 / 0;');
   await assert.rejects(applyMigrations({ ...db, dir: baseline }), /division by zero/);
-  assert.deepEqual((await applyMigrations(db)).applied.map(row => row.version), [85, 86, 87, 88]);
+  assert.deepEqual((await applyMigrations(db)).applied.map(row => row.version), expected.slice(84));
   assert.deepEqual((await applyMigrations(db)).applied, []);
 
   await pool.query(`INSERT INTO "${schema}".persons (id) VALUES ($1), ($2)`, [scope.personId, 'member-fixture']);

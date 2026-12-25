@@ -2215,9 +2215,21 @@ and member denial, and duplicate clarification requests. The renewal gateway fix
 passed 89 cases with 51 gated skips. The dedicated Stripe sandbox, exact screenshot capture, and
 hosted acceptance remain open.
 
+The assembled PostgreSQL gateway recorded a scoped proposal draft, rejected a stale revision and a
+non-owner, and completed an approved local decision without publishing the report. It also replayed
+an interrupted attachment submission and verified cross-reporter and cross-team denial. Opt-in
+recognition exercised all four tiers and a refund-driven tier change. The monthly coverage fixture
+used the native offer review, buyer checkout, raw signed ingress and provider read-back. An unpaid
+renewal preserved the prior paid-through date, a recovered invoice extended it, a reviewed stop was
+idempotent, and a full invoice refund retained the exact receipt while shortening coverage. Stripe
+responses in these tests were simulated. Migration rehearsal verified a fresh 001–093 schema and a
+seeded 084–093 upgrade. A forced failure during 093 rolled the entire upgrade back to 084. The retry
+and a second replay retained the original report, proposal, ballot actor, subscription and invoice
+IDs and records.
+
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 
-- [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.40`, OpenAPI `0.1.66`, and MCP `0.1.51` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)
+- [x] **TC.0** The maintainer approved the proposed contract policy and mockups for staging implementation under #288. Sitemap `0.1.41`, OpenAPI `0.1.67`, and MCP `0.1.52` carry the changes. [Staging policies](plan.md#team-priority-credits-migration)
 - [ ] **TC.1** Migrate a fresh and a production-shaped disposable schema. Preserve IDs, personal history and existing paid periods. Replay at the UTC boundary and after restart, grant 100 exactly once per eligible team and project, and reject racing overspend.
 - [ ] **TC.2** With Stripe off, create a one-owner team and preserve the proposal or private report continuation. Use a 286-proposal, year-plus fixture to search, filter and page, resume the same result set after reading a revision, enable a zero-credit shortlist entry, and allocate from a 100-credit team budget. Confirm active eligible team entry and independent drafts when switching teams. Verify funded removal and stale review, shortlist rollover, report consent, return and expiry. Deny cross-team/report/origin, expired authorization, wrong installation and mismatched replay. Verify public rank, aggregate credits and immutable reviewed revisions in REST and MCP with private shortlist, owner and report details excluded.
 - [ ] **TC.2 · Shortlist and tracker** Collapse and reopen a long shortlist with keyboard and pointer on desktop and compact. Keep its count, direct credit total and team budget available. Hide Review and save while collapsed, then restore the action, filter and draft on expand. Open Proposals through the Team section, switch the Active and Delivered sub-tabs, and open and return from a detail. Confirm the Team section and team identity on each screen, including direct detail entry. Return to the same project, tab, filters and page. Switch to Proposal priorities and back with the unsaved allocations intact. Deny a non-member and a detail belonging to another project. As an anonymous reader, verify the separate public entry and shareable details. Test the REST and MCP group, intersecting filters, paging and verified release evidence, and confirm that clearing filters keeps the current group. Voting, deferred, merged, closed and unverified delivered rows stay outside the tracker. Omitting the group on the public API preserves existing consumers’ full-list behavior.

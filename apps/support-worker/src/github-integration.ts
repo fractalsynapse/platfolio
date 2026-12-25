@@ -7,6 +7,7 @@ export function supportGithubIntegration(state: IntegrationState, connection: Pa
   const activation = runtimeIntegrations(state, { trusted: { 'support-worker': cordisIntegrationDriver() }, sandbox: {} }, onDisposalFailure);
   const issues: SupportIssueRepository = {
     id: connection.repositoryId,
+    repository: connection.repository,
     async use(action) {
       const result = await activation.use({ kind: 'workspace' }, '@platfolio/github', 'support-worker', 'support-issues', async binding => {
         const { connect } = binding as { connect?: typeof githubSupportIssues };

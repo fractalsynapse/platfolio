@@ -1,3 +1,4 @@
+import { stripeCoverage } from './stripe-coverage.ts';
 import type { InstallationReconciler } from '@platfolio/contracts/installation-deployment';
 import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
@@ -453,6 +454,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
           marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
         ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
+        ...(config.stripeCheckout?.mode === 'sandbox' ? { marketplaceCoverage: stripeCoverage(config.stripeCheckout, fetchImpl)! } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),

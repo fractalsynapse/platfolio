@@ -1,3 +1,4 @@
+import { invoiceForStripePayment, readStripeInvoicePayment, stripeRef as reference } from './stripe-invoice-payment.ts';
 import { z } from 'zod';
 import {
   developmentCycle, type DevelopmentPrice, type DevelopmentSubscription,
@@ -6,7 +7,6 @@ import {
 import { workspacePaths } from './provider-return-paths.ts';
 import { stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
-const reference = (kind: string) => z.string().regex(new RegExp('^' + kind + '_[A-Za-z0-9]+$'));
 const metadata = z.object({
   platfolio_development: z.uuid(),
   platfolio_scope: z.string(),
@@ -47,7 +47,6 @@ const invoiceSchema = z.object({
     pricing: z.object({ price_details: z.object({ price: reference('price') }).nullish() }).nullish(),
   })) }),
 });
-const list = <T extends z.ZodType>(entry: T) => z.object({ has_more: z.literal(false), data: z.array(entry) });
 const toDate = (seconds: number) => new Date(seconds * 1000);
 
 export type StripeDevelopment = ReturnType<typeof stripeDevelopment>;
@@ -184,14 +183,8 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
         return;
       }
       case 'payment': {
-        const matches = list(z.object({ invoice: reference('in'), livemode: allowed, payment: z.object({
-          type: z.literal('payment_intent'), payment_intent: z.literal(event.reference),
-        }) })).parse(await call('invoice_payments?' + new URLSearchParams({
-          'payment[type]': 'payment_intent', 'payment[payment_intent]': event.reference, limit: '2',
-        })));
-        if (!matches.data.length) return;
-        if (matches.data.length !== 1) throw new Error('A development payment resolved to multiple invoices.');
-        return resolve({ ...event, billingResource: 'invoice', reference: matches.data[0]!.invoice });
+        const invoice = await invoiceForStripePayment(call, event.reference);
+        if (invoice) return resolve({ ...event, billingResource: 'invoice', reference: invoice });
       }
     }
   }
@@ -200,28 +193,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     if (invoice.total !== plan.plan.amountMinor) throw new Error('The Stripe invoice differs from the reviewed development price.');
     if (invoice.status !== 'paid') return { payment: 'unpaid' as const, ...(plan.unitQuantity === undefined ? {} : { netPaidCredits: 0 }) };
     if (invoice.amount_paid !== plan.plan.amountMinor) throw new Error('The development invoice was not fully paid.');
-    const payments = list(z.object({
-      status: z.literal('paid'), livemode: allowed, amount_paid: z.literal(invoice.amount_paid),
-      invoice: z.literal(invoice.id), currency: z.literal('usd'),
-      payment: z.object({ type: z.literal('payment_intent'), payment_intent: reference('pi') }),
-    })).parse(await call('invoice_payments?' + new URLSearchParams({ invoice: invoice.id, status: 'paid', limit: '2' })));
-    if (payments.data.length !== 1) throw new Error('A development renewal requires a single captured payment.');
-    const paymentId = payments.data[0]!.payment.payment_intent;
-    const payment = z.object({
-      id: z.literal(paymentId), livemode: allowed, status: z.literal('succeeded'), currency: z.literal('usd'),
-      amount_received: z.literal(invoice.amount_paid), latest_charge: z.object({
-        id: reference('ch'), livemode: allowed, paid: z.literal(true), captured: z.literal(true),
-        status: z.literal('succeeded'), currency: z.literal('usd'), amount_captured: z.literal(invoice.amount_paid),
-        payment_intent: z.literal(paymentId),
-      }),
-    }).parse(await call('payment_intents/' + paymentId + '?expand[]=latest_charge'));
-    const charge = payment.latest_charge.id;
-    const refunds = list(z.object({
-      status: z.string(), amount: z.number().int().nonnegative(), charge: z.literal(charge), currency: z.literal('usd'),
-    })).parse(await call('refunds?' + new URLSearchParams({ charge, limit: '100' })));
-    const refunded = refunds.data.filter(refund => refund.status === 'succeeded').reduce((total, refund) => total + refund.amount, 0);
-    const remaining = invoice.amount_paid - refunded;
-    if (remaining < 0) throw new Error('Stripe refunds exceed the captured development invoice.');
+    const remaining = await readStripeInvoicePayment(call, invoice.id, invoice.amount_paid);
     return { payment: remaining === 0 ? 'refunded' as const : 'paid' as const,
       ...(plan.unitQuantity === undefined ? {} : { netPaidCredits: Math.floor(remaining / 50) }) };
   }

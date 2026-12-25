@@ -15,6 +15,16 @@ const path = { teamId: team.id, orderId: Astro.params.orderId };
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders';
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  if (form.get('intent') === 'stop-renewal') {
+    const planned = await client.POST('/teams/{teamId}/orders/{orderId}/renewal-plans', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('key') ?? '') } }, body: { action: 'stop_renewal' },
+    }).catch(() => undefined);
+    if (planned?.data) return redirect('/dashboard/changes/' + encodeURIComponent(planned.data.id));
+    if (planned?.response.status === 404) return Astro.rewrite('/404');
+    error = planned?.error?.detail ?? 'Platfolio couldn’t prepare the coverage change.';
+    Astro.response.status = planned?.response.status ?? 503;
+  } else {
   const result = await client.POST('/teams/{teamId}/orders/{orderId}/reconciliation', {
     params: { path, header: { 'Idempotency-Key': randomUUID() } },
   }).catch(() => undefined);
@@ -22,6 +32,7 @@ if (Astro.request.method === 'POST') {
   if (result?.response.status === 404) return Astro.rewrite('/404');
   error = result?.error?.title ?? 'Payment verification is temporarily unavailable.';
   Astro.response.status = result?.response.status ?? 503;
+  }
 }
 const order = await client.GET('/teams/{teamId}/orders/{orderId}', { params: { path } }).catch(() => undefined);
 if (order?.response.status === 404) return Astro.rewrite('/404');
@@ -40,7 +51,11 @@ const invoices = await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
     <dt>Order</dt><dd>{view.id}</dd>
     <dt>Status</dt><dd>{orderStates[view.state]}</dd>
     <dt>Price</dt><dd>{orderPrice(view.price)}</dd>
+    {view.serviceDelivery && <><dt>Service</dt><dd><a href={view.serviceDelivery.href} rel="noreferrer">Open purchased service</a></dd></>}
     {view.receiptId && <><dt>Receipt</dt><dd>{view.receiptId}</dd></>}
+    {view.renewal && <><dt>Renewal</dt><dd>{view.renewal.state.replaceAll('_', ' ')}
+      {view.renewal.nextChargeAt && view.renewal.nextCharge && ' · ' + orderPrice(view.renewal.nextCharge) + ' on ' + view.renewal.nextChargeAt.slice(0, 10) + ' UTC'}
+    </dd></>}
     {view.coverage && <><dt>Coverage</dt><dd>{view.coverage.state}{view.coverage.endsAt && ' · Through ' + view.coverage.endsAt.slice(0, 10) + ' UTC'}</dd></>}
   </dl>
   {invoices?.data?.items.length ? <section class="workspace-block panel">
@@ -50,5 +65,9 @@ const invoices = await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
     </li>)}</ul>
     {invoices.data.nextCursor && <a href={'?invoices=' + encodeURIComponent(invoices.data.nextCursor)}>More invoices</a>}
   </section> : null}
+  {view.renewal && ['renewing', 'pending', 'past_due'].includes(view.renewal.state) && <form method="post" class="workspace-form">
+    <input type="hidden" name="key" value={randomUUID()} />
+    <button class="button secondary" type="submit" name="intent" value="stop-renewal">Review stopping renewal</button>
+  </form>}
   <form method="post"><button class="button secondary" type="submit">Check payment status</button></form>
 </Workspace>

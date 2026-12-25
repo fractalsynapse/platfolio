@@ -1,3 +1,7 @@
+export * from './marketplace-coverage-billing.ts';
+export { feedbackFileLimit, type StagedSupportFile, type SupportFileScope, type SupportFileUpload } from './support-attachment.ts';
+export type { ContributorRecognition, ContributorRecognitionProfile, ContributorRecognitionResult, ContributorRecognitionScope,
+  ContributorRecognitionUpdate } from './contributor-recognition.ts';
 export * from './infra.ts';
 export { PublicProposalEditionInputSchema, PublicProposalEditionReceiptSchema, reviewedProposalSections, type PublicProposalEditionStore } from './public-proposal-edition.ts';
 export { supportCreditDigest, type SupportPriorityStore, type SupportIntent, type SupportIntentWrite,

@@ -120,7 +120,7 @@ export async function publishArtifactBundle(operation: string, store: Pick<Store
 
 export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped, registryRoute: RegistryRoute,
   artifacts?: ArtifactConfig, customer?: ReturnType<typeof customerLaunch>, firstPartyPublisherTeam?: string, siteOrigin?: string,
-  connect?: import('./stripe-connect.ts').StripeConnect): ExtensionDescriptor {
+  connect?: import('./stripe-connect.ts').StripeConnect, coverageSandbox = false): ExtensionDescriptor {
   const publishing = '/api/v1/teams/{teamId}/marketplace/platforms';
   function acquire(operation: 'acquireMarketplacePlatformRelease' | 'acquireMarketplaceArtifactRelease') {
     return registryRoute(operation === 'acquireMarketplacePlatformRelease' ? '/acquisitions' : '/bundle-acquisitions', operation,
@@ -170,7 +170,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         try {
           const listingUrl = new URL(workspacePaths.marketplacePlatform(platformId), siteOrigin).href;
           // The spoke directs purchases to the hub. Keep its discovery payload readable by older installers.
-          const offers = (await store.listMarketplaceOffers(platformId)).map(revision => {
+          const offers = (await store.listMarketplaceOffers(platformId)).filter(row => row.offer.kind !== 'service-delivery').map(revision => {
             const { offer } = revision;
             if (offer.kind !== 'release' || !offer.connectedSeller) return revision;
             const { connectedSeller: _seller, ...terms } = offer;
@@ -184,7 +184,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
       async handle(_request, { projectId }, { store }) {
         if (!enabled) return notFound('marketplace', '');
         if (!projectId || projectId.length > 128) return badRequest('Supply a marketplace project ID.');
-        try { return send('listMarketplaceOffers', 200, await store.listMarketplaceOffers(projectId)); }
+        try { return send('listMarketplaceOffers', 200, (await store.listMarketplaceOffers(projectId)).filter(row => row.offer.kind !== 'service-delivery')); }
         catch { return unavailable(); }
       },
     }, publisherRoute('PUT', '/api/v1/teams/{teamId}/marketplace/offers/{offerId}/revisions/{revision}',
@@ -197,8 +197,20 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
         if (!revision.success) return badRequest('Supply a valid offer ID and revision number.');
         const offer = revision.data.offer;
         const operation = 'putMarketplaceOfferRevision';
+        if (offer.kind === 'service-delivery' || offer.sellerRevisionState || offer.description) {
+          return send(operation, 409, { error: 'conflict', message: 'Review this offer through the seller workspace.' });
+        }
         try {
+          const current = await store.getMarketplaceOffer(revision.data.id);
+          if (current?.offer.kind === 'service-delivery' || current?.offer.description || current?.offer.sellerRevisionState) {
+            return send(operation, 409, { error: 'conflict', message: 'Review this offer through the seller workspace.' });
+          }
           if (offer.kind === 'release') {
+            if ((offer.releaseAccessOnly || offer.coverageInterval) && (teamId !== firstPartyPublisherTeam || !coverageSandbox ||
+                offer.connectedSeller || offer.price.currency !== 'USD' || offer.price.amountMinor < 50 ||
+                (offer.releaseAccessOnly && offer.coverageInterval))) {
+              return send(operation, 409, { error: 'conflict', message: 'Use first-party sandbox billing for exact release access and monthly coverage.' });
+            }
             if (offer.available && offer.connectedSeller) {
               const binding = await store.getMarketplaceSellerScope(teamId);
               const seller = connect && connect.teamId === teamId && binding?.enabled && binding.scope === connect.provider.scope

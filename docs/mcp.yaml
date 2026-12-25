@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.51
+version: 0.1.52
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -2227,7 +2227,7 @@ tools:
     uiRoute: proposal
   platfolio_list_contributors:
     description: Read opt-in supporters in descending order of trailing 12-month paid credits, with four
-      public tiers and private credit totals
+      public tiers. Team owners manage consent in the browser.
     audience: product
     operationId: listContributors
     installation: hub

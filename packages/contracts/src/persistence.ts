@@ -1,3 +1,5 @@
+import type { MarketplaceCoverageInvoice, MarketplaceCoverageStatus } from './marketplace-coverage-billing.ts';
+import type { ContributorRecognition, ContributorRecognitionProfile, ContributorRecognitionResult, ContributorRecognitionScope, ContributorRecognitionUpdate } from './contributor-recognition.ts';
 import type { IntegrationState } from './integration-state.ts';
 import type { CoverageChange, CoverageResult, CoverageScope, CoverageState, PublisherCoverageState } from './marketplace-coverage.ts';
 import type { ApprovedMarketplacePublication, ApprovedMarketplaceResult, ApprovedMarketplaceSelection, MarketplaceListingScope, MarketplaceListingAvailability, MarketplaceListingAvailabilityChange } from './marketplace-publication.ts';
@@ -654,6 +656,8 @@ export interface Store {
   listMarketplaceOffers(projectId: string): Promise<MarketplaceOfferRevision[]>;
   getMarketplaceSellerScope(teamId: string): Promise<MarketplaceSellerBinding | undefined>;
   setMarketplaceSellerScope(teamId: string, scope: string, enabled: boolean): Promise<boolean>;
+  listSellerMarketplaceOffers(teamId: string): Promise<MarketplaceOfferRevision[]>;
+  getMarketplaceSellerOrder(teamId: string, orderId: string): Promise<MarketplaceOrderRecord | undefined>;
   listMarketplaceSellerOrders(teamId: string): Promise<MarketplaceOrderRecord[]>;
   beginMarketplaceCheckout(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string): Promise<StoreResult<MarketplaceCheckout>>;
   beginMarketplaceCheckoutWithSeller(teamId: string, input: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
@@ -669,6 +673,9 @@ export interface Store {
 
   getDevelopmentAllocatedCredits(scope: string, invoiceRef: string): Promise<number>;
   putDevelopmentAllocation(teamId: string, projectId: string, now: string, allocation: DevelopmentAllocation): Promise<StoreResult<DevelopmentAllocation>>;
+  getContributorRecognition(teamId: string, projectId: string): Promise<ContributorRecognitionProfile | undefined>;
+  saveContributorRecognition(scope: ContributorRecognitionScope, update: ContributorRecognitionUpdate): Promise<ContributorRecognitionResult>;
+  listContributorRecognition(projectId: string, startsAt: string, asOf: string): Promise<ContributorRecognition[]>;
   getDevelopmentContributor(teamId: string, projectId: string): Promise<DevelopmentContributorProfile | undefined>;
   setDevelopmentContributor(teamId: string, projectId: string, profile: DevelopmentContributorProfile | undefined): Promise<void>;
   listDevelopmentContributorCapacity(projectId: string, cycleStart: string): Promise<DevelopmentContributorCapacity[]>;
@@ -679,6 +686,9 @@ export interface Store {
   reserveMarketplacePilotOrder(scope: string, orderId: string): Promise<boolean>;
   recordMarketplacePayment(teamId: string, orderId: string, evidence: MarketplacePaymentObservation): Promise<StoreResult<MarketplaceOrderRecord>>;
   fulfillMarketplaceOrder(teamId: string, orderId: string): Promise<StoreResult<MarketplaceOrder>>;
+  recordMarketplaceCoverage(teamId: string, orderId: string, scope: string, status: MarketplaceCoverageStatus,
+    invoice?: MarketplaceCoverageInvoice): Promise<StoreResult<MarketplaceOrder>>;
+  listMarketplaceCoverageInvoices(teamId: string, orderId: string): Promise<MarketplaceCoverageInvoice[]>;
   enqueueMarketplacePaymentEvent(event: MarketplacePaymentEvent): Promise<void>;
   claimMarketplacePaymentEvent(scope: string): Promise<MarketplacePaymentWork | undefined>;
   finishMarketplacePaymentEvent(work: MarketplacePaymentWork, success: boolean): Promise<void>;
