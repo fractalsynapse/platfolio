@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { feedbackFileLimit } from '@platfolio/contracts';
+import { feedbackFileLimit } from '@platfolio/contracts/support-attachment';
 import { productApiOrigin } from '../../../../server/product.ts';
 import { feedbackProject, feedbackResponse } from '../../../../server/feedback.ts';
 
