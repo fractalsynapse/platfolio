@@ -172,10 +172,11 @@ test('admitted teams atomically spend a free UTC allowance and retain their shor
   const nextCycle = { ...scope, now: clock.at };
   const rehearsal = await store.readTeamPriority(nextCycle);
   assert.equal(rehearsal?.ballot.budget.usable, 150);
+  const payload = intent.payload;
 
   async function reserve(alias: string, credits: number) {
     const review = await store.registerSupportIntent(publisherId, scope.personId, randomUUID(), {
-      ...intent.payload, reportAlias: alias.repeat(64), credits,
+      ...payload, reportAlias: alias.repeat(64), credits,
     }, scope.now, clock);
     assert.ok(!('status' in review));
     assert.equal(review.expiresAt, '2026-12-20T11:10:00.000Z');

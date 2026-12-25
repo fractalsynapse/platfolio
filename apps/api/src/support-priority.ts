@@ -121,10 +121,11 @@ export function bindSupportPriority(contract: ProductContract, context: KernelCo
       if (!intent || intent.publisherId !== keyId || intent.reporterId !== operator.person.id) return { status: 404 };
       const input = body as Schemas['FeedbackCreditApproval'];
       const at = now().toISOString();
+      const clock = input.teamId === sandboxClock?.teamId ? await creditClock() : undefined;
       const approved = await store.approveSupportIntent({
         intentId: intent.id, reporterId: operator.person.id, teamId: input.teamId, digest: input.reviewDigest,
         key: headers.get('Idempotency-Key')!, now: at,
-        clock: input.teamId === sandboxClock?.teamId ? await creditClock() : undefined,
+        ...(clock ? { clock } : {}),
       }, intake.id);
       return 'status' in approved ? approved : { status: 200, body: await projectIntent(approved, at) };
     }),
