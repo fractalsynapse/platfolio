@@ -6,6 +6,7 @@ change; entries describe merged intent, not aspirations.
 ## [Unreleased]
 
 - Rehearse a private Starter Web purchase and a team's $0.50 monthly priority credits in the staging Stripe sandbox.
+- Resolve purchased staging images from the buyer’s exact receipt on the approved spoke.
 
 - Create a starter repository in the team's verified GitHub organization after owner review.
 - Add the public and team proposal trackers and immutable reviewed proposal editions.

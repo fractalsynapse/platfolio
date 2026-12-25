@@ -338,11 +338,14 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
             portablePublicationInstaller(descriptor.installer) && descriptor.platformId === acquired.release.platformId &&
             descriptor.version === acquired.release.version);
           const { platformId, version } = acquired.release;
-          const preview = platformId.startsWith('platform-staging-') && await store.getMarketplacePublisherPlatform(acquired.receipt.teamId, platformId);
+          // A scoped staging receipt already proves the buyer's team and spoke. The publisher can be a different team.
+          const preview = !approved && platformId.startsWith('platform-staging-')
+            ? (await store.listMarketplacePublishedPlatformReleases()).find(({ descriptor }) =>
+              descriptor.installer === retainedPublicationInstaller && descriptor.platformId === platformId && descriptor.version === version)
+            : undefined;
           const legacy = approved || preview ? undefined : (await readPlatforms(store)).find(({ platform }) => platform.id === platformId);
-          const variant = approved?.platform.variant ?? (preview ? preview.variant : legacy?.platform.variant);
-          const descriptor = approved?.descriptor ?? (preview ? await store.getMarketplacePublisherRelease(acquired.receipt.teamId, platformId, version)
-            : legacy?.descriptors.find(item => item.version === version));
+          const variant = approved?.platform.variant ?? preview?.platform.variant ?? legacy?.platform.variant;
+          const descriptor = approved?.descriptor ?? preview?.descriptor ?? legacy?.descriptors.find(item => item.version === version);
           if (!variant || !descriptor || marketplacePlatformDescriptorDigest(descriptor) !== acquired.release.descriptorDigest) {
             return notFound('marketplace receipt', '');
           }
