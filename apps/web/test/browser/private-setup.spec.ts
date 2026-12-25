@@ -525,7 +525,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(page.getByText('GitHub organization', { exact: false }).filter({ hasText: 'platfolio-fixtures' })).toBeVisible();
   await page.getByLabel('App name', { exact: true }).fill('Organization Starter');
   await page.getByLabel('Repository name', { exact: true }).fill('organization-starter');
-  await expect(page.getByLabel('Visibility', { exact: true })).toHaveValue('private');
+  await expect(page.getByRole('combobox', { name: 'Visibility', exact: true })).toHaveValue('private');
   await page.getByRole('button', { name: 'Review repository creation' }).click();
   await expect(page.getByText('Create ' + githubFixtureCreatedRepo + ' as a private repository and seed the GitHub default branch.',
     { exact: true })).toBeVisible();
