@@ -2241,12 +2241,22 @@ unapproved host. Hosted acceptance and real sandbox payments remain pending.
 The configured staging Stripe account returned `livemode: false`. Local Checkout created
 real sessions after exact quote review for one-time release access, one-time coverage,
 monthly coverage, and a connected seller's service. The connected session was readable
-only from its connected account, and the seller view denied an unrelated operator.
+only from its connected account, and the seller view denied an unrelated operator. Stripe's
+CLI fixtures completed the actual application-created sessions. Both scoped listeners received
+signed events and Platfolio verified the receipts and exact Starter Web release pins. Replaying a
+provider event kept one applied event. The wrong endpoint and signature were rejected. Paid
+coverage refunds revoked coverage and retained its receipt.
 A separate Stripe test-clock subscription used the local team's saved 50-credit intent.
 Stripe charged $25, signed the invoice event, and confirmed the payment on read-back.
 The native ballot displayed 150 credits and allocated 125, including 25 paid units.
 Sandbox refunds of $15 and $10 first reduced the ballot to 120 funded units and then to
-100, with the free grant intact. Hosted Checkout completion remains a separate check.
+100, with the free grant intact. The next simulated renewal failed, created no grant,
+and recovered the same invoice before a reviewed stop and resume. A separate monthly coverage
+Checkout used a test-clock customer in the local fixture. Its failed renewal preserved the
+paid-through date. Recovered payment extended that date, reviewed cancellation preserved it, and
+refund retained the exact receipt. A real connected-account dispute appeared in seller
+settlements. Payout lookup uses the verified ledger timestamp because Stripe accepts a payout or
+source filter independently. Hosted acceptance remains pending.
 
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 

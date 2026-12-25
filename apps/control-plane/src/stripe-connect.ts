@@ -17,14 +17,14 @@ const connectedAccount = z.object({
 });
 const charge = z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]+$/), livemode: z.literal(false), currency: z.literal('usd'),
   disputed: z.boolean(), amount_refunded: z.number().int().nonnegative(), balance_transaction: z.string().regex(/^txn_[A-Za-z0-9]+$/).nullish() });
-const transaction = z.object({ id: z.string(), source: z.string(), currency: z.literal('usd'), amount: z.number().int(), net: z.number().int(),
+const transaction = z.object({ id: z.string(), source: z.string(), created: z.number().int().positive(), currency: z.literal('usd'), amount: z.number().int(), net: z.number().int(),
   status: z.enum(['available', 'pending']), fee_details: z.array(z.object({ type: z.string(), amount: z.number().int() })) });
 const fee = z.object({ id: z.string().regex(/^fee_[A-Za-z0-9]+$/), account: z.string(), charge: z.string(), livemode: z.literal(false),
   currency: z.literal('usd'), amount: z.number().int().positive(), amount_refunded: z.number().int().nonnegative(),
   refunds: z.object({ data: z.array(z.object({ id: z.string().regex(/^fr_[A-Za-z0-9]+$/) })) }).optional() });
 const payouts = z.object({ data: z.array(z.object({ id: z.string().regex(/^po_[A-Za-z0-9]+$/), status: z.string(),
   automatic: z.boolean(), currency: z.string() })) });
-const payoutTransactions = z.object({ data: z.array(z.object({ id: z.string(), source: z.string().nullish() })) });
+const payoutTransactions = z.object({ has_more: z.boolean(), data: z.array(z.object({ id: z.string(), source: z.string().nullish() })) });
 
 type Settlement = NonNullable<MarketplaceSellerSale['settlement']>;
 
@@ -151,8 +151,19 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
     if (balance.status === 'pending') return { state: 'pending', ...amounts };
     const history = payouts.parse(await seller.call('payouts?status=paid&limit=10'));
     for (const payout of history.data.filter(item => item.automatic && item.status === 'paid' && item.currency === 'usd')) {
-      const details = payoutTransactions.parse(await seller.call('balance_transactions?' + new URLSearchParams({ payout: payout.id, source: captured.id, limit: '2' })));
-      if (details.data.some(item => item.id === balance.id && item.source === captured.id)) return { state: 'paid-out', ...amounts, payoutRef: payout.id };
+      // Stripe forbids combining payout and source. Narrow by the verified ledger timestamp,
+      // then match both the balance transaction and its charge in the payout's transactions.
+      const query = new URLSearchParams({ payout: payout.id, created: String(balance.created), limit: '100' });
+      while (true) {
+        const details = payoutTransactions.parse(await seller.call('balance_transactions?' + query));
+        if (details.data.some(item => item.id === balance.id && item.source === captured.id)) {
+          return { state: 'paid-out', ...amounts, payoutRef: payout.id };
+        }
+        if (!details.has_more) break;
+        const cursor = details.data.at(-1)?.id;
+        if (!cursor || cursor === query.get('starting_after')) throw new Error('Stripe returned an invalid automatic payout cursor.');
+        query.set('starting_after', cursor);
+      }
     }
     return { state: 'available', ...amounts };
   }

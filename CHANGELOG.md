@@ -15,7 +15,7 @@ change; entries describe merged intent, not aspirations.
 - Use the designated sandbox team's verified Stripe test clock for its ballot and funded credit views.
 - Resume external feedback consent after sign-in so approved Starter Web reporters can submit a redacted screenshot.
 - Show opt-in contributor tiers using confirmed net paid development credits.
-- Review connected offers, seller disconnection, and refunds through the owner approval flow.
+- Review connected offers, seller disconnection, and refunds through the owner approval flow. Reconcile automatic payouts against the verified seller ledger transaction.
 - Renew first-party release coverage from verified monthly sandbox invoices, with reviewed cancellation and retained release receipts.
 
 - Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
