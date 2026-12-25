@@ -779,7 +779,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         config.supportWorker ? supportWorkerClient(config.supportWorker, fetchKeys) : undefined);
       const supportReviews = bindSupportReviews(contract, context, siteOrigin, config.support, fetchKeys);
       const supportTriage = bindSupportTriage(contract, context, config.support);
-      const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys);
       const priorityClockTeam = development?.config.testClockTeamId;
       const priorityClock = development && priorityClockTeam && proposalProject === development.config.projectId ? {
         teamId: priorityClockTeam,
@@ -788,6 +787,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (record) return development.testClockTime(record);
         },
       } : undefined;
+      const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys, priorityClock);
       const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read, priorityClock);
       Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {

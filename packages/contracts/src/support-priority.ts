@@ -19,16 +19,24 @@ export type SupportSettlement = {
   action: 'use_for_support' | 'convert' | 'release'; revision: number; responseEvidenceId?: string; proposalId?: string;
 };
 export type SupportPriorityError = { status: 404 | 409 | 422; reason?: string };
-export type SupportPriorityApproval = { intentId: string; reporterId: string; teamId: string; digest: string; key: string; now: string };
+export type SupportPriorityClock = { teamId: string; at: string };
+export type SupportPriorityApproval = { intentId: string; reporterId: string; teamId: string; digest: string; key: string; now: string; clock?: SupportPriorityClock };
 
 export interface SupportPriorityStore {
   registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string): Promise<SupportIntent | SupportPriorityError>;
+  registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string,
+    clock?: SupportPriorityClock): Promise<SupportIntent | SupportPriorityError>;
   readSupportIntent(projectId: string, intentId: string): Promise<SupportIntent | undefined>;
   approveSupportIntent(command: SupportPriorityApproval, projectId: string): Promise<SupportIntent | SupportPriorityError>;
   readSupportReservation(projectId: string, publisherId: string, id: string, now: string): Promise<SupportReservation | undefined>;
+  readSupportReservation(projectId: string, publisherId: string, id: string, now: string, clock?: SupportPriorityClock): Promise<SupportReservation | undefined>;
   supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string): Promise<boolean>;
+  supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string,
+    clock?: SupportPriorityClock): Promise<boolean>;
   settleSupportReservation(projectId: string, publisherId: string, id: string, key: string, input: SupportSettlement,
     now: string): Promise<SupportReservation | SupportPriorityError>;
+  settleSupportReservation(projectId: string, publisherId: string, id: string, key: string, input: SupportSettlement,
+    now: string, clock?: SupportPriorityClock): Promise<SupportReservation | SupportPriorityError>;
 }
 
 export function supportCreditDigest(intent: SupportIntent, teamId: string, budget: TeamPriorityBallot['budget']) {
@@ -41,9 +49,9 @@ export function supportCreditDigest(intent: SupportIntent, teamId: string, budge
 export function supportReservationView(row: {
   id: string; cycleStart: Date; credits: number; state: SupportAllocation; revision: number; reservedAt: Date; reversedUnits?: number;
   proposalId?: string | null; supportUsedAt?: Date | null;
-}, now: string): SupportReservation {
+}, now: string, cycleTime = now): SupportReservation {
   const startsAt = row.cycleStart.toISOString();
-  const active = startsAt === developmentCycle(new Date(now)).cycleStart;
+  const active = startsAt === developmentCycle(new Date(cycleTime)).cycleStart;
   const liveUnits = row.credits - (row.reversedUnits ?? 0);
   const state = row.state === 'released' ? row.state : !active ? 'expired' : liveUnits === 0 ? 'funding_reversed' : row.state;
   return {

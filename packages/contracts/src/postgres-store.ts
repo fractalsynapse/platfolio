@@ -40,7 +40,7 @@ import type { FeedbackCredit, ProposalDeliveryStep, ProposalMilestone, ProposalN
 import { ballotValue, checkProposalBallot, sortProposals, type ProposalBallotActor, type ProposalBallotInput, type ProposalReview, type ProposalStatus, type RankedProposal } from './proposal-voting.ts';
 import type { PublicProposalEdition, PublicProposalEditionInput } from './public-proposal-edition.ts';
 import { supportCreditDigest, supportReservationView, type SupportIntent,
-  type SupportIntentWrite, type SupportPriorityError, type SupportPriorityApproval, type SupportReservation,
+  type SupportIntentWrite, type SupportPriorityError, type SupportPriorityApproval, type SupportPriorityClock, type SupportReservation,
   type SupportSettlement } from './support-priority.ts';
 import { fundTeamVotes, planTeamPriority, fundedTeamPriorityState, type FundedVote, type TeamPriorityStore } from './team-priority.ts';
 import type { AgentRun, AgentRunClaim, AgentRunOutcome } from './agent.ts';
@@ -701,13 +701,20 @@ export class PostgresStore implements Store {
     return this.supportIntent(this.pool, projectId, intentId);
   }
 
-  async registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string): Promise<SupportIntent | SupportPriorityError> {
+  registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string): Promise<SupportIntent | SupportPriorityError>;
+  registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string,
+    clock?: SupportPriorityClock): Promise<SupportIntent | SupportPriorityError>;
+  async registerSupportIntent(publisherId: string, reporterId: string, key: string, input: SupportIntentWrite, now: string,
+    clock?: SupportPriorityClock): Promise<SupportIntent | SupportPriorityError> {
     const { projectId, reportAlias } = input;
     const table = this.q('priority_credit_intents');
     const cycle = developmentCycle(new Date(now));
     const result = await this.inTransaction<SupportIntent | SupportPriorityError>(async client => {
       await this.lockProposalProject(client, projectId);
-      if (!await this.priorityProgramActive(client, projectId, cycle.cycleStart)) return ok({ status: 404 });
+      if (!await this.priorityProgramActive(client, projectId, cycle.cycleStart) &&
+          !(clock && await this.teamPriorityAt(client, { projectId, teamId: clock.teamId, personId: reporterId, now: clock.at }))) {
+        return ok({ status: 404 });
+      }
       const record = await client.query<{ id: string }>(`SELECT id FROM ${table}
         WHERE project_id=$1 AND publisher_id=$2 AND request_key=$3`, [projectId, publisherId, key]);
       if (record.rows[0]) {
@@ -718,7 +725,9 @@ export class PostgresStore implements Store {
       if (input.credits === 0 || input.priorReservationId) {
         const prior = input.priorReservationId && await this.supportReservation(client, projectId, publisherId, input.priorReservationId);
         if (!prior || prior.reporterId !== reporterId || prior.reportAlias !== reportAlias || prior.state !== 'reserved' ||
-            prior.cycleStart.toISOString() !== cycle.cycleStart) return ok({ status: 404 });
+            supportReservationView(prior, now, this.supportCreditCycle(prior.teamId, now, clock)).state !== 'reserved') {
+          return ok({ status: 404 });
+        }
       }
       const id = randomUUID();
       const expiresAt = new Date(Date.parse(now) + 600_000).toISOString();
@@ -741,18 +750,25 @@ export class PostgresStore implements Store {
     return row;
   }
 
-  async readSupportReservation(projectId: string, publisherId: string, id: string, now: string) {
+  private supportCreditCycle(teamId: string, now: string, clock?: SupportPriorityClock) {
+    return clock?.teamId === teamId ? clock.at : now;
+  }
+
+  readSupportReservation(projectId: string, publisherId: string, id: string, now: string): Promise<SupportReservation | undefined>;
+  readSupportReservation(projectId: string, publisherId: string, id: string, now: string, clock?: SupportPriorityClock): Promise<SupportReservation | undefined>;
+  async readSupportReservation(projectId: string, publisherId: string, id: string, now: string, clock?: SupportPriorityClock) {
     const row = await this.supportReservation(this.pool, projectId, publisherId, id);
-    return row && supportReservationView(row, now);
+    return row && supportReservationView(row, now, this.supportCreditCycle(row.teamId, now, clock));
   }
 
   async approveSupportIntent(command: SupportPriorityApproval, projectId: string): Promise<SupportIntent | SupportPriorityError> {
-    const { intentId, reporterId, teamId, digest, key, now } = command;
+    const { intentId, reporterId, teamId, digest, key, now, clock } = command;
     const result = await this.withMarketplaceBuyer<SupportIntent | SupportPriorityError>(teamId, async client => {
       await this.lockProposalProject(client, projectId);
       await client.query(`SELECT role FROM ${this.q('team_members')} WHERE team_id=$1 AND person_id=$2 FOR SHARE`, [teamId, reporterId]);
       const intent = await this.supportIntent(client, projectId, intentId);
-      const state = await this.teamPriorityAt(client, { projectId, teamId, personId: reporterId, now });
+      const state = await this.teamPriorityAt(client, { projectId, teamId, personId: reporterId,
+        now: this.supportCreditCycle(teamId, now, clock) });
       if (!intent || intent.reporterId !== reporterId || !state) return ok({ status: 404 });
       if (intent.result) return ok(intent.result.key === key && intent.result.digest === digest && intent.result.teamId === teamId ? intent : { status: 409 });
       const { budget } = state.ballot;
@@ -795,14 +811,22 @@ export class PostgresStore implements Store {
     return result.ok ? result.value : { status: 404 };
   }
 
-  async supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string) {
+  supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string): Promise<boolean>;
+  supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string,
+    clock?: SupportPriorityClock): Promise<boolean>;
+  async supportReservationOwnedBy(projectId: string, publisherId: string, id: string, teamId: string, personId: string, now: string,
+    clock?: SupportPriorityClock) {
     const row = await this.supportReservation(this.pool, projectId, publisherId, id);
     return Boolean(row && row.teamId === teamId && row.reporterId === personId &&
-      supportReservationView(row, now).state === 'reserved');
+      supportReservationView(row, now, this.supportCreditCycle(row.teamId, now, clock)).state === 'reserved');
   }
 
+  settleSupportReservation(projectId: string, publisherId: string, id: string, key: string, input: SupportSettlement,
+    now: string): Promise<SupportReservation | SupportPriorityError>;
+  settleSupportReservation(projectId: string, publisherId: string, id: string, key: string, input: SupportSettlement,
+    now: string, clock?: SupportPriorityClock): Promise<SupportReservation | SupportPriorityError>;
   async settleSupportReservation(projectId: string, publisherId: string, id: string, key: string,
-    input: SupportSettlement, now: string): Promise<SupportReservation | SupportPriorityError> {
+    input: SupportSettlement, now: string, clock?: SupportPriorityClock): Promise<SupportReservation | SupportPriorityError> {
     const result = await this.inTransaction<SupportReservation | SupportPriorityError>(async client => {
       await this.lockProposalProject(client, projectId);
       const row = await this.supportReservation(client, projectId, publisherId, id);
@@ -811,7 +835,8 @@ export class PostgresStore implements Store {
       const replay = await client.query<{ payload: unknown; outcome: SupportReservation }>(
         `SELECT payload,outcome FROM ${requests} WHERE reservation_id=$1 AND request_key=$2`, [id, key]);
       if (replay.rows[0]) return ok(isDeepStrictEqual(replay.rows[0].payload, input) ? replay.rows[0].outcome : { status: 409 });
-      const current = supportReservationView(row, now);
+      const cycleTime = this.supportCreditCycle(row.teamId, now, clock);
+      const current = supportReservationView(row, now, cycleTime);
       const permitted = input.action === 'convert' ? current.state === 'support_used' : current.state === 'reserved';
       if (!permitted || input.revision !== row.revision) return ok({ status: 409, reason: 'This reservation is no longer available for that action.' });
       if (input.action === 'convert') {
@@ -828,7 +853,7 @@ export class PostgresStore implements Store {
       await client.query(`UPDATE ${this.q('team_priority_periods')} SET revision=revision+1
         WHERE project_id=$1 AND team_id=$2 AND cycle_start=$3`, [projectId, row.teamId, row.cycleStart]);
       const outcome = supportReservationView({ ...row, state, revision, proposalId: input.proposalId ?? null,
-        supportUsedAt: supportUsedAt ?? null }, now);
+        supportUsedAt: supportUsedAt ?? null }, now, cycleTime);
       await client.query(`INSERT INTO ${requests} (reservation_id,request_key,payload,outcome) VALUES ($1,$2,$3,$4)`,
         [id, key, input, outcome]);
       return ok(outcome);

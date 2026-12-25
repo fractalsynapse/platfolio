@@ -166,6 +166,45 @@ test('admitted teams atomically spend a free UTC allowance and retain their shor
   assert.deepEqual(rollover?.shortlisted, [proposalId]);
   assert.deepEqual(rollover?.ballot.allocations, []);
   assert.equal(rollover?.ballot.budget.usable, 100);
+  const clock = { teamId: scope.teamId, at: '2027-01-02T00:00:00.000Z' };
+  await store.recordDevelopmentPeriod({ ...invoice, invoiceRef: 'in_NextCycleFixture',
+    cycleStart: '2027-01-01T00:00:00.000Z', cycleEnd: '2027-02-01T00:00:00.000Z' });
+  const nextCycle = { ...scope, now: clock.at };
+  const rehearsal = await store.readTeamPriority(nextCycle);
+  assert.equal(rehearsal?.ballot.budget.usable, 150);
+
+  async function reserve(alias: string, credits: number) {
+    const review = await store.registerSupportIntent(publisherId, scope.personId, randomUUID(), {
+      ...intent.payload, reportAlias: alias.repeat(64), credits,
+    }, scope.now, clock);
+    assert.ok(!('status' in review));
+    assert.equal(review.expiresAt, '2026-12-20T11:10:00.000Z');
+    const budget = (await store.readTeamPriority(nextCycle))!.ballot.budget;
+    const result = await store.approveSupportIntent({
+      ...authorization, intentId: review.id, key: randomUUID(), clock,
+      digest: supportCreditDigest(review, scope.teamId, budget),
+    }, scope.projectId);
+    assert.ok(!('status' in result) && result.result);
+    return result.result.reservationId;
+  }
+  await reserve('e', 100);
+  const clockReservation = await reserve('f', 12);
+  const reserved = await store.readSupportReservation(scope.projectId, publisherId, clockReservation, scope.now, clock);
+  assert.equal(reserved?.state, 'reserved');
+  assert.equal(reserved?.periodId, '2027-01');
+  assert.equal(reserved?.reservedAt, '2026-12-20T11:00:00.000Z');
+  const funding = await pool.query(`SELECT paid_units FROM "${schema}".priority_credit_support WHERE id=$1`, [clockReservation]);
+  assert.equal(funding.rows[0]?.paid_units, 12);
+  assert.equal((await store.readSupportReservation(scope.projectId, publisherId, clockReservation, scope.now,
+    { ...clock, teamId: 'unrelated-team' }))?.state, 'expired');
+  const deliveredAt = '2026-12-20T11:01:00.000Z';
+  const applied = await store.settleSupportReservation(scope.projectId, publisherId, clockReservation, responseKey, response, deliveredAt, clock);
+  assert.ok(!('status' in applied));
+  assert.equal(applied.state, 'support_used');
+  assert.equal(applied.supportUsedAt, '2026-12-20T11:01:00.000Z');
+  assert.deepEqual(await store.settleSupportReservation(scope.projectId, publisherId, clockReservation, responseKey, response, deliveredAt, clock), applied);
+  assert.equal((await store.readTeamPriority(nextCycle))?.ballot.budget.supportUsed, 12);
+  assert.equal((await store.readTeamPriority(nextCycle))?.ballot.budget.usable, 38);
   assert.equal((await store.putProposalBallot(scope.projectId, legacy, scope.now, {
     cycleStart: entry.ballot.budget.startsAt, revision: 0, allocations: [{ proposalId, credits: 1 }],
   })).ok, false);
