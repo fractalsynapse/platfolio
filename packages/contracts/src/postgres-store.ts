@@ -1614,7 +1614,10 @@ export class PostgresStore implements Store {
         SELECT revision, terms FROM ${this.q('marketplace_offer_revisions')}
         WHERE offer_id = anchor.id ORDER BY revision DESC LIMIT 1
       ) AS latest
-      WHERE anchor.project_id = $1 AND latest.terms -> 'available' = 'true'::jsonb ORDER BY anchor.id`, [projectId]);
+      WHERE anchor.project_id = $1 AND latest.terms -> 'available' = 'true'::jsonb
+        AND NOT EXISTS (SELECT 1 FROM ${this.q('marketplace_listing_metadata')}
+          WHERE platform_id = $1 AND visibility = 'draft')
+      ORDER BY anchor.id`, [projectId]);
     return result.rows.map((row) => MarketplaceOfferRevisionSchema.parse(row));
   }
 
@@ -1690,7 +1693,7 @@ export class PostgresStore implements Store {
   }
 
   async beginMarketplaceCheckoutWithSeller(teamId: string, raw: MarketplaceCheckoutInput, actorRef: string, providerScope?: string,
-    connect?: { teamId: string; scope: string }) {
+    connect?: { teamId: string; scope: string }, privateRelease?: { buyerTeamId: string; offerId: string }) {
     const input = MarketplaceCheckoutInputSchema.parse({ ...raw, requestId: raw.requestId.toLowerCase(), offerId: raw.offerId.toLowerCase() });
     return this.withMarketplaceBuyer<MarketplaceCheckout>(teamId, async (client) => {
       const orders = this.q('marketplace_orders');
@@ -1711,6 +1714,14 @@ export class PostgresStore implements Store {
         revision: latest.revision, offer: { ...anchor.target, ...latest.terms } });
       const project = marketplaceOrderProject(quote);
       const { offer } = quote;
+      const listing = offer.kind !== 'service'
+        ? (await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [project])).rows[0] : undefined;
+      if (listing?.preview_spoke_id) {
+        if (privateRelease?.buyerTeamId !== teamId || privateRelease.offerId !== quote.id ||
+            !(await client.query(`SELECT 1 FROM ${this.q('marketplace_links')}
+              WHERE installation_id = $1 AND team_id = $2 AND NOT disconnected AND registry_digest IS NOT NULL FOR SHARE`,
+            [listing.preview_spoke_id, teamId])).rowCount) return err({ code: 'not-found', what: 'offer', id: quote.id });
+      }
       const open = (await client.query(`SELECT record FROM ${orders}
         WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3 AND open_attempt`, [teamId, offer.kind, project])).rows[0];
       let order = open && MarketplaceOrderSchema.parse(open.record);
@@ -1727,8 +1738,6 @@ export class PostgresStore implements Store {
           return err({ code: 'conflict', reason: 'The team already has a different digest for this version.' });
         }
         const receipt = receiptRow ? { id: String(receiptRow.id), teamId, acquiredAt: iso(receiptRow.acquired_at) } : undefined;
-        const listing = offer.kind !== 'service'
-          ? (await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [project])).rows[0] : undefined;
         const through = (await client.query(`SELECT max(cover.through) AS through FROM (
           SELECT through FROM ${this.q('marketplace_purchased_benefits')} WHERE buyer_team_id = $1 AND kind = $2 AND project_id = $3
           UNION ALL SELECT eligible_through FROM ${this.q('marketplace_maintenance')}

@@ -117,9 +117,19 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       throw new Error('The Checkout window is closing. Retry after it ends.');
     }
     await verifyPrice(record.next);
+    const { testClockCustomerId, testClockTeamId } = config.development!;
+    let customer: string | undefined;
+    if (testClockCustomerId && record.teamId === testClockTeamId) {
+      const reviewed = z.object({ id: reference('cus'), livemode: allowed, test_clock: reference('clock') })
+        .parse(await call('customers/' + testClockCustomerId));
+      if (reviewed.id !== testClockCustomerId) throw new Error('The reviewed sandbox test customer changed.');
+      testClockSchema.parse(await call('test_helpers/test_clocks/' + reviewed.test_clock));
+      customer = reviewed.id;
+    }
     const returnTo = new URL(workspacePaths.developmentForTeam(record.teamId), config.siteOrigin).href;
     return sessionFor(record, await call('checkout/sessions', new URLSearchParams({
       mode: 'subscription', client_reference_id: record.id, success_url: returnTo, cancel_url: returnTo,
+      ...(customer ? { customer } : {}),
       expires_at: String(Math.floor(expires / 1000)), payment_method_collection: 'always',
       'payment_method_types[0]': 'card', 'automatic_tax[enabled]': 'false', 'adaptive_pricing[enabled]': 'false',
       'line_items[0][price]': record.next.stripePriceId, 'line_items[0][quantity]': String(record.next.unitQuantity ?? 1),

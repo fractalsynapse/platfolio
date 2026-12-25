@@ -8,7 +8,7 @@ import { bindProtectedOperation } from './protected-operation.ts';
 import { InvalidCursor, paginateById, scopedCursor } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { DevelopmentPeriod, MarketplaceOrderRecord } from '@platfolio/contracts';
+import type { DevelopmentPeriod, MarketplaceCatalogPublication, MarketplaceOfferRevision, MarketplaceOrderRecord } from '@platfolio/contracts';
 import type { KernelContext } from '@platfolio/kernel';
 import type { Groups } from './public-operations.ts';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -45,7 +45,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 }
 
 type Schemas = components['schemas'];
-type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
+type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
 type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile'>;
 
 function checkoutRequestId(teamId: string, key: string) {
@@ -53,12 +53,13 @@ function checkoutRequestId(teamId: string, key: string) {
   return hex.slice(0, 8) + '-' + hex.slice(8, 12) + '-5' + hex.slice(13, 16) + '-8' + hex.slice(17, 20) + '-' + hex.slice(20, 32);
 }
 
-export function bindCommerceOrders(contract: ProductContract, context: KernelContext, checkout?: CheckoutCommands, paused = true, development?: CreditCheckout) {
+export function bindCommerceOrders(contract: ProductContract, context: KernelContext, checkout?: CheckoutCommands, paused = true,
+  development?: CreditCheckout, privateRelease?: (teamId: string, quote: MarketplaceOfferRevision) => Promise<MarketplaceCatalogPublication | undefined>) {
   const owner = async (teamId: string, personId: string) => {
     const membership = await context.store.getTeamMember(teamId, personId);
     return membership.ok && membership.value.role === 'owner';
   };
-  const offer = async (offerId: string) => {
+  const offer = async (teamId: string, offerId: string) => {
     const quote = await context.store.getMarketplaceOffer(offerId);
     if (!quote || quote.offer.kind === 'service' || quote.offer.sellerRevisionState === 'draft') return;
     const publications = await context.store.readMarketplaceCatalogPublications();
@@ -70,7 +71,8 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
     }
     const target = quote.offer.release;
     const publication = publications.find(row => row.platform.id === target.platformId && row.descriptor.version === target.version &&
-      row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === target.descriptorDigest);
+      row.platform.publisherTeamId === quote.sellerTeamId && marketplacePlatformDescriptorDigest(row.descriptor) === target.descriptorDigest)
+      ?? await privateRelease?.(teamId, quote);
     if (!publication || publication.visibility === 'retired') return;
     const release = projectRelease(publication);
     return { quote, price: { amountMinor: quote.offer.price.amountMinor, currency: quote.offer.price.currency.toLowerCase() },
@@ -137,10 +139,10 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
         const admitted = await context.store.readTeamPriority({ projectId: development.projectId, teamId, personId, now: at.toISOString() });
         if (!admitted) return { status: 404 };
         return { status: 200, body: { offerId: creditOfferId, offerRevision: 1, teamId, price: quote.monthlyPrice,
-          eligibility: paused ? 'blocked' : 'eligible', developmentCredits: quote } };
+          eligibility: paused || !development.canStart(teamId, true) ? 'blocked' : 'eligible', developmentCredits: quote } };
       }
       if (query.paidCreditQuantity !== undefined) return { status: 400 };
-      const current = await offer(String(path.offerId));
+      const current = await offer(teamId, String(path.offerId));
       if (!current) return { status: 404 };
       const { quote, price, releaseId } = current;
       const blocked = !checkout || paused || !quote.offer.available;
@@ -248,7 +250,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
         if (url && (url.origin !== 'https://checkout.stripe.com' || url.username || url.password)) return { status: 503 };
         return { status: 200, body: { ...order, ...(url ? { checkout: { rel: 'checkout', href: url.href } } : {}) } };
       }
-      const current = await offer(input.offerId);
+      const current = await offer(teamId, input.offerId);
       if (!current) return { status: 404 };
       if (current.quote.revision !== input.offerRevision || current.price.currency !== input.expectedPrice.currency ||
           current.price.amountMinor !== input.expectedPrice.amountMinor || current.releaseId !== input.initialReleaseId) {

@@ -23,7 +23,8 @@ import { scoped } from '../../control-plane/src/capabilities.ts';
 import { bindSupportPriority } from './support-priority.ts';
 import { bindTeamPriority } from './team-priority.ts';
 import { publicProposalReaders } from './public-proposals.ts';
-import { isPlatformCatalogOperation, loadStagingPlatform, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
+import { enrollStagingPriorityTeam } from './staging-platform-store.ts';
+import { isPlatformCatalogOperation, loadStagingPlatform, stagingCheckoutPublication, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
 import { fleetRegistryCheckPath, fleetRegistryToken } from '../../../packages/contracts/src/fleet-registry-pull.ts';
@@ -184,7 +185,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   return {
     id: 'product-gateways',
     requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra', 'deploymentDependencies'],
-    onBoot(context) {
+    async onBoot(context) {
       const { has, bind, permits, hostsMarketplace, launchesWorkspaces, hostsApps, localHosting,
         hubBridgeKey, marketplaceBridgeKey, customDomainsEnabled, backupsEnabled, sharedServicesEnabled, installation } =
         productCapabilities(context.gatewayProfile.profile, contract, config, env, id, siteOrigin);
@@ -679,7 +680,9 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const previewSpec = marketplaceBridgeKey && id === 'platfolio-hub' && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE;
-      const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys)
+      const paidPreview = stripe?.checkout?.pilot && { approval: stripe.checkout.pilot,
+        saveOffer: context.store.saveMarketplaceOfferRevision.bind(context.store) };
+      const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys, paidPreview)
           .catch(() => {
             context.logger.warn('Could not verify the private staging platform candidate.');
             return undefined;
@@ -694,7 +697,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         preview = readPreview();
         previewCatalog = bindPreviewCatalog();
         return preview;
-      }) : [];
+      }, paidPreview) : [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin, () => preview ?? Promise.resolve(undefined)),
@@ -753,6 +756,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
+      const developmentPilot = development?.config.pilot;
+      const database = context.store.config;
+      if (previewSpec && development && developmentPilot && proposalProject === development.config.projectId && database.connectionString) {
+        await enrollStagingPriorityTeam(database.connectionString, database.schema, proposalProject,
+          developmentPilot.teamId, developmentPilot.cutoverMonth + '-01T00:00:00Z').catch(() => {
+          context.logger.warn('Could not enroll the reviewed staging priority-credit team.');
+        });
+      }
       const proposals = publicProposalReaders(context.store, proposalProject);
       const contributors = bindContributorRecognition(contract, context, config.support);
       const seller = bindCommerceSeller(contract, context, connect);
@@ -760,7 +771,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const commerce = bindCommerceOrders(contract, context, stripe && commerceProvider
         ? marketplaceCheckout(scoped, true, commerceProvider, undefined, undefined,
           connect, stripe.checkout)
-        : undefined, !stripe || stripe.checkout?.paused === true, creditCheckout);
+        : undefined, !stripe || stripe.checkout?.paused === true, creditCheckout,
+        previewSpec ? async (teamId, quote) => stagingCheckoutPublication(await preview, teamId, quote) : undefined);
       const feedbackReporter = bindFeedbackReporter(contract, context, config.support, fetchKeys);
       const supportEmbed = bindSupportEmbed(contract, context, config.support);
       const supportAgent = bindSupportAgent(contract, context, config.support,

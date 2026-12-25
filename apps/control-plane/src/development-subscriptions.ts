@@ -98,7 +98,11 @@ type DevelopmentDependencies = Pick<CapabilityDeps, 'developmentSubscriptions' |
 export function developmentSubscriptions(owner: typeof scoped, deps: DevelopmentDependencies,
   authorize: ProgramAuthorizer) {
   const provider = deps.developmentSubscriptions;
-  const checkoutRestricted = deps.marketplaceCheckoutPolicy?.paused || deps.marketplaceCheckoutPolicy?.pilot;
+  const canStart = (teamId: string, unitPrice: boolean) => {
+    if (deps.marketplaceCheckoutPolicy?.paused) return false;
+    const pilot = provider?.config.pilot;
+    return pilot ? unitPrice && teamId === pilot.teamId : !deps.marketplaceCheckoutPolicy?.pilot;
+  };
   const now = () => deps.now?.() ?? new Date();
 
   async function view(store: BillingStore, teamId: string, record?: DevelopmentSubscription, checkoutUrl?: string,
@@ -133,10 +137,10 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
 
   async function begin(store: KernelContext['store'], teamId: string, personId: string, raw: unknown): Promise<Response_> {
     if (!provider) return disabled();
-    if (checkoutRestricted) return checkoutPaused();
     const operation = 'beginDevelopmentSubscription';
     const input = startInput.safeParse(raw);
     if (!input.success) return badRequest('Select a reviewed monthly plan and provide a request ID.');
+    if (!canStart(teamId, 'paidCreditQuantity' in input.data)) return checkoutPaused();
     const price = 'paidCreditQuantity' in input.data ? quantityFor(input.data.paidCreditQuantity) : planFor(input.data.planId);
     if (!price) return notFound('available development plan', '');
     const projectId = provider.config.projectId;
@@ -180,7 +184,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
   async function updateRenewal(store: KernelContext['store'], teamId: string, subscriptionId: string,
     intent: NonNullable<DevelopmentSubscription['pendingRenewal']>) {
     if (!provider) return { status: 404 as const };
-    if (checkoutRestricted && intent.quantity > 0) return { status: 503 as const, reason: 'New payments are paused.' };
+    if (intent.quantity > 0 && !canStart(teamId, true)) return { status: 503 as const, reason: 'New payments are paused.' };
     const projectId = provider.config.projectId;
     const next = intent.quantity > 0 ? quantityFor(intent.quantity) : undefined;
     if (intent.quantity > 0 && !next) return { status: 404 as const };
@@ -224,7 +228,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       const operation = 'updateDevelopmentSubscription';
       const input = changeInput.safeParse(request.body);
       if (!input.success) return badRequest('Select a plan change or stop renewal.');
-      if (checkoutRestricted && input.data.action !== 'cancel-renewal') return checkoutPaused();
+      if (input.data.action !== 'cancel-renewal' && !canStart(teamId, false)) return checkoutPaused();
       const next = input.data.action === 'change-plan' ? planFor(input.data.planId)
         : input.data.action === 'change-quantity' ? quantityFor(input.data.paidCreditQuantity) : undefined;
       if (input.data.action !== 'cancel-renewal' && !next) return notFound('available development plan', '');
@@ -278,7 +282,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       },
     },
   ] };
-  return { ...extension, begin, quantityFor, updateRenewal };
+  return { ...extension, begin, canStart, quantityFor, updateRenewal };
 }
 
 function developmentProgramHandler(deps: DevelopmentDependencies, authorize: ProgramAuthorizer): RouteDefinition {
