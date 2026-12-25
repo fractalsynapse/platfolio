@@ -109,15 +109,15 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
       const { id, projectId, workspaceId, name, requested } = row;
       const target = { id, projectId, workspaceId, name, requested };
       const connectionId = railwayProjectConnectionId(owner, target);
-      const grant = connections?.projectGrant(owner, connectionId, target);
-      if (!grant?.maintain || !grant.project) {
+      const connection = connections?.updateConnection(owner, target);
+      if (!connection) {
         const team = await store.getTeam(owner.teamId);
         return { status: 422, code: 'provider_authorization_required',
           reason: 'Reconnect the original Railway project before reviewing its update.',
           ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',
             href: new URL(`/dashboard/teams/${encodeURIComponent(team.value.name)}/spokes/${encodeURIComponent(id)}`, siteOrigin).href } } : {}) };
       }
-      record = createWorkspaceReview({ ...base, intent, workspaceName: grant.project.name, hostingConnectionId: connectionId, target, expected });
+      record = createWorkspaceReview({ ...base, intent, workspaceName: connection.label, hostingConnectionId: connectionId, target, expected });
     }
     const requestKey = hash(key);
     const intentDigest = hash([installationId, record.intent, release.pin.digest,
@@ -185,7 +185,7 @@ export function bindWorkspaceReviews(contract: ProductContract, context: KernelC
     const body = presentWorkspaceReview(review, siteOrigin);
     if ('target' in review && !stored.operation) {
       const owner = { teamId: review.teamId, personId };
-      if (!connections?.projectGrant(owner, railwayProjectConnectionId(owner, review.target), review.target)?.maintain) {
+      if (!connections?.updateConnection(owner, review.target)) {
         const team = await store.getTeam(owner.teamId);
         body.blockers = [{ code: 'provider_authorization_required', message: 'Reconnect the original Railway project to continue.',
           ...(team.ok ? { next: { rel: 'reconnect_railway', label: 'Reconnect Railway',

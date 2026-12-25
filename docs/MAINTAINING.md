@@ -603,6 +603,14 @@ Admit it to the rehearsal team and update the named spoke through the hub.
 The rehearsal tag leaves hub deployment and Server candidate delivery to their
 existing staging push workflow.
 
+A staging hub with an existing Railway CI workspace token can keep one reviewed
+spoke eligible for updates after the hub restarts. Set
+`PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE` on the protected `staging-hub` environment
+to JSON with `teamId`, `workspaceId`, `projectId`, and `spokeId`. Use the recorded
+hub team and placement IDs. The staging deployment validates and reuses its
+existing `RAILWAY_TOKEN` as a secret on the hub API. Clear the scope and redeploy
+to disable this path. Launch and removal continue through their own reviews.
+
 On the Platfolio repository, the GitHub environment names can remain
 `staging-hub` and `production-hub` so their existing settings and secrets stay in place.
 
