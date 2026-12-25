@@ -3,7 +3,7 @@ import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../../../packages/contracts/src/railway-template.ts';
 import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
-import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
+import { railwayInstallationAccess, railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { CONTRACT_VERSION, EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
@@ -284,12 +284,17 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
 function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
   if (config.installationProvider) {
     const installed = config.installationProvider;
-    return { id: installed.provider.id, returnTo: installed.returnTo, bind: () => installed.provider };
+    return { id: installed.provider.id, returnTo: installed.returnTo, bind: () => installed.provider, bindWorkspace: undefined };
   }
   if (config.installation) {
     const { configuration, returnTo } = config.installation;
-    return { id: 'railway', returnTo, bind: (reconciler: InstallationReconciler) =>
-      railwayInstallationProvider(configuration, fetchImpl, undefined, undefined, reconciler) };
+    return { id: 'railway', returnTo,
+      bind: (reconciler: InstallationReconciler) => railwayInstallationProvider(configuration, fetchImpl, undefined, undefined, reconciler),
+      bindWorkspace: (reconciler: InstallationReconciler) => {
+        const connect = railwayInstallationAccess(configuration, fetchImpl, undefined, undefined, reconciler);
+        return (token: string, workspaceId: string) => connect(token, undefined, workspaceId);
+      },
+    };
   }
 }
 
@@ -395,7 +400,8 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       ...config.plugins?.installation ?? [],
       ...installation ? [(reconciler: InstallationReconciler) => {
         const workspace = installation.bind(reconciler);
-        return { id: workspace.id, contract: CONTRACT_VERSION, workspace };
+        return { id: workspace.id, contract: CONTRACT_VERSION, workspace,
+          ...(installation.bindWorkspace ? { bindWorkspace: installation.bindWorkspace(reconciler) } : {}) };
       }] : [],
     ] },
     custody: 'strict',

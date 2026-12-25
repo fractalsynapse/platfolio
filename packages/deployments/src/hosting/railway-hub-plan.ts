@@ -22,6 +22,7 @@ interface HubOptions {
   catalogSigners?: string | undefined;
   stagingCatalogPolicy?: string | undefined;
   stagingPlatformCandidate?: string | undefined;
+  spokeUpdateScope?: string | undefined;
   stagingCatalogCredentials?: { settings: boolean; accessKey: boolean } | undefined;
   mail?: HubMailSettings | undefined;
 }
@@ -47,7 +48,7 @@ export function hubPlan(target: HubTarget, resolveArtifact: (service: string) =>
 }, ownerEmail: string, launcher?: Record<string, string>, mailAdministrator?: string, releaseTag?: string, r2?: ArtifactConfig['r2'],
 stripe?: HubStripeSettings, publisherTeam?: string,
 spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false, crossSpokeServices, mail, runtimeIntegrations, integrationReviewer,
-    stagingIntegrationPolicy, serverRunner, catalogSigners, stagingCatalogPolicy, stagingCatalogCredentials, stagingPlatformCandidate }: HubOptions = {}) {
+    stagingIntegrationPolicy, serverRunner, catalogSigners, stagingCatalogPolicy, stagingCatalogCredentials, stagingPlatformCandidate, spokeUpdateScope }: HubOptions = {}) {
   const { project, environment, instance, installation } = hubTargets[target];
   if (target === 'preview' && launcher) throw new Error('Preview does not provision private workspaces.');
   if (mail && target === 'preview') throw new Error('Preview does not configure the hub SMTP relay.');
@@ -67,6 +68,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
     throw new Error('Recover this publication only on the staging hub with its private registry.');
   }
   if (stagingPlatformCandidate && (target !== 'staging' || !r2)) throw new Error('Stage the private platform only on the staging hub with its own registry.');
+  if (spokeUpdateScope && (target !== 'staging' || !launcher)) throw new Error('A retained update connection requires the staging hub installer.');
   if (stageSharedIdentity && !recoverySpoke) throw new Error('Stage Shared Identity only with the approved staging spoke.');
   if (serverRunner && (target !== 'staging' || runtimeIntegrations !== 'on')) throw new Error('Configure the Server runner on the staging hub with runtime integrations enabled.');
   if (crossSpokeServices && target !== 'staging') throw new Error('Enable shared services only on the staging pilot.');
@@ -113,6 +115,8 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
       }
       if (target === 'staging') {
         manifest.spec.services.api!.env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE = stagingPlatformCandidate ?? '';
+        manifest.spec.services.api!.env.PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE = spokeUpdateScope ?? '';
+        if (spokeUpdateScope) manifest.spec.services.api!.secrets.push({ name: 'PLATFOLIO_RAILWAY_SPOKE_UPDATE_TOKEN', source: 'preserve' });
         for (const service of ['api', 'site']) manifest.spec.services[service]!.env.PLATFOLIO_STAGING_CATALOG_POLICY = stagingCatalogPolicy ?? '';
         for (const [name, configured] of [
           ['PLATFOLIO_STAGING_CATALOG_ACCESS_KEY', stagingCatalogCredentials?.accessKey],

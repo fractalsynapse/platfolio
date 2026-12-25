@@ -164,7 +164,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         hubBridgeKey, marketplaceBridgeKey, customDomainsEnabled, backupsEnabled, sharedServicesEnabled, installation } =
         productCapabilities(context.gatewayProfile.profile, contract, config, env, id, siteOrigin);
       const teamBindings = bindTeamOperations(contract, context, id, siteOrigin);
-      const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin));
+      const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin, env));
       const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys, id));
       const spokeGithub = bind('local-connections', () => bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys));
       const providerFlow = workspace ?? (spokeRailway && spokeGithub && {

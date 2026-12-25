@@ -191,6 +191,7 @@ runs:
         PLATFOLIO_CATALOG_INTEGRATION_SETTINGS: ${{ inputs.environment == 'staging' && inputs.catalog-integration-settings || '' }}
         PLATFOLIO_STAGING_CATALOG_SETTINGS: ${{ inputs.environment == 'staging' && inputs.staging-catalog-settings || '' }}
         PLATFOLIO_STAGING_PLATFORM_CANDIDATE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_PLATFORM_CANDIDATE || '' }}
+        PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE || '' }}
         PLATFOLIO_STAGING_CATALOG_POLICY: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_STAGING_CATALOG_POLICY || '' }}
         PLATFOLIO_STAGING_CATALOG_ACCESS_KEY: ${{ inputs.environment == 'staging' && inputs.staging-catalog-key || '' }}
         PLATFOLIO_INTEGRATION_MARKETPLACE: ${{ inputs.environment == 'staging' && fromJSON(inputs.configuration).PLATFOLIO_INTEGRATION_MARKETPLACE || 'off' }}

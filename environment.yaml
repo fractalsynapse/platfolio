@@ -1050,6 +1050,18 @@ variables:
     environments: [staging, production]
     deployedTo: railway:variable
     note: "Exact hub API callback for the short-lived installation authorization."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Protected staging configuration for the exact hub team, Railway workspace, project and spoke eligible for an existing update connection."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Existing CI workspace credential, installed on the staging hub API only when an exact spoke update scope is configured."
   - name: PLATFOLIO_RAILWAY_OAUTH_CALLBACK
     kind: value
     secret: false
