@@ -221,10 +221,10 @@ Use the stateful local provider to prove the seam before committing to another c
 The candidate includes the free ballot, proposal tracker, immutable editions, private report credit
 handoff and migration 088 for reservation, settlement and reversal. Team owners can review and start
 sandbox checkout through the product gateway. The native pages expose orders, initial monthly paid-credit
-checkout, scoped development invoices and payment recovery, seller onboarding, and the publisher queue and replies. The fixture evidence covers the
+checkout, reviewed renewal changes, scoped development invoices and payment recovery, seller onboarding, and the publisher queue and replies. The fixture evidence covers the
 original-period funding and reversal path. Activation still requires the combined support and provider
 rehearsal. Complete exact-state capture and attachment staging, the full support review workflow,
-subscription and coverage renewal reviews, and seller service and settlement actions before hosted acceptance.
+renewing release coverage, public contributor tiers, and seller service and settlement actions before hosted acceptance.
 [Local evidence](checklist.md#team-priority-credits-acceptance)
 
 | Step | Planned work | Acceptance evidence |

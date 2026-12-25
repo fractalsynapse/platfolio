@@ -19,21 +19,42 @@ const offerId = 'development-' + projectId;
 const quantity = Number(Astro.url.searchParams.get('quantity'));
 const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000;
 let error: string | undefined;
-if (Astro.request.method === 'POST' && valid) {
+if (Astro.request.method === 'POST') {
   const form = await Astro.request.formData();
-  const result = await client.POST('/teams/{teamId}/orders', {
-    params: { path, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
-    body: { offerId, offerRevision: Number(form.get('revision')), paidCreditQuantity: quantity,
-      expectedCreditPeriodStart: String(form.get('effectiveAt') ?? ''),
-      expectedPrice: { amountMinor: Number(form.get('amount')), currency: String(form.get('currency') ?? '') } },
-  }).catch(() => undefined);
-  if (result?.data) {
-    const checkout = result.data.checkout && URL.parse(result.data.checkout.href);
-    if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
-    return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders/' + encodeURIComponent(result.data.id));
+  const action = String(form.get('action') ?? '');
+  const key = String(form.get('key') ?? '');
+  if (action === 'purchase' && valid) {
+    const result = await client.POST('/teams/{teamId}/orders', {
+      params: { path, header: { 'Idempotency-Key': key } },
+      body: { offerId, offerRevision: Number(form.get('revision')), paidCreditQuantity: quantity,
+        expectedCreditPeriodStart: String(form.get('effectiveAt') ?? ''),
+        expectedPrice: { amountMinor: Number(form.get('amount')), currency: String(form.get('currency') ?? '') } },
+    }).catch(() => undefined);
+    if (result?.data) {
+      const checkout = result.data.checkout && URL.parse(result.data.checkout.href);
+      if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
+      return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders/' + encodeURIComponent(result.data.id));
+    }
+    error = result?.error?.detail ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
+    Astro.response.status = result?.response.status ?? 503;
+  } else if (['change_next_quantity', 'stop_renewal', 'resume_renewal'].includes(action)) {
+    const requested = Number(form.get('paidCreditQuantity'));
+    const command = action === 'change_next_quantity' && requested === 0 ? 'stop_renewal' : action;
+    const terms = { expectedRevision: Number(form.get('revision')), effectiveAt: String(form.get('effectiveAt') ?? '') };
+    const body = command === 'stop_renewal' ? { ...terms, action: command } :
+      { ...terms, action: command as 'change_next_quantity' | 'resume_renewal', offerId, offerRevision: 1, paidCreditQuantity: requested,
+        expectedPrice: { amountMinor: requested * 50, currency: 'usd' } };
+    const result = await client.POST('/teams/{teamId}/subscriptions/{subscriptionId}/plans', {
+      params: { path: { ...path, subscriptionId: String(form.get('subscriptionId') ?? '') }, header: { 'Idempotency-Key': key } },
+      body,
+    }).catch(() => undefined);
+    if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t prepare the renewal review.';
+    Astro.response.status = result?.response.status ?? 503;
+  } else {
+    error = 'Choose a development credit action.';
+    Astro.response.status = 400;
   }
-  error = result?.error?.title ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
-  Astro.response.status = result?.response.status ?? 503;
 }
 const [budget, subscriptions, quote] = await Promise.all([
   client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { ...path, projectId } } }).catch(() => undefined),
@@ -44,7 +65,7 @@ const [budget, subscriptions, quote] = await Promise.all([
 ]);
 const subscription = subscriptions?.data?.items[0];
 const terms = quote?.data?.developmentCredits;
-const canStart = Boolean(budget?.data && subscriptions?.data && (!subscription || ['ended', 'pending'].includes(subscription.status)));
+const canStart = Boolean(budget?.data && subscriptions?.data && (!subscription || subscription.status === 'ended' || (subscription.status === 'pending' && subscription.revision === undefined)));
 const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', ending: 'Renewal stopped', ended: 'Ended' };
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
 ---
@@ -71,6 +92,18 @@ const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/pro
       {subscription.outstandingInvoice.paymentRecovery && <a class="button secondary" href={subscription.outstandingInvoice.paymentRecovery.href} rel="noreferrer">Pay invoice on Stripe</a>}
     </p>}
     {subscription.nextCreditTerms && <p>{orderPrice(subscription.nextCreditTerms.monthlyPrice)} per month</p>}
+    {subscription.renewsAt && subscription.revision !== undefined && <form method="post" class="workspace-form">
+      <input type="hidden" name="subscriptionId" value={subscription.id} />
+      <input type="hidden" name="revision" value={subscription.revision} />
+      <input type="hidden" name="effectiveAt" value={subscription.renewsAt} />
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="action" value={subscription.status === 'ending' ? 'resume_renewal' : 'change_next_quantity'} />
+      <label for="next-quantity">Paid credits next month</label>
+      <input id="next-quantity" name="paidCreditQuantity" type="number" min={subscription.status === 'ending' ? 1 : 0}
+        max="1000" step="1" required value={subscription.nextCapacity || 50} />
+      {subscription.status !== 'ending' && <p>Enter 0 to stop renewal at the end of this period.</p>}
+      <button class="button secondary" type="submit">Review renewal</button>
+    </form>}
   </section>}
   {canStart && <section class="workspace-block panel">
     <h2>Add monthly paid credits</h2>
@@ -84,6 +117,7 @@ const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/pro
       <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
       <p>Effective {terms.effectiveAt.slice(0, 10)} UTC</p>
       {quote.data.eligibility === 'eligible' && <form method="post" class="workspace-form">
+        <input type="hidden" name="action" value="purchase" />
         <input type="hidden" name="key" value={randomUUID()} />
         <input type="hidden" name="revision" value={quote.data.offerRevision} />
         <input type="hidden" name="effectiveAt" value={terms.effectiveAt} />

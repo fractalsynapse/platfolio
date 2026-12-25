@@ -1,3 +1,4 @@
+import { bindCommerceRenewals } from './commerce-renewals.ts';
 import { bindSupportTriage } from './support-triage.ts';
 import { bindCommerceSeller } from './commerce-seller.ts';
 import { bindCommerceOrders } from './commerce-orders.ts';
@@ -640,14 +641,23 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       })();
       const fleetCertificates = runnerSigningKey && integrationRuntime ? bindFleetCertificateReviews(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+      const stripe = config.stripeCheckout?.mode === 'sandbox' ? config.stripeCheckout : undefined;
+      const development = stripe?.development && hostsMarketplace ? stripeDevelopment(stripe, fetchKeys) : undefined;
+      const creditCheckout = development ? {
+        ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
+          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
+        async () => ({ ok: false, response: { status: 404, body: {} } })),
+        projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
+      } : undefined;
+      const commerceRenewals = creditCheckout ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout) : undefined;
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
       const previewSpec = marketplaceBridgeKey && id === 'platfolio-hub' && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE;
       const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys)
@@ -725,14 +735,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
       const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
       const proposals = publicProposalReaders(context.store, proposalProject);
-      const stripe = config.stripeCheckout?.mode === 'sandbox' ? config.stripeCheckout : undefined;
-      const development = stripe?.development && hostsMarketplace ? stripeDevelopment(stripe, fetchKeys) : undefined;
-      const creditCheckout = development ? {
-        ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
-          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
-        async () => ({ ok: false, response: { status: 404, body: {} } })),
-        projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice,
-      } : undefined;
       const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
       const seller = bindCommerceSeller(contract, context, connect);
       const commerce = bindCommerceOrders(contract, context, stripe && hostsMarketplace
@@ -824,7 +826,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const mountRoutes = productRouteRegistry(app, contract, permits);
       if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
       mountRoutes([teamPriority.write], 262_144);
-      mountRoutes([...commerce.writes, ...seller.writes], 8192);
+      mountRoutes([...commerce.writes, ...seller.writes, ...(commerceRenewals ? [commerceRenewals.route] : [])], 8192);
       mountRoutes(supportPriority.writes, 8192);
       mountRoutes(supportTriage.writes, 40_000);
       mountRoutes(sharedFleetBridge, 65536);

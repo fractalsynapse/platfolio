@@ -46,6 +46,10 @@ export const DevelopmentSubscriptionSchema = z.object({
   next: DevelopmentPriceSchema,
   sessionRef: z.string().optional(),
   subscriptionRef: z.string().optional(),
+  renewalRevision: z.number().int().nonnegative().optional(),
+  pendingRenewal: z.object({ id: z.uuid(), effectiveAt: z.iso.datetime(), quantity: z.number().int().min(0).max(1000),
+    expectedRevision: z.number().int().nonnegative() }).strict().optional(),
+  appliedRenewalId: z.uuid().optional(),
   quantityTerms: z.array(z.object({ startsAt: z.iso.datetime(), quantity: z.number().int().min(1).max(1000) }).strict()).optional(),
 }).strict();
 export type DevelopmentSubscription = z.infer<typeof DevelopmentSubscriptionSchema>;

@@ -37,7 +37,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 }
 
 type Schemas = components['schemas'];
-type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice'] };
+type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms'] };
 type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile'>;
 
 function checkoutRequestId(teamId: string, key: string) {
@@ -168,14 +168,17 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const active = current?.subscriptionId === record.id && current.payment === 'paid';
       const status = record.status === 'canceled' ? 'ended' : record.status === 'past-due' ? 'past_due'
         : !record.renews ? 'ending' : record.status === 'active' ? 'active' : 'pending';
+      const renewal = record.next.unitQuantity ? await development.renewalTerms(record).catch(() => undefined) : undefined;
+      const nextCreditTerms = record.renews && record.next.unitQuantity ? creditQuote(record.next.unitQuantity, at) : undefined;
       const view: Schemas['Subscription'] = {
         id: record.id, projectId: record.projectId, status,
         capacity: active ? current.netPaidCredits ?? current.price.plan.monthlyCredits : 0,
         nextCapacity: record.renews ? record.next.plan.monthlyCredits : 0,
         ...(current?.subscriptionId === record.id && current.payment === 'unpaid' ? { outstandingInvoice: await projectInvoice(record, current) } : {}),
         ...(active ? { cycleId: cycle.cycleStart.slice(0, 7) } : {}),
-        ...(record.renews ? { renewsAt: cycle.cycleEnd } : {}),
-        ...(record.renews && record.next.unitQuantity ? { nextCreditTerms: creditQuote(record.next.unitQuantity, at)! } : {}),
+        ...(renewal ? { renewsAt: renewal.effectiveAt, revision: record.renewalRevision ?? 0 } :
+          record.renews ? { renewsAt: cycle.cycleEnd } : {}),
+        ...(nextCreditTerms ? { nextCreditTerms: { ...nextCreditTerms, effectiveAt: renewal?.effectiveAt ?? nextCreditTerms.effectiveAt } } : {}),
         ...(active && current.price.unitQuantity ? { currentCreditTerms: {
           paidCreditQuantity: current.price.unitQuantity, unitAmountMinor: 50,
           monthlyPrice: { amountMinor: current.price.plan.amountMinor, currency: 'usd' }, effectiveAt: current.cycleStart,

@@ -131,7 +131,8 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     }), 'platfolio-development-' + record.id));
   }
 
-  async function change(record: DevelopmentSubscription, next: DevelopmentPrice | undefined, expectedPeriod?: string) {
+  async function change(record: DevelopmentSubscription, next: DevelopmentPrice | undefined, expectedPeriod?: string,
+    idempotencyKey?: string) {
     await verifyAccount();
     if (!record.subscriptionRef) throw new Error('Finish Checkout before changing renewal.');
     const actual = await retrieveSubscription(record.subscriptionRef, record.id);
@@ -144,7 +145,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       'items[0][id]': item.id, 'items[0][price]': next.stripePriceId, 'items[0][quantity]': String(next.unitQuantity ?? 1),
       proration_behavior: 'none', cancel_at_period_end: 'false',
     }) : new URLSearchParams({ proration_behavior: 'none', cancel_at_period_end: 'true' });
-    const updated = subscriptionSchema.parse(await call('subscriptions/' + actual.id, body));
+    const updated = subscriptionSchema.parse(await call('subscriptions/' + actual.id, body, idempotencyKey));
     if (updated.id !== actual.id || updated.metadata.platfolio_development !== record.id ||
         updated.metadata.platfolio_scope !== scope || updated.cancel_at_period_end !== !next ||
         (next && (updated.items.data[0]?.price.id !== next.stripePriceId ||
@@ -225,6 +226,18 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       ...(plan.unitQuantity === undefined ? {} : { netPaidCredits: Math.floor(remaining / 50) }) };
   }
 
+  async function renewalTerms(record: DevelopmentSubscription) {
+    if (!record.subscriptionRef || record.scope !== scope) return;
+    await verifyAccount();
+    const subscription = await retrieveSubscription(record.subscriptionRef, record.id);
+    const item = subscription.items.data[0]!;
+    if (!['active', 'past_due', 'trialing'].includes(subscription.status)) return;
+    return {
+      effectiveAt: toDate(item.current_period_end).toISOString(), renews: !subscription.cancel_at_period_end,
+      priceId: item.price.id, quantity: item.quantity,
+    };
+  }
+
   async function recoverInvoice(record: DevelopmentSubscription, period: DevelopmentPeriod) {
     if (record.scope !== scope || period.scope !== scope || record.id !== period.subscriptionId ||
         period.payment !== 'unpaid' || !record.subscriptionRef) return;
@@ -241,7 +254,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     return link && link.origin === 'https://invoice.stripe.com' && !link.username && !link.password ? link.href : undefined;
   }
 
-  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment, testClockTime, recoverInvoice };
+  return { scope, config: config.development, start, change, resolve, retrieveSubscription, invoicePayment, testClockTime, recoverInvoice, renewalTerms };
 }
 
 export function developmentInvoiceLine(invoice: z.infer<typeof invoiceSchema>, subscription: DevelopmentSubscription) {

@@ -2211,7 +2211,7 @@ a $25 fixture invoice funding 50 paid credits, a funded ballot save, and reserva
 reversal on partial and full refunds. The retained checkout and Connect provider fixtures also
 passed in that run. The fixtures exercised locally signed events and simulated provider read-back.
 The publisher gateway fixture verified severity and credit ordering, private reporter data, cross-team
-and member denial, and duplicate clarification requests. The isolated Stripe-off Compose browser suite
+and member denial, and duplicate clarification requests. The renewal gateway fixture verified owner approval, a lost provider response, an idempotent retry, and quantity, stop, and resume changes without altering the funded month. The isolated Stripe-off Compose browser suite
 passed 89 cases with 51 gated skips. The dedicated Stripe sandbox, exact screenshot capture, and
 hosted acceptance remain open.
 

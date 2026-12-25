@@ -10,6 +10,7 @@ change; entries describe merged intent, not aspirations.
 - Show buyer-scoped order history and receipts, and bind exact release and development credit checkout to Stripe sandbox.
 - Add project-scoped feedback intake, publisher replies, and team credit reservations with refund reversal.
 - Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
+- Require an owner review for next-month credit quantities and renewal changes.
 
 - Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.

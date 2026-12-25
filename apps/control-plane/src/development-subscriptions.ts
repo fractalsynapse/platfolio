@@ -177,6 +177,37 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
     } catch { return unavailable(); }
   }
 
+  async function updateRenewal(store: KernelContext['store'], teamId: string, subscriptionId: string,
+    intent: NonNullable<DevelopmentSubscription['pendingRenewal']>) {
+    if (!provider) return { status: 404 as const };
+    if (checkoutRestricted && intent.quantity > 0) return { status: 503 as const, reason: 'New payments are paused.' };
+    const projectId = provider.config.projectId;
+    const next = intent.quantity > 0 ? quantityFor(intent.quantity) : undefined;
+    if (intent.quantity > 0 && !next) return { status: 404 as const };
+    return await store.withMarketplacePaymentExecution(billingLock(teamId, projectId), async () => {
+      const record = await store.getDevelopmentSubscription(teamId, projectId);
+      if (!record?.next.unitQuantity || record.id !== subscriptionId || record.scope !== provider.scope ||
+          record.status === 'canceled' || !record.subscriptionRef) return { status: 404 as const };
+      if (record.appliedRenewalId === intent.id) return { status: 200 as const };
+      if ((record.renewalRevision ?? 0) !== intent.expectedRevision ||
+          (record.pendingRenewal && record.pendingRenewal.id !== intent.id)) return { status: 409 as const, reason: 'Review the current renewal first.' };
+      const actual = await provider.renewalTerms(record);
+      if (!actual || developmentCycle(new Date(intent.effectiveAt)).cycleStart !== intent.effectiveAt ||
+          actual.effectiveAt !== intent.effectiveAt) return { status: 409 as const, reason: 'The eligible billing period changed.' };
+      if (next && !await remember(store, next)) return { status: 409 as const, reason: 'The reviewed Stripe price changed.' };
+      const confirmed = actual.renews === Boolean(next) && (!next || (actual.quantity === intent.quantity && actual.priceId === next.stripePriceId));
+      const pending: DevelopmentSubscription = { ...record, pendingRenewal: intent,
+        ...(next ? { quantityTerms: [...(record.quantityTerms ?? []).filter(term => term.startsAt < intent.effectiveAt),
+          { startsAt: intent.effectiveAt, quantity: intent.quantity }] } : {}) };
+      await store.recordDevelopmentSubscription(pending);
+      if (!confirmed) await provider.change(pending, next, intent.effectiveAt, 'platfolio-renewal-' + intent.id);
+      const { pendingRenewal: _pending, ...saved } = pending;
+      await store.recordDevelopmentSubscription({ ...saved, ...(next ? { next } : {}), renews: Boolean(next),
+        renewalRevision: intent.expectedRevision + 1, appliedRenewalId: intent.id });
+      return { status: 200 as const };
+    }) ?? { status: 503 as const, reason: 'Renewal is being reconciled. Retry this review.' };
+  }
+
   const extension: ExtensionDescriptor = { id: 'development-subscriptions', requires: ['store', 'identity'], routes: [
     developmentProgramHandler(deps, authorize),
     owner('GET', teamPath, 'getTeamDevelopmentSubscription', 'marketplace.manage', async ({ context: { store }, teamId }) => {
@@ -202,22 +233,13 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
         return await store.withMarketplacePaymentExecution(billingLock(teamId, projectId), async () => {
           const record = await store.getDevelopmentSubscription(teamId, projectId);
           if (!record || record.scope !== provider.scope) return notFound('team development subscription', '');
+          if (record.next.unitQuantity !== undefined || next?.unitQuantity !== undefined) {
+            return conflict('Review the renewal on the team’s Development subscriptions page.');
+          }
           if (!record.subscriptionRef || record.status === 'canceled') return conflict('Only a completed, ongoing subscription has renewal settings.');
           if (next && !await remember(store, next)) return conflict('This price version has changed. Select a newly versioned plan.');
-          let pending = record;
-          let effective: string | undefined;
-          if (next?.unitQuantity !== undefined) {
-            const verified = await provider.retrieveSubscription(record.subscriptionRef, record.id);
-            effective = new Date(verified.items.data[0]!.current_period_end * 1000).toISOString();
-            if (developmentCycle(new Date(effective)).cycleStart !== effective ||
-                Date.parse(effective) - now().getTime() < 60_000) return conflict('Review the next UTC billing period after renewal.');
-            pending = { ...record, quantityTerms: [...(record.quantityTerms ?? []).filter(term => term.startsAt < effective!),
-              { startsAt: effective, quantity: next.unitQuantity }] };
-            // Persist the approved invoice terms before a provider write whose response can be lost.
-            await store.recordDevelopmentSubscription(pending);
-          }
-          await provider.change(pending, next, effective);
-          const current = { ...pending, ...(next ? { next } : {}), renews: !!next };
+          await provider.change(record, next);
+          const current = { ...record, ...(next ? { next } : {}), renews: !!next };
           await store.recordDevelopmentSubscription(current);
           return send(operation, 200, await view(store, teamId, current));
         }) ?? unavailable();
@@ -256,7 +278,7 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
       },
     },
   ] };
-  return { ...extension, begin, quantityFor };
+  return { ...extension, begin, quantityFor, updateRenewal };
 }
 
 function developmentProgramHandler(deps: DevelopmentDependencies, authorize: ProgramAuthorizer): RouteDefinition {
