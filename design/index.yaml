@@ -17465,8 +17465,16 @@ screens:
     page: dependencies
     title: Provider sees the consumer’s successor verification
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-moved
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&review=workbench"
+    state: moved
+    evidence:
+      - "Provider sees the consumer’s successor verification. Verify the selected application and environment."
+    actions:
+      - label: "All requests"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/consumers-moved/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/consumers-moved/compact-light.webp
@@ -17476,8 +17484,16 @@ screens:
     page: dependencies
     title: Draft the scoped service contract
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: service-draft
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?provide=1"
+    state: draft
+    evidence:
+      - "Draft the scoped service contract. Verify the selected application and environment."
+    actions:
+      - label: "All requests"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/draft-contract/compact-light.webp
@@ -17487,8 +17503,16 @@ screens:
     page: dependencies
     title: Provider overview with consumer requests
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-provider
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies"
+    state: provider
+    evidence:
+      - "Provider overview with consumer requests. Verify the selected application and environment."
+    actions:
+      - label: "All requests"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/provided/compact-light.webp
@@ -17498,8 +17522,16 @@ screens:
     page: dependencies
     title: Approve Workbench staging only
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-approve
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&review=workbench"
+    state: approve
+    evidence:
+      - "Approve Workbench staging only. Verify the selected application and environment."
+    actions:
+      - label: "Approve"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
+        kind: submit
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-approved/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-approved/compact-light.webp
@@ -17509,8 +17541,16 @@ screens:
     page: dependencies
     title: Decline the request
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-decline
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&review=workbench"
+    state: decline
+    evidence:
+      - "Decline the request. Verify the selected application and environment."
+    actions:
+      - label: "All requests"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-declined/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-declined/compact-light.webp
@@ -17520,8 +17560,16 @@ screens:
     page: dependencies
     title: Review a cross-spoke request for one app environment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: service-review
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity&review=workbench"
     state: review
+    evidence:
+      - "Review a cross-spoke request for one app environment. Verify the selected application and environment."
+    actions:
+      - label: "Approve"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-approved-2abece1a
+        kind: submit
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/request-workbench-staging/compact-light.webp
@@ -17531,8 +17579,16 @@ screens:
     page: dependencies
     title: Open the provider’s request queue
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-queue
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?requests=identity"
+    state: queue
+    evidence:
+      - "Open the provider’s request queue. Verify the selected application and environment."
+    actions:
+      - label: "Review access request"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-request-workbench-staging-4d868b15
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/requests/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/requests/compact-light.webp
@@ -17542,8 +17598,16 @@ screens:
     page: dependencies
     title: Start from provided services in the provider environment
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: service-provide
+    url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies"
+    state: provide
+    evidence:
+      - "Start from provided services in the provider environment. Verify the selected application and environment."
+    actions:
+      - label: "All requests"
+        destination: dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-requests-124a5f38
+        kind: open
     references:
       compact-dark: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/compact-dark.webp
       compact-light: dashboard/teams/northline/apps/northline-identity/environments/production/dependencies/unpublished/compact-light.webp
@@ -18328,8 +18392,16 @@ screens:
     page: app-dependencies
     title: Choose an environment for Dependencies
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: service-select
+    url: "/dashboard/teams/product-engineering/apps/workbench/dependencies"
+    state: select
+    evidence:
+      - "Choose an environment for Dependencies. Verify the selected application and environment."
+    actions:
+      - label: "Staging"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-fa648fd1
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/dependencies/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/dependencies/compact-light.webp
@@ -18627,8 +18699,16 @@ screens:
     page: dependencies
     title: Dependencies overview
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-overview
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies"
+    state: overview
+    evidence:
+      - "Dependencies overview. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/compact-light.webp
@@ -18638,8 +18718,16 @@ screens:
     page: dependencies
     title: View the verified connection
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-connected
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: connected
+    evidence:
+      - "View the verified connection. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/connected/compact-light.webp
@@ -18649,8 +18737,16 @@ screens:
     page: dependencies
     title: Find a compatible service
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-discover
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?discover=1"
+    state: discover
+    evidence:
+      - "Find a compatible service. Verify the selected application and environment."
+    actions:
+      - label: "Request access"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-request-5c557770
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/discover/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/discover/compact-light.webp
@@ -18660,8 +18756,16 @@ screens:
     page: dependencies
     title: Consumer resumes the approved request
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-approved
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: approved
+    evidence:
+      - "Consumer resumes the approved request. Verify the selected application and environment."
+    actions:
+      - label: "Review and connect"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-connected-c9390677
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-approved/compact-light.webp
@@ -18671,8 +18775,16 @@ screens:
     page: dependencies
     title: Consumer bound and sign-in verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-bound
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: bound
+    evidence:
+      - "Consumer bound and sign-in verified. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-connected/compact-light.webp
@@ -18682,8 +18794,16 @@ screens:
     page: dependencies
     title: Consumer switches to verified successor
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-successor
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: successor
+    evidence:
+      - "Consumer switches to verified successor. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-next-ready/compact-light.webp
@@ -18693,8 +18813,16 @@ screens:
     page: dependencies
     title: Consumer waiting in the original Dependencies page
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: service-waiting
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: waiting
+    evidence:
+      - "Consumer waiting in the original Dependencies page. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-request-pending/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/northline-request-pending/compact-light.webp
@@ -18704,8 +18832,16 @@ screens:
     page: dependencies
     title: Review a cross-spoke request
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: service-request
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?request=identity"
+    state: request
+    evidence:
+      - "Review a cross-spoke request. Verify the selected application and environment."
+    actions:
+      - label: "Request access"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-requested-1dd5c4bc
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/request/compact-light.webp
@@ -18715,8 +18851,16 @@ screens:
     page: dependencies
     title: Wait for the provider to approve access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-requested
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: requested
+    evidence:
+      - "Wait for the provider to approve access. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/requested/compact-light.webp
@@ -18726,8 +18870,16 @@ screens:
     page: dependencies
     title: Recheck the saved Shared Identity dependency
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: service-recheck
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access"
+    state: recheck
+    evidence:
+      - "Recheck the saved Shared Identity dependency. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/resume-recovery/compact-light.webp
@@ -18737,8 +18889,16 @@ screens:
     page: dependencies
     title: Consumer sees an available successor
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-replace
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies?binding=access&replace=1"
+    state: replace
+    evidence:
+      - "Consumer sees an available successor. Verify the selected application and environment."
+    actions:
+      - label: "Find a shared service"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-discover-ebb1ffeb
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/successor-available/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies/successor-available/compact-light.webp
@@ -20923,8 +21083,16 @@ screens:
     page: lifecycle
     title: Railway volume backup · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: service-backup
+    url: "/dashboard/changes/worker-backup"
+    state: backup
+    evidence:
+      - "Railway volume backup · Review. Verify the selected application and environment."
+    actions:
+      - label: "Verify"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-backup-verified-9cb77d4b
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-review/compact-light.webp
@@ -20934,8 +21102,16 @@ screens:
     page: lifecycle
     title: Railway volume backup · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-backed-up
+    url: "/dashboard/operations/worker-backed-up"
+    state: backed-up
+    evidence:
+      - "Railway volume backup · Verified result. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-backup-verified/compact-light.webp
@@ -20945,8 +21121,16 @@ screens:
     page: lifecycle
     title: Server application rollback · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: service-rollback
+    url: "/dashboard/changes/worker-rollback"
+    state: rollback
+    evidence:
+      - "Server application rollback · Review. Verify the selected application and environment."
+    actions:
+      - label: "Verify"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-verified-61d0c626
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-review/compact-light.webp
@@ -20956,8 +21140,16 @@ screens:
     page: lifecycle
     title: Server application rollback · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-rolled-back
+    url: "/dashboard/operations/worker-rolled-back"
+    state: rolled-back
+    evidence:
+      - "Server application rollback · Verified result. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-image-rollback-verified/compact-light.webp
@@ -20967,8 +21159,16 @@ screens:
     page: lifecycle
     title: Railway recovery · A verified checkpoint is required
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: service-checkpoint
+    url: "/dashboard/operations/worker-checkpoint"
+    state: checkpoint
+    evidence:
+      - "Railway recovery · A verified checkpoint is required. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-checkpoint/compact-light.webp
@@ -20978,8 +21178,16 @@ screens:
     page: lifecycle
     title: Railway recovery · Restore verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-recovered
+    url: "/dashboard/operations/worker-recovered"
+    state: recovered
+    evidence:
+      - "Railway recovery · Restore verified. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-railway-restored/compact-light.webp
@@ -20989,8 +21197,16 @@ screens:
     page: lifecycle
     title: Railway volume restore · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: service-restore
+    url: "/dashboard/changes/worker-restore"
+    state: restore
+    evidence:
+      - "Railway volume restore · Review. Verify the selected application and environment."
+    actions:
+      - label: "Verify"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-restore-verified-0309d6c8
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-review/compact-light.webp
@@ -21000,8 +21216,16 @@ screens:
     page: lifecycle
     title: Railway volume restore · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: service-restored
+    url: "/dashboard/operations/worker-restored"
+    state: restored
+    evidence:
+      - "Railway volume restore · Verified result. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-restore-verified/compact-light.webp
@@ -21011,8 +21235,16 @@ screens:
     page: lifecycle
     title: Server rollback · Recovery evidence needed
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: service-blocked
+    url: "/dashboard/changes/worker-blocked"
     state: blocked
+    evidence:
+      - "Server rollback · Recovery evidence needed. Verify the selected application and environment."
+    actions:
+      - label: "Verify"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-verified-21b8eacb
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-blocked/compact-light.webp
@@ -21022,8 +21254,16 @@ screens:
     page: lifecycle
     title: Server rollback · Previous digest and original volume verified
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: service-verified
+    url: "/dashboard/operations/worker-verified"
     state: verified
+    evidence:
+      - "Server rollback · Previous digest and original volume verified. Verify the selected application and environment."
+    actions:
+      - label: "Backups"
+        destination: dashboard-teams-product-engineering-backups-26e659aa
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/lifecycle/integration-server-rollback-verified/compact-light.webp

@@ -1,3 +1,4 @@
+import { startMaintenance } from '../operations/services.ts';
 import { startLaunch } from '../operations/launch.ts';
 import { startStoreReview } from '../operations/store.ts';
 import { draft, type Draft } from '../managed/draft.ts';
@@ -36,6 +37,7 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
   const run = { id, screen, managed:draft(screen), state: world(scenario, origin), accessed: now };
   startStoreReview(run.state);
   startLaunch(run.state);
+  startMaintenance(run.state);
   initialized.add(run);
   runs.set(id, run);
   return run;

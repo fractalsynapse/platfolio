@@ -1,3 +1,4 @@
+import { services } from './services.ts';
 import { launch } from './launch.ts';
 import { administration } from './administration.ts';
 import { editions } from './editions.ts';
@@ -175,6 +176,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await services(page,go);
+    runs.push({clicked:'request access, approve in provider scope and verify consumer credential',direct:'switch to provider and resume requesting environment'});
     await launch(page,go);
     runs.push({clicked:'launch a pinned workspace and verify owner handoff',direct:'temporary sign-in'});
     await administration(page,go);

@@ -46,6 +46,13 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state==='service-draft') {
+        const form=document.querySelector<HTMLInputElement>('#service-name')?.form;
+        if (form) for (const [key,value] of Object.entries({capability:'identity',version:'2.1.0',audience:'allowed_teams',allowedHubTeamIds:'product-engineering',publicDescription:'Share verified sign-in with approved applications.'})) {
+          const input=form.elements.namedItem(key) as HTMLInputElement;
+          if (input) input.value=value;
+        }
+      }
       if (state==='launch-configure') {
         const input=document.querySelector<HTMLInputElement>('main input[name=name]');
         if (input) input.value='studio-sandbox';

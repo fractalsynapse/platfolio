@@ -1,3 +1,4 @@
+import { serviceOperation } from './services.ts';
 import { launchOperation } from './launch.ts';
 import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
@@ -29,6 +30,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const service=serviceOperation(w,operation,path,body,query);
+  if (service) return service;
   const launch=launchOperation(w,operation,path,body);
   if (launch) return launch;
   const admin=administrationOperation(w,operation,path,body,request);

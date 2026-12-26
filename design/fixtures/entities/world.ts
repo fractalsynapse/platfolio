@@ -1,3 +1,4 @@
+import { services } from '../operations/services.ts';
 import { administration } from '../operations/administration.ts';
 import { editionsFor } from '../operations/editions.ts';
 import { store } from '../operations/store.ts';
@@ -36,6 +37,10 @@ export function world(scenario: Scenario, origin: string) {
   const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
     team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
     team('open-tools', 'Open Tools', 'member')];
+  if (scenario.startsWith('service-')) {
+    directory.push(team('northline','Northline'));
+    installation.capabilities.push('cross_spoke_services');
+  }
   const book = commerce(scenario,origin);
   if (book.teamId==='northstar-studio') directory.push(team('northstar-studio','Northstar Studio'));
   if (book.teamId==='harbor-studio') directory.push(team('harbor-studio','Harbor Studio'));
@@ -81,6 +86,10 @@ export function world(scenario: Scenario, origin: string) {
     id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
     kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
   })));
+  if (scenario.startsWith('service-')) {
+    apps.push({id:'northline-identity',slug:'northline-identity',teamId:'northline',kind:'shared_service',displayName:'Northline Identity',state:'running',environments:['production']},
+      {id:'product-engineering-starter-worker',slug:'starter-worker',teamId:'product-engineering',kind:'hosted_application',displayName:'Starter Worker',state:'running',environments:['staging']});
+  }
   const publisher = directory[0]!.profile;
   const listings: Model['Listing'][] = [
     { id: 'field-notes', slug: 'field-notes', title: 'Field Notes', publisher, kind: 'hosted_application',
@@ -129,7 +138,7 @@ export function world(scenario: Scenario, origin: string) {
   const deployments = journal(installation,apps,timestamp,scenario);
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
-  return { admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],

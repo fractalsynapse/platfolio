@@ -1,0 +1,121 @@
+import type {World} from '../entities/world.ts';
+import type {Model} from '../../nav/src/server/contracts.ts';
+import {recordDecision,submittedDecision} from './decisions.ts';
+import {ok,missing,denied,problem} from './response.ts';
+
+const time='2026-12-26T15:24:00Z';
+const teamId='product-engineering';
+const consumer={installationId:'studio',teamId,appId:teamId+'-workbench',environment:'staging'};
+const provider={installationId:'northline-studio',teamId:'northline',appId:'northline-identity',environment:'production'};
+const scopePath='/dashboard/teams/product-engineering/apps/workbench/environments/staging/dependencies';
+const servicePath='/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies';
+export function services(scenario:string) {
+  const mode=scenario.slice(8);
+  const contract:Model['ServiceContract']={id:'identity',name:'Northline Identity',capability:'identity',version:'1.0.0',
+    publicationState:'published',audience:'allowed_teams',availability:'connect_running',credentialPlacement:'local_secret_reference',
+    provider:{handle:'northline',displayName:'Northline',public:true},requirements:['OpenID Connect','Verified callback address']};
+  const catalog:Model['ServiceContract'][]=[contract,{...contract,id:'successor',name:'Northline Identity 2',version:'2.0.0'}];
+  const requests:Model['ServiceRequest'][]=[];
+  const bindings:Model['Binding'][]=[];
+  function request(service:Model['ServiceContract'],state:Model['Binding']['state']) {
+    const row:Model['Binding']={id:'access',consumer,serviceId:service.id,state,contractVersion:service.version,
+      ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set'},environmentUrl:'https://workbench.studio.example',
+        evidence:[{source:'application',observedAt:time,result:'verified',freshness:'current',reference:'Sign-in and callback verified.'}]}:{})};
+    bindings.push(row);
+    requests.push({id:'workbench',consumer,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
+      consumerDisplay:{appName:'Workbench',teamName:'Product Engineering',workspaceName:'Studio Sandbox'},callback:'https://workbench.studio.example/auth/callback',
+      evidence:{source:'platfolio',observedAt:time,result:state==='requested'?'pending':'verified',freshness:'current',reference:'Workbench staging only'}});
+    return row;
+  }
+  if (scenario.startsWith('service-') && !['overview','discover','request','draft'].includes(mode)) {
+    request(mode==='successor'||mode==='moved'?catalog[1]!:contract,mode==='approved'?'approved':
+      ['connected','bound','successor','recheck','replace','moved'].includes(mode)?'ready':'requested');
+    if (mode==='replace') bindings.push({id:'replacement',consumer,serviceId:'successor',contractVersion:'2.0.0',state:'approved'});
+  }
+  if (mode==='approve'||mode==='decline') {
+    requests[0]!.state=mode==='approve'?'approved':'denied';
+    bindings[0]!.state=mode==='approve'?'approved':'revoked';
+  }
+  return {mode,catalog,requests,bindings,request};
+}
+export function startMaintenance(w:World) {
+  const mode=w.services.mode;
+  if (!w.scenario.startsWith('service-')||!['backup','backed-up','rollback','rolled-back','checkpoint','recovered','restore','restored','blocked','verified'].includes(mode)) return;
+  const backup=['backup','backed-up','checkpoint'].includes(mode);
+  const restore=['recovered','restore','restored'].includes(mode);
+  const server=['blocked','verified','rollback','rolled-back'].includes(mode);
+  const action=backup?'Create backup':restore?'Restore volume':'Roll back image';
+  const scope={...consumer,appId:teamId+'-starter-worker'};
+  const change=submittedDecision(w.installation,time,{id:'worker-'+mode,scope,action:backup?'create_checkpoint':restore?'restore':'rollback_images',
+    back:'/dashboard/teams/product-engineering/backups',record:{target:'Starter Worker · Staging · '+(server?'Server':'Railway'),submit:action,
+      changes:[backup?'Capture the job-data volume and pinned image.':restore?'Restore job-data from the latest verified checkpoint.':'Return to the previous verified image without replacing the volume.',
+        'Verify the worker heartbeat and access to the existing jobs.'],proof:'The worker can read its data and accept jobs.'},
+    ...(mode==='blocked'?{blocker:'The saved image is unavailable. Restore an accessible copy before rolling back.'}:{}),
+    complete:()=>{
+      const target=w.deployments.environments.get(scope.appId)?.find(e=>e.name==='staging');
+      if (target) {
+        target.state='healthy';
+        target.applied=w.backups.points[backup?0:1]!.pin!;
+      }
+    }});
+  w.change=change;
+  if (!['backup','rollback','restore','blocked'].includes(mode)) recordDecision(change,change.decision!,'succeeded');
+}
+const operations=new Set(['listProvidedServices','discoverServices','getService','draftService','listBindings','listServiceRequests','requestBinding',
+  'decideBindingRequest','planBindingChange','planServicePublication','getIdentityProviderSetup','configureIdentityProvider']);
+export function serviceOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query:URLSearchParams) {
+  const {catalog,requests,bindings,request,mode}=w.services;
+  if (op==='getConfiguration' && w.scenario.startsWith('service-')) return ok({nonsecretValues:[],secrets:[{name:'OIDC_CLIENT_SECRET',status:'missing'}]});
+  if (!operations.has(op)) return;
+  const item=catalog.find(s=>s.id===(path.serviceId??body.serviceId));
+  const provided=path.teamId===provider.teamId && path.appId===provider.appId;
+  const managed=path.teamId===consumer.teamId && path.appId===consumer.appId && path.environment===consumer.environment;
+  const owner=w.teams.some(t=>t.id===path.teamId&&t.role==='owner');
+  if (op==='getService') return ok(item);
+  if (op==='discoverServices') return ok({items:catalog.filter(v=>v.publicationState==='published'&&(!query.get('capability')||query.get('capability')===v.capability))});
+  if (op==='listProvidedServices') return ok({items:provided?catalog:[]});
+  if (op==='listBindings') return ok({items:managed?bindings:[]});
+  if (!owner) return denied;
+  if (op==='getIdentityProviderSetup'||op==='configureIdentityProvider') return ok({state:'ready',verifiedAt:time,origin:'https://identity.studio.example',issuer:'https://identity.studio.example/realms/studio'});
+  if (op==='draftService' && provided) {
+    const draft:Model['ServiceContract']={id:'contract-'+w.revision,name:body.name!,version:body.version!,capability:body.capability!,
+      publicationState:'draft',audience:body.audience as Model['ServiceContract']['audience'],availability:body.availability as NonNullable<Model['ServiceContract']['availability']>};
+    catalog.unshift(draft);
+    return ok(draft,201);
+  }
+  if (op==='listServiceRequests') return provided?ok({items:requests.filter(row=>row.serviceId===item?.id||mode==='moved')}):missing;
+  if (op==='requestBinding') {
+    if (!managed||!item || item.version!==body.contractVersion||item.publicationState!=='published') return missing;
+    if (bindings.some(row=>row.serviceId===item.id)) return problem(409,'This request already exists.');
+    return ok(request(item,'requested'),201);
+  }
+  if (op==='decideBindingRequest') {
+    const row=requests.find(r=>r.id===path.requestId && r.serviceId===item?.id);
+    const binding=bindings.find(b=>b.serviceId===item?.id);
+    if (!provided || !binding || !row) return missing;
+    if (row.state!=='requested') return problem(409,'This request was already reviewed.');
+    row.state=body.decision==='approve'?'approved':'denied';
+    binding.state=row.state==='approved'?'approved':'revoked';
+    return ok(row);
+  }
+  const publishing=op==='planServicePublication'||body.action==='retire_service';
+  const binding=bindings.find(row=>row.id===body.bindingId);
+  if (publishing?(!provided||!item):(!managed||!binding)) return missing;
+  const replacement=bindings.find(b=>b.serviceId===body.replacementServiceId && b.state==='approved');
+  const intent=body.action;
+  if (intent==='replace'&&!replacement || intent==='bind'&&binding?.state!=='approved') return problem(409,'Approve this environment before connecting it.');
+  const label=publishing?intent==='retire_service'?'Retire service':'Publish service':intent==='replace'?'Switch identity provider':intent==='bind'?'Connect service':'Disconnect service';
+  w.change=submittedDecision(w.installation,time,{id:'service-change-'+w.revision,scope:provided?provider:consumer,action:intent||'publish_service',back:provided?servicePath:scopePath,
+    record:{target:provided?item!.name:'Workbench · Staging',submit:label,
+      changes:[label+' · '+(item?.name??'Northline Identity'),provided?'Keep existing approved consumers visible.':'Verify the sign-in callback without exposing the client secret.'],
+      proof:'Verified service contract and scope.'},
+    complete:()=>{
+      if (publishing) item!.publicationState=intent==='retire_service'?'retired':'published';
+      else if (binding) {
+        binding.state=intent==='bind'||intent==='replace'?'ready':'revoked';
+        if (replacement) {binding.serviceId=replacement.serviceId;bindings.splice(bindings.indexOf(replacement),1);}
+        if (binding.state==='ready') binding.credentialPresence={name:'OIDC_CLIENT_SECRET',status:'set'};
+      }
+    }});
+  return ok(w.change.plan,201);
+}
