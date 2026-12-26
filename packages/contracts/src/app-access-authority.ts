@@ -6,6 +6,13 @@ export const appAccessAuthorityPath = '/api/platfolio/app-access';
 export const appAccessProofHeader = 'Platfolio-App-Access-Proof';
 export const appAccessWindowMs = 60_000;
 const keyPattern = /^[A-Za-z0-9_-]{43}$/;
+export const appAccessKeyOutput = 'app-access-key';
+export const AppAccessDependencyCredentialSchema = z.strictObject({
+  key: z.string().regex(keyPattern),
+  issuer: z.url(),
+  clientId: z.string().min(1).max(100),
+  callback: z.url(),
+});
 export const AppAccessRoleSchema = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(100);
 const AppAccessModeSchema = z.enum(['closed', 'invite_only', 'public']);
 const roles = z.array(AppAccessRoleSchema).max(50).refine((values) => new Set(values).size === values.length);
@@ -35,14 +42,24 @@ export const AppAccessGrantSchema = z.strictObject({ id: z.uuid(), address: z.em
 export const AppAccessGrantPageSchema = z.strictObject({ items: z.array(AppAccessGrantSchema).max(25), nextCursor: z.uuid().optional() });
 export const AppAccessInviteResultSchema = z.strictObject({ grant: AppAccessGrantSchema });
 export const AppAccessDeliveryClaimSchema = AppAccessInviteResultSchema.extend({ claimed: z.boolean() });
-export const AppAccessGrantObservationSchema = AppAccessInviteResultSchema.extend({ revision: z.uuid(), revocationId: z.uuid().optional() });
+export const AppAccessGrantObservationSchema = AppAccessInviteResultSchema.extend({ revision: z.uuid(), revocationId: z.uuid().optional(),
+  subject: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional() });
 export const AppAccessGrantInspectionSchema = AppAccessGrantObservationSchema.extend({ hostingDeploymentId: z.string().min(1).max(160) });
 export const AppAccessGrantErrorSchema = z.strictObject({ error: z.enum(['invalid', 'conflict', 'unsupported', 'not_found']) });
+export const AppRecoveryStateSchema = z.strictObject({
+  state: z.enum(['ready', 'unconfigured', 'unavailable']),
+  issuer: z.url(),
+  revision: z.number().int().nonnegative(),
+  deploymentId: z.uuid(),
+  workerPublicKey: z.string().min(1).max(4096),
+});
+export const AppRecoveryDispatchSchema = z.strictObject({ outcome: z.enum(['sent', 'refused', 'unconfirmed']) });
 export const AppAccessExecutionSchema = z.discriminatedUnion('state', [
   z.strictObject({ state: z.literal('started'), startedAt: z.iso.datetime() }),
   z.strictObject({ state: z.literal('verified'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime() }),
   z.strictObject({ state: z.literal('blocked'), startedAt: z.iso.datetime(), observedAt: z.iso.datetime(),
-    reason: z.enum(['grant_changed', 'policy_changed', 'registration_unsupported', 'deployment_changed', 'approval_expired']) }),
+    reason: z.enum(['grant_changed', 'policy_changed', 'registration_unsupported', 'deployment_changed', 'approval_expired',
+      'recovery_unavailable', 'recovery_unconfirmed']) }),
 ]);
 export type AppAccessExecution = z.infer<typeof AppAccessExecutionSchema>;
 export const AppAccessAuthorityStateSchema = z.strictObject({
@@ -50,8 +67,10 @@ export const AppAccessAuthorityStateSchema = z.strictObject({
   roles,
   enrollment: z.enum(['unsupported', 'unverified', 'verified']),
   defaultRole: AppAccessRoleSchema.optional(),
-}).refine(({ mode, defaultRole, roles: choices }) =>
-  (mode !== 'public' || defaultRole !== undefined) && (!defaultRole || choices.includes(defaultRole)));
+  administratorRole: AppAccessRoleSchema.optional(),
+}).refine(({ mode, defaultRole, administratorRole, roles: choices }) =>
+  (mode !== 'public' || defaultRole !== undefined) && (!defaultRole || choices.includes(defaultRole)) &&
+  (!administratorRole || choices.includes(administratorRole)));
 export type AppAccessAuthorityState = z.infer<typeof AppAccessAuthorityStateSchema>;
 export const AppAccessEnrollmentObservationSchema = z.strictObject({ policy: AppAccessAuthorityStateSchema, revision: z.uuid(),
   operationId: z.uuid().optional(), admission: z.literal('verified_email_scoped_role') });

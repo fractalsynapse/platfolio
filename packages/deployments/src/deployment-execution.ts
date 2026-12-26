@@ -12,7 +12,7 @@ import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
-import { approvedDependencyRequest } from './dependency-request.ts';
+import { applyLocalDependencyReview, approvedDependencyRequest, previewLocalDependencyReview, type LocalIdentityReadiness } from './dependency-request.ts';
 import { rollbackCompatibility, rollbackDeployment } from './image-rollback.ts';
 import { operationQueue } from './operation-queue.ts';
 import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
@@ -46,6 +46,8 @@ type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' 
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
   'hasAppRemovalDependants'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type DeploymentWorker = RedeployWorker & {
+  localIdentityReady?: LocalIdentityReadiness;
+  inviteFirstAdministrator?(record: Record, address: string): Promise<Exclude<Record['firstAdministrator'], 'pending'> | undefined>;
   dependencyCapabilities?: DependencyCapabilities;
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
@@ -116,12 +118,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         !(retrying && action === 'deploy' && !review.previousDeploymentId && app.acquisition))) return 'settings_changed';
     const updating = action !== 'deploy' || Boolean(review.previousDeploymentId);
     const active = await store.latestAppDeployment({ teamId, appId: scope.appId, environment: scope.environment });
+    if (action === 'deploy' && review.firstAdministrator && active?.id !== review.plan.id && active?.observed?.length) return 'pin_changed';
     if (active?.action === 'remove' || action !== 'remove' &&
       (active?.action === 'stop_keep_data') !== (action === 'resume')) return 'pin_changed';
     if (action === 'remove' && await store.hasAppRemovalDependants(scope.appId, scope.environment)) return 'removal_dependants';
     const prior = updating ? active : undefined;
     if (updating && (!prior?.observed?.length || prior.id !== review.previousDeploymentId)) return 'pin_changed';
-    const renewable = review.dependencyPlacements?.filter(placement => placement.renewable);
+    const renewable = review.dependencyPlacements?.filter(({ id, renewable }) =>
+      renewable && (!review.renewDependencyId || review.renewDependencyId === id));
+    if (action === 'redeploy' && review.renewDependencyId && (review.redeployService || renewable?.length !== 1)) return 'settings_changed';
     if (action === 'redeploy' && !review.redeployService && renewable?.length) {
       if (!prior?.projectId) return 'pin_changed';
       for (const { capability, placement } of renewable) {
@@ -227,6 +232,16 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
           selected.selected.review.providerPlan.planHash !== plan.planHash || selected.installed.record.id !== prior.id ||
           candidate?.receipt.id !== selected.artifactReceiptId || selected.selected.pin.digest !== review.plan.proposed?.digest) return 'pin_changed';
     }
+    if (action === 'deploy' && app.kind === 'starter_template' && scope.environment === 'production') {
+      const stage = { teamId, appId: app.id, environment: 'staging', personId: actorId };
+      const latest = await store.latestAppDeployment(stage);
+      const staged = latest && latest.id === review.stagingDeploymentId ? await rollbackDeployment(store, stage, latest.id) : undefined;
+      if (prior || !latest || !staged || !target.build || latest.action === 'remove' || latest.action === 'stop_keep_data' ||
+        staged.record.revision !== latest.revision || staged.review.providerTarget !== workspace ||
+        staged.review.plan.targetConnection !== targetConnection || staged.review.buildId !== target.build.id ||
+        staged.pin.digest !== review.plan.proposed?.digest || staged.review.mappingRevision !== review.stagingMappingRevision ||
+        environments.find(({ name }) => name === 'staging')?.revision !== review.stagingMappingRevision) return 'staging_changed';
+    }
     if (action === 'promote_release') {
       const stageAddress = { teamId, appId: app.id, environment: 'staging' };
       const currentStage = await store.latestAppDeployment(stageAddress);
@@ -298,9 +313,18 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
 
   async function execute(id: string) {
     const current = await store.readAppDeployment(id);
-    if (!current || (current.state !== 'queued' && current.state !== 'applying')) return;
+    if (!current) return;
     const saved = await store.readWorkspaceReview(id, current.actorId);
     const review = saved?.document as DeploymentReview | undefined;
+    if (current.state === 'succeeded' && current.firstAdministrator === 'pending') {
+      const address = review?.kind === 'deployment' ? review.firstAdministrator : undefined;
+      const expired = Date.now() - Date.parse(current.updatedAt) >= 60 * 60_000;
+      const result = !address || !worker.inviteFirstAdministrator || expired ? 'unconfirmed'
+        : await worker.inviteFirstAdministrator(current, address);
+      if (result) await store.writeAppDeployment({ ...current, firstAdministrator: result, updatedAt: now(), revision: current.revision + 1 });
+      return;
+    }
+    if (current.state !== 'queued' && current.state !== 'applying') return;
     if (review?.kind !== 'deployment') {
       await write(current, { state: current.attempts ? 'uncertain' : 'cancelled', attempts: current.attempts, reason: 'settings_changed' });
       return;
@@ -404,6 +428,24 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     }
     const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
     if (!applying) return;
+    const grants = review.localDependencyReviews ?? [];
+    const dependencyScope = { installationId: review.plan.scope.installationId, teamId,
+      appId: current.appId, environment: current.environment };
+    for (const grant of grants) {
+      const fresh = await previewLocalDependencyReview(store, dependencyScope, current.actorId,
+        grant.approval.requestId, grant.capability, grant.approval.approvalId);
+      if (!isDeepStrictEqual(fresh, grant)) {
+        await write(applying, { state: 'failed', attempts: applying.attempts, reason: 'settings_changed' });
+        return;
+      }
+    }
+    for (const grant of grants) {
+      const accepted = await applyLocalDependencyReview(store, dependencyScope, current.actorId, grant, worker.localIdentityReady);
+      if (accepted !== true) {
+        if (accepted === false) await write(applying, { state: 'failed', attempts: applying.attempts, reason: 'settings_changed' });
+        return;
+      }
+    }
     for (const { capability, placement } of review.dependencyPlacements ?? []) {
       if (placement.mode !== 'shared') continue;
       const saved = await approvedDependencyRequest(store, {
@@ -510,6 +552,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       }
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
         appId: resolved.target.id, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
+        ...(action === 'deploy' && review.firstAdministrator ? { inviteFirstAdministrator: true } : {}),
         ...(review.previousDeploymentId ? { previous: review.previousDeploymentId } : {}) });
       if (!queued) return { status: 409, reason: 'Check the current settings and existing deployment before applying again' } as const;
       kick();

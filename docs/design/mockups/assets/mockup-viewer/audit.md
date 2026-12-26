@@ -1,15 +1,16 @@
 # Reusable mockup viewer
 
 **Workflow** lists the workflows in the design index. **Screen** lists the associated captured
-states. The home buttons open the reviewed public and workspace landings. **Theme**, **Viewport**
-and **Region** work across the library, including the team credits and feedback drafts.
+states. The home buttons open the reviewed public and workspace landings. **Theme** and
+**Viewport** work across the library and store their selections in the browser.
 [Viewer](../../viewer.html) · [Route catalog](../../library.md) · [Design index](../../../../design-index.md#reusable-mockup-viewer)
 
 ## Sources
 
 - The viewer loads separate artwork files under `regions/` and assembles them at their native size.
   Each route recipe lists the asset and where it goes. Repeated artwork points to one shared file.
-  **Region** isolates a header, page, rail, footer, or dock where present. [Mockup authoring](../../regions/README.md)
+  Capture links can isolate a region for drift checks using `?capture=1&region=page` or the
+  desired region kind. [Mockup authoring](../../regions/README.md)
 - The design index’s **Pages and handoffs** links determine workflow order.
   `workflow-handoffs.json` scopes the shared Review change and Operation examples.
   `workflow-context.json` scopes captures where a route serves multiple tasks.

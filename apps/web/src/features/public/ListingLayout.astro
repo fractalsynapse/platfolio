@@ -2,7 +2,7 @@
 import Public from '../../layouts/Public.astro';
 import CatalogCover from './CatalogCover.astro';
 import ListingRetiredNotice from './ListingRetiredNotice.astro';
-import { kindLabel, listingHref, releaseHref, type Listing } from './catalog.ts';
+import { kindLabel, listingHref, releaseHref, type Listing, type Release } from './catalog.ts';
 import './catalog.css';
 
 interface Props {
@@ -10,18 +10,32 @@ interface Props {
   tab: 'overview' | 'releases';
   title?: string;
   selectedReleaseId?: string;
+  selectedRelease?: Release;
 }
-const { listing, tab, title, selectedReleaseId } = Astro.props;
+const { listing, tab, title, selectedReleaseId, selectedRelease } = Astro.props;
 const overview = listingHref(listing.id);
 const releases = overview + '/releases';
 const latest = listing.latestReleaseId && releaseHref(listing.id, listing.latestReleaseId);
-const deployRelease = selectedReleaseId ? releaseHref(listing.id, selectedReleaseId) : latest;
+const deployRelease = selectedRelease ? selectedRelease.status === 'published' && releaseHref(listing.id, selectedRelease.id)
+  : selectedReleaseId ? releaseHref(listing.id, selectedReleaseId) : latest;
 ---
 <Public title={title ?? listing.title} description={listing.summary}>
   <div class="listing-head">
     <div class="wrap">
-      <nav aria-label="Breadcrumb" class="breadcrumbs"><a href="/marketplace">Marketplace</a> <span aria-hidden="true">›</span> <a href={overview}>{listing.title}</a></nav>
-      <div class="listing-intro">
+      <nav aria-label="Breadcrumb" class="breadcrumbs">
+        <a href="/marketplace">Marketplace</a> <span aria-hidden="true">›</span> <a href={overview}>{listing.title}</a>
+        {tab === 'releases' && <> <span aria-hidden="true">›</span> {selectedRelease ?
+          <><a href={releases}>Releases</a> <span aria-hidden="true">›</span> <span aria-current="page">{selectedRelease.version}</span></>
+          : <span aria-current="page">Releases</span>}</>}
+      </nav>
+      {tab === 'releases' ? <div class="release-title">
+        <div>
+          <h1 class="public-title">{selectedRelease?.version ?? 'Releases'}</h1>
+          <p class="listing-summary"><a href={overview}>{listing.title}</a> · {selectedRelease ? 'Release notes' : 'Changelog'}</p>
+        </div>
+        {selectedRelease && deployRelease && listing.status !== 'retired' &&
+          <a class="button primary large" href={deployRelease + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>}
+      </div> : <div class="listing-intro">
         <CatalogCover kind={listing.kind} banner={listing.presentation?.bannerUrl} />
         <div>
           <p class="listing-tags"><span class:list={['kind-tag', listing.kind]}>{kindLabel[listing.kind]}</span>
@@ -34,7 +48,7 @@ const deployRelease = selectedReleaseId ? releaseHref(listing.id, selectedReleas
           <a class="button primary large" href={deployRelease + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>
           {!selectedReleaseId && latest && <a href={latest}>Latest release</a>}
         </div>}
-      </div>
+      </div>}
       <nav aria-label="Platform sections" class="section-tabs">
         <a href={overview} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</a>
         <a href={releases} aria-current={tab === 'releases' ? 'page' : undefined}>Releases</a>

@@ -1,5 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
 import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
 import GithubTagSelect from '../../../../../../../../features/deployment/GithubTagSelect.astro';
@@ -13,12 +13,16 @@ import OpenAppDestination from '../../../../../../../../features/deployment/Open
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
+import MarketplaceSetup from '../../../../../../../../features/deployment/MarketplaceSetup.astro';
+import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
+import { releaseHref } from '../../../../../../../../features/public/catalog.ts';
 import { appRoutes, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { clearDeploymentSetup } from '../../../../../../../../server/deployment-setup-return.ts';
 
 const scope = await readAppPage(Astro, hostingReadTimeout);
 const environment = Astro.params.environment;
@@ -27,35 +31,42 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { app, team, teams, client } = scope;
 const owner = team.role === 'owner';
 const routes = appRoutes(team.slug, app.slug);
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const environmentPath = routes.environment(environment);
-const railwayConnection = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/railway?from=' +
+const railwayConnection = teamPath + '/connections/railway?from=' +
   encodeURIComponent(Astro.url.pathname + '?hosting=edit');
 const appPath = { teamId: team.id, appId: app.id };
 const path = { ...appPath, environment };
 const appAccessAddress = Astro.url.pathname + '?view=app-access';
-const showAppAccess = Astro.url.searchParams.get('view') === 'app-access';
+const setupValue = Astro.url.searchParams.get('setup');
+const setup = setupValue === 'target' || setupValue === 'services' ? setupValue : undefined;
+const showAppAccess = !setup && Astro.url.searchParams.get('view') === 'app-access';
 if (showAppAccess && (!owner || app.kind === 'shared_service')) return Astro.rewrite('/404');
 const accessClient = showAppAccess && Astro.locals.identity.state === 'authenticated'
   ? productClient(Astro.request, Astro.locals.identity.access, 18000) : undefined;
 const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
 const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
-const [read, definitionResult, original, connections, loadedEnvironment, configuration, appAccess] = await Promise.all([
+const [read, definitionResult, original, connections, loadedEnvironment, configuration, appAccess, verifiedHosting] = await Promise.all([
   client.GET(mappingsPath, { params: { path } }),
   client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
-  owner ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
-  owner ? Promise.all(['railway', 'server'].map(integrationId => client.GET('/teams/{teamId}/connections', {
+  owner && !setup ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
+  owner && !setup ? Promise.all(['railway', 'server'].map(integrationId => client.GET('/teams/{teamId}/connections', {
     params: { path: { teamId: team.id }, query: { integrationId } },
   }).catch(() => null))) : undefined,
   client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
   client.GET(configurationPath, { params: { path } }).catch(() => null),
   accessClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', { params: { path } }).catch(() => null),
+  owner && setup ? marketplaceHostingConnections(client, team.id) : undefined,
 ]).catch(() => []);
 if (read?.response.status === 404) return Astro.rewrite('/404');
-if (!read?.data || !definitionResult?.data || owner && definitionResult.data.compose && !original?.data) return sessionUnavailable();
+if (!read?.data || !definitionResult?.data || owner && !setup && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const invitations = appAccess?.data && Astro.locals.identity.state === 'authenticated'
   ? await appInvitationPage(productClient(Astro.request, Astro.locals.identity.access, 52000), path, Astro.request, Astro.url, appAccess.data) : undefined;
 if (invitations && 'redirectTo' in invitations) return redirect(invitations.redirectTo);
 const definition = definitionResult.data;
+if (setupValue && (!setup || !owner || definition.sourceKind !== 'acquisition')) {
+  return Astro.rewrite('/404');
+}
 const defaultsSource = owner && definition.hostingDefaults ? (await client.GET(
   '/teams/{teamId}/apps/{appId}/deployment-definition/compose', {
     params: { path: appPath, query: { path: definition.hostingDefaults.filename, definitionDigest: definition.definitionDigest } },
@@ -72,6 +83,31 @@ const previousStagingPin = environment === 'staging' &&
   (sourceCommit && activePin?.kind === 'source' ||
     definition.sourceKind === 'compose_document' && savedHosting?.integrationId === 'server' && activePin?.kind === 'release')
   ? activePin : undefined;
+const setupConnections = verifiedHosting ?? [];
+let setupRevision = read.data.revision;
+let setupConnectionId = read.data.mappings.connectionId;
+const setupAddress = Astro.url.pathname;
+const earlierReview = setup ? Astro.url.searchParams.get('fromPlan') : null;
+const fromPlan = earlierReview && /^[a-f0-9-]{36}$/i.test(earlierReview) ? earlierReview : undefined;
+const setupLocation = (step: 'target' | 'services') => setupAddress + '?setup=' + step +
+  (fromPlan ? '&fromPlan=' + encodeURIComponent(fromPlan) : '');
+if (setup === 'services' && verifiedHosting && !setupConnections.some(({ id }) => id === setupConnectionId)) {
+  return redirect(setupLocation('target'));
+}
+if (setup && Astro.request.method === 'GET') clearDeploymentSetup(Astro, teamPath);
+const requirements = setup === 'services' && verifiedHosting
+  ? await marketplaceRequirements(client, path, definition, read.data.mappings)
+  : undefined;
+let firstAdministrator = setup === 'services' && !loadedEnvironment?.data?.applied &&
+  app.kind !== 'shared_service' && definition.dependencies?.some(({ capability, inputs }) =>
+    capability === 'oidc@1' && inputs.some(({ output }) => output === 'app-access-key')) ? '' : undefined;
+if (fromPlan && firstAdministrator !== undefined) {
+  const planParams = { path: { planId: fromPlan } };
+  const previous = (await client.GET('/plans/{planId}', { params: planParams }).catch(() => null))?.data;
+  if (previous?.scope.appId === path.appId && previous.scope.teamId === path.teamId && previous.scope.environment === path.environment) {
+    firstAdministrator = (await client.GET('/plans/{planId}/app-access-recipient', { params: planParams }).catch(() => null))?.data?.address ?? '';
+  }
+}
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
 const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
   source: 'github', change: app.id, environment,
@@ -83,7 +119,7 @@ const preparedOperation = preparedImageId ? await client.GET('/operations/{opera
 const imagesReady = preparedOperation?.data?.state === 'succeeded' && preparedOperation.data.scope.appId === app.id &&
   preparedOperation.data.scope.environment === environment && preparedOperation.data.definitionDigest === definition.definitionDigest;
 const saved = Astro.url.searchParams.get('saved') === 'hosting';
-let error: string | undefined;
+let error = setup && !verifiedHosting ? 'Platfolio couldn’t check your hosting connections. Reload to try again.' : undefined;
 let proposed = read.data.mappings;
 let requestKey = randomUUID().toString();
 let variableError: string | undefined;
@@ -117,7 +153,79 @@ function reviewSetting(form: FormData, name: string, afterSave = false) {
   }).catch(() => null);
 }
 
-if (Astro.request.method === 'POST' && !showAppAccess) {
+if (Astro.request.method === 'POST' && setup) {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = form?.get('requestKey');
+  const revision = form?.get('revision');
+  if (!form || typeof key !== 'string' || !/^[0-9a-f-]{36}$/.test(key) ||
+      revision !== read.data.revision || read.data.mappings.definitionDigest !== definition.definitionDigest) {
+    error = 'The deployment settings changed. Review the current choices before continuing.';
+  } else {
+    const mappings = { ...read.data.mappings };
+    const approveWorkspaceRequests = new Set<string>();
+    if (setup === 'target') {
+      const connection = setupConnections.find(({ id }) => id === form.get('connectionId'));
+      if (connection) mappings.connectionId = setupConnectionId = connection.id;
+      else error = 'Choose a verified hosting connection.';
+    } else if (requirements) {
+      if (firstAdministrator !== undefined) firstAdministrator = String(form.get('firstAdministrator') ?? '').trim();
+      const selections = submittedRequirements(form, requirements);
+      if (!selections) error = 'Choose an available connection for each required workspace service.';
+      else {
+        mappings.dependencies = [];
+        let pending = false;
+        for (const requirement of requirements) requirement.selected = String(form.get('dependency-' + requirement.dependency.id) ?? '');
+        for (const { requirement, placement, choice } of selections) {
+          if (placement) {
+            mappings.dependencies.push(placement);
+            continue;
+          }
+          if (!choice) continue;
+          const { service } = choice;
+          if (!choice.binding) {
+            const requestKey = createHash('sha256').update(JSON.stringify([path, service.id, service.version, choice.terminalRequests])).digest('hex');
+            const requested = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
+              params: { path, header: { 'Idempotency-Key': requestKey } },
+              body: { serviceId: service.id, contractVersion: service.version },
+            }).catch(() => null);
+            if (!requested?.data) {
+              error = requested?.error?.detail ?? 'Platfolio couldn’t request access to ' + service.name + '.';
+              break;
+            }
+            choice.binding = requested.data;
+            if (requested.data.state === 'approved' || requested.data.state === 'ready') {
+              mappings.dependencies.push({ id: requirement.dependency.id, mode: 'shared', serviceRequestId: requested.data.id });
+              continue;
+            }
+          }
+          if (choice.binding?.state === 'requested' && service.workspaceProvider?.teamId === team.id) {
+            mappings.dependencies.push({ id: requirement.dependency.id, mode: 'shared', serviceRequestId: choice.binding.id });
+            approveWorkspaceRequests.add(choice.binding.id);
+          } else pending = true;
+        }
+        if (pending && !error) error = 'Wait for the service owner to approve access, then return to review this deployment.';
+      }
+    } else error = 'Try again when workspace services are available.';
+    if (!error) {
+      const result = await client.PUT(mappingsPath, {
+        params: { path, header: { 'If-Match': read.data.revision, 'Idempotency-Key': key } },
+        body: mappings,
+      }).catch(() => null);
+      if (!result?.data) error = result?.error?.detail ?? 'Platfolio couldn’t save the deployment choices.';
+      else if (setup === 'target') return redirect(setupLocation('services'));
+      else {
+        setupRevision = result.data.revision;
+        const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+          params: { path, header: { 'Idempotency-Key': 'deployment-' + key } },
+          body: { action: 'deploy', ...(firstAdministrator ? { firstAdministrator } : {}),
+            ...(approveWorkspaceRequests.size ? { approveWorkspaceRequests: [...approveWorkspaceRequests] } : {}) },
+        }).catch(() => null);
+        if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id) + '?setup=platform');
+        error = review?.error?.detail ?? 'Platfolio saved the choices and couldn’t prepare the deployment review.';
+      }
+    }
+  }
+} else if (Astro.request.method === 'POST' && !showAppAccess) {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
@@ -235,7 +343,9 @@ const references = mappedInputs.flatMap(({ service, input }) => input.source ===
   ? [{ name: input.input, from: input.service, to: service }] : []);
 const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
 const acquired = definition.sourceKind === 'acquisition';
-const recipe = editHosting && owner && acquired && read.data.mappings.definitionDigest === definition.definitionDigest
+const starterProduction = app.kind === 'starter_template' && environment === 'production' && !activePin;
+const pinnedRelease = definition.listingId && definition.releaseId ? releaseHref(definition.listingId, definition.releaseId) : undefined;
+const recipe = (editHosting || setup) && owner && acquired && read.data.mappings.definitionDigest === definition.definitionDigest
   ? await client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/recipe', {
     params: { path: appPath, query: { definitionDigest: definition.definitionDigest } },
   }).catch(() => null) : undefined;
@@ -244,7 +354,7 @@ const separateDatabases = databases?.filter(({ name }) => !definition.services.s
 const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name === secretEdit)
   ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
 const buildRepository = definition.compose?.repository;
-const canBuild = editHosting && owner && buildRepository && definition.services.some(({ source }) => source === 'build');
+const canBuild = editHosting && owner && !starterProduction && buildRepository && definition.services.some(({ source }) => source === 'build');
 const approvedBindings: { id: string; capability: string; version: string; name: string }[] = [];
 if (editHosting && owner && definition.dependencies?.some(({ modes }) => modes.includes('shared'))) {
   const approvals = new Map<string, string>();
@@ -272,9 +382,15 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
   domains.providerAddresses?.some((entry) => entry.service === service && entry.https === 'ready')) ?? [];
 
 ---
-<Workspace title="Configuration" team={team} teams={teams}>
+<Workspace title={setup === 'target' ? 'App and target' : setup === 'services' ? 'Workspace services' : 'Configuration'} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
-    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">{showAppAccess ? 'App access' : 'Configuration'}</span></nav>
+    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">{setup === 'target' ? 'App and target' : setup === 'services' ? 'Workspace services' : showAppAccess ? 'App access' : 'Configuration'}</span></nav>
+  {setup ? <MarketplaceSetup step={setup} name={app.displayName} environment={environmentName(environment)}
+    version={recipe?.data?.version} address={setupAddress} connections={setupConnections} connectionId={setupConnectionId}
+    connectionsHref={teamPath + '/connections?' + new URLSearchParams({ from: setupLocation('target') })}
+    marketplaceHref={teamPath + '/marketplace?' + new URLSearchParams({ from: setupLocation(setup) })} releaseHref={pinnedRelease}
+    dependenciesHref={environmentPath + '/dependencies'}
+    revision={setupRevision} {requestKey} {requirements} teamId={team.id} {firstAdministrator} {fromPlan} {error} /> : <>
   <WorkspaceHeading title="Configuration" description={app.displayName + ' · ' + environmentName(environment)}>
     {appAccess?.data && canInviteAppUser(appAccess.data) && !invitations?.showForm &&
       <a class="button primary" href={appAccessAddress + '&invite'}>Invite app user</a>}
@@ -325,6 +441,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       {definition.compose?.repository && <a href={changeSourceHref}>Change source</a>}
       {definition.hostingDefaults && <p>Defaults from <code>{definition.hostingDefaults.filename}</code></p>}
       {imagesReady && <p role="status">Images verified in this workspace’s registry.</p>}
+      {starterProduction && <p>Production uses the starter images verified in <a href={routes.environment('staging')}>Staging</a>.</p>}
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
       <input type="hidden" name="requestKey" value={requestKey} />
@@ -365,9 +482,9 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         <ManagedDatabaseFacts database={database} />
       </section>)}
       <div class="workspace-actions">
-        {definition.sourceKind !== 'acquisition' && !imagesReady && <button type="submit" class="button primary"
+        {!acquired && !starterProduction && !imagesReady && <button type="submit" class="button primary"
           name="intent" value="prepare-images">Prepare images</button>}
-        <button type="submit" class:list={['button', (imagesReady || definition.sourceKind === 'acquisition') && 'primary']}
+        <button type="submit" class:list={['button', (imagesReady || acquired || starterProduction) && 'primary']}
           name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
@@ -386,7 +503,9 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
     <h2 id="deployment-definition">Deployment definition</h2>
     <p class="muted">{definition.compose?.filename ?? 'Acquired release'} · Read only</p>
     <div class="workspace-actions">
-      <a class="button secondary" href={Astro.url.pathname + '?hosting=edit#hosting-settings'}>{owner ? 'Edit hosting settings' : 'View hosting settings'}</a>
+      <a class="button secondary" href={Astro.url.pathname + (owner && acquired ? '?setup=target' : '?hosting=edit#hosting-settings')}>
+        {owner && acquired ? 'Configure deployment' : owner ? 'Edit hosting settings' : 'View hosting settings'}
+      </a>
       {applied && <a class="button secondary" href={environmentPath + '/deployments/' + encodeURIComponent(applied.reference!)}>View applied deployment</a>}
     </div>
   </section>}
@@ -403,6 +522,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
   {owner && openAppEnvironment && (addresses.length > 0 || openAppEnvironment.openAppDestination || openAppError) &&
     <OpenAppDestination environment={openAppEnvironment} addresses={addresses}
       error={openAppError} saved={Astro.url.searchParams.get('saved') === 'open-app'} />}
+  </>}
   </>}
 </Workspace>
 

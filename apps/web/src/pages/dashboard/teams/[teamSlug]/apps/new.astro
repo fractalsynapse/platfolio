@@ -173,15 +173,36 @@ if (appId) {
   source = sourceResult?.data;
   inspection = definitionResult?.data;
   if (!app || !inspection) return sessionUnavailable();
+  const acquired = inspection.sourceKind === 'acquisition';
+  const starterApp = app.kind === 'starter_template';
+  const setupEnvironment = starterApp || (acquired && !inspection.deploymentEnvironments?.includes('production') &&
+    inspection.deploymentEnvironments?.includes('staging')) ? 'staging' : 'production';
+  const optionalStaging = acquired && inspection.deploymentEnvironments?.includes('staging') && setupEnvironment === 'production';
+  const setupHref = (name: string) => base + '/' + encodeURIComponent(app!.slug) + '/environments/' +
+    encodeURIComponent(name) + '/configuration' + (acquired ? '?setup=target' : '?hosting=edit');
+  if ((acquired || starterApp && app.environments.includes('production')) && !optionalStaging &&
+      app.environments.includes(setupEnvironment) && Astro.request.method === 'GET') {
+    return redirect(setupHref(setupEnvironment));
+  }
   if (Astro.request.method === 'POST') {
     const form = await Astro.request.formData().catch(() => null);
-    const name = String(form?.get('environment') ?? '');
-    const result = form && await client.POST('/teams/{teamId}/apps/{appId}/environments', {
-      params: { ...params, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { name },
-    }).catch(() => null);
-    if (result?.data) return redirect(base + '/' + encodeURIComponent(app.slug) + '/environments/' +
-      encodeURIComponent(result.data.name) + '/configuration?hosting=edit');
-    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare the environment.';
+    const name = acquired || starterApp ? setupEnvironment : String(form?.get('environment') ?? '');
+    if (form) {
+      const names = (starterApp || optionalStaging && form.get('staging') === 'on')
+        ? ['staging', 'production'] : [name];
+      for (const environment of names) {
+        if ((acquired || starterApp) && app.environments.includes(environment)) continue;
+        const result = await client.POST('/teams/{teamId}/apps/{appId}/environments', {
+          params: { ...params, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') + (acquired || starterApp ? '-' + environment : '') } },
+          body: { name: environment },
+        }).catch(() => null);
+        if (!result?.data) {
+          error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare ' + environment + '.';
+          break;
+        }
+      }
+      if (!error) return redirect(setupHref(name));
+    } else error = 'Platfolio couldn’t read the environment choices.';
   }
 }
 const tags = githubSource && repos.includes(repository) ? await readGithubTags(client, team.id, repository) : undefined;
@@ -190,7 +211,11 @@ const defaultsSource = appId && inspection?.hostingDefaults ? (await client.GET(
     params: { path: { teamId: team.id, appId }, query: { path: inspection.hostingDefaults.filename, definitionDigest: inspection.definitionDigest } },
   }).catch(() => null))?.data : undefined;
 const fromAcquisition = inspection?.sourceKind === 'acquisition';
-const title = inspection ? (fromAcquisition ? 'Acquired app prepared' : 'Inspect Compose services')
+const fixedEnvironment = fromAcquisition ? inspection?.deploymentEnvironments?.includes('production') === false ? 'Staging' : 'Production'
+  : app?.kind === 'starter_template' ? 'Staging and Production' : undefined;
+const offeredStaging = fromAcquisition && inspection?.deploymentEnvironments?.includes('staging') &&
+  inspection.deploymentEnvironments.includes('production');
+const title = inspection ? (fixedEnvironment ? 'App and target' : 'Inspect Compose services')
   : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : composeImport ? 'Import Docker Compose' : 'Add app';
 const description = app ? `See how ${app.displayName} maps to its hosting target.` : requestedRelease ? 'Save this release to ' + team.displayName + '’s acquisitions.'
   : receipt ? receiptLabel(receipt) : composeImport ? 'Use the same Compose definition you use to develop the project.' : `Choose what you want to run in ${team.displayName}.`;
@@ -215,6 +240,18 @@ const choices = [
       </section>)}
     </div>
     <a href={teamPath + '/marketplace/acquisitions'}>View acquired releases</a>
+  </> : inspection && fixedEnvironment && app ? <>
+    <form class="workspace-form panel panel-body" method="post">
+      <input type="hidden" name="requestKey" value={requestKey} />
+      <h2>{app.displayName}</h2>
+      <p>{fixedEnvironment}</p>
+      {offeredStaging && (app.environments.includes('staging') ? <a href={base + '/' + encodeURIComponent(app.slug) +
+        '/environments/staging/configuration?setup=target'}>Configure Staging</a>
+        : <label><input type="checkbox" name="staging" /> Add a Staging environment</label>)}
+      {app.kind === 'starter_template' && <p>Deploy and verify the starter build in Staging first.</p>}
+      <button type="submit" class="button primary">Choose hosting</button>
+    </form>
+    {app.kind === 'starter_template' && <ComposeSource definition={inspection} source={source} {defaultsSource} />}
   </> : inspection ? <>
     {inspection.issues.length ? <ul class="workspace-error" aria-label="Source issues">
       {inspection.issues.map(({ field, message }) => <li>{field && <strong>{field} </strong>}{message}</li>)}

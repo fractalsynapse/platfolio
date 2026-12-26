@@ -1,4 +1,5 @@
 ---
+import { deploymentSetupReturn, readDeploymentSetup } from '../../../../../server/deployment-setup-return.ts';
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -54,12 +55,15 @@ const workerKey = showTokenForm
 const reauthorize = github || railway && (!localConnections || item.railwayAccess?.method === 'oauth');
 
 function railwayReturn(value: string) {
+  const setup = deploymentSetupReturn(value, base);
+  if (setup?.step === 'target') return setup.href;
   const appBase = base + '/apps/';
   if (!value.startsWith(appBase)) return;
   const path = value.slice(appBase.length);
   if (/^[a-z0-9][a-z0-9-]*\/environments\/[a-z0-9][a-z0-9-]*\/configuration(?:\?hosting=edit)?$/.test(path)) return value;
 }
-const returnToRailwayTask = privateRailway ? railwayReturn(Astro.url.searchParams.get('from') ?? '') : undefined;
+const returnToRailwayTask = privateRailway
+  ? railwayReturn(Astro.url.searchParams.get('from') ?? readDeploymentSetup(Astro, base, 'target')?.href ?? '') : undefined;
 const tokenSaved = privateRailway && Astro.url.searchParams.get('railway') === 'token-saved';
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');

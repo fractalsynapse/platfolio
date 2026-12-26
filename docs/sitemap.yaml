@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.44
+version: 0.1.45
 governance:
   state: versioned
   initialApproval:
@@ -508,6 +508,7 @@ routes:
       spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
       holds its private connection secrets. Link to the owning installation's Server runner inventory on both roles.
+      For a guided install on a spoke, retain the same team's App and target return path during connection repair.
   server-runners:
     label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners
@@ -709,7 +710,7 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getPlan, approvePlan, applyPlan ]
+    operations: [ getPlan, getAppReviewRecipient, approvePlan, applyPlan ]
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
@@ -963,8 +964,10 @@ routes:
     operations:
       [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
         listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
-        requestBuild, planEnvironmentChange, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
-        getEnvironment, setOpenAppDestination ]
+        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
+        getAppRecoveryDelegation, setAppRecoveryDelegation,
+        getEnvironment, setOpenAppDestination, listIntegrations, listConnections, discoverServices, listBindings,
+        requestBinding, planEnvironmentChange ]
     mutationAccess: team_owner
     description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
       each service. Include separate planned managed databases and their consumers before the deployment review.
@@ -973,6 +976,7 @@ routes:
       Show required dependencies and their eligible provisioning or binding choices. Shared OIDC can use the default
       team application issuer. Shared services use approved requests for the app environment. Review the exact
       selected placement with the deployment plan. Credential delivery stays in the private worker.
+      Guided install handoffs resume the selected app, environment, and setup tab with any existing deployment review reference.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
       to the same form when ready. For an existing staging app on a Server fleet, review a replacement
       of its approved private image pins against the currently applied pin. Show only the next required fix or action. Secret placement remains browser-only.
@@ -1009,7 +1013,9 @@ routes:
         listServiceRequests,
         requestBinding,
         decideBindingRequest,
-        planBindingChange
+        planBindingChange,
+        getEnvironment,
+        planEnvironmentChange
       ]
     mutationAccess: team_owner
     visibility: environment_consumes_or_provides_services_or_can_add_binding
@@ -1039,6 +1045,8 @@ routes:
         listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
         listIntegrationActivations, listStagingIntegrationCandidates, validateIntegrationPackage, planIntegrationActivation ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
+      From Workspace services on a spoke, show the shared-service filter in Platforms and keep a return link
+      to the saved app setup during provider acquisition and setup within the same team.
       Distinguish public browsing from connected team access. On the eligible staging hub team, Installed
       shows admitted candidates, the active pin and its retained predecessor. An owner opens the existing
       Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.70
+  version: 0.1.71
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5437,6 +5437,85 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/recovery:
+    parameters:
+      - in: path
+        name: teamId
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - in: path
+        name: appId
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - in: path
+        name: environment
+        required: true
+        schema: { $ref: "#/components/schemas/Slug" }
+    get:
+      operationId: getAppRecoveryDelegation
+      summary: Read the verified issuer recovery delegation for this app environment
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:read, effect: read }
+      responses:
+        "200":
+          description: Verified delegation state and worker public key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppRecoveryDelegation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: setAppRecoveryDelegation
+      summary: Configure or remove a spoke-local issuer recovery delegation
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:write, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [ action, revision, encryptedHandoff ]
+                  properties:
+                    action: { const: configure }
+                    revision: { type: integer, minimum: 0 }
+                    encryptedHandoff: { type: string, minLength: 1, maxLength: 4096 }
+                - type: object
+                  additionalProperties: false
+                  required: [ action, revision ]
+                  properties:
+                    action: { const: disconnect }
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppRecoveryDelegation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/plans:
     post:
       operationId: planAppAccessChange
@@ -8581,6 +8660,37 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Plan" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /plans/{planId}/app-access-recipient:
+    get:
+      operationId: getAppReviewRecipient
+      summary: Read the private invitation or recovery recipient of this review
+      description: Only the plan creator can read the exact recipient in a spoke owner browser session.
+      tags: [ Change journal ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: deployment:plan, effect: read }
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: The exact reviewed mailbox, if supplied
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  address: { type: string, format: email, maxLength: 254 }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -17706,6 +17816,15 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         releaseId: { $ref: "#/components/schemas/Id" }
+        listingId:
+          $ref: "#/components/schemas/Id"
+          description: Listing that supplied the exact acquired recipe.
+        deploymentEnvironments:
+          description: Canonical environments enabled by the exact acquired recipe.
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [ production, staging ] }
         dependencies:
           type: array
           maxItems: 32
@@ -18131,6 +18250,11 @@ components:
           type: string
           enum: [ unconfigured, ready, applying, healthy, degraded, stopped, unknown ]
         applied: { $ref: "#/components/schemas/Pin" }
+        renewableDependencies:
+          description: Names of applied dependencies whose worker adapters can renew scoped credentials.
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/AppDependencyId" }
         desired: { $ref: "#/components/schemas/Pin" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         evidence:
@@ -18262,6 +18386,16 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/AppAccessGrant" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    AppRecoveryDelegation:
+      type: object
+      additionalProperties: false
+      required: [ state, issuer, revision, deploymentId, workerPublicKey ]
+      properties:
+        state: { type: string, enum: [ ready, unconfigured, unavailable ] }
+        issuer: { $ref: "#/components/schemas/WebUrl" }
+        revision: { type: integer, minimum: 0 }
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        workerPublicKey: { type: string, minLength: 1, maxLength: 4096 }
     AppAccessChange:
       oneOf:
         - type: object
@@ -18283,6 +18417,12 @@ components:
           required: [ action, grantId ]
           properties:
             action: { const: revoke_app_grant }
+            grantId: { $ref: "#/components/schemas/Id" }
+        - type: object
+          additionalProperties: false
+          required: [ action, grantId ]
+          properties:
+            action: { const: recover_app_account }
             grantId: { $ref: "#/components/schemas/Id" }
     SecretPresence:
       type: object
@@ -18410,6 +18550,9 @@ components:
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 180 }
         releaseId: { $ref: "#/components/schemas/Id" }
+        workspaceProvider:
+          description: Provider app environment for a workspace-only offer visible on its own spoke.
+          $ref: "#/components/schemas/Scope"
     ServiceWrite:
       type: object
       additionalProperties: false
@@ -18437,6 +18580,11 @@ components:
         id: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
         serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Exact provider contract version approved for this consumer.
         state:
           type: string
           enum: [ requested, approved, verifying, ready, revoked, failed ]
@@ -18561,6 +18709,17 @@ components:
       required: [ action ]
       properties:
         action: { $ref: "#/components/schemas/LifecycleKind" }
+        firstAdministrator:
+          type: string
+          format: email
+          maxLength: 254
+          description: Browser-only recipient of the first administrator invitation after verified deployment.
+        approveWorkspaceRequests:
+          description: Exact pending local requests to review together with the deployment.
+          type: array
+          uniqueItems: true
+          maxItems: 32
+          items: { $ref: "#/components/schemas/Id" }
         candidateReleaseId: { $ref: "#/components/schemas/Id" }
         stagingDeploymentId: { $ref: "#/components/schemas/Id" }
         expectedAppliedDigest:
@@ -18572,6 +18731,9 @@ components:
           description: Required for restore. For stage_release, supply only for a schema transition in staging.
             Use a verified checkpoint of the currently applied release in the same app environment.
         service: { $ref: "#/components/schemas/Slug" }
+        renewDependencyId:
+          $ref: "#/components/schemas/AppDependencyId"
+          description: Renew only this applied dependency in a browser-reviewed redeploy.
         previousDeploymentId: { $ref: "#/components/schemas/Id" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         configurationName:
@@ -18919,6 +19081,7 @@ components:
           type: string
           enum: [ human, human_step_up ]
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        firstAdministratorRequested: { type: boolean }
         blockers:
           type: array
           maxItems: 100
@@ -19059,6 +19222,9 @@ components:
         state: { $ref: "#/components/schemas/OperationState" }
         createdAt: { $ref: "#/components/schemas/Timestamp" }
         updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        firstAdministrator:
+          type: string
+          enum: [ pending, queued, sent, failed, unconfirmed ]
         planId: { $ref: "#/components/schemas/Id" }
         blockers:
           type: array

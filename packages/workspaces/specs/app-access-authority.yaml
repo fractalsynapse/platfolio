@@ -8,7 +8,14 @@ transport:
   redirects: forbidden
   proofHeader: Platfolio-App-Access-Proof
   algorithm: HMAC-SHA256
-  key: HMAC-SHA256_of_utf8_platfolio-app-access-key-v1_using_the_confidential_OIDC_client_secret
+  key: HMAC-SHA256_of_utf8_platfolio-app-access-key-v1_using_the_app_authority_credential
+  credentialSources:
+    existingConfidentialBinding: confidential_OIDC_client_secret
+    provisionedIdentity: private_app_access_key_output_of_the_oidc_dependency
+  provisionedIdentity:
+    optIn: declare_the_app-access-key_output_and_exact_auth_callback_in_the_release
+    custody: scope_the_random_key_to_the_app_environment_in_the_spoke_vault_and_inject_it_into_the_declared_service
+    verification: recheck_the_reviewed_oidc_inputs_and_exact_running_deployment_before_and_after_each_request
   transcript: utf8_json_array
   fields: [ "platfolio-app-access-v1", direction, address, issuer, clientId, callback, nonce, expiresAt, exactJsonText ]
   direction: [ request, response ]
@@ -19,7 +26,8 @@ read:
   action: read
   nonce: 32_random_bytes_unpadded_base64url
   workerPrerequisites: [ confirmed_vault_placement, distinct_application_realm, unchanged_hosting_deployment ]
-  response: [ mode, roles, enrollment, optional_defaultRole ]
+  response: [ mode, roles, enrollment, optional_defaultRole, optional_administratorRole ]
+  administratorRole: must_match_one_declared_role_and_opts_in_to_verified_first_deployment_invitations
   modes: [ closed, invite_only, public ]
   enrollment: [ unsupported, unverified, verified ]
   custody: private_worker_and_deployed_application
@@ -79,3 +87,12 @@ enrollment:
   replay: the_same_operationId_may_read_back_its_policy_change_after_expiry
   revokedAccounts: public_registration_cannot_restore_a_removed_grant
   issuedRoles: only_the_configured_app_role_in_the_selected_issuer_client_and_callback_scope
+
+accountRecovery:
+  actor: interactive_owner_of_selected_app_environment
+  prerequisites: [ active_signed_app_grant, signed_issuer_subject, verified_matching_email, approved_exact_deployment, delegated_user_management ]
+  subject: stable_subject_of_the_active_grant_from_the_signed_inspect_grant_response
+  delegation: dedicated_service_account_for_the_verified_application_realm
+  custody: encrypted_handoff_to_spoke_worker_and_persistent_spoke_vault
+  delivery: issuer_sends_a_short_lived_password_reset_link_to_the_verified_address
+  replay: record_dispatch_before_email_and_report_unconfirmed_on_a_lost_response

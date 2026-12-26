@@ -179,6 +179,13 @@ export function classify(from: string, to: string) {
   // accepted a MAJOR for a type that had not changed. Same members, different order, same type: compare the
   // member set before calling anything a removal.
   const membersOf = (line: string): string => {
+    // Preserve any syntax following the quoted union, including generic arguments.
+    // In Record<"a" | "b", string>, the comma is not part of the last member.
+    const quotedUnion = /"(?:[^"\\]|\\.)*"(?:\s*\|\s*"(?:[^"\\]|\\.)*")+/g;
+    if (line.match(quotedUnion)) {
+      return line.replace(quotedUnion, (union) => [...union.matchAll(/"(?:[^"\\]|\\.)*"/g)]
+        .map(([member]) => member).sort().join(' | '));
+    }
     // Pair by what a line IS: the declaration up to where the member list begins, plus the sorted members.
     // keyOf cannot serve (an inline union line has no bracket, so it returns the whole line), and slicing at the
     // first '|' swallows the first member -- which is how a first attempt still reported a pure reordering as a

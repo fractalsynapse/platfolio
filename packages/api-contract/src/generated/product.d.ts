@@ -2316,6 +2316,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Read the verified issuer recovery delegation for this app environment */
+        get: operations["getAppRecoveryDelegation"];
+        /** Configure or remove a spoke-local issuer recovery delegation */
+        put: operations["setAppRecoveryDelegation"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/plans": {
         parameters: {
             query?: never;
@@ -3749,6 +3771,26 @@ export interface paths {
          * @description Resolve the record to its installation, team, resource, plan creator or delegated grant before projection. A spoke-initiated workspace review and its Railway continuation require the scoped local owner browser session. The managing Hub reads its own original journal under its existing policy.
          */
         get: operations["getPlan"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/plans/{planId}/app-access-recipient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the private invitation or recovery recipient of this review
+         * @description Only the plan creator can read the exact recipient in a spoke owner browser session.
+         */
+        get: operations["getAppReviewRecipient"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8217,6 +8259,10 @@ export interface components {
             availableProfiles?: string[];
             profiles?: string[];
             releaseId?: components["schemas"]["Id"];
+            /** @description Listing that supplied the exact acquired recipe. */
+            listingId?: components["schemas"]["Id"];
+            /** @description Canonical environments enabled by the exact acquired recipe. */
+            deploymentEnvironments?: ("production" | "staging")[];
             /** @description Resource and shared-service requirements pinned by this Compose definition or exact acquired release. */
             dependencies?: components["schemas"]["AppDependency"][];
             services: components["schemas"]["DetectedComposeService"][];
@@ -8423,6 +8469,8 @@ export interface components {
             /** @enum {string} */
             state: "unconfigured" | "ready" | "applying" | "healthy" | "degraded" | "stopped" | "unknown";
             applied?: components["schemas"]["Pin"];
+            /** @description Names of applied dependencies whose worker adapters can renew scoped credentials. */
+            renewableDependencies?: components["schemas"]["AppDependencyId"][];
             desired?: components["schemas"]["Pin"];
             hostingConnectionId?: components["schemas"]["Id"];
             evidence: components["schemas"]["Observation"][];
@@ -8504,6 +8552,14 @@ export interface components {
             items: components["schemas"]["AppAccessGrant"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
+        AppRecoveryDelegation: {
+            /** @enum {string} */
+            state: "ready" | "unconfigured" | "unavailable";
+            issuer: components["schemas"]["WebUrl"];
+            revision: number;
+            deploymentId: components["schemas"]["Id"];
+            workerPublicKey: string;
+        };
         AppAccessChange: {
             /** @constant */
             action: "change_enrollment";
@@ -8512,6 +8568,10 @@ export interface components {
         } | {
             /** @constant */
             action: "revoke_app_grant";
+            grantId: components["schemas"]["Id"];
+        } | {
+            /** @constant */
+            action: "recover_app_account";
             grantId: components["schemas"]["Id"];
         };
         SecretPresence: {
@@ -8592,6 +8652,8 @@ export interface components {
             credentialPlacement?: "none" | "local_secret_reference";
             requirements?: string[];
             releaseId?: components["schemas"]["Id"];
+            /** @description Provider app environment for a workspace-only offer visible on its own spoke. */
+            workspaceProvider?: components["schemas"]["Scope"];
         };
         ServiceWrite: {
             name: string;
@@ -8608,6 +8670,8 @@ export interface components {
             id: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
             serviceId: components["schemas"]["Id"];
+            /** @description Exact provider contract version approved for this consumer. */
+            contractVersion?: string;
             /** @enum {string} */
             state: "requested" | "approved" | "verifying" | "ready" | "revoked" | "failed";
             environmentUrl?: components["schemas"]["WebUrl"];
@@ -8662,6 +8726,13 @@ export interface components {
         };
         LifecyclePlanInput: {
             action: components["schemas"]["LifecycleKind"];
+            /**
+             * Format: email
+             * @description Browser-only recipient of the first administrator invitation after verified deployment.
+             */
+            firstAdministrator?: string;
+            /** @description Exact pending local requests to review together with the deployment. */
+            approveWorkspaceRequests?: components["schemas"]["Id"][];
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
             /** @description For deploy to an existing staging environment, require the current digest for a verified Git build or a file-based update of pinned private images on the same Server fleet. */
@@ -8669,6 +8740,8 @@ export interface components {
             /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
+            /** @description Renew only this applied dependency in a browser-reviewed redeploy. */
+            renewDependencyId?: components["schemas"]["AppDependencyId"];
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
             /** @description Name of the saved nonsensitive configuration setting to apply. */
@@ -8872,6 +8945,7 @@ export interface components {
             /** @enum {string} */
             approval: "human" | "human_step_up";
             expiresAt: components["schemas"]["Timestamp"];
+            firstAdministratorRequested?: boolean;
             blockers: components["schemas"]["Issue"][];
             changes: string[];
             workspaceUpdate?: components["schemas"]["WorkspaceUpdateReviewDetails"];
@@ -8921,6 +8995,8 @@ export interface components {
             state: components["schemas"]["OperationState"];
             createdAt: components["schemas"]["Timestamp"];
             updatedAt?: components["schemas"]["Timestamp"];
+            /** @enum {string} */
+            firstAdministrator?: "pending" | "queued" | "sent" | "failed" | "unconfirmed";
             planId?: components["schemas"]["Id"];
             blockers: components["schemas"]["Issue"][];
             evidence: components["schemas"]["Observation"][];
@@ -15304,6 +15380,85 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getAppRecoveryDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified delegation state and worker public key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRecoveryDelegation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setAppRecoveryDelegation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    action: "configure";
+                    revision: number;
+                    encryptedHandoff: string;
+                } | {
+                    /** @constant */
+                    action: "disconnect";
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRecoveryDelegation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     planAppAccessChange: {
         parameters: {
             query?: never;
@@ -18105,6 +18260,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Plan"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getAppReviewRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The exact reviewed mailbox, if supplied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        address?: string;
+                    };
                 };
             };
             400: components["responses"]["Invalid"];

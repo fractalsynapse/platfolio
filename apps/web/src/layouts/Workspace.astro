@@ -1,6 +1,7 @@
 ---
 import Public from './Public.astro';
 import { readRunnerOutcome } from '../server/session.ts';
+import { readDeploymentSetup } from '../server/deployment-setup-return.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
 import LinkDisclosure from '../features/account/LinkDisclosure.astro';
@@ -42,6 +43,11 @@ const runnerMessages: Record<string, string> = {
 const runnerMessage = runnerOutcome && Object.hasOwn(runnerMessages, runnerOutcome) ? runnerMessages[runnerOutcome] : undefined;
 const client = identity.state === 'authenticated' ? productClient(Astro.request, identity.access) : undefined;
 const gateway = Astro.locals.gateway;
+const teamPath = team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : undefined;
+const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
+const deploymentSetup = !setup && gateway.role === 'spoke' && team?.role === 'owner' && teamPath &&
+  Astro.url.pathname.startsWith(teamPath + '/') && /^(apps|connections|marketplace|publishing)(\/|$)/.test(section)
+  ? readDeploymentSetup(Astro, teamPath) : undefined;
 const [teams, profile, system] = await Promise.all([
   Astro.props.teams ?? (client ? readWorkspaceTeams(client).then((list) => list ?? []) : []),
   Astro.props.account ?? (client ? client.GET('/account/profile').then(({ data }) => data && { name: data.displayName, avatar: data.avatarUrl }).catch(() => undefined) : undefined),
@@ -51,7 +57,6 @@ const backups = Boolean(system?.data?.capabilities.includes('continuous_backups'
 const installation = gateway.name;
 const searchableTeams = teams.map(({ id, slug, displayName }) => ({ id, slug, displayName }));
 const searchTeam = searchableTeams.find(({ id }) => id === team?.id);
-const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
 const teamHref = (item: components['schemas']['Team']) => {
   const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
   if (gateway.role === 'hub' && /^projects\/[^/]+\/(proposals|priorities)$/.test(section)) {
@@ -100,6 +105,9 @@ const teamLinks = [
         <iframe src={runnerDownloadHref} title="Runner installer download" hidden></iframe>
       </div>}
       {runnerMessage && <p class="workspace-notice" role="status">{runnerMessage}</p>}
+      {deploymentSetup && deploymentSetup.pathname !== Astro.url.pathname && <p class="workspace-notice">
+        <a href={deploymentSetup.href}>{deploymentSetup.label}</a>
+      </p>}
       <slot />
     </div>
   </div>

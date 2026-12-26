@@ -6,6 +6,7 @@ import { readMarketplaceRelease } from '../../../../server/marketplace-deploymen
 import { readWorkspaceTeams } from '../../../../server/team.ts';
 import PaidOffers from '../../../../features/commerce/PaidOffers.astro';
 import { productClient } from '../../../../server/product.ts';
+import { kindLabel, listingHref, releaseHref } from '../../../../features/public/catalog.ts';
 
 const listingId = Astro.params.listingId!;
 const releaseId = Astro.params.releaseId!;
@@ -25,8 +26,24 @@ const offers = directory?.data?.items.filter(offer => offer.releaseId === releas
 const owners = teams?.filter(team => team.role === 'owner') ?? [];
 
 ---
-<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedReleaseId={release.id}>
+<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
   <InboxReturn />
-  <ReleaseEntry {listing} {release} detail />
-  <PaidOffers {offers} {owners} />
+  <div class="listing-columns">
+    <div class="listing-primary">
+      <ReleaseEntry {listing} {release} detail releaseHeading />
+      <PaidOffers {offers} {owners} />
+    </div>
+    <aside class="listing-aside">
+      <section>
+        <h2>About this release</h2>
+        <p>{kindLabel[release.kind]}</p>
+        {listing.summary && <p>{listing.summary}</p>}
+        {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
+        <a href={listingHref(listing.id) + '/releases'}>View changelog</a>
+      </section>
+      {release.id !== listing.latestReleaseId && listing.latestReleaseId && <section>
+        <a href={releaseHref(listing.id, listing.latestReleaseId)}>View latest release</a>
+      </section>}
+    </aside>
+  </div>
 </ListingLayout>

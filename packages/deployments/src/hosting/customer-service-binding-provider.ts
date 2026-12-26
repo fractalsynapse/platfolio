@@ -3,7 +3,8 @@ import { sealServiceBindingCredential } from '../../../contracts/src/service-rel
 import { IdentityClientRequestSchema } from '../../../contracts/src/shared-identity-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import { customerSharedIdentity } from './customer-shared-identity.ts';
-import type { AppAccessGrantsWorker, AppAccessWorkerCommand, ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../../../contracts/src/customer-hosting-commands.ts';
+import type { AppAccessGrantsWorker, AppAccessWorkerCommand, AppRecoveryWorker, ProvisionedAppAccessGrantsWorker, ProvisionedAppAccessWorker,
+  ServiceBindingConsumerCommand, ServiceBindingSuccessorCommand } from '../../../contracts/src/customer-hosting-commands.ts';
 import type { privateRailwayExecution } from './private-railway-execution.ts';
 import type { customerMarketplaceConnection } from './customer-marketplace-connection.ts';
 import { customerServiceBindingConsumer } from './customer-service-binding-consumer.ts';
@@ -12,6 +13,7 @@ import { customerBindingTransport } from './customer-binding-transport.ts';
 import { customerIdentityProvider } from './customer-identity-provider.ts';
 import { publicHttpsRequest } from './public-https.ts';
 import { customerAppAccessAuthority } from './customer-app-access-authority.ts';
+import { customerAppRecovery } from './customer-app-recovery.ts';
 
 export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
   return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
@@ -50,7 +52,8 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
   const identity = customerSharedIdentity(bao.identity, fetch, hosting.configureIdentity, bao.openEnvelope);
   const consume = customerServiceBindingConsumer(team, marketplace, bao.identity, hosting.configureIdentity);
   const successor = customerServiceBindingSuccessor(team, bao.identity, hosting.configureIdentitySuccessor, customerBindingTransport(marketplace));
-  const appAccess = customerAppAccessAuthority(team, bao.identity, hosting.observeIdentity);
+  const appAccess = customerAppAccessAuthority(team, bao, hosting.observeIdentity);
+  const recovery = customerAppRecovery(bao, appAccess);
   return {
     async direct(input: unknown, reply: Reply) {
       const parsed = IdentityClientRequestSchema.safeParse(input);
@@ -74,12 +77,16 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
       const result = await setup(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
-    async appAccess(input: AppAccessWorkerCommand, reply: Reply) {
+    async appAccess(input: AppAccessWorkerCommand | ProvisionedAppAccessWorker, reply: Reply) {
       const result = await appAccess(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
-    async appAccessGrants({ intent, expectedHostingDeploymentId, ...input }: AppAccessGrantsWorker, reply: Reply) {
+    async appAccessGrants({ intent, expectedHostingDeploymentId, ...input }: AppAccessGrantsWorker | ProvisionedAppAccessGrantsWorker, reply: Reply) {
       const result = await appAccess(input, intent, expectedHostingDeploymentId);
+      reply(result.status, 'body' in result ? result.body : null);
+    },
+    async appRecovery(input: AppRecoveryWorker, reply: Reply) {
+      const result = await recovery(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
   };

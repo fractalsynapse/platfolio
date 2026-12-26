@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.2.0";
+var CONTRACT_VERSION = "60.3.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -23047,14 +23047,17 @@ var RailwayInfraProvider = class {
   async observeIdentityClient(input2) {
     return this.placeIdentity({ ...input2, verifyOnly: true });
   }
+  async observeProvisionedIdentityClient(input2, requiredInputs) {
+    return this.placeIdentity({ ...input2, verifyOnly: true }, void 0, requiredInputs);
+  }
   async configureIdentitySuccessor(input2) {
     if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
       throw new Error("Review the hosted deployment before placing a successor");
     }
     return this.placeIdentity(input2, "activate" in input2 && input2.activate ? "activate" : "prepare");
   }
-  async placeIdentity(input2, successor) {
-    const names = successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs;
+  async placeIdentity(input2, successor, requiredInputs) {
+    const names = requiredInputs ?? (successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs);
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
       throw new Error("Apply the pinned plan before changing identity configuration");

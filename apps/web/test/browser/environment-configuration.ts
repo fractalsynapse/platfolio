@@ -5,8 +5,11 @@ import { openEnvironmentSection } from './section-link.ts';
 export const starterWebProductionOrigin = 'https://platfolio-workspace-starter-web-oci-production.up.railway.app';
 
 export async function openAcquiredConfiguration(page: Page, info: TestInfo) {
-  await expect(page.getByText('Pinned release image')).toBeVisible();
-  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByRole('button', { name: 'Choose hosting' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'App and target', exact: true })).toBeVisible();
+  const configuration = new URL(page.url());
+  configuration.search = '';
+  await page.goto(configuration.href);
   await expect(page.getByRole('heading', { name: 'Configuration', exact: true })).toBeVisible();
   const variables = page.getByRole('region', { name: 'Variables' });
   await variables.getByRole('link', { name: 'Add variable', exact: true }).click();
@@ -20,7 +23,7 @@ export async function openAcquiredConfiguration(page: Page, info: TestInfo) {
   await page.reload();
   await expect(variables.getByText('Fixture Studio', { exact: true })).toBeVisible();
   await verifyConcurrentVariableEdit(page);
-  await page.getByRole('link', { name: 'Edit hosting settings' }).click();
+  await page.goto(configuration.href + '?hosting=edit');
 }
 
 async function verifyConcurrentVariableEdit(page: Page) {

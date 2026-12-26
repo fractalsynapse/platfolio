@@ -145,6 +145,7 @@ import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppHandover } from './app-handover.ts';
 import { bindServiceDrafts } from './service-drafts.ts';
+import { identityProviderReadiness } from './service-identity-provider.ts';
 import { bindSharedServiceBridge } from './shared-service-bridge.ts';
 import { bindServiceRelayBridge, startServiceRelayExpiry } from './service-relay-bridge.ts';
 import { bindAppDomains } from './app-domains.ts';
@@ -402,8 +403,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
         integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
+      const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
+      const localIdentityReady = worker && identityProviderReadiness(contract, context, worker);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
+        ...(localIdentityReady ? { localIdentityReady } : {}),
+        ...(appAccess ? { inviteFirstAdministrator: appAccess.inviteFirstAdministrator } : {}),
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
         async apply(target, plan, placements) {
           const response = await worker.call('hosting-apply', { target, plan,
@@ -677,7 +682,6 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
-      const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
         builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
@@ -732,7 +736,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
         deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
-        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations);
+        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations, localIdentityReady);
       const records = { planSharedServerFleetCertificateRenewal: installation.role === 'spoke' ? fleetCertificates?.tool : undefined, prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         setOpenAppDestination: appEnvironments?.openAppTool,
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
@@ -831,7 +835,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...supportEmbed.reads, ...supportAgent.reads, ...supportReviews.reads, ...(supportDrafts?.reads ?? []), contributors.read, ...commerce.reads, ...seller.reads, ...(sellerReviews?.reads ?? []), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...supportEmbed.reads, ...supportAgent.reads, ...supportReviews.reads, ...(supportDrafts?.reads ?? []), contributors.read, ...commerce.reads, ...seller.reads, ...(sellerReviews?.reads ?? []), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders,
+        ...(deployment ? [deployment.invitation] : []), ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),

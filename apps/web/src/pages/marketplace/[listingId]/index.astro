@@ -62,6 +62,10 @@ const steps = listing.kind === 'starter_template' ? [
         <h2 class="listing-readme-label">README</h2>
         <div class="listing-readme"><Markdown document={listing.presentation.readmeMarkdown} /></div>
       </section>}
+      {!!listing.requirements?.length && <section class="panel panel-body">
+        <h2>Before you deploy</h2>
+        <ul>{listing.requirements.map((requirement) => <li>{requirement}</li>)}</ul>
+      </section>}
     </div>
     <aside class="listing-aside">
       <section>

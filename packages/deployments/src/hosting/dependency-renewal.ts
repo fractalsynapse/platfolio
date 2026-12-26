@@ -4,6 +4,7 @@ import { physicalServiceName, type RailwayInfraProvider } from '@platfolio/contr
 import type { ReviewedRedeploy, ReviewedRedeployResult } from '../../../contracts/src/customer-hosting-commands.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 import type { dependencyProvisioning } from './dependency-provisioning.ts';
+import { renewalServices } from '../reviewed-redeploy.ts';
 
 const journal = z.strictObject({
   intent: z.string(),
@@ -59,7 +60,10 @@ export function dependencyRenewal(bao: Bao, provision: Provision) {
     // Reuse the same replacement credential while any provider deployment is pending.
     const prepared = await provision(target, plan, options.placements, { renewal: options.operationId });
     const companions = new Set([...prepared.prerequisites.values()].flatMap(services => [...services]));
-    const order = [...workloads.filter(pin => companions.has(pin.service)), ...workloads.filter(pin => !companions.has(pin.service))];
+    const affected = options.onlyPlacement ? renewalServices(options.placements) : new Set(workloads.map(({ service }) => service));
+    const selected = workloads.filter(({ service }) => affected.has(service));
+    if (!selected.length || selected.length !== affected.size) return 'stale';
+    const order = [...selected.filter(pin => companions.has(pin.service)), ...selected.filter(pin => !companions.has(pin.service))];
     const persist = async () => { await store.write(state, version++); };
     for (const { service, image, current } of order) {
       if (Object.hasOwn(state.deployments, service) && typeof state.deployments[service] === 'string') continue;

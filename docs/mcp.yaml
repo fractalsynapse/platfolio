@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.55
+version: 0.1.56
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -189,6 +189,9 @@ bindings:
     - replaceInvitation
     - inviteAppUser
     - planAppAccessChange
+    - getAppReviewRecipient
+    - getAppRecoveryDelegation
+    - setAppRecoveryDelegation
     - planCoverageRenewal
   teamPriorityCredits: Public proposal tools expose aggregate direct and feedback-derived credits and
     distinct supporting teams. Team balances, report allocations, refund reasons and billing evidence
@@ -1651,7 +1654,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: app-domains
   platfolio_list_service_bindings:
-    description: Read connected and requested service bindings for this environment
+    description: Read connected and requested service bindings and their reviewed contract versions for this environment
     audience: product
     operationId: listBindings
     installation: spoke
@@ -2798,6 +2801,8 @@ tools:
       Server app deploy, redeploy, and image rollback may include a fleet placement and exact image pins
       in the app review. For a file-based staging update on the same fleet, pass the current applied
       digest and use the saved private image pins. Show the browser review link for approval.
+      Send owners to Dependencies for an individual credential renewal review. Use the browser
+      deployment review for first-admin invitations and approval of pending workspace services.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke
@@ -2819,7 +2824,13 @@ tools:
         appId: { $ref: openapi.yaml#/components/schemas/Id }
         environment: { $ref: openapi.yaml#/components/schemas/Slug }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/LifecyclePlanInput }
+        input:
+          allOf:
+            - { $ref: openapi.yaml#/components/schemas/LifecyclePlanInput }
+            - not:
+                anyOf:
+                  - { required: [ firstAdministrator ] }
+                  - { required: [ approveWorkspaceRequests ] }
     argumentBindings:
       {
         teamId: path:teamId,

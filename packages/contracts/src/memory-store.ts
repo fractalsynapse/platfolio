@@ -260,6 +260,7 @@ export class MemoryStore implements Store {
     if (existing) return copy(existing);
     if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
     const record = queuedAppDeployment(intent);
+    if (intent.inviteFirstAdministrator) record.firstAdministrator = 'pending';
     if (deploymentConflicts(record, this.appDeployments.values())) return;
     this.appDeployments.set(id, record);
     this.recordTeamWork(deploymentTeamActivity(record));
@@ -316,7 +317,8 @@ export class MemoryStore implements Store {
 
   async pendingAppDeployments(teamId: string) {
     return [...this.appDeployments.values()].filter((entry) =>
-      entry.teamId === teamId && (entry.state === 'queued' || entry.state === 'applying'))
+      entry.teamId === teamId && (entry.state === 'queued' || entry.state === 'applying' ||
+        entry.state === 'succeeded' && entry.firstAdministrator === 'pending'))
       .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id)).slice(0, 20).map(copy);
   }
 
@@ -1027,7 +1029,7 @@ export class MemoryStore implements Store {
 
   async recordAppAccessExecution(...[id, actorId, approvalId, execution]: Parameters<WorkspaceReviews['recordAppAccessExecution']>) {
     const row = this.workspaceReviews.get(id);
-    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || !['app-access-revocation', 'app-access-enrollment'].includes(String((row.document as { kind?: string }).kind)) ||
+    if (!row || row.actorId !== actorId || row.approvalId !== approvalId || !['app-access-revocation', 'app-access-enrollment', 'app-access-recovery'].includes(String((row.document as { kind?: string }).kind)) ||
       this.members.get(`${row.teamId}\u0000${actorId}`)?.role !== 'owner') return;
     const parsed = AppAccessExecutionSchema.parse(execution);
     if (parsed.state === 'started' ? row.appAccessExecution || Date.parse(parsed.startedAt) >= Date.parse(row.expiresAt)

@@ -6,7 +6,7 @@ import { customerAppAccessAuthority } from '../../../packages/deployments/src/ho
 import { customerBindingScope } from '../../../packages/deployments/src/hosting/customer-binding-transport.ts';
 import { AppAccessGrantIntentSchema, AppAccessReadSchema, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature } from '../../../packages/contracts/src/app-access-authority.ts';
-import { AppAccessWorkerCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { AppAccessWorkerCommandSchema, ProvisionedAppAccessWorkerSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 
 test('read app access proves the pinned binding, authenticated app response and same running deployment', async () => {
   const binding = { issuer: 'https://identity.fixture.test/realms/shared-apps', clientId: 'test-client',
@@ -47,7 +47,7 @@ test('read app access proves the pinned binding, authenticated app response and 
   let prompts = ['login'];
   let response: 'valid' | 'tampered' | 'old' | 'unsupported' | 'drift' | 'unexpected-field' = 'valid';
   let priorSignature: string | undefined;
-  const read = customerAppAccessAuthority('team', vault, async (target, environment, callback) => {
+  const read = customerAppAccessAuthority('team', { identity: vault }, async (target, environment, callback) => {
     assert.deepEqual(target, command.target);
     assert.equal(environment, 'staging');
     assert.equal(callback, binding.callback);
@@ -121,4 +121,54 @@ test('read app access proves the pinned binding, authenticated app response and 
   assert.deepEqual(await read(command, enrollment, 'reviewed-pin-deployment'), { status: 200, body: {
     ...publicPolicy, hostingDeploymentId: 'reviewed-pin-deployment', issuerSupportsRegistration: true, clientId: binding.clientId, callback: binding.callback,
   } });
+});
+
+test('app access uses the provisioned app credential on the exact active OIDC consumer', async () => {
+  const binding = { issuer: 'https://identity.fixture.test/realms/shared-apps', clientId: 'public-pkce',
+    callback: 'https://web.fixture.test/auth/callback' };
+  const command = ProvisionedAppAccessWorkerSchema.parse({
+    controlPlaneIssuer: 'https://operators.fixture.test/realms/platfolio', callback: binding.callback,
+    environment: 'production', dependencyId: 'sign-in', requiredInputs: ['OIDC_ISSUER', 'APP_ACCESS_KEY'],
+    hostingDeploymentId: 'verified-deployment',
+    target: { id: 'app', name: 'sample-app', teamId: 'team', provider: 'railway', projectId: 'project', workspaceId: 'workspace',
+      image: 'registry.fixture.test/app@sha256:' + '3'.repeat(64), planHash: 'fixture-plan', service: 'site' },
+  });
+  const key = 'x'.repeat(43);
+  let active = command.hostingDeploymentId;
+  let requests = 0;
+  const policy = { mode: 'invite_only', roles: ['administrator'], enrollment: 'verified', administratorRole: 'administrator' };
+  const read = customerAppAccessAuthority('team', {
+    identity: { async read() { throw new Error('Unexpected legacy binding lookup'); } },
+    dependency(capability, address) {
+      assert.equal(capability, 'oidc@1');
+      assert.deepEqual(address, { appId: 'app', environment: 'production', id: 'sign-in' });
+      return {
+        async read() { return { version: 1, grant: { verified: true, access: { key, ...binding } } }; },
+        async write() { throw new Error('Unexpected credential write'); },
+        async authority() { throw new Error('Unexpected identity manager lookup'); },
+      };
+    },
+  }, async (target, environment, callback, requiredInputs) => {
+    assert.deepEqual(target, command.target);
+    assert.equal(environment, 'production');
+    assert.equal(callback, binding.callback);
+    assert.deepEqual(requiredInputs, command.requiredInputs);
+    return active;
+  }, async (url, options) => {
+    requests++;
+    assert.equal(url, 'https://web.fixture.test/api/platfolio/app-access');
+    const body = String(options?.body);
+    const proof = AppAccessReadSchema.parse(JSON.parse(body));
+    assert.ok(verifyAppAccessAuthoritySignature(key, binding, proof, 'request', body, new Headers(options?.headers).get(appAccessProofHeader)));
+    const result = JSON.stringify(policy);
+    return new Response(result, { headers: { 'content-type': 'application/json',
+      [appAccessProofHeader]: appAccessAuthoritySignature(key, binding, proof, 'response', result) } });
+  });
+  assert.deepEqual(await read(command), { status: 200, body: { state: 'observed', issuer: binding.issuer, policy } });
+  policy.administratorRole = 'unlisted-role';
+  assert.equal((await read(command)).status, 503);
+  assert.equal((await read({ ...command, callback: 'https://other.fixture.test/auth/callback' })).status, 409);
+  active = 'replacement-deployment';
+  assert.equal((await read(command)).status, 409);
+  assert.equal(requests, 2);
 });

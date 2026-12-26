@@ -35,15 +35,18 @@ const cursor = Astro.url.searchParams.get('cursor');
 const domains = enabled ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
   params: { path, query: { ...(cursor ? { cursor } : {}) } },
 }).catch(() => null) : null;
-const services = mapping?.data?.mappings.services.filter(({ exposure }) => exposure === 'https') ?? [];
 const addresses = domains?.data?.providerAddresses ?? [];
 const attached = domains?.data?.items ?? [];
 const liveAddresses = domains?.data?.activeAddresses ?? [];
+// Acquired recipes can expose a service without a workspace mapping override.
+const services = [...new Set([...addresses, ...attached, ...liveAddresses,
+  ...(mapping?.data?.mappings.services.filter(({ exposure }) => exposure === 'https') ?? []),
+].map(({ service }) => service))];
 const usingProviderOnly = !attached.length && liveAddresses.every(({ source }) => source === 'provider');
 const canAdd = enabled && owner && Boolean(domains?.data && appEnvironment.applied && services.length);
 let adding = canAdd && Astro.url.searchParams.has('add');
 let hostname = '';
-let service = services[0]?.service ?? '';
+let service = services[0] ?? '';
 let error: string | undefined;
 if (Astro.request.method === 'POST') {
   if (!owner || !enabled || Astro.locals.identity.state !== 'authenticated') return Astro.rewrite('/404');
@@ -93,7 +96,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
         <p class="muted">Enter a hostname in a DNS zone you manage.</p>
         <label for="domain-service">Service</label>
         <select id="domain-service" name="service" required>{services.map((choice) =>
-          <option value={choice.service} selected={service === choice.service}>{choice.service}</option>)}</select>
+          <option value={choice} selected={service === choice}>{choice}</option>)}</select>
         <p>Railway provides the records after the domain is attached.</p>
         <div class="workspace-actions">
           <button class="button primary" type="submit" name="action" value="attach">Review domain</button>

@@ -75,6 +75,14 @@ test('an EMPTY diff leaves the version exactly where the record says', () => {
   assert.equal(applyBump(CONTRACT_VERSION, 'none'), CONTRACT_VERSION);
 });
 
+test('reordering quoted members in a generic does not hide a real type change', () => {
+  const original = line('installation.d.ts', 'providerOrigins?: Record<"registry" | "api" | "site" | "identity", string> | undefined;');
+  const sorted = original.replace('"site" | "identity"', '"identity" | "site"');
+  assert.equal(bumpFor(classify(original, sorted)), 'none');
+  assert.equal(bumpFor(classify(original, sorted.replace(', string>', ', number>'))), 'major');
+  assert.equal(bumpFor(classify(original, sorted.replace(' | "site"', ''))), 'major');
+});
+
 /* ------------------------------------------------ the generated file reproduces from the baseline */
 
 test('the version file round-trips with the baseline, and drift is loud', () => {

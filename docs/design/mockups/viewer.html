@@ -10,15 +10,27 @@
 </head>
 <body>
   <header class="review" id="review">
-    <div class="review-title"><strong>Platfolio mockup viewer</strong><span id="reference-details" hidden></span></div>
-    <nav class="review-controls" aria-label="Review controls">
+    <div class="review-title">
+      <strong>Platfolio mockup viewer</strong>
+      <span id="reference-details" hidden></span>
+      <span id="reference-state" hidden></span>
+      <div class="review-actions">
+        <nav class="review-steps" id="review-steps" aria-label="Workflow navigation" hidden>
+          <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>
+          <button class="button" id="next-screen" type="button" aria-label="Next" disabled></button>
+        </nav>
+        <button class="button review-toggle" id="review-toggle" type="button"
+          aria-expanded="true" aria-controls="review-controls">Collapse</button>
+      </div>
+    </div>
+    <nav class="review-controls" id="review-controls" aria-label="Review controls">
       <a href="#public-home" class="button">Public home</a>
       <a href="#workspace-home" class="button">Workspace home</a>
       <label>Workflow<select id="journey" aria-label="Workflow"></select></label>
+      <label>Filter screens<input id="screen-filter" type="search" autocomplete="off"></label>
       <label>Screen<select id="screen" aria-label="Screen"></select></label>
       <label>Theme<select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
       <label>Viewport<select id="viewport" aria-label="Viewport"><option value="auto">Browser width</option><option value="desktop">Desktop · 1440 px</option><option value="compact">Compact · 360 px</option></select></label>
-      <label>Region<select id="region" aria-label="Region"><option value="">Full screen</option></select></label>
     </nav>
   </header>
   <div class="mockup-stage"><div id="product"></div></div>
