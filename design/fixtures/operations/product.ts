@@ -1,3 +1,4 @@
+import { approve, transition } from './lifecycle.ts';
 import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
 import { contract } from '../../viewer/catalog/index.ts';
 import { team, type World } from '../entities/world.ts';
@@ -18,6 +19,25 @@ const ok = (data: unknown, status = 200) => data == null ? missing : { data, sta
 const empty = { data: undefined, status: 204 };
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const change = w.change;
+  const plan = change?.plan;
+  const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
+  const job = change?.operation;
+  if (path.planId || path.operationId) {
+    if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
+    if (operation==='getPlan') return ok(plan);
+    if (operation==='getOperation') return ok(job,202);
+    if (owner.role!=='owner') return denied;
+    const conflict = problem(409,'The reviewed change is unavailable in this state.');
+    if (operation==='approvePlan' || operation==='applyPlan') {
+      if (plan.blockers.length || body.digest!==plan.digest) return conflict;
+      if (operation==='approvePlan') return ok(approve(change));
+      if (!change.approval || change.approval.id!==body.approvalId) return denied;
+      return ok(job ?? transition(change,'queued'),202);
+    }
+    if (operation==='cancelOperation') return job?.cancellable ? ok(transition(change,'cancelled'),202) : conflict;
+    if (operation==='retryOperation') return job?.retryable ? ok(transition(change,'verifying'),202) : conflict;
+  }
   const t = w.teams.find(v => v.id === path.teamId);
   if (path.teamId && !t) return missing;
   const members = w.members.get(t?.id ?? '') ?? [];
@@ -25,6 +45,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const invite = w.invitations.find(v => v.id === path.invitationId && (!t || v.teamId === t.id));
   const app = w.apps.find(v => v.id === path.appId && v.teamId === t?.id);
   if (path.appId && !app) return missing;
+  const environment = (name:string) => plan && plan.scope.appId===app?.id && plan.scope.environment===name ?
+    change!.environment : w.environments.find(v=>v.name===name);
   const matches = (name: string) => name.toLowerCase().includes((query.get('q') ?? '').toLowerCase());
   const page = (items: unknown[]) => {
     const offset = Number(query.get('cursor') || 0);
@@ -127,9 +149,14 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id));
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
-    case 'listEnvironments': return page(w.environments);
-    case 'getEnvironment': return ok(w.environments.find(v => v.name === path.environment));
-    case 'getDeployment': return ok({ id: path.deploymentId, state: 'succeeded', scope: {
+    case 'listEnvironments': return page(w.environments.map(v=>environment(v.name)));
+    case 'getEnvironment': return ok(environment(path.environment!));
+    case 'getDeployment':
+      if (job && job.id===path.deploymentId && job.scope.appId===app?.id && job.scope.environment===path.environment) {
+        return ok({id:job.id,scope:job.scope,state:job.state,evidence:job.evidence,operationId:job.id,
+          applied:change!.environment.applied,desired:plan!.proposed});
+      }
+      return ok({ id: path.deploymentId, state: 'succeeded', scope: {
       installationId: w.installation.id, teamId: t!.id, appId: app!.id, environment: path.environment }, evidence: [] });
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));

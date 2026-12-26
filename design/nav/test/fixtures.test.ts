@@ -1,3 +1,4 @@
+import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
@@ -63,4 +64,39 @@ test('members cannot edit a team and stale revisions do not overwrite settings',
     assert.equal(write.response.status,scenario==='member'?403:412,JSON.stringify(state.traces));
     assert.equal(state.directory[0]?.displayName,'Fractal Synapse');
   }
+});
+test('approval binds the plan, queued promotion can be cancelled, and read tools see that same operation', async()=>{
+  const {state,client}=fixture('promotion');
+  const {id:planId,digest}=state.change!.plan;
+  const path = {planId};
+  const approval = {params:{...params,path},body:{digest}};
+  const apply = (approvalId:string) => client.POST('/plans/{planId}/applications',{params:approval.params,body:{digest,approvalId}});
+  assert.equal((await apply('unknown')).response.status,403,JSON.stringify(state.traces));
+  const approved=await client.POST('/plans/{planId}/approvals',approval);
+  assert.ok(approved.data,JSON.stringify(state.traces));
+  const {data}=await apply(approved.data.id);
+  assert.equal(data?.state,'queued',JSON.stringify(state.traces));
+  const operationId=data!.id;
+  const cancelled=await client.POST('/operations/{operationId}/cancellation',{params:{...params,path:{operationId}}});
+  assert.equal(cancelled.data?.state,'cancelled',JSON.stringify(state.traces));
+  const read = await invokeTool(state,'platfolio_get_operation',{operationId});
+  assert.equal((await read.json()).result.state,'cancelled');
+  const review = await invokeTool(state,'platfolio_get_plan',{planId});
+  assert.equal((await review.json()).result.digest,digest);
+  assert.equal(state.change!.environment.applied?.releaseId,'field-notes-0.2.1');
+});
+test('blocked plans cannot be approved and a failed sign-in check resumes the same operation', async()=>{
+  const blocked=fixture('promotion-stale');
+  const {id:planId,digest}=blocked.state.change!.plan;
+  const denied=await blocked.client.POST('/plans/{planId}/approvals',{params:{...params,path:{planId}},body:{digest}});
+  assert.equal(denied.response.status,409,JSON.stringify(blocked.state.traces));
+  const {state,client}=fixture('resume-sign-in');
+  const operationId = state.change!.operation!.id;
+  const result=await client.POST('/operations/{operationId}/retries',{params:{...params,path:{operationId}}});
+  assert.equal(result.data?.state,'verifying',JSON.stringify(state.traces));
+  assert.equal(result.data?.id,operationId);
+  tick(state.change,operationId);
+  assert.equal(state.change!.environment.state,'healthy');
+  const read=await client.GET('/operations/{operationId}',{params:{path:{operationId}}});
+  assert.equal(read.data?.state,'succeeded',JSON.stringify(state.traces));
 });

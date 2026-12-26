@@ -6321,8 +6321,10 @@ screens:
   dashboard-changes-promote-field-notes-022-db83651d:
     page: review-plan
     title: Review exact-image production promotion
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion
+    url: /dashboard/changes/promote-field-notes-022
     references:
       compact-dark: dashboard/changes/promote-field-notes-022/compact-dark.webp
       compact-light: dashboard/changes/promote-field-notes-022/compact-light.webp
@@ -6331,8 +6333,10 @@ screens:
   dashboard-changes-promote-field-notes-022-pin-changed-81a11581:
     page: review-plan
     title: Production pin changed during review
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-stale
+    url: /dashboard/changes/promote-field-notes-022
     references:
       compact-dark: dashboard/changes/promote-field-notes-022/pin-changed/compact-dark.webp
       compact-light: dashboard/changes/promote-field-notes-022/pin-changed/compact-light.webp
@@ -6431,8 +6435,10 @@ screens:
   dashboard-changes-redeploy-studio-web-staging-83e1b0d9:
     page: review-plan
     title: Review a cold redeploy on the applied pin
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: cold-redeploy
+    url: /dashboard/changes/redeploy-studio-web-staging
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/compact-light.webp
@@ -6441,8 +6447,10 @@ screens:
   dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489:
     page: review-plan
     title: Cold redeploy blocked by missing retained digest
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: cold-redeploy-blocked
+    url: /dashboard/changes/redeploy-studio-web-staging
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-light.webp
@@ -6601,8 +6609,10 @@ screens:
   dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746:
     page: review-plan
     title: Resume blocked by an unreachable identity dependency
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: resume-blocked
+    url: /dashboard/changes/resume-workbench-staging
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-light.webp
@@ -6611,8 +6621,10 @@ screens:
   dashboard-changes-resume-workbench-staging-review-retained-e06e5590:
     page: review-plan
     title: Review resume with the existing volume and release
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: resume-workloads
+    url: /dashboard/changes/resume-workbench-staging
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/review-retained/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/review-retained/compact-light.webp
@@ -6761,8 +6773,10 @@ screens:
   dashboard-changes-stop-workbench-staging-e107c0e8:
     page: review-plan
     title: Review stopping with data retained
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: stop-workloads
+    url: /dashboard/changes/stop-workbench-staging
     references:
       compact-dark: dashboard/changes/stop-workbench-staging/compact-dark.webp
       compact-light: dashboard/changes/stop-workbench-staging/compact-light.webp
@@ -7572,8 +7586,10 @@ screens:
   dashboard-operations-promote-field-notes-022-cancelled-e6d978b7:
     page: operation
     title: Promotion cancelled before apply
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-cancelled
+    url: /dashboard/operations/promote-field-notes-022
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/cancelled/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/cancelled/compact-light.webp
@@ -7582,8 +7598,10 @@ screens:
   dashboard-operations-promote-field-notes-022-d183e239:
     page: operation
     title: Apply the approved image in production
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-applying
+    url: /dashboard/operations/promote-field-notes-022
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/compact-light.webp
@@ -7592,8 +7610,10 @@ screens:
   dashboard-operations-promote-field-notes-022-queued-f16cbd7c:
     page: operation
     title: Approval recorded and promotion queued
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-queued
+    url: /dashboard/operations/promote-field-notes-022
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/queued/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/queued/compact-light.webp
@@ -7602,8 +7622,10 @@ screens:
   dashboard-operations-promote-field-notes-022-uncertain-c23ab7db:
     page: operation
     title: Reconcile after a missing Railway response
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-uncertain
+    url: /dashboard/operations/promote-field-notes-022
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/uncertain/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/uncertain/compact-light.webp
@@ -7612,8 +7634,10 @@ screens:
   dashboard-operations-promote-field-notes-022-verifying-7c1e6c25:
     page: operation
     title: Verify the production image and health
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: promotion-verifying
+    url: /dashboard/operations/promote-field-notes-022
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/verifying/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/verifying/compact-light.webp
@@ -7802,8 +7826,10 @@ screens:
   dashboard-operations-redeploy-studio-web-staging-0f96e3ad:
     page: operation
     title: Read back the cold pull and verify health
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: cold-redeploy-verifying
+    url: /dashboard/operations/redeploy-studio-web-staging
     references:
       compact-dark: dashboard/operations/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/operations/redeploy-studio-web-staging/compact-light.webp
@@ -7942,8 +7968,10 @@ screens:
   dashboard-operations-resume-workbench-staging-96af84af:
     page: operation
     title: Resume the saved workloads and verify storage
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: resume-verifying
+    url: /dashboard/operations/resume-workbench-staging
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/compact-light.webp
@@ -7952,8 +7980,10 @@ screens:
   dashboard-operations-resume-workbench-staging-verified-d18d1fca:
     page: operation
     title: Resume verified on the same release and volume
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: resume-verified
+    url: /dashboard/operations/resume-workbench-staging
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/verified/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/verified/compact-light.webp
@@ -7962,8 +7992,10 @@ screens:
   dashboard-operations-resume-workbench-staging-verify-sign-in-5aa4fd3a:
     page: operation
     title: Workloads started, sign-in verification pending
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: resume-sign-in
+    url: /dashboard/operations/resume-workbench-staging
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/verify-sign-in/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/verify-sign-in/compact-light.webp

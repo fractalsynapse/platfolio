@@ -34,13 +34,16 @@ export default defineConfig({
       name: 'platfolio:fixture-transport',
       enforce: 'pre',
       configureServer(server) {
+        server.watcher.add([path('../fixtures/'),path('../viewer/'),path('../../packages/ui/src/'),web]);
         server.watcher.add(['index','sitemap','openapi','mcp'].map(name=>path('../'+name+'.yaml')));
       },
       handleHotUpdate({ file, server }) {
-        if (!['index','sitemap','openapi','mcp'].some(name=>file===path('../'+name+'.yaml'))) return;
-        server.moduleGraph.invalidateAll();
-        server.ws.send({type:'full-reload'});
-        return [];
+        // These server-only inputs are loaded by Astro middleware outside the page graph.
+        if (file.startsWith(path('../fixtures/')) || file.startsWith(path('src/server/')) ||
+            ['index','sitemap','openapi','mcp'].some(name=>file===path('../'+name+'.yaml'))) {
+          void server.restart();
+          return [];
+        }
       },
       resolveId(id, importer) {
         if (importer === resolve(web,'pages/dashboard/notifications.astro') && id === '../../server/oidc.ts') return path('src/server/session.ts');

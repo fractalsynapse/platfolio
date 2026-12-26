@@ -23,7 +23,14 @@ and workspace home links use the existing reviewed landings.
   identifies existing operations and the draft additions. The artifact changes no product
   operation, tool, routes, or runtime policy.
 
-## Region sources
+## Current preview
+
+Use `pnpm run design` and workflow 3.5. The Astro pages render directly from
+`design/nav/src/managed` and `design/fixtures/managed`. Use `pnpm run design:replay` for the
+interactive journey. The archive retains the image replay. The capture tool now uses the same
+design server, without copying the site or rewriting a product component.
+
+## Historical region sources
 
 `preview-server.ts` renders the same Astro workspace, navigation, theme, layout, and shared
 controls that Platfolio uses. The server runs on loopback in a disposable copy. Existing
@@ -45,9 +52,9 @@ It crops the header, workspace scope, navigation, page, and footer using their a
 bounds. Shared chrome is deduplicated across states. Existing reviewed artwork retains
 its original recipes. The viewer's catalog generator assembles the captured regions.
 
-## Replay
+## Historical replay
 
-Run from the Platfolio root with the repo's installed Chromium.
+The commands below document the original image pipeline. Rendering and migration overwrite the archive.
 
 ```sh
 pnpm exec tsx design/mockups/assets/managed-app-install/render.ts

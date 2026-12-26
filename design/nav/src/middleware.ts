@@ -1,3 +1,4 @@
+import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { defineMiddleware } from 'astro:middleware';
@@ -55,6 +56,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (path === '/dashboard/search.json') return search({ ...ctx, url });
     if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
       return feedback(new Request(url,ctx.request),w);
+    }
+    if (path.startsWith('/dashboard/operations/') && ctx.request.method==='GET' && ctx.request.headers.get('accept')==='application/json') {
+      tick(w.change,path.slice('/dashboard/operations/'.length));
     }
     const start = w.traces.length;
     const identity = Object.hasOwn(templates,path);

@@ -43,7 +43,14 @@ The identity examples use offline HTML from the pinned Keycloak theme. Regenerat
 Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
 Use **Trace** to inspect the HTTP and MCP logs for the current session. For a simulated tool call,
 POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
-The local adapter supports `platfolio_list_teams`, `platfolio_get_team` and `platfolio_list_spokes`.
+The local adapter supports `platfolio_list_teams`, `platfolio_get_team`, `platfolio_list_spokes`,
+`platfolio_get_plan` and `platfolio_get_operation`. Approval stays in the web form.
+
+For a queued change, try **Review exact-image production promotion**. The production page polls
+the local operation, advancing from queued to applying, verifying and succeeded. Cancel before
+apply or open the uncertain scenario to exercise reconciliation. An ordinary refresh preserves the record.
+Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These draft pages
+reuse the platform controls and local transitions. They do not deploy a service or send email.
 Some shared navigation destinations only have historical coverage. A fixture preview grants no live access.
 The [old Markdown index](history.md) preserves the historical renderer inputs. Keep reviewed originals,
 sliced references and composed scenes available until replacement journeys and captures have passed review.

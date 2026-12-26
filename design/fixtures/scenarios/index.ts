@@ -1,5 +1,7 @@
 // Context is stable through navigation. Only direct selection applies the initial control state.
+import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
+  ...lifecycle,
   managed: {world:'spoke'},
   identity: {world:'public'},
   delivered: {world:'public'},

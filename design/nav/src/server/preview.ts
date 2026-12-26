@@ -22,7 +22,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       }
     }, true);
     document.addEventListener('submit', e => {
-      if (e.target instanceof HTMLFormElement) e.target.action = local(e.target.action);
+      if (e.target instanceof HTMLFormElement) e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
     },true);
     document.addEventListener('DOMContentLoaded', () => {
       if (location.pathname+location.search !== base+start) return;
