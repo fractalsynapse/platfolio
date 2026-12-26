@@ -14,6 +14,7 @@ import ServiceDraftForm from '../../../../../../../../features/deployment/Servic
 import SharedServiceDiscovery from '../../../../../../../../features/deployment/SharedServiceDiscovery.astro';
 import SharedServiceRequest from '../../../../../../../../features/deployment/SharedServiceRequest.astro';
 import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import { matchesDependency } from '../../../../../../../../features/deployment/marketplace-setup.ts';
 import { readAppWithEnvironments } from '../../../../../../../../server/app.ts';
 import { productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -51,7 +52,9 @@ const setupPrefix = routes.apps + '/';
 const setupReturn = appSetupReturn?.startsWith(setupPrefix) &&
   /^[a-z0-9-]+\/environments\/(?:production|staging)\/configuration\?setup=services$/.test(appSetupReturn.slice(setupPrefix.length))
   ? appSetupReturn : undefined;
-const canSetUpIdentity = canReview && app.kind === 'shared_service';
+const workspaceIdentityOffer = app.kind === 'hosted_application' && items.some(service =>
+  service.audience === 'workspace' && matchesDependency(service, 'oidc@1'));
+const canSetUpIdentity = canReview && (app.kind === 'shared_service' || workspaceIdentityOffer);
 const setupIdentity = canSetUpIdentity && query.has('identity');
 const identity = Astro.locals.identity;
 const identityClient = setupIdentity && identity.state === 'authenticated' ? productClient(Astro.request, identity.access, 30_000) : undefined;
