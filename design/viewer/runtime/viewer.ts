@@ -122,7 +122,9 @@ function appearance() {
     open.href = src;
   }
 }
+let selectedHash = location.hash;
 function navigate() {
+  selectedHash = location.hash;
   let fragment = location.hash.slice(1) || 'public-home';
   let [kind, a, b, c] = fragment.split('/');
   let key = order.find(k=>workflows[k]!.anchor===a) ?? '';
@@ -170,6 +172,8 @@ function navigate() {
   frame.src = open.href = currentUrl;
 }
 frame.addEventListener('load', () => {
+  // A late iframe load must never replace a newer selection before hashchange runs.
+  if (selectedHash !== location.hash) return;
   const win = frame.contentWindow!;
   if (!base) {
     if (win.location.pathname==='/history/viewer.html') {
@@ -201,6 +205,7 @@ frame.addEventListener('load', () => {
   if (url !== currentUrl) {
     currentUrl = url;
     history.replaceState({ screen: active, url },'',hash(active,journey));
+    selectedHash = location.hash;
   }
 });
 workflow.onchange = () => { filter.value = ''; choices(); };

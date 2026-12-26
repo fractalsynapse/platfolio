@@ -1,3 +1,4 @@
+import { screens as managed } from '../../fixtures/managed/states.ts';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
@@ -61,7 +62,7 @@ function dependencies(file:string, seen = new Set<string>()) {
     for (const [,spec] of code.matchAll(/(?:from\s*|(?:@?import)\s*\(?\s*|url\()['"]([^'"]+)['"]/g)) {
       if (!spec?.startsWith('.') && !spec?.startsWith('@platfolio/ui/')) continue;
       const target = resolve(dirname(file),spec.replace('@platfolio/ui/',ui+'/').split('?')[0]!);
-      assert.ok(!target.startsWith(resolve(root,'design')+'/') || ['openapi','mcp','sitemap'].some(name=>target===resolve(root,'design',name+'.yaml')),'Production imports '+target);
+      assert.ok(file.startsWith(resolve(root,'design')+'/') || !target.startsWith(resolve(root,'design')+'/') || ['openapi','mcp','sitemap'].some(name=>target===resolve(root,'design',name+'.yaml')),'Production imports '+target);
       if (existsSync(target) && /\.(css|astro|[cm]?[jt]sx?)$/.test(target)) files.push(target);
       else if (target.startsWith(ui+'/')) seen.add(target);
     }
@@ -99,7 +100,11 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(!readDesign('fixtures/identity/'+template+'.html').includes('<script'),id);
     continue;
   }
-  const route = routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
+  if (s.scenario==='managed') {
+    assert.ok(managed.some(screen=>screen.id===id),id);
+    assert.equal(s.url,'/dashboard/mockup-managed-app/'+id);
+  }
+  const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
   for (const dep of dependencies(route.file)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }

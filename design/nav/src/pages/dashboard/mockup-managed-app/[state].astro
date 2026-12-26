@@ -1,18 +1,21 @@
 ---
-import Workspace from '../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
-import ScopeTabs from '../../../features/account/ScopeTabs.astro';
-import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
-import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
-import ProgressMilestones from '../../../features/deployment/ProgressMilestones.astro';
-import AppAccessSettings from '../../../features/deployment/AppAccessSettings.astro';
-import ConfigurationFixture from '../../../features/managed-app-review/ConfigurationFixture.astro';
-import PlatformFixture from '../../../features/managed-app-review/PlatformFixture.astro';
-import CatalogFixture from '../../../features/managed-app-review/CatalogFixture.astro';
-import { appName, deployTabs, email, id, otherUser, screens, team, teamSlug } from '../../../features/managed-app-review/states.ts';
+import Workspace from '../../../../../../apps/web/src/layouts/Workspace.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import ScopeTabs from '../../../../../../apps/web/src/features/account/ScopeTabs.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import EnvironmentNavigation from '../../../../../../apps/web/src/features/deployment/EnvironmentNavigation.astro';
+import ProgressMilestones from '../../../../../../apps/web/src/features/deployment/ProgressMilestones.astro';
+import AppAccessSettings from '../../../../../../apps/web/src/features/deployment/AppAccessSettings.astro';
+import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
+import PlatformFixture from '../../../managed/PlatformFixture.astro';
+import CatalogFixture from '../../../managed/CatalogFixture.astro';
+import { appName, deployTabs, email, id, otherUser, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { ProgressMilestone } from '../../../features/deployment/progress-milestones.ts';
+import type { ProgressMilestone } from '../../../../../../apps/web/src/features/deployment/progress-milestones.ts';
 
+import { current } from '../../../../../fixtures/runtime/session.ts';
+import { recipient } from '../../../../../fixtures/managed/draft.ts';
+const {managed} = current();
 const screen = screens.find(screen => screen.id === Astro.params.state);
 if (!screen) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + teamSlug;
@@ -23,6 +26,7 @@ const review = screen.id === id('review');
 const provider = screen.providerConfig || screen.id === id('provider-review');
 const configure = screen.configureTab;
 const starter = screen.starterConfig;
+const platform = screen.id.startsWith(id('provider-')) ? 'provider' : screen.id.startsWith(id('starter-')) ? 'starter' : 'app';
 const listing = provider ? 'treedx' : 'treeseed';
 const navigation = deployTabs.map(tab => ({ name: tab.title, href: reviewBase + id(tab.state) }));
 const currentTab = configure && deployTabs.find(tab => tab.key === configure);
@@ -49,12 +53,13 @@ const access = {
 } satisfies components['schemas']['AppAccess'];
 const grant = (address: string, role: string, status: 'active' | 'pending', delivery: 'sent' | 'unknown' = 'unknown') =>
   ({ id: address, address, role, status, delivery } as components['schemas']['AppAccessGrant']);
-const invitation = grant('sam@example.test', 'Member', 'pending', 'sent');
+const invitation = grant(managed.invitation?.address ?? 'sam@example.test', managed.invitation?.role ?? 'Member', 'pending', 'sent');
 const invitationProps = {
   form: { key: 'managed-app-fixture', address: invitation.address ?? '', role: invitation.role, error: undefined },
   showForm: invite, unavailable: false, invited: invited ? invitation : undefined,
-  reviewError: undefined,
-  page: { items: [grant(email, 'Administrator', 'active'), grant(otherUser, 'Member', 'active'), ...(invited ? [invitation] : [])] }
+  reviewError: undefined, recoveryError: undefined, recoveryEditing: false, path: access.scope,
+  recovery: { state:'ready' as const, issuer: access.issuer, revision:1, deploymentId:'review', workerPublicKey:'example' },
+  page: { items: [grant(email, 'Administrator', 'active'), grant(otherUser, 'Member', 'active'), ...(invited || managed.invitation ? [invitation] : [])].filter(item=>item.address!==managed.removed) }
 };
 const stageTone = (status: string): ProgressMilestone['tone'] =>
   status === 'Done' ? 'success' : status === 'Waiting' ? 'attention' : 'neutral';
@@ -93,7 +98,7 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
   {catalog && <CatalogFixture />}
   {(configure || screen.providerConfig || starter) &&
     <ConfigurationFixture tab={configure ?? 'target'} provider={screen.providerConfig ?? false}
-      starter={starter ?? false} state={screen.id} base={reviewBase} />}
+      starter={starter ?? false} state={screen.id} base={reviewBase} {platform} fields={managed.fields} />}
   {useAccess && <AppAccessSettings policy={access} scopeName={appName} address={reviewBase + id('access')}
     dependencies={reviewBase + id('dependencies')} invitations={invitationProps} />}
   {screen.sections.length > 0 && <div class:list={[screen.sections.length > 1 ? 'workspace-launch-layout' : 'workspace-full']}>
@@ -102,7 +107,8 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
       {section.children.map(block => {
         switch (block.kind) {
           case 'facts': return <WorkspaceFacts stacked>{block.rows.map(([label, value, field]) =>
-            <div><dt>{label}</dt><dd data-mockup-value={field} data-mockup-label={field ? label : undefined}>{value}</dd></div>)}</WorkspaceFacts>;
+            <div><dt>{label}</dt><dd data-mockup-value={field} data-mockup-label={field ? label : undefined}>{field ? managed.fields[platform+field]?.label ?? value :
+              label==='Recipient' ? recipient(managed,screen.id===id('reset-review')) : value}</dd></div>)}</WorkspaceFacts>;
           case 'field': return <div class="workspace-form" style="margin-block: .75rem"><label>{block.label}<input type={block.type} value={block.value} /></label></div>;
           case 'prose': return <p>{block.text}</p>;
           case 'progress': return <ProgressMilestones label={block.label} markers steps={block.stages.map(([title, description, status]) =>

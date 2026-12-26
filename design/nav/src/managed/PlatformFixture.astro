@@ -1,13 +1,13 @@
 ---
-import Public from '../../layouts/Public.astro';
-import ListingLayout from '../public/ListingLayout.astro';
-import Markdown from './Markdown.astro';
-import { labelFor, releaseTime, type Listing } from '../public/catalog.ts';
-import hostedCover from '../../../../../design/mockups/assets/marketplace-hosted.webp?url';
-import sharedCover from '../../../../../design/mockups/assets/marketplace-identity.webp?url';
-import '../public/catalog.css';
-import { id, platforms, type Screen } from './states.ts';
-import { date, platformDetails, publisher, releaseRecord } from './platform-data.ts';
+import Public from '../../../../apps/web/src/layouts/Public.astro';
+import ListingLayout from '../../../../apps/web/src/features/public/ListingLayout.astro';
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import { labelFor, releaseTime, type Listing } from '../../../../apps/web/src/features/public/catalog.ts';
+import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
+import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
+import '@platfolio/ui/styles/catalog.css';
+import { id, platforms, type Screen } from '../../../fixtures/managed/states.ts';
+import { date, platformDetails, publisher, releaseRecord } from '../../../fixtures/managed/platform-data.ts';
 
 interface Props { product: NonNullable<Screen['productPage']> }
 const { product: { platform, page } } = Astro.props;
@@ -24,7 +24,7 @@ const link = (value: string) => '/dashboard/mockup-managed-app/' + value;
 const listing: Listing = { id: platform, slug: platform, ...product, status: 'published', publisher,
   publishedAt: date, latestReleaseId: product.version, presentation: { readmeMarkdown: data.readme,
     bannerUrl: platform === 'treeseed' ? hostedCover : sharedCover, topics: [...data.topics], technologies: [...data.technologies] },
-  support: { href: data.repository + '/issues', label: 'Project support' } };
+  support: { rel: 'support', href: data.repository + '/issues', label: 'Project support' } };
 const overviewPage = page === 'overview';
 const exact = page !== 'changelog';
 const verification = page === 'verification';

@@ -1,11 +1,11 @@
 ---
-import CatalogCard from '../public/CatalogCard.astro';
-import MarketplaceTabs from '../integrations/MarketplaceTabs.astro';
-import { catalogQuery, catalogTabs, labelFor, type Listing } from '../public/catalog.ts';
-import hostedCover from '../../../../../design/mockups/assets/marketplace-hosted.webp?url';
-import sharedCover from '../../../../../design/mockups/assets/marketplace-identity.webp?url';
-import '../public/catalog.css';
-import { id } from './states.ts';
+import CatalogCard from '../../../../apps/web/src/features/public/CatalogCard.astro';
+import MarketplaceTabs from '../../../../apps/web/src/features/integrations/MarketplaceTabs.astro';
+import { catalogQuery, catalogTabs, labelFor, type Listing } from '../../../../apps/web/src/features/public/catalog.ts';
+import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
+import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
+import '@platfolio/ui/styles/catalog.css';
+import { id } from '../../../fixtures/managed/states.ts';
 
 const base = '/dashboard/mockup-managed-app/' + id('catalog');
 const publisher = { displayName: 'Fractal Synapse', handle: 'fractalsynapse', public: true };

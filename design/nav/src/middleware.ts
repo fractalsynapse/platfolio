@@ -5,6 +5,8 @@ import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
 import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
 import { catalog } from '../../viewer/catalog/index.ts';
 import { context, reset, session } from '../../fixtures/runtime/session.ts';
+import { controls } from './managed/controls.ts';
+import { route, edit } from '../../fixtures/managed/draft.ts';
 import { bridge } from './server/preview.ts';
 import { feedback } from './server/feedback.ts';
 
@@ -37,6 +39,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/sign-out') return ctx.redirect('/viewer#public-home');
   if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
   if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
+  if (path.startsWith(route) && ctx.request.method==='POST') {
+    const target = edit(run.managed,await ctx.request.formData());
+    if (!target) return new Response('This draft action is unavailable. Go back to continue.',{status:422});
+    return ctx.redirect(base+route+target,303);
+  }
   const url = new URL(origin);
   url.pathname = path;
   url.search = query;
@@ -71,7 +78,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
-    return new Response(html.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
+    return new Response(html.replace('<head>', () => '<head>' + (path.startsWith(route) ? controls(base) : '') + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });
 });

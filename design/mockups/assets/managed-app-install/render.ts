@@ -50,7 +50,6 @@ try {
     const compact = variant.startsWith('compact');
     const width = compact ? 360 : 1440;
     const page = await browser.newPage({ viewport: { width, height: compact ? 850 : 900 }, deviceScaleFactor: 1 });
-    await page.context().addCookies([{ name: 'platfolio-session', value: server.sessionKey, url: server.origin }]);
     await page.addInitScript(theme => { localStorage.setItem('platfolio.theme', theme); }, variant.endsWith('dark') ? 'dark' : 'light');
     const errors: string[] = [];
     page.on('pageerror', error => { errors.push(error.message); });

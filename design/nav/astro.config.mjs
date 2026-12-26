@@ -33,6 +33,9 @@ export default defineConfig({
     plugins: [{
       name: 'platfolio:fixture-transport',
       enforce: 'pre',
+      configureServer(server) {
+        server.watcher.add(['index','sitemap','openapi','mcp'].map(name=>path('../'+name+'.yaml')));
+      },
       handleHotUpdate({ file, server }) {
         if (!['index','sitemap','openapi','mcp'].some(name=>file===path('../'+name+'.yaml'))) return;
         server.moduleGraph.invalidateAll();

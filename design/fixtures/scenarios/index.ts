@@ -1,5 +1,6 @@
 // Context is stable through navigation. Only direct selection applies the initial control state.
 export const scenarios = {
+  managed: {world:'spoke'},
   identity: {world:'public'},
   delivered: {world:'public'},
   public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},

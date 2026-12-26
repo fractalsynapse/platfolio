@@ -1,13 +1,14 @@
 ---
-import CatalogCover from '../public/CatalogCover.astro';
-import { app, email, housing, id, release, signIn, storage, type DeployTab } from './states.ts';
-import hostedCover from '../../../../../design/mockups/assets/marketplace-hosted.webp?url';
-import sharedCover from '../../../../../design/mockups/assets/marketplace-identity.webp?url';
-import starterCover from '../../../../../design/mockups/assets/marketplace-starter.webp?url';
-import '../public/catalog.css';
+import CatalogCover from '../../../../apps/web/src/features/public/CatalogCover.astro';
+import { app, email, housing, id, release, signIn, storage, type DeployTab } from '../../../fixtures/managed/states.ts';
+import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
+import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
+import starterCover from '@platfolio/ui/assets/marketplace-starter.webp?url';
+import '@platfolio/ui/styles/catalog.css';
 
-interface Props { tab: DeployTab; state: string; base: string; provider?: boolean; starter?: boolean }
-const { tab, state, base, provider = false, starter = false } = Astro.props;
+import type { Draft } from '../../../fixtures/managed/draft.ts';
+interface Props { platform:string; fields:Draft['fields']; tab: DeployTab; state: string; base: string; provider?: boolean; starter?: boolean }
+const { tab, state, base, platform, fields, provider = false, starter = false } = Astro.props;
 const blockedHosting = state === id('hosting-blocked');
 const blockedIdentity = state === id('identity-blocked');
 const missingStorage = state === id('storage-missing');
@@ -17,13 +18,13 @@ const selectedRelease = provider ? 'TreeDX 0.3.0' : starter ? 'Starter Web 0.1.0
 const kind = provider ? 'shared_service' : starter ? 'starter_template' : 'hosted_application';
 const cover = provider ? sharedCover : starter ? starterCover : hostedCover;
 ---
-<div class="workspace-launch-layout deployment-layout">
+<div class="workspace-launch-layout deployment-layout" data-platform={platform}>
   <div class="deployment-main">
     {tab === 'target' && <section class="panel panel-body deployment-fields">
       <h2>App and target</h2>
       <div class="workspace-form">
         <label>App name
-          <input name="app-name" value={provider ? 'TreeDX' : starter ? 'Studio Web' : app} maxlength="64" required data-mockup-field="app-name" />
+          <input name="app-name" value={fields[platform+'app-name']?.value ?? (provider ? 'TreeDX' : starter ? 'Studio Web' : app)} maxlength="64" required data-mockup-field="app-name" />
         </label>
         {treeSeed ? <label>Deploy to
           <select name="environment" required data-mockup-field="environment">
@@ -69,7 +70,7 @@ const cover = provider ? sharedCover : starter ? starterCover : hostedCover;
             ? 'Verify the workspace’s client registration grant to connect this app.'
             : 'Platfolio registers the app with the selected Keycloak service. People sign in with their existing team accounts.'}</p>
           {treeSeed && <label>First administrator
-            <input name="administrator" type="email" value={email} maxlength="120" data-mockup-field="administrator" />
+            <input name="administrator" type="email" value={fields[platform+'administrator']?.value ?? email} maxlength="120" data-mockup-field="administrator" />
             <small>Optional. Invite this person through the selected identity service after TreeSeed is verified.</small>
           </label>}
         </fieldset>}
@@ -103,6 +104,13 @@ const cover = provider ? sharedCover : starter ? starterCover : hostedCover;
   </aside>
 </div>
 
+<script is:inline define:vars={{values:Object.fromEntries(Object.entries(fields).filter(([key])=>key.startsWith(platform)).map(([key,item])=>[key.slice(platform.length),item.value]))}}>
+  for (const field of document.querySelectorAll('select[data-mockup-field]')) {
+    if (!field.value || !values[field.name]) continue;
+    const choice = [...field.options].find(option=>!option.disabled && option.value===values[field.name]);
+    if (choice) field.value=choice.value;
+  }
+</script>
 <style>
   .deployment-layout { margin-block: 1rem; }
   .deployment-main { display: grid; gap: 1rem; }

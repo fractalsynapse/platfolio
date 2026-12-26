@@ -15405,7 +15405,9 @@ screens:
     page: team-marketplace
     title: Product Engineering · Marketplace
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-catalog
     actions:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
@@ -15424,7 +15426,9 @@ screens:
     page: marketplace-listing
     title: TreeSeed · Overview
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treeseed-listing
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -15449,7 +15453,9 @@ screens:
     page: marketplace-releases
     title: TreeSeed · Releases
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treeseed-releases
     actions:
       - label: Deploy 0.1.0
         destination: managed-app-install
@@ -15480,7 +15486,9 @@ screens:
     page: marketplace-release
     title: TreeSeed · Release 0.1.0
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treeseed-release
     actions:
       - label: Deploy
         destination: managed-app-install
@@ -15511,7 +15519,9 @@ screens:
     page: marketplace-release
     title: TreeSeed · Release 0.0.9
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treeseed-previous-release
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -15540,7 +15550,9 @@ screens:
     page: marketplace-release
     title: TreeSeed · Release verification
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treeseed-release-verification
     actions:
       - label: Deploy
         destination: managed-app-install
@@ -15573,7 +15585,9 @@ screens:
     page: marketplace-listing
     title: TreeDX · Overview
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treedx-listing
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -15598,7 +15612,9 @@ screens:
     page: marketplace-releases
     title: TreeDX · Releases
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treedx-releases
     actions:
       - label: Deploy 0.3.0
         destination: managed-app-provider-configure
@@ -15629,7 +15645,9 @@ screens:
     page: marketplace-release
     title: TreeDX · Release 0.3.0
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treedx-release
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
@@ -15660,7 +15678,9 @@ screens:
     page: marketplace-release
     title: TreeDX · Release 0.2.0
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treedx-previous-release
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -15689,7 +15709,9 @@ screens:
     page: marketplace-release
     title: TreeDX · Release verification
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-treedx-release-verification
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
@@ -15722,7 +15744,9 @@ screens:
     page: app-new
     title: Starter Web 0.1.0 · Configure starter deployment
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-starter-configure
     actions:
       - label: Review starter deployment
         destination: managed-app-starter-review
@@ -15735,7 +15759,9 @@ screens:
     page: review-plan
     title: Starter Web 0.1.0 · Review starter deployment
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-starter-review
     actions:
       - label: Edit starter configuration
         destination: managed-app-starter-configure
@@ -15750,7 +15776,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · App and target
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-install
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15773,7 +15801,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Workspace services
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-configure-services
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15798,7 +15828,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Workspace services · Storage approval required
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-storage-choice
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15823,7 +15855,9 @@ screens:
     page: app-new
     title: Product Engineering · Waiting for service approval
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-storage-wait
     actions:
       - label: Choose another service
         destination: managed-app-configure-services
@@ -15838,7 +15872,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Storage service missing
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-storage-missing
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15863,7 +15899,9 @@ screens:
     page: app-new
     title: TreeDX 0.3.0 · Acquired release · Configure shared-service deployment
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-provider-configure
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15884,7 +15922,9 @@ screens:
     page: review-plan
     title: TreeDX 0.3.0 · Review shared-service deployment
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-provider-review
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15905,7 +15945,9 @@ screens:
     page: operation
     title: TreeDX · Production · Shared service ready
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-provider-ready
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-configure-services
@@ -15920,7 +15962,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Railway grant rejected
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-hosting-blocked
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15945,7 +15989,9 @@ screens:
     page: connection
     title: Railway · Internal Platfolio · Repair Railway connection
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-hosting-repair
     actions:
       - label: Check replacement grant
         destination: managed-app-hosting-restored
@@ -15960,7 +16006,9 @@ screens:
     page: connection
     title: Railway · Internal Platfolio · Railway connection verified
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-hosting-restored
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-install
@@ -15973,7 +16021,9 @@ screens:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Team sign-in setup required
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-identity-blocked
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -15998,7 +16048,9 @@ screens:
     page: dependencies
     title: Team Keycloak · Production · Shared Identity setup
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-identity-setup
     actions:
       - label: Provision application realm
         destination: managed-app-configure-services
@@ -16013,7 +16065,9 @@ screens:
     page: review-plan
     title: TreeSeed 0.1.0 · Acquired release · Review deployment
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-review
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -16038,7 +16092,9 @@ screens:
     page: operation
     title: Research Library · Production · Deploying Research Library
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-progress
     actions:
       - label: Check deployment status
         destination: managed-app-ready
@@ -16051,7 +16107,9 @@ screens:
     page: operation
     title: Research Library · Production · Deployment complete
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-ready
     actions:
       - label: Manage app access
         destination: managed-app-access
@@ -16066,7 +16124,9 @@ screens:
     page: configuration
     title: Research Library · Production · Configuration · App access
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-access
     actions:
       - label: Invite app user
         destination: managed-app-invite
@@ -16085,7 +16145,9 @@ screens:
     page: configuration
     title: Research Library · Production · Configuration · Invite an app user
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-invite
     actions:
       - label: Send invitation
         destination: managed-app-invited
@@ -16104,7 +16166,9 @@ screens:
     page: configuration
     title: Research Library · Production · Configuration · Invitation sent
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-invited
     actions:
       - label: Send reset link
         destination: managed-app-reset-review
@@ -16121,7 +16185,9 @@ screens:
     page: configuration
     title: Research Library · Production · Configuration · Review password-reset link
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-reset-review
     actions:
       - label: Send reset link
         destination: managed-app-reset-sent
@@ -16136,7 +16202,9 @@ screens:
     page: configuration
     title: Research Library · Production · Configuration · Password-reset request accepted
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-reset-sent
     actions:
       - label: Send reset link
         destination: managed-app-reset-review
@@ -16153,7 +16221,9 @@ screens:
     page: review-plan
     title: Research Library · Production · Review removal of app access
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-remove-review
     actions:
       - label: Remove app access
         destination: managed-app-removed
@@ -16168,7 +16238,9 @@ screens:
     page: operation
     title: Research Library · Production · App access removed
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-removed
     actions:
       - label: Back to app access
         destination: managed-app-access
@@ -16181,7 +16253,9 @@ screens:
     page: dependencies
     title: Research Library · Production · Dependencies
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-dependencies
     actions:
       - label: Review credential rotation
         destination: managed-app-rotation-review
@@ -16196,7 +16270,9 @@ screens:
     page: review-plan
     title: Research Library · Production · Review credential rotation
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-rotation-review
     actions:
       - label: Approve rotation
         destination: managed-app-rotation-verified
@@ -16211,7 +16287,9 @@ screens:
     page: operation
     title: Research Library · Production · Credential rotation needs attention
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-rotation-retry
     actions:
       - label: Retry verification
         destination: managed-app-rotation-verified
@@ -16226,7 +16304,9 @@ screens:
     page: operation
     title: Research Library · Production · Credential rotation verified
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-rotation-verified
     actions:
       - label: Back to Dependencies
         destination: managed-app-dependencies
