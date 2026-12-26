@@ -14,12 +14,18 @@ export const nonVaultWorkspaceServices = [...serviceNames, 'database', 'registry
 export const volumeNames = ['database', 'vault', 'registry', 'worker'] as const;
 type Job = Model['ServerRunnerJob'];
 type Installer = Model['ServerSpokeInstaller'];
-export type Bundle = { format: 1; release: string; profileDigest: string; pin: Model['Pin'];
+export type Bundle = { format: 1; release: string; profileDigest: string; pin: Model['Pin']; marketplaceArtifactOrigin?: string;
   images: Record<'api' | 'site' | 'identity' | 'database' | 'openbao' | 'registry', string> };
 type Secrets = { owner: string; database: string; worker: string; vault: string; session: string; setup: string; verifier: string; salt: string; fleetSigningKey: string };
 
 const imagePattern = /^(?:[a-z0-9.-]+(?::[0-9]+)?\/)?[a-z0-9_.\/-]+@sha256:[0-9a-f]{64}$/;
 const imageKeys = ['api', 'site', 'identity', 'database', 'openbao', 'registry'] as const;
+
+export function validWorkspaceArtifactOrigin(origin: unknown): boolean {
+  if (origin === undefined) return true;
+  const url = typeof origin === 'string' ? URL.parse(origin) : null;
+  return url?.protocol === 'https:' && url.origin === origin;
+}
 
 export async function fetchSpokeBundle(installer: Installer, config: ServerConfig, contract: SpecDocument): Promise<Bundle> {
   const target = new URL(installer.artifact);
@@ -56,6 +62,7 @@ export async function fetchSpokeBundle(installer: Installer, config: ServerConfi
   }
   const bundle = JSON.parse(payload.toString('utf8')) as Bundle;
   if (bundle.format !== 1 || bundle.release !== installer.packageReleaseId || bundle.profileDigest !== installer.profileDigest ||
+      !validWorkspaceArtifactOrigin(bundle.marketplaceArtifactOrigin) ||
       !validateAgainst(contract, { $ref: '#/components/schemas/Pin' }, bundle.pin).ok || bundle.pin.digest !== installer.pin.digest ||
       bundle.pin.recipeDigest !== installer.pin.recipeDigest || bundle.pin.releaseId !== installer.pin.releaseId ||
       bundle.pin.sourceCommit !== installer.pin.sourceCommit ||
@@ -175,6 +182,8 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
   const ownerSetupEnv = { PLATFOLIO_SERVER_OWNER_SETUP: JSON.stringify(ownerSetup) };
   const selection = { PLATFOLIO_DEPLOY_PROFILE: 'spoke', PLATFOLIO_INSTALLATION_ID: job.spokeId,
     PLATFOLIO_INTEGRATION_MARKETPLACE: 'on', ...(bundle.pin.sourceTag ? { PLATFOLIO_RELEASE_TAG: bundle.pin.sourceTag } : {}) };
+  const releasePublishing = bundle.marketplaceArtifactOrigin
+    ? { PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN: bundle.marketplaceArtifactOrigin } : {};
   const privateWorker = 'worker.railway.internal';
   const privateVault = 'vault.railway.internal';
   const privateRegistry = 'registry-storage.railway.internal';
@@ -204,7 +213,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
           ...(admin ? { PLATFOLIO_IDENTITY_ADMIN_VERIFIER: admin.verifier, PLATFOLIO_IDENTITY_ADMIN_SALT: admin.salt } : {}) } },
       worker: { image: images.api, restart: 'unless-stopped', user: '0', ports: ['127.0.0.1::8081'], volumes: ['worker:/launch-state'],
         networks: { default: { aliases: [privateWorker] } }, command: ['sh', '/app/apps/installation-worker/start.sh'],
-        environment: { ...selection, HOST: '::', PORT: '8080', PLATFOLIO_LAUNCH_STATE_DIR: '/launch-state',
+        environment: { ...selection, ...releasePublishing, HOST: '::', PORT: '8080', PLATFOLIO_LAUNCH_STATE_DIR: '/launch-state',
           PLATFOLIO_LAUNCH_TEAM: 'team-' + secrets.owner, PLATFOLIO_LAUNCH_WORKER_KEY: secrets.worker,
           PLATFOLIO_OPENBAO_WORKER_SECRET: secrets.vault, PLATFOLIO_OPENBAO_URL: 'http://' + privateVault + ':8200',
           PLATFOLIO_RAILWAY_OAUTH_CALLBACK: origins.api + '/api/v1/railway/callback',
@@ -215,7 +224,7 @@ export function serverCompose(bundle: Bundle, job: Job, settings: ServerConfig, 
       api: { image: images.api, restart: 'unless-stopped', ports: ['127.0.0.1::8080'], healthcheck: health('/readyz', 8080),
         ...(admin ? { volumes: ['./' + workspaceBootstrapDirectory + ':' + workspaceBootstrapMount + ':ro'] } : {}),
         depends_on: { database: { condition: 'service_healthy' } },
-        environment: { ...selection, ...ownerSetupEnv, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
+        environment: { ...selection, ...ownerSetupEnv, ...releasePublishing, HOST: '0.0.0.0', PLATFOLIO_SITE_ORIGIN: origins.site, PLATFOLIO_API_ORIGIN: origins.api,
           PLATFOLIO_ALLOWED_ORIGINS: origins.site, PLATFOLIO_DB_URL: db, PLATFOLIO_DB_SCHEMA: 'platfolio', PLATFOLIO_DB_MIGRATE: 'true',
           PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_IDENTITY_JWKS_URI: 'http://identity:8080/realms/platfolio/protocol/openid-connect/certs',
           PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: secrets.fleetSigningKey,

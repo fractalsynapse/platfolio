@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Carry the configured hub artifact registry into signed Server workspace installs so Fleet publishers can retain verified release images.
+
 - Keep the signed Fleet staging predecessor mounted so gateway reports and work polling continue during the pinned app update rollout.
 
 - Use the designated sandbox buyer’s verified test clock for monthly maintenance coverage.

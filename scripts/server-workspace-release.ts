@@ -6,10 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boundedBody } from '../packages/integration-marketplace/src/response-body.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Bundle } from '../integrations/server/src/runner/compose.ts';
+import { validWorkspaceArtifactOrigin, type Bundle } from '../integrations/server/src/runner/compose.ts';
 import { stagingWorkspaceApi, stagingWorkspaceRef, verifyWorkspaceAttestation, type WorkspaceAttestation } from '../integrations/server/src/runner/workspace-provenance.ts';
 import { runnerDigest, runnerNativeTrust, runnerPublicKey, type RunnerSchemas } from '../integrations/server/src/fleet/server-runner-wire.ts';
 import type { renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
+import { customerInstallationNames } from '../packages/contracts/src/customer-installation-services.ts';
+import { templateResourceId } from '../packages/contracts/src/railway-template-service.ts';
 import { digestOnlySpokePin } from '../packages/workspaces/src/spoke-pin.ts';
 import { spokePackage } from '../packages/workspaces/src/spoke-package.ts';
 
@@ -35,12 +37,21 @@ export function serverWorkspaceRelease(railway: RailwayInstaller, profileDigest:
     if (!image?.repository || !digestPattern.test(image.digest)) throw new Error('The Railway installer is missing the pinned ' + role + ' image.');
     images[name] = image.repository + '@' + image.digest;
   }
-  return { format: 1, release: release.id, profileDigest, pin, images };
+  const { api, worker } = customerInstallationNames('staging');
+  const artifactOrigin = (name: string) =>
+    railway.serializedConfig.services[templateResourceId(name)]?.variables?.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN?.defaultValue;
+  const marketplaceArtifactOrigin = artifactOrigin(api);
+  if (marketplaceArtifactOrigin !== artifactOrigin(worker) || !validWorkspaceArtifactOrigin(marketplaceArtifactOrigin)) {
+    throw new Error('Use the same exact HTTPS artifact registry origin for the workspace API and worker.');
+  }
+  return { format: 1, release: release.id, profileDigest, pin, images,
+    ...(marketplaceArtifactOrigin ? { marketplaceArtifactOrigin } : {}) };
 }
 
 export function signServerWorkspacePayload(payload: Buffer, pem: string) {
   const bundle = JSON.parse(payload.toString('utf8')) as Bundle;
   if (bundle.format !== 1 || bundle.pin.releaseId !== bundle.release || !digestPattern.test(bundle.profileDigest) ||
+      !validWorkspaceArtifactOrigin(bundle.marketplaceArtifactOrigin) ||
       Object.keys(bundle.images).length !== Object.keys(imageRoles).length) {
     throw new Error('Use the reviewed, digest-pinned Server workspace manifest.');
   }
