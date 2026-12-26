@@ -228,6 +228,7 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
  * regenerated. Each one is a claim about custody, so each says why.
  */
 const HUMAN: Record<string, Partial<Entry>> = {
+  SHARED_SERVICE_PROVISIONER_TOKEN: { kind: 'secret', secret: true, required: false, environments: ['staging', 'production'], deployedTo: 'railway:variable', note: 'Generated in the spoke Vault and supplied only to the approved provider service.' },
   PLATFOLIO_DEPLOY_ENABLED: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', default: 'false', enum: ['true', 'false'], note: 'Explicitly enables deployments for the selected GitHub environment.' },
   PLATFOLIO_DEPLOY_PROFILE: { secret: false, environments: 'all', deployedTo: 'ci:env', default: 'spoke', enum: ['spoke', 'hub'], note: 'Selects provisioning and the running gateway profile. CI defaults to spoke and passes the same value to Railway. Local Compose defaults to hub for development.' },
   PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Records the bound GitHub environment in the installation journal.' },

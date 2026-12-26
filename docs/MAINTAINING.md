@@ -1366,3 +1366,26 @@ The focused routing test also checks a signed three-runner rollout and
 rollback with a local HTTPS workload fixture. The single-guest native test
 checks an actual package upgrade and downgrade. Use the full rehearsal to
 verify the production control-plane wiring and real network election together.
+
+### Provider-issued shared-service credentials
+
+A provider opts in by declaring the unset runtime input `SHARED_SERVICE_PROVISIONER_TOKEN`
+on its single public Compose service. Platfolio generates one scoped 32-byte bearer value
+in the spoke Vault and supplies it to that service. Adapters can keep using their existing
+managed resources and output definitions.
+
+A consumer's shared dependency declares `credentialOutputs` by name, with each value
+classified as `value` or `secret`, and maps them to unset runtime inputs. The existing
+`origin` output comes from the verified provider deployment. An owner approves the running
+workspace service through Dependencies. The spoke sends a bearer-authenticated HTTPS POST
+to `/.well-known/shared-service-credentials` on that approved origin. The JSON fields are
+`version` (1), `bindingId` (64 lowercase hex characters), `capability`, `contractVersion`,
+and `outputs` (the requested names and classifications). The binding ID is stable for
+the same provider service and consumer environment. The provider verifies its own capability
+and output contract, reuses the resource on replay, and issues only permissions that it owns.
+
+The response contains `version`, `bindingId`, `expiresAt` (UTC ISO 8601), and `outputs` (an
+exact dictionary of the declared names and nonempty strings). The worker verifies the response,
+retains it in Vault, and supplies only the approved mappings. Reapplying a currently approved
+binding uses the Vault receipt until the credential is close to expiry. Provider-side access
+can be revoked where the grant was issued.

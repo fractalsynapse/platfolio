@@ -8364,11 +8364,15 @@ export interface components {
          * @enum {string}
          */
         AppDependencyMode: "managed" | "shared" | "bundled";
-        /** @description A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs must be unique within their scope. Capability output names are resolved by a registered adapter. Release metadata contains names and requirements only. */
+        /** @description A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs must be unique within their scope. Capability output names are resolved by a registered adapter. Release metadata contains names and requirements only. A shared dependency may also declare provider-issued outputs. */
         AppDependency: {
             id: components["schemas"]["AppDependencyId"];
             capability: string;
             modes: components["schemas"]["AppDependencyMode"][];
+            /** @description Outputs issued by an approved running service in the same workspace, including at least one secret. */
+            credentialOutputs?: {
+                [key: string]: "value" | "secret";
+            };
             /** @description A companion service in the exact release image map with its own reviewed storage and runtime settings. */
             bundledService?: components["schemas"]["ComposeServiceName"];
             /** @description For an OIDC dependency, exact rooted redirect paths on the reviewed consumer HTTPS origin. */
@@ -8378,7 +8382,7 @@ export interface components {
                 input: string;
                 output: components["schemas"]["AppDependencyId"];
             }[];
-        } & unknown;
+        } & (unknown & unknown);
         AppDependencySelection: {
             id: components["schemas"]["AppDependencyId"];
             mode: components["schemas"]["AppDependencyMode"];

@@ -70,10 +70,18 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   const installed = await grant();
   assert.ok(installed);
   const retain = () => approvedDependencyRequest(store, consumer, outgoing.id, 'storage@1', installed);
+  deployment = { ...deployment, providerIssuesCredentials: true, providerService: 'tree' };
+  const credentialApproval = () => approvedDependencyRequest(store, consumer, outgoing.id, 'storage@1', undefined, true);
+  assert.deepEqual((await credentialApproval())?.local?.credentialProvider,
+    { appId: provider.appId, environment: provider.environment, service: 'tree' });
   assert.deepEqual(installed.local, {
     publicationId: 'publication', deploymentId: 'deployment', origin: 'https://fixture.up.railway.app',
   });
   assert.equal(await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'), undefined);
+  const providerDeployment = deployment;
+  deployment = { ...providerDeployment, id: 'replacement-deployment' };
+  assert.equal(await credentialApproval(), undefined);
+  deployment = providerDeployment;
   const original = service;
   service = { ...original, input: { ...original.input, capability: 'identity' } };
   assert.deepEqual((await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'))?.local?.identityProvider,

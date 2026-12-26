@@ -129,80 +129,6 @@ var MintingRailwayCredentials = class {
   }
 };
 
-// packages/contracts/src/railway-template-service.ts
-function templateReference(service, variable2) {
-  return "${{" + service + "." + variable2 + "}}";
-}
-
-// packages/contracts/src/workload-evidence.ts
-function verifiedWorkload(expected, inventory) {
-  const matches = inventory.filter(({ name }) => name === expected.name);
-  const [actual] = matches;
-  if (matches.length !== 1 || !actual?.ready || expected.image !== void 0 && actual.image !== expected.image || expected.id !== void 0 && actual.id !== expected.id || expected.digest !== void 0 && (actual.deployedDigest ?? actual.image?.split("@").at(-1)) !== expected.digest) return;
-  return actual;
-}
-async function reconcileWorkloads(expected, operation) {
-  await operation.apply?.();
-  for (let attempt = 0; attempt < (operation.retry?.attempts ?? 1); attempt++) {
-    if (attempt) await operation.retry?.wait();
-    const observation = await operation.read();
-    if (expected.projectId !== void 0 && expected.projectId !== observation.projectId) {
-      throw new Error("The provider returned a different project");
-    }
-    if (!expected.workloads.every((workload2) => verifiedWorkload(workload2, observation.workloads))) continue;
-    const result = await operation.verify(observation.state);
-    if (result !== void 0) return result;
-  }
-}
-
-// packages/contracts/src/railway-hostname.ts
-import { createHash } from "node:crypto";
-function namedRailwayHostnames(team, app, environment2, services, primary) {
-  const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  if (![team, app, environment2, ...services].every((part) => slug.test(part))) return;
-  if (!services.length) return {};
-  const prefix = `platfolio-${team}-`;
-  const suffixes = services.map((service) => [service, (service === primary ? "" : "-" + service) + "-" + environment2]);
-  const maximum = 63 - prefix.length - Math.max(...suffixes.map(([, suffix]) => suffix.length));
-  if (maximum < 9) return;
-  const digest = createHash("sha256").update(app).digest("hex").slice(0, 6);
-  const name = app.length <= maximum ? app : app.slice(0, maximum - 7).replace(/-+$/, "") + "-" + digest;
-  return Object.fromEntries(suffixes.map(([service, suffix]) => [service, prefix + name + suffix + ".up.railway.app"]));
-}
-
-// packages/contracts/src/railway-provider.ts
-import { createHash as createHash2 } from "node:crypto";
-import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
-
-// packages/contracts/src/railway-template.ts
-var railwayPostgresTemplate = "postgresql";
-async function readRailwayTemplate({ transport, credential }, code) {
-  const data = await transport.graphql({
-    operation: "template",
-    credential,
-    query: "query ($code: String!) { template(code: $code) { id serializedConfig } }",
-    variables: { code }
-  });
-  return data.template;
-}
-async function readPrivateRailwayDatabase(access, code, name) {
-  const { id: id6, serializedConfig } = await readRailwayTemplate(access, code);
-  const templates = Object.entries(serializedConfig?.services ?? {});
-  if (!id6 || !serializedConfig || templates.length !== 1) return;
-  const [key, { networking: _networking, ...settings2 }] = templates[0];
-  const service = { ...settings2, name };
-  return { id: id6, service, config: { ...serializedConfig, services: { [key]: service } } };
-}
-async function deployRailwayTemplate({ transport, credential }, input2) {
-  const data = await transport.graphql({
-    operation: "templateDeployV2",
-    credential,
-    query: "mutation ($input: TemplateDeployV2Input!) { templateDeployV2(input: $input) { operationId workflowId } }",
-    variables: { input: input2 }
-  });
-  return data.templateDeployV2;
-}
-
 // node_modules/.pnpm/zod@4.6.7/node_modules/zod/v4/classic/external.js
 var external_exports = {};
 __export(external_exports, {
@@ -19920,8 +19846,133 @@ function date4(params) {
   return _coercedDate(ZodDate, params);
 }
 
+// packages/contracts/src/deployment-dependency.ts
+var outputName = external_exports.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+var dependencyVariable = external_exports.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
+var capabilityName = external_exports.string().max(80).regex(/^[a-z][a-z0-9-]*@[1-9][0-9]*$/);
+var dependencyMode = external_exports.enum(["managed", "shared", "bundled"]);
+var modes = external_exports.array(dependencyMode).min(1).max(3).refine((values) => new Set(values).size === values.length);
+var dependencyInput = external_exports.strictObject({ service: outputName, input: dependencyVariable, output: outputName });
+var deploymentDependencyCapability = external_exports.strictObject({
+  capability: capabilityName,
+  modes,
+  outputs: external_exports.record(outputName, external_exports.enum(["value", "secret"])).refine((outputs) => Object.keys(outputs).length > 0 && Object.keys(outputs).length <= 100)
+});
+var sharedCredentialOutputs = external_exports.record(outputName.refine((name) => name !== "origin"), external_exports.enum(["value", "secret"])).refine((outputs) => Object.keys(outputs).length <= 16 && Object.values(outputs).includes("secret"));
+var sharedCredentialProvisionerInput = "SHARED_SERVICE_PROVISIONER_TOKEN";
+var appDependency = external_exports.strictObject({
+  id: outputName,
+  capability: capabilityName,
+  modes,
+  bundledService: outputName.optional(),
+  credentialOutputs: sharedCredentialOutputs.optional(),
+  callbackPaths: external_exports.array(external_exports.string().max(200).regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/)).min(1).max(8).refine((values) => new Set(values).size === values.length).optional(),
+  inputs: external_exports.array(dependencyInput).min(1).max(100)
+}).refine((value) => value.modes.includes("bundled") === Boolean(value.bundledService)).refine(({ credentialOutputs, callbackPaths, inputs, modes: modes2 }) => !credentialOutputs || modes2.length === 1 && modes2[0] === "shared" && !callbackPaths && inputs.every(({ output: output2 }) => output2 === "origin" || Object.hasOwn(credentialOutputs, output2)) && Object.keys(credentialOutputs).every((output2) => inputs.some((input2) => input2.output === output2))).transform(({ bundledService, callbackPaths, credentialOutputs, ...value }) => ({
+  ...value,
+  ...bundledService === void 0 ? {} : { bundledService },
+  ...callbackPaths === void 0 ? {} : { callbackPaths },
+  ...credentialOutputs === void 0 ? {} : { credentialOutputs }
+}));
+var dependencySelections = external_exports.array(external_exports.strictObject({
+  id: outputName,
+  mode: dependencyMode,
+  serviceRequestId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional()
+}).refine((value) => value.mode === "shared" === Boolean(value.serviceRequestId))).max(32).refine((values) => new Set(values.map((value) => value.id)).size === values.length);
+var appDependencies = external_exports.array(appDependency).max(32).superRefine((values, context) => {
+  const ids = /* @__PURE__ */ new Set();
+  const inputs = /* @__PURE__ */ new Set();
+  const companions = /* @__PURE__ */ new Set();
+  for (const value of values) {
+    if (ids.has(value.id) || value.bundledService && companions.has(value.bundledService)) {
+      context.addIssue({ code: "custom", message: "Each dependency and bundled service must be unique." });
+    }
+    ids.add(value.id);
+    if (value.bundledService) companions.add(value.bundledService);
+    for (const mapping of value.inputs) {
+      const key = JSON.stringify([mapping.service, mapping.input]);
+      if (inputs.has(key)) context.addIssue({ code: "custom", message: "Each dependency input must have one owner." });
+      inputs.add(key);
+    }
+  }
+});
+
+// packages/contracts/src/railway-template-service.ts
+function templateReference(service, variable2) {
+  return "${{" + service + "." + variable2 + "}}";
+}
+
+// packages/contracts/src/workload-evidence.ts
+function verifiedWorkload(expected, inventory) {
+  const matches = inventory.filter(({ name }) => name === expected.name);
+  const [actual] = matches;
+  if (matches.length !== 1 || !actual?.ready || expected.image !== void 0 && actual.image !== expected.image || expected.id !== void 0 && actual.id !== expected.id || expected.digest !== void 0 && (actual.deployedDigest ?? actual.image?.split("@").at(-1)) !== expected.digest) return;
+  return actual;
+}
+async function reconcileWorkloads(expected, operation) {
+  await operation.apply?.();
+  for (let attempt = 0; attempt < (operation.retry?.attempts ?? 1); attempt++) {
+    if (attempt) await operation.retry?.wait();
+    const observation = await operation.read();
+    if (expected.projectId !== void 0 && expected.projectId !== observation.projectId) {
+      throw new Error("The provider returned a different project");
+    }
+    if (!expected.workloads.every((workload2) => verifiedWorkload(workload2, observation.workloads))) continue;
+    const result = await operation.verify(observation.state);
+    if (result !== void 0) return result;
+  }
+}
+
+// packages/contracts/src/railway-hostname.ts
+import { createHash } from "node:crypto";
+function namedRailwayHostnames(team, app, environment2, services, primary) {
+  const slug = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  if (![team, app, environment2, ...services].every((part) => slug.test(part))) return;
+  if (!services.length) return {};
+  const prefix = `platfolio-${team}-`;
+  const suffixes = services.map((service) => [service, (service === primary ? "" : "-" + service) + "-" + environment2]);
+  const maximum = 63 - prefix.length - Math.max(...suffixes.map(([, suffix]) => suffix.length));
+  if (maximum < 9) return;
+  const digest = createHash("sha256").update(app).digest("hex").slice(0, 6);
+  const name = app.length <= maximum ? app : app.slice(0, maximum - 7).replace(/-+$/, "") + "-" + digest;
+  return Object.fromEntries(suffixes.map(([service, suffix]) => [service, prefix + name + suffix + ".up.railway.app"]));
+}
+
+// packages/contracts/src/railway-provider.ts
+import { createHash as createHash2 } from "node:crypto";
+import { isDeepStrictEqual as isDeepStrictEqual2 } from "node:util";
+
+// packages/contracts/src/railway-template.ts
+var railwayPostgresTemplate = "postgresql";
+async function readRailwayTemplate({ transport, credential }, code) {
+  const data = await transport.graphql({
+    operation: "template",
+    credential,
+    query: "query ($code: String!) { template(code: $code) { id serializedConfig } }",
+    variables: { code }
+  });
+  return data.template;
+}
+async function readPrivateRailwayDatabase(access, code, name) {
+  const { id: id6, serializedConfig } = await readRailwayTemplate(access, code);
+  const templates = Object.entries(serializedConfig?.services ?? {});
+  if (!id6 || !serializedConfig || templates.length !== 1) return;
+  const [key, { networking: _networking, ...settings2 }] = templates[0];
+  const service = { ...settings2, name };
+  return { id: id6, service, config: { ...serializedConfig, services: { [key]: service } } };
+}
+async function deployRailwayTemplate({ transport, credential }, input2) {
+  const data = await transport.graphql({
+    operation: "templateDeployV2",
+    credential,
+    query: "mutation ($input: TemplateDeployV2Input!) { templateDeployV2(input: $input) { operationId workflowId } }",
+    variables: { input: input2 }
+  });
+  return data.templateDeployV2;
+}
+
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.5.0";
+var CONTRACT_VERSION = "60.6.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -22549,6 +22600,15 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
+  switchCredentialProviderImages(instanceId, previous, candidate, bindingVariables, provisioner, readOnly) {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, {
+      reviewedUpdate: true,
+      provisioner,
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain2) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain2));
     if (!host) return true;
@@ -22772,7 +22832,7 @@ var RailwayInfraProvider = class {
     await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
     return this.readDeploymentState(instanceId);
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false, provisioner } = {}) {
     const environmentName = previous.environment;
     const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : (staging || recovery || reviewedUpdate) && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
     const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate && environmentName === "production" ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
@@ -22815,7 +22875,7 @@ var RailwayInfraProvider = class {
     for (const job of jobs) {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
-      if (job.required.some((name) => !configured.includes(name))) {
+      if (job.required.some((name) => !configured.includes(name) && !(job.name === provisioner?.service && name === sharedCredentialProvisionerInput && readOnly !== "verify"))) {
         throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
       }
     }
@@ -22864,6 +22924,17 @@ var RailwayInfraProvider = class {
         continue;
       }
       const placement = { environmentId: environment2.id, serviceId: job.id };
+      if (job.name === provisioner?.service) {
+        try {
+          const token = await provisioner.credential();
+          if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error("Missing provisioner credential.");
+          await this.upsertVariable(project.id, environment2.id, job.id, sharedCredentialProvisionerInput, token, credential, true);
+          const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
+          if (!configured.includes(sharedCredentialProvisionerInput)) throw new Error("Missing provisioner credential.");
+        } catch {
+          throw new ReleaseSwitchBlocked("production-configuration");
+        }
+      }
       let observed = job.observed;
       if (job.observed.image !== job.image) {
         if (recovery) await verifyStoppedWriter(job, job.observed.image);
@@ -26716,65 +26787,18 @@ var InfraService = class extends Service {
 
 // packages/kernel/src/deployment-dependencies.ts
 import { createHash as createHash3 } from "node:crypto";
-
-// packages/contracts/src/deployment-dependency.ts
-var outputName = external_exports.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
-var dependencyVariable = external_exports.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
-var capabilityName = external_exports.string().max(80).regex(/^[a-z][a-z0-9-]*@[1-9][0-9]*$/);
-var dependencyMode = external_exports.enum(["managed", "shared", "bundled"]);
-var modes = external_exports.array(dependencyMode).min(1).max(3).refine((values) => new Set(values).size === values.length);
-var dependencyInput = external_exports.strictObject({ service: outputName, input: dependencyVariable, output: outputName });
-var deploymentDependencyCapability = external_exports.strictObject({
-  capability: capabilityName,
-  modes,
-  outputs: external_exports.record(outputName, external_exports.enum(["value", "secret"])).refine((outputs) => Object.keys(outputs).length > 0 && Object.keys(outputs).length <= 100)
-});
-var appDependency = external_exports.strictObject({
-  id: outputName,
-  capability: capabilityName,
-  modes,
-  bundledService: outputName.optional(),
-  callbackPaths: external_exports.array(external_exports.string().max(200).regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/)).min(1).max(8).refine((values) => new Set(values).size === values.length).optional(),
-  inputs: external_exports.array(dependencyInput).min(1).max(100)
-}).refine((value) => value.modes.includes("bundled") === Boolean(value.bundledService)).transform(({ bundledService, callbackPaths, ...value }) => ({
-  ...value,
-  ...bundledService === void 0 ? {} : { bundledService },
-  ...callbackPaths === void 0 ? {} : { callbackPaths }
-}));
-var dependencySelections = external_exports.array(external_exports.strictObject({
-  id: outputName,
-  mode: dependencyMode,
-  serviceRequestId: external_exports.string().regex(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/).optional()
-}).refine((value) => value.mode === "shared" === Boolean(value.serviceRequestId))).max(32).refine((values) => new Set(values.map((value) => value.id)).size === values.length);
-var appDependencies = external_exports.array(appDependency).max(32).superRefine((values, context) => {
-  const ids = /* @__PURE__ */ new Set();
-  const inputs = /* @__PURE__ */ new Set();
-  const companions = /* @__PURE__ */ new Set();
-  for (const value of values) {
-    if (ids.has(value.id) || value.bundledService && companions.has(value.bundledService)) {
-      context.addIssue({ code: "custom", message: "Each dependency and bundled service must be unique." });
-    }
-    ids.add(value.id);
-    if (value.bundledService) companions.add(value.bundledService);
-    for (const mapping of value.inputs) {
-      const key = JSON.stringify([mapping.service, mapping.input]);
-      if (inputs.has(key)) context.addIssue({ code: "custom", message: "Each dependency input must have one owner." });
-      inputs.add(key);
-    }
-  }
-});
-
-// packages/kernel/src/deployment-dependencies.ts
 var variable = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 var workspaceEndpointOutputs = { origin: "value" };
 var workspaceEndpointDigest = "sha256:" + createHash3("sha256").update("platfolio/workspace-endpoint@1").digest("hex");
-function workspaceEndpoint(capability) {
+var sharedCredentialDigest = "sha256:" + createHash3("sha256").update("platfolio/shared-service-credentials@1").digest("hex");
+function workspaceEndpoint(capability, credentials) {
   return {
     capability,
     modes: ["shared"],
     providers: ["railway"],
-    outputs: workspaceEndpointOutputs,
+    outputs: { ...workspaceEndpointOutputs, ...credentials },
     async prepare({ dependency: { placement } }) {
+      if (credentials) throw new Error("Use the installation worker to request shared-service credentials.");
       if (placement.mode !== "shared" || !placement.local) {
         throw new Error("Use an approved running service from this workspace.");
       }
@@ -26820,15 +26844,21 @@ var DeploymentDependencyService = class extends Service {
       this.capabilities.set(capability.capability, capability);
     }
   }
-  adapter(capabilityId, provider, mode) {
+  adapter(capabilityId, provider, mode, credentials) {
+    if (credentials) {
+      if (!this.capabilities.has(capabilityId) && provider === "railway" && mode === "shared") {
+        return { adapter: workspaceEndpoint(capabilityId, credentials), digest: sharedCredentialDigest };
+      }
+      return;
+    }
     const selected = this.adapters.get(capabilityId);
     if (provider && selected?.adapter.providers.includes(provider) && selected.adapter.modes.includes(mode)) return selected;
     if (!this.capabilities.has(capabilityId) && provider === "railway" && mode === "shared") {
       return { adapter: workspaceEndpoint(capabilityId), digest: workspaceEndpointDigest };
     }
   }
-  inputs(capabilityId, mode, mappings, declared) {
-    const capability = this.capabilities.get(capabilityId) ?? (mode === "shared" ? workspaceEndpoint(capabilityId) : void 0);
+  inputs(capabilityId, mode, mappings, declared, credentials) {
+    const capability = this.capabilities.get(capabilityId) ?? (mode === "shared" ? workspaceEndpoint(capabilityId, credentials) : void 0);
     if (!capability?.modes.includes(mode)) {
       throw new Error("Unavailable deployment dependency " + capabilityId + " in mode " + mode);
     }

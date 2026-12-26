@@ -12,6 +12,7 @@ import { configurationInputs, safeConfigurationValue, withDiscoveredInputs } fro
 import { connectBundledPostgres } from './bundled-postgres.ts';
 import { maintainerHosting } from './maintainer-hosting.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
 import { applyDeploymentDependencies, type DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacementDraft } from '../../contracts/src/deployment-dependency-placement.ts';
@@ -83,6 +84,23 @@ export function sameDeploymentRecipe(current: Placement | undefined, candidate: 
   return sameImageReleaseRecipe(volumes ? { ...current, volumes } : current, candidate);
 }
 
+export function credentialProviderUpgrade(current: Placement | undefined, candidate: Placement | undefined): string | undefined {
+  if (!current || !candidate || current.services.some(service =>
+    service.secrets.some(secret => secret.name === sharedCredentialProvisionerInput) ||
+    service.env.some(input => input.name === sharedCredentialProvisionerInput) ||
+    service.references?.some(input => input.variable === sharedCredentialProvisionerInput))) return;
+  const declaring = candidate.services.filter(service =>
+    service.secrets.some(secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held'));
+  if (declaring.length !== 1) return;
+  const [service] = declaring;
+  const publicServices = new Set(candidate.domains.map(domain => domain.service));
+  if (!service || publicServices.size !== 1 || !publicServices.has(service.name) ||
+      current.services.find(existing => existing.name === service.name)?.digest === service.digest) return;
+  const comparable = { ...candidate, services: candidate.services.map(entry => entry === service
+    ? { ...entry, secrets: entry.secrets.filter(secret => secret.name !== sharedCredentialProvisionerInput) } : entry) };
+  if (sameDeploymentRecipe(current, comparable)) return service.name;
+}
+
 export function matchesApprovedPlan(current: InfraPlan | undefined, approved: InfraPlan) {
   // The compiler stamps its own provider version. The saved plan keeps the stamp it was reviewed with.
   return Boolean(current && isDeepStrictEqual({ ...current, contract: approved.contract }, approved));
@@ -127,6 +145,13 @@ function providerPlan(manifest: Manifest, app: AppDraft, draft: AppEnvironmentDr
     const plan = buildPlan(manifest, { instanceId: app.id, teamId: app.teamId, ...(provider ? { provider } : {}),
       ...(sharedIdentityService ? { sharedIdentityService } : {}),
       environment: draft.name, domains: 'generated-public', existingVolumes, ...(inventory ? { inventory } : {}) });
+    const targets = plan.environments.flatMap(placement => placement.services.filter(service =>
+      service.secrets.some(secret => secret.name === sharedCredentialProvisionerInput)).map(service => ({ placement, service })));
+    if (targets.some(({ placement, service }) => plan.provider !== 'railway' ||
+        !placement.domains.length || placement.domains.some(domain => domain.service !== service.name) ||
+        !service.secrets.some(secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held'))) {
+      return { issues: [issue('Declare the provisioner credential only on the verified public service.', 'services', 'unsupported_capability')] };
+    }
     const problems = planIssues(plan);
     return problems.length ? { issues: problems.slice(0, 100).map(({ path }) =>
       issue('Check this provider resource before deployment.', path.join('.'), 'unsupported_capability')) } : {
