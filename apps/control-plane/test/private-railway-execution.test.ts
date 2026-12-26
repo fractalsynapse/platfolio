@@ -570,7 +570,9 @@ test('a reviewed image update preserves Railway storage and service inputs and r
   const [api] = environment.services;
   assert.ok(api);
   api.secrets = [];
-  const initial = await execution.bindInstance!(target).applyPlan(plan);
+  const instance = execution.bindInstance?.(target);
+  assert.ok(instance);
+  const initial = await instance.applyPlan(plan);
   assert.equal(initial.verified, true, JSON.stringify(initial.failures));
   const snapshot = await execution.observeSettled(target);
   const serviceName = physicalServiceName(api.name, 'production');
