@@ -1,3 +1,4 @@
+import { chromium } from "@playwright/test";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import sharp from "sharp";
@@ -80,4 +81,13 @@ export async function writeReport(path, title, message, sections, failures) {
     <label><input id="actual-size" type="checkbox"> Show images at actual size</label>${issues}${sections.join("")}</html>`);
   console.log(message + " Report at " + path);
   if (failures.length) throw new Error(failures.join("\n"));
+}
+
+export async function launchVisualBrowser() {
+  try {
+    return await chromium.launch();
+  } catch (error) {
+    if (!(error instanceof Error) || !error.message.includes("Executable doesn't exist at")) throw error;
+    return chromium.launch({ channel: "chrome" });
+  }
 }

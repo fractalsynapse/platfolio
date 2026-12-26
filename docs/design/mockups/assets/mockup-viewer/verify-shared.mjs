@@ -3,10 +3,9 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { chromium } from "@playwright/test";
 import sharp from "sharp";
 import { readRecipes } from "./region-sources.mjs";
-import { comparisonImages, pixelDiff, pixels, writeReport } from "./visual.mjs";
+import { launchVisualBrowser, comparisonImages, pixelDiff, pixels, writeReport } from "./visual.mjs";
 
 const entry = new URL("../../viewer.html", import.meta.url);
 const root = fileURLToPath(new URL(".", entry));
@@ -79,7 +78,7 @@ function example(kind) {
   return { path, uses: [first, second], control };
 }
 
-const browser = await chromium.launch();
+const browser = await launchVisualBrowser();
 const sections = [];
 const failures = [];
 try {

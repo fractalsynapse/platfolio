@@ -4,8 +4,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
-import { chromium } from "@playwright/test";
-import { comparisonImages, pixelDiff, pixels, writeReport } from "./visual.mjs";
+import { launchVisualBrowser, comparisonImages, pixelDiff, pixels, writeReport } from "./visual.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fingerprintPath = resolve(here, "reviewed-visual-diffs.json");
@@ -40,7 +39,7 @@ const selected = samples.map(asset => {
   assert.ok(match, "Unindexed visual sample " + asset);
   return match;
 });
-const browser = await chromium.launch();
+const browser = await launchVisualBrowser();
 const failures = [];
 const sections = [];
 const summaries = [];
