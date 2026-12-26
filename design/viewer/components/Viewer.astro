@@ -1,0 +1,53 @@
+---
+import { catalog, contract, order } from '../catalog/index.ts';
+import '../styles/viewer.css';
+const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) => {
+  const route = contract.routes[id];
+  return [id,{ title: page.surface ?? (route && 'label' in route ? route.label : id), path: route?.path ?? id }];
+}));
+---
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Platfolio mockup viewer</title>
+  <script id="catalog" type="application/json" is:inline set:html={JSON.stringify({catalog, labels, order}).replaceAll('<','\\u003c')} />
+  <script>
+    import '../runtime/viewer.ts';
+  </script>
+</head>
+<body>
+  <header class="review" id="review">
+    <div class="review-title">
+      <strong>Platfolio mockup viewer</strong>
+      <span id="reference-details" hidden></span>
+      <span id="reference-state" hidden></span>
+      <div class="review-actions">
+        <nav class="review-steps" id="review-steps" aria-label="Workflow navigation" hidden>
+          <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>
+          <button class="button" id="next-screen" type="button" aria-label="Next" disabled></button>
+        </nav>
+        <button class="button review-toggle" id="review-toggle" type="button"
+          aria-expanded="true" aria-controls="review-controls">Collapse</button>
+      </div>
+    </div>
+    <nav class="review-controls" id="review-controls" aria-label="Review controls">
+      <a href="#public-home" class="button">Public home</a>
+      <a href="#workspace-home" class="button">Workspace home</a>
+      <label>Workflow<select id="journey" aria-label="Workflow"></select></label>
+      <label>Filter screens<input id="screen-filter" type="search" autocomplete="off"></label>
+      <label>Screen<select id="screen" aria-label="Screen"></select></label>
+      <label>Theme<select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
+      <label>Viewport<select id="viewport" aria-label="Viewport"><option value="auto">Browser width</option><option value="desktop">Desktop · 1440 px</option><option value="tablet">Tablet · 768 px</option><option value="compact">Compact · 360 px</option></select></label>
+      <button id="reset" class="button" type="button">Reset</button>
+      <a id="open" class="button" target="_blank" rel="noopener">Open preview ↗</a>
+      <a href="/reference" class="button" target="_blank" rel="noopener">Index ↗</a>
+    </nav>
+  </header>
+  <div class="mockup-stage">
+    <p id="notice" role="status" hidden></p>
+    <iframe id="product" title="Platfolio preview" sandbox="allow-same-origin allow-forms allow-scripts allow-downloads"></iframe>
+  </div>
+</body>
+</html>

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { receiptLabel } from '../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import GithubTagSelect from '../../../../../features/deployment/GithubTagSelect.astro';
 import ComposeFilePicker from '../../../../../features/deployment/ComposeFilePicker.astro';
 import { readGithubTags } from '../../../../../server/github-tags.ts';

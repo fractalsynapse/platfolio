@@ -1,7 +1,5 @@
 ---
-import type { readRecentEnvironments } from '../../server/recent-environments.ts';
-
-interface Props { entries: Awaited<ReturnType<typeof readRecentEnvironments>> }
+interface Props { entries: { name: string; team: string; environment: string; href: string }[] }
 const { entries } = Astro.props;
 ---
 <section aria-labelledby="recent-environments">

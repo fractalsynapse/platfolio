@@ -25,7 +25,7 @@ together. Use the same references to define acceptance and check the implementat
 
 | Source | What it defines | When to reference it |
 | --- | --- | --- |
-| [Design index](design/history.md) | Cross-reference from workflows to routes, operations, tools, and reviewed screens | Start every feature or review here. Find the intended workflow, route ID, related interfaces, and exact mockups. |
+| [Design index](design/index.yaml) | Cross-reference from workflows to routes, operations, tools, and reviewed screens | Start every feature or review here. Find the intended workflow, route ID, related interfaces, and exact mockups. |
 | [Product design](design/README.md) | Visual language, navigation, page anatomy, terminology, and interaction conventions | Use when designing or reviewing presentation, component behavior, and account, team, or app context. |
 | [Color palette](design/palette.png) | Visual reference for the shared light and dark semantic color roles | Check when adding or changing a visual state, token mapping, or theme. Use the design guide for exact color values. |
 | [Workflow guide](design/workflows.md) | User goals, ordered steps, scope and ownership, blockers, and completion evidence | Use before designing entry, handoff, approval, recovery, or acceptance for a feature. |
@@ -36,12 +36,13 @@ together. Use the same references to define acceptance and check the implementat
 | [Route-based mockups](design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
 | [UI architecture](docs/ui-architecture.md) | Reusable shells, layouts, components, state patterns, and runtime rules | Use before selecting or adding a UI pattern. Review the relevant mockup family and reuse its existing composition across pages. |
 
-Save every new or revised mockup under `design/mockups` in its route's folder.
-Update the [mockup inventory](design/mockups/README.md) and
-[design index](design/history.md) in the same change. Link each asset from
-the affected workflow and route, with its state, theme, and viewport.
-Identify drafts and superseded designs. UI implementation and acceptance use
-the reviewed assets, including any applicable blocker and verified outcome.
+Use `pnpm run design` to review an indexed workflow. Author screen IDs, ordered
+memberships, transitions, fixture scenarios and acceptance in [the design index](design/index.yaml).
+Edit shared presentation in `packages/ui`. Keep fixture data and simulated operations in
+`design/fixtures`. Add replay evidence for the happy path, first blocker and recovery.
+Check both themes at 1440, 768 and 360 CSS pixels. Keep the [historical inventory](design/mockups/README.md)
+and its original bookmarks available during migration. Mark drafts and proposed behavior.
+Run `pnpm run design:verify` and retain `pnpm run mockups:verify` while references remain.
 
 Treat retained backend schemas and callbacks as implementation evidence. Maintain the
 sitemap, OpenAPI, and MCP specifications as one matched contract. Resolve discrepancies
@@ -101,8 +102,8 @@ Two consequences that are enforced rather than hoped for:
   `db/` contains forward-only migrations. Keep existing release pins and tenant data usable.
 - `compose.yaml` and `compose.dev.yaml` define the local stack. Keep the environment inventory
   in [environment.yaml](environment.yaml) with one entry per variable.
-- Design HTTP operations in [docs/openapi.yaml](design/openapi.yaml) and tools in
-  [docs/mcp.yaml](design/mcp.yaml). Validate implementations against the matched contract and
+- Design HTTP operations in [design/openapi.yaml](design/openapi.yaml) and tools in
+  [design/mcp.yaml](design/mcp.yaml). Validate implementations against the matched contract and
   resolve installation, team scope and permission before invoking a backend operation.
 - Keep browser application code out of the backend type-check target. Follow
   [UI architecture](docs/ui-architecture.md) and keep UI code registered at build time.

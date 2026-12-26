@@ -6,7 +6,7 @@ interface Props {
 }
 const { title, description, stackStatus } = Astro.props;
 ---
-<header class="workspace-heading workspace-heading-actions">
+<header data-region="context" class="workspace-heading workspace-heading-actions">
   <div>
     {Astro.slots.has('status') ? <div class:list={['title-status', stackStatus && 'stack-status']}><h1 class="workspace-title">{title}</h1><slot name="status" /></div>
       : <h1 class="workspace-title">{title}</h1>}

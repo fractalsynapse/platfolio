@@ -1,11 +1,11 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
-import ObservationTime from '../deployment/ObservationTime.astro';
-import { environmentName } from '../deployment/app-overview.ts';
-import { inboxHref } from './options.ts';
-import './inbox.css';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import { environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import { inboxHref } from '@platfolio/ui/regions/options.ts';
+import '@platfolio/ui/styles/inbox.css';
 
 type Notification = components['schemas']['Notification'];
 interface Props {

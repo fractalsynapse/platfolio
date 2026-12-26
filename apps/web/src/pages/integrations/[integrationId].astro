@@ -1,9 +1,9 @@
 ---
 import Public from '../../layouts/Public.astro';
-import IntegrationMark from '../../features/public/IntegrationMark.astro';
-import { integrationCategories, integrationsHref, readinessLabels } from '../../features/public/integrations.ts';
+import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
+import { integrationCategories, integrationsHref, readinessLabels } from '@platfolio/ui/components/integrations.ts';
 import { productClient } from '../../server/product.ts';
-import '../../features/public/catalog.css';
+import '@platfolio/ui/styles/catalog.css';
 import '../../features/public/integrations.css';
 
 const action = Astro.locals.gateway.integrationAction;

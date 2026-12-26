@@ -1,0 +1,46 @@
+import { timestamp, type World } from '../../../fixtures/entities/world.ts';
+import type { Model } from './contracts.ts';
+
+const missing = () => new Response('Unavailable in this review session', {status:404});
+export async function feedback(request: Request, state: World) {
+  const path = new URL(request.url);
+  if (path.pathname === '/feedback-handoff') return Response.json({ code: 'x'.repeat(43) });
+  if (path.searchParams.has('upload')) {
+    const form = await request.formData();
+    const file = form.get('file');
+    if (!(file instanceof File) || file.size > 10_000_000 || state.attachments.size >= 32) return new Response(null,{status:413});
+    const id = crypto.randomUUID();
+    state.attachments.set(id,{file,metadata:{ id,name:file.name,mediaType:file.type || 'application/octet-stream',
+      sizeBytes:file.size,screenshotRedacted:form.get('screenshotRedacted')==='true' }});
+    return Response.json({id});
+  }
+  const {action,id,payload} = await request.json();
+  const report = state.reports.get(id);
+  switch(action) {
+    case 'session': return Response.json({sessionCredential:'s'.repeat(43)});
+    case 'submit': {
+      const attachments = (payload.attachmentIds ?? []).map((key:string)=>state.attachments.get(key)?.metadata);
+      if (attachments.some((file:unknown)=>!file) || !payload.message) return missing();
+      const entry: Model['Feedback'] = {id,kind:payload.kind,context:payload.context,message:payload.message,
+        attachments,status:'received',createdAt:timestamp};
+      state.reports.set(id,entry);
+      return Response.json({id});
+    }
+    case 'list': return Response.json({items:[...state.reports.values()]});
+    case 'detail': return report ? Response.json(report) : missing();
+    case 'messages': return Response.json({items:state.messages.get(id) ?? []});
+    case 'reply': {
+      if (!report) return missing();
+      const thread = state.messages.get(id) ?? [];
+      thread.push({id:payload.id,authorKind:'reporter',createdAt:timestamp,message:payload.message});
+      state.messages.set(id,thread);
+      return Response.json({id:payload.id});
+    }
+    case 'attachment': {
+      const file = state.attachments.get(payload);
+      if (!file || !report?.attachments?.some(v=>v.id===payload)) return missing();
+      return new Response(file.file,{headers:{'Content-Type':'application/octet-stream','Content-Disposition':'attachment'}});
+    }
+    default: return new Response('Unsupported feedback action', {status:501});
+  }
+}

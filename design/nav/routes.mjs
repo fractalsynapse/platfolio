@@ -1,0 +1,12 @@
+// Reviewed page adapters only. Never mount the web middleware, callbacks or machine endpoints.
+const team = 'dashboard/teams/[teamSlug]';
+const app = team + '/apps/[appSlug]';
+const env = app + '/environments/[environment]';
+export const adapters = [
+  '404', 'people/[handle]', 'teams/[teamSlug]', team + '/settings', 'run-private', 'docs/index', 'docs/[article]', 'marketplace/index',
+  'marketplace/[listingId]/index', 'marketplace/[listingId]/releases/index',
+  'marketplace/[listingId]/releases/[releaseId]', 'dashboard/index', 'dashboard/create-team',
+  'dashboard/invitations', 'dashboard/account/index', 'dashboard/notifications',
+  team + '/index', team + '/members/index', team + '/members/invitations', team + '/spokes/[spokeId]',
+  app + '/index', env + '/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
+];

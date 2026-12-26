@@ -1,6 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../../../apps/web/src/features/account/StatusChip.astro';
+import StatusChip from '../../../packages/ui/src/regions/StatusChip.astro';
 
 type Certificate = components['schemas']['SharedServerFleetCertificate'];
 interface Props { title: string; rows: Certificate[]; base: string; installation: 'hub' | 'spoke'; }

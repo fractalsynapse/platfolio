@@ -1,0 +1,109 @@
+import { strict as assert } from 'node:assert';
+import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
+import { dirname, resolve, relative } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { parse } from 'yaml';
+import { adapters } from '../../nav/routes.mjs';
+import { scenarios } from '../../fixtures/scenarios/index.ts';
+import { catalog, contract, order, readDesign } from './index.ts';
+
+const root = fileURLToPath(new URL('../../../',import.meta.url));
+const web = resolve(root,'apps/web/src/pages');
+const ui = resolve(root,'packages/ui/src');
+const archive = resolve(root,'design/mockups');
+const output = resolve(root,'test-results/design');
+const historical = JSON.parse(readDesign('mockups/assets/mockup-viewer/reviewed-index.js').split(' = ')[1]!.trim().slice(0,-1));
+const identities = parse(readDesign('sitemap.yaml')).identityProvider.views;
+const { screens, workflows, pages, landings, aliases } = catalog;
+const has = (map: object,key: string) => assert.ok(Object.hasOwn(map,key),'Unknown reference ' + key);
+const asset = (file:string) => assert.ok(resolve(archive,file).startsWith(archive+'/') && existsSync(resolve(archive,file)),file);
+assert.equal(catalog.contract,'platfolio.design');
+assert.equal(catalog.version,'1.0.0');
+assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
+for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
+for (const [id,page] of Object.entries(pages)) {
+  if (page.route) has(contract.routes,page.route);
+  else if (page.identity) has(identities,page.identity);
+  else assert.ok(page.surface,id);
+}
+for (const id of Object.keys(contract.routes)) has(pages,id);
+for (const [id,w] of Object.entries(workflows)) {
+  assert.ok(w.title && w.acceptance && w.guide && w.screens.includes(w.entry),id);
+  for (const page of w.pages) has(pages,page);
+  for (const key of w.screens) has(screens,key);
+  for (const op of w.operations) assert.ok(contract.operations.has(op),op);
+  for (const tool of w.tools) has(contract.tools,tool);
+  for (const group of Object.values(w.groups ?? {})) for (const key of Object.keys(group)) assert.ok(w.screens.includes(key),id+' '+key);
+  for (const handoff of w.handoffs ?? []) assert.ok(w.screens.includes(handoff),handoff);
+  const prior = historical.journeys[w.anchor];
+  if (prior) assert.deepEqual(w.screens.filter(s=>prior[1].includes(s)),prior[1],id+' historical order');
+}
+for (const a of Object.keys(historical.journeys)) assert.ok(order.some(k=>workflows[k]!.anchor===a),a);
+for (const id of Object.keys(historical.screens)) has(screens,id);
+for (const file of catalog.previews) asset(file);
+for (const to of Object.values(aliases)) has(screens,to);
+for (const [key,id] of Object.entries({...historical.aliases,...historical.bookmarks})) assert.equal(aliases[key],id,key);
+
+const routes = ['index',...adapters].map(page => {
+  const file = resolve(web,page+'.astro');
+  assert.ok(existsSync(file),file);
+  const pattern = ('/'+page).replace(/\/index$/, '') || '/';
+  return {file, pattern:new RegExp('^'+pattern.replace(/\[[^\]]+\]/g,'[^/]+')+'$')};
+});
+const imports = new Map<string,string[]>();
+function dependencies(file:string, seen = new Set<string>()) {
+  if (seen.has(file)) return seen;
+  seen.add(file);
+  if (!imports.has(file)) {
+    const code = readFileSync(file,'utf8');
+    const files: string[] = [];
+    for (const [,spec] of code.matchAll(/(?:from\s*|(?:@?import)\s*\(?\s*|url\()['"]([^'"]+)['"]/g)) {
+      if (!spec?.startsWith('.') && !spec?.startsWith('@platfolio/ui/')) continue;
+      const target = resolve(dirname(file),spec.replace('@platfolio/ui/',ui+'/').split('?')[0]!);
+      assert.ok(!target.startsWith(resolve(root,'design')+'/') || ['openapi','mcp','sitemap'].some(name=>target===resolve(root,'design',name+'.yaml')),'Production imports '+target);
+      if (existsSync(target) && /\.(css|astro|[cm]?[jt]sx?)$/.test(target)) files.push(target);
+      else if (target.startsWith(ui+'/')) seen.add(target);
+    }
+    imports.set(file,files);
+  }
+  for (const target of imports.get(file)!) dependencies(target,seen);
+  return seen;
+}
+const impact: Record<string,string[]> = {};
+const coverage: Record<string,string[]> = {interactive:[],reference:[]};
+let variants = 0;
+for (const [id,s] of Object.entries(screens)) {
+  has(pages,s.page);
+  assert.ok(s.title && s.review && ['interactive','reference'].includes(s.implementation),id);
+  coverage[s.implementation]!.push(id);
+  for (const action of s.actions ?? []) has(screens,action.destination);
+  for (const [variant,reference] of Object.entries(s.references)) {
+    assert.match(variant,/^(desktop|compact)-(light|dark)$/);
+    if (reference!=='composed') asset(reference);
+    variants++;
+  }
+  const original = historical.screens[id];
+  if (original) for (const [key,value] of Object.entries(original[3])) {
+    assert.equal(s.references[key],(value as string[])[0] || 'composed',id);
+  }
+  if (s.implementation==='reference') {
+    assert.ok(!s.scenario && !s.url && Object.keys(s.references).length,id);
+    continue;
+  }
+  assert.ok(s.scenario && s.url?.startsWith('/') && !s.url.startsWith('//'),id);
+  has(scenarios,s.scenario);
+  const route = routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
+  assert.ok(route,id+' '+s.url);
+  for (const dep of dependencies(route.file)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
+}
+const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));
+for (const page of allPages) dependencies(resolve(web,page));
+const members = new Set(order.flatMap(id=>workflows[id]!.screens));
+const independent = Object.keys(screens).filter(id=>!members.has(id));
+const reports = Object.fromEntries(Object.entries(impact).map(([component,affected])=>[component,{
+  affected, controls:coverage.interactive!.filter(id=>!affected.includes(id)).slice(0,2),
+}]));
+mkdirSync(output,{recursive:true});
+writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
+writeFileSync(output+'/coverage.json',JSON.stringify({coverage,independent,variants,allPages,adapters},null,2));
+console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages');

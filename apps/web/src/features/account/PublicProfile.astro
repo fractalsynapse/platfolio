@@ -3,7 +3,7 @@ import CopyText from '@platfolio/ui/components/CopyText.astro';
 import Public from '../../layouts/Public.astro';
 import { ProfileFollowCard } from './ProfileFollowCard.tsx';
 import type { components } from '@platfolio/api-contract/product-types';
-import './profile-follows.css';
+import '@platfolio/ui/styles/profile-follows.css';
 
 interface Props { profile: components['schemas']['PublicPersonProfile']; person?: boolean }
 const { profile, person } = Astro.props;

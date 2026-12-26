@@ -7,7 +7,7 @@ import { marketplaceWorkspaceHref, marketplaceSelection, readMarketplaceRelease 
 import { productClient } from '../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../../../server/team.ts';
-import '../../../../../features/public/catalog.css';
+import '@platfolio/ui/styles/catalog.css';
 
 const { listingId, releaseId } = Astro.params;
 const selection = marketplaceSelection(new URLSearchParams({ listing: listingId ?? '', release: releaseId ?? '' }));

@@ -1,0 +1,68 @@
+import { defineMiddleware } from 'astro:middleware';
+import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
+import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
+import { catalog } from '../../viewer/catalog/index.ts';
+import { context, reset, session } from '../../fixtures/runtime/session.ts';
+import { bridge } from './server/preview.ts';
+import { feedback } from './server/feedback.ts';
+
+export const onRequest = defineMiddleware(async (ctx,next) => {
+  const { pathname, search: query, origin } = ctx.url;
+  if (pathname === '/viewer' || pathname.startsWith('/history/') || pathname === '/reference') return next();
+  const match = /^\/preview\/([0-9a-f-]{36})\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
+  if (!match) return ctx.redirect('/viewer');
+  const [, id, key, path = '/'] = match;
+  const screen = catalog.screens[key!];
+  if (!screen?.scenario || !screen.url) return new Response('Unknown fixture', {status:404});
+  const base = '/preview/' + id + '/' + key;
+  const run = session(id!,key!,screen.scenario,origin);
+  if (run.screen !== key) return new Response('Mismatched session',{status:409});
+  const w = run.state;
+  if (path === '/reset' && ctx.request.method === 'POST') {
+    reset(id!);
+    return new Response(null, {status:204});
+  }
+  if (path === '/trace') return Response.json(w.traces);
+  if (path === '/chat') return new Response('<h2>Chat</h2><p>Design example</p><label>Message <textarea></textarea></label>',
+    {headers:{'Content-Type':'text/html'}});
+  if (path === '/sign-in') return ctx.redirect('/viewer#workspace-home');
+  if (path === '/sign-out') return ctx.redirect('/viewer#public-home');
+  if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
+  if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
+  const url = new URL(origin);
+  url.pathname = path;
+  url.search = query;
+  const authenticated = path.startsWith('/dashboard') || path.startsWith('/embed/');
+  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
+  ctx.locals.browserOrigin = origin;
+  ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
+  return context.run(run, async () => {
+    if (path === '/dashboard/search.json') return search({ ...ctx, url });
+    if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
+      return feedback(new Request(url,ctx.request),w);
+    }
+    const start = w.traces.length;
+    const response = await next(url);
+    const location = response.headers.get('location');
+    if (location) {
+      const target = new URL(location,url);
+      return ctx.redirect(base + (target.origin === origin ? target.pathname + target.search : '/handoff'),303);
+    }
+    if (!response.headers.get('content-type')?.includes('text/html')) return response;
+    // Resolve embedded documents before their module scripts mount.
+    const html = (await response.text()).replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
+      const dest = new URL(src,origin);
+      if (dest.origin !== origin) throw new Error('Unexpected external dock source');
+      return start + origin + base + dest.pathname + dest.search + '"';
+    });
+    const issues = w.traces.slice(start).filter(t=>t.issue);
+    const notice = issues.length ? '<aside role="alert">Fixture unavailable. <a href="' + base + '/trace">Inspect operations</a></aside>' : '';
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    headers.delete('set-cookie');
+    headers.set('cache-control','no-store');
+    headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:");
+    return new Response(html.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
+      {status:response.status,headers});
+  });
+});

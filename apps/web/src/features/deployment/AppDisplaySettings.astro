@@ -1,6 +1,6 @@
 ---
 import { randomUUID } from 'node:crypto';
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 interface Props {
   heading: string; environment: string; value: string; owner: boolean; address: string; editing: boolean; revision: string;
   target: { pin: string; deployment: string; service: string }; error?: string | undefined;

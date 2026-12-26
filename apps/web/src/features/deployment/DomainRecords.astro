@@ -1,7 +1,7 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
 import CopyText from '@platfolio/ui/components/CopyText.astro';
-import StatusChip from '../account/StatusChip.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 import { recordPurpose } from './domain-records.ts';
 
 interface Props { records: components['schemas']['DnsRecord'][]; prefix: string; hostname: string; compact?: boolean }

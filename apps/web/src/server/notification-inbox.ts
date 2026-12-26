@@ -1,5 +1,5 @@
 import type { components } from '@platfolio/api-contract/product-types';
-import { eventLabels, inboxHref } from '../features/notifications/options.ts';
+import { eventLabels, inboxHref } from '@platfolio/ui/regions/options.ts';
 import { readProductCollection } from './collection.ts';
 import type { productClient } from './product.ts';
 import { redirect, safeDestination } from './session.ts';

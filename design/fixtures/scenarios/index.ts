@@ -1,0 +1,17 @@
+// Context is stable through navigation. Only direct selection applies the initial control state.
+export const scenarios = {
+  public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},
+  hub: {world:'hub'}, invited: {world:'invitee'}, newcomer: {world:'newcomer'},
+  switcher: {world:'hub'}, active: {world:'hub'}, spoke: {world:'spoke'},
+  'review-role': {world:'hub'}, member: {world:'member'}, review: {world:'invitee'},
+  expired: {world:'invitee'}, unavailable: {world:'invitee'}, empty: {world:'hub'},
+  'continue-to-app': {world:'spoke-invitee'}, 'caught-up': {world:'hub'}, 'unread-marketplace': {world:'hub'},
+  search: {world:'hub', query:''},
+  'search-current-team': {world:'spoke', query:'Workbench', scope:'team'},
+  'search-installation': {world:'spoke', query:'Workbench', scope:'installation'},
+  'search-marketplace': {world:'hub', query:'Field Notes', scope:'marketplace'},
+  'search-no-results': {world:'hub', query:'No such service'},
+  'search-unavailable': {world:'hub', query:'Workbench', failure:'search'},
+  feedback: {world:'hub'}, 'feedback-submit': {world:'spoke'},
+} as const;
+export type Scenario = keyof typeof scenarios;

@@ -1,14 +1,14 @@
 ---
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
-import StatusChip from '../../../../../../../../../features/account/StatusChip.astro';
-import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import EnvironmentNavigation from '../../../../../../../../../features/deployment/EnvironmentNavigation.astro';
-import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import DeploymentStatusFilter from '../../../../../../../../../features/deployment/DeploymentStatusFilter.astro';
 import WorkspaceCollectionFilters from '../../../../../../../../../features/account/WorkspaceCollectionFilters.astro';
-import { describeHistoryRow, historyState } from '../../../../../../../../../features/deployment/deployment-history.ts';
+import { describeHistoryRow, historyState } from '@platfolio/ui/regions/deployment-history.ts';
 import { withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
-import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deploymentPin, environmentName, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';
 

@@ -13,7 +13,7 @@ interface Props {
 const { parent, back, label, home, name, description, avatar, personal, profileLink } = Astro.props;
 const Avatar = home ? 'a' : 'div';
 ---
-<header class="scope-band">
+<header data-region="scope" class="scope-band">
   <div class:list={['wrap scope-inner', personal && 'account-layout']}>
     {parent && back && label && <nav aria-label={personal ? 'Account path' : 'Team path'} class="breadcrumbs"><a href={back}>{parent}</a><span aria-hidden="true">/</span><span aria-current="page">{label}</span></nav>}
     <div class="scope-identity">

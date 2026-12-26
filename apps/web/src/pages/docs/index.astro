@@ -1,6 +1,6 @@
 ---
 import Public from '../../layouts/Public.astro';
-import '../../features/public/marketing.css';
+import '@platfolio/ui/styles/marketing.css';
 import { articles, helpGroups } from '@platfolio/catalog/help';
 
 const query = Astro.url.searchParams.get('q')?.slice(0, 140).trim() ?? '';

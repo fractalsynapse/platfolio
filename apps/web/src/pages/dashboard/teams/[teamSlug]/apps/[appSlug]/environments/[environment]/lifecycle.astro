@@ -1,14 +1,14 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
-import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import AppBackupCoverage from '../../../../../../../../features/deployment/AppBackupCoverage.astro';
-import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
-import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
-import { appRoutes, deploymentPin, environmentName, environmentRemovalEvidence, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { appRoutes, deploymentPin, environmentName, environmentRemovalEvidence, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { readProductCollection } from '../../../../../../../../server/collection.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';

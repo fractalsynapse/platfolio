@@ -1,0 +1,42 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+type Model = components['schemas'];
+interface Props {
+  team: Model['Team']; base: string; error: string | undefined; loaded: boolean;
+  rows: { item: Model['Member']; self: boolean; revision: string | null | undefined }[];
+}
+const { team, base, error, loaded, rows } = Astro.props;
+---
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Members</span></nav>
+  <header data-region="context" class="workspace-heading workspace-actions">
+    <h1 class="workspace-title">Members</h1>
+    {team.role === 'owner' && <a class="button primary compact" href={base + '/members/invitations'}>Manage invitations</a>}
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {loaded ? (
+    <ul class="panel workspace-list workspace-block">
+      {rows.map(({ item, self, revision }) => (
+        <li>
+          <div><strong>{item.displayName}{self ? ' (you)' : ''}</strong><span class="role">{item.role}</span></div>
+          {revision && (
+            <form method="post">
+              <input type="hidden" name="member" value={item.id} />
+              <input type="hidden" name="idempotency" value={randomUUID()} />
+              <input type="hidden" name="revision" value={revision} />
+              <label>Change role <select name="role">
+                <option selected={item.role === 'member'} value="member">Member</option>
+                <option selected={item.role === 'owner'} value="owner">Owner</option>
+              </select></label>
+              <button class="button secondary compact" type="submit">Save role</button>
+              <details>
+                <summary>Remove member</summary>
+                <p>This person will lose their access to the team.</p>
+                <button class="button secondary compact" type="submit" name="action" value="remove">Confirm removal</button>
+              </details>
+            </form>
+          )}
+        </li>
+      ))}
+    </ul>
+  ) : <p role="status">Platfolio couldn’t load the members.</p>}

@@ -1,0 +1,82 @@
+import type { Model } from '../../nav/src/server/contracts.ts';
+import { scenarios, type Scenario } from '../scenarios/index.ts';
+
+export const timestamp = '2026-12-26T15:24:00Z';
+export function team(slug: string, displayName: string, role: 'owner' | 'member' = 'owner'): Model['Team'] {
+  return { id: slug, slug, displayName, role, profile: { handle: slug, displayName, public: true } };
+}
+
+export function world(scenario: Scenario, origin: string) {
+  const base = scenarios[scenario].world;
+  const spoke = base.startsWith('spoke');
+  const installation: Model['Installation'] = {
+    id: spoke ? 'studio' : 'hub', role: spoke ? 'spoke' : 'hub', origin,
+    name: spoke ? 'Fractal Studio' : 'Platfolio Hub', capabilities: [],
+  };
+  const profile: Model['AccountProfile'] = { displayName: 'Adrian Webb', handle: 'adrianwebb', public: true };
+  const session: Model['Session'] = { installationId: installation.id, subjectId: 'adrian', issuer: origin,
+    verifiedPrimaryEmail: 'adrian@studio.example' };
+  const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
+    team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
+    team('open-tools', 'Open Tools', 'member')];
+  const joining = base.endsWith('invitee');
+  const teams = scenario === 'newcomer' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
+    !(joining && t.slug === 'fractalsynapse') && (spoke || t.slug !== 'product-engineering'));
+  const target = directory[joining ? 0 : 3]!;
+  const invitations: Model['Invitation'][] = ['empty','newcomer','unavailable'].includes(scenario) ? [] : [
+    { id: 'welcome', teamId: target.id, teamDisplayName: target.displayName, address: session.verifiedPrimaryEmail!,
+      role: 'member', status: scenario === 'expired' ? 'expired' : 'pending', delivery: 'sent' },
+  ];
+  const members = new Map<string, Model['Member'][]>();
+  for (const t of teams) members.set(t.id, [
+    { id: session.subjectId, displayName: profile.displayName, role: t.role },
+    { id: 'sam', displayName: 'Sam Rivera', role: t.role === 'owner' ? 'member' : 'owner' },
+  ]);
+  const notifications: Model['Notification'][] = [];
+  if (teams.length && scenario !== 'caught-up') {
+    for (const [id, summary] of [['update','Fractal Studio update needs recovery'],['launch','Studio Sandbox launch stopped partway']] as const) {
+      const t = teams[0]!;
+      notifications.push({ id, read: false, severity: 'critical', alertState: 'open', event: {
+        id, type: 'deployment_failed', target: { installationId: installation.id, teamId: t.id }, recordedAt: timestamp,
+        summary, link: { rel: 'team', href: origin + '/dashboard/teams/' + t.slug },
+      } });
+    }
+  }
+  if (scenario==='unread-marketplace') {
+    notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
+      target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
+      link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
+  }
+  const spokes: Model['Spoke'][] = [
+    { id: 'fractal-studio', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
+    { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
+  ];
+  const apps: Model['App'][] = directory.slice(0,3).flatMap(t => ['workbench','studio-workbench'].map(slug => ({
+    id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
+    kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
+  })));
+  const environments: Model['Environment'][] = ['production','staging'].map(name => ({
+    name, state: 'healthy', evidence: [{ source: 'provider', observedAt: timestamp, freshness: 'current', reference: 'first-deploy' }],
+  }));
+  const publisher = directory[0]!.profile;
+  const listings: Model['Listing'][] = [
+    { id: 'field-notes', slug: 'field-notes', title: 'Field Notes', publisher, kind: 'hosted_application',
+      summary: 'Capture project notes and decisions in a shared team workspace.',
+      status: scenario === 'retired' || scenario === 'unlisted' ? scenario : 'published' },
+    { id: 'starter-web', slug: 'starter-web', title: 'Starter Web', publisher, kind: 'starter_template',
+      summary: 'Start with a web frontend and a queryable backend.', status: 'published' },
+    { id: 'workbench', slug: 'workbench', title: 'Workbench', publisher, kind: 'hosted_application',
+      summary: 'Organize projects with your team.', status: 'published' },
+  ];
+  const releases: Model['Release'][] = listings.flatMap(listing =>
+    (listing.id === 'field-notes' ? ['0.2.3','0.2.1','0.2.0'] : ['0.1.0']).map(version => ({
+      listingId: listing.id, id: version, version, kind: listing.kind, status: 'published' as const, publishedAt: timestamp,
+      pin: { kind: 'release' as const, digest: 'sha256:' + 'a'.repeat(64), recipeDigest: 'sha256:' + 'b'.repeat(64), releaseId: version },
+    })));
+  return { scenario, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+    apps, environments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
+    messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
+    traces: [] as { operation: string; status: number; method: string; path: string; issue?: string }[],
+    writes: new Map<string, Response>(), revision: 1 };
+}
+export type World = ReturnType<typeof world>;

@@ -6,7 +6,11 @@
     "./sdk": "./src/sdk/client.ts",
     "./components/*": "./src/components/*",
     "./assets/*": "./src/assets/*",
-    "./styles/*": "./src/styles/*"
+    "./styles/*": "./src/styles/*",
+    "./layouts/*": "./src/layouts/*",
+    "./regions/*": "./src/regions/*",
+    "./views/*": "./src/views/*",
+    "./content/*": "./src/content/*"
   },
   "dependencies": {
     "@fontsource-variable/instrument-sans": "5.3.0",

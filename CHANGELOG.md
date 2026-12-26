@@ -4,6 +4,8 @@ Notable changes to the platfolio project. One human-readable entry per user- or 
 change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
+
+- Review shared Platfolio pages in a local Astro viewer with resettable team fixtures, tablet sizing, linked search and dock tabs. Browse the full workflow catalog and historical screens from the same viewer.
 - Centralize the design contracts, decision records and historical mockups under `design/`.
 
 

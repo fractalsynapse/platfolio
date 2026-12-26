@@ -1,0 +1,25 @@
+---
+import SpokeTeamOverview from '@platfolio/ui/regions/SpokeTeamOverview.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import SpokeList from '@platfolio/ui/regions/SpokeList.astro';
+import type { SpokeTeamOverview as SpokeTeamOverviewData } from '@platfolio/ui/content/team.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+type Model = components['schemas'];
+interface Props {
+  team: Model['Team']; base: string; description: string; action: { path: string; label: string } | undefined;
+  launches: boolean; spokes: Model['Spoke'][] | undefined; overview: SpokeTeamOverviewData | undefined;
+}
+const { team, base, description, action, launches, spokes, overview } = Astro.props;
+---
+  <WorkspaceHeading title="Overview" description={description}>
+    {team.role === 'owner' && action && <a class="button primary" href={base + action.path}>{action.label}</a>}
+  </WorkspaceHeading>
+  {launches ? <section class="team-workspaces">
+    <h2>Private workspaces</h2>
+    {!spokes ? <p class="workspace-error" role="status">Platfolio couldn’t load the private workspaces.</p>
+      : spokes.length === 0 ? <p>This team has no private workspaces yet.</p>
+        : <SpokeList entries={spokes.map((spoke) => ({ team, spoke }))} />}
+  </section> : overview && <SpokeTeamOverview {team} {overview} />}
+<style>
+  .team-workspaces h2 { margin-bottom: .65rem; }
+</style>

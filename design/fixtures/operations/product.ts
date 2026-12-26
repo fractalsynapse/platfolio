@@ -1,0 +1,193 @@
+import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
+import { contract } from '../../viewer/catalog/index.ts';
+import { team, type World } from '../entities/world.ts';
+import { current } from '../runtime/session.ts';
+
+export const hostingReadTimeout = 18000;
+const routes = [...contract.operations.values()].map(op => ({
+  ...op, pattern: new RegExp('^' + op.path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'),
+}));
+
+const problem = (status: number, title: string) => ({ status, data: {
+  type: 'about:blank', title, status, requestId: 'design', retryable: false,
+  code: status === 403 ? 'permission_denied' : status === 404 ? 'not_found' : status === 409 ? 'idempotency_conflict' : 'invalid_request',
+} });
+const missing = problem(404, 'Record unavailable');
+const denied = problem(403, 'Owner access required');
+const ok = (data: unknown, status = 200) => data == null ? missing : { data, status };
+const empty = { data: undefined, status: 204 };
+
+function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const t = w.teams.find(v => v.id === path.teamId);
+  if (path.teamId && !t) return missing;
+  const members = w.members.get(t?.id ?? '') ?? [];
+  const member = members.find(v => v.id === path.memberId);
+  const invite = w.invitations.find(v => v.id === path.invitationId && (!t || v.teamId === t.id));
+  const app = w.apps.find(v => v.id === path.appId && v.teamId === t?.id);
+  if (path.appId && !app) return missing;
+  const matches = (name: string) => name.toLowerCase().includes((query.get('q') ?? '').toLowerCase());
+  const page = (items: unknown[]) => {
+    const offset = Number(query.get('cursor') || 0);
+    const end = offset + Number(query.get('limit') || 100);
+    return ok({ items:items.slice(offset,end), ...(end<items.length ? {nextCursor:String(end)} : {}) });
+  };
+  const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
+  const role = body.role === 'owner' ? 'owner' : 'member';
+  if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
+  switch (operation) {
+    case 'getSession': return ok(w.session);
+    case 'getInstallation': return ok(w.installation);
+    case 'getProfile': return ok(w.profile);
+    case 'updateProfile':
+      Object.assign(w.profile, body);
+      for (const group of w.members.values()) for (const person of group) {
+        if (person.id === w.session.subjectId) person.displayName = w.profile.displayName;
+      }
+      return ok(w.profile);
+    case 'getMail': return denied;
+    case 'listTeams': return page(w.teams);
+    case 'getPublicTeam': return ok(w.directory.find(team=>team.slug===path.teamSlug && team.profile.public)?.profile);
+    case 'getPublicPerson': return ok(w.profile.public && w.profile.handle===path.handle ? w.profile : undefined);
+    case 'updateTeam': {
+      if (request.headers.get('If-Match') !== '"'+w.revision+'"') return problem(412,'Team settings changed. Refresh before saving.');
+      Object.assign(t!,body);
+      Object.assign(w.directory.find(entry=>entry.id===t!.id)!,body);
+      for (const invitation of w.invitations) if (invitation.teamId===t!.id) invitation.teamDisplayName=t!.displayName;
+      for (const listing of w.listings) if (listing.publisher.handle===t!.slug) listing.publisher=t!.profile;
+      return ok(t);
+    }
+    case 'getTeam': return ok(t);
+    case 'resolveTeam': return ok(w.teams.find(v => v.slug === path.teamSlug));
+    case 'createTeam': {
+      if (w.directory.some(v => v.slug === body.slug)) return problem(409, 'This team address is taken. Try another address.');
+      const created = team(body.slug!, body.displayName!);
+      w.directory.push(created);
+      w.teams.push(created);
+      w.members.set(created.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: 'owner' }]);
+      return ok(created, 201);
+    }
+    case 'listInvitations': return page(w.invitations.filter(v => v.address === w.session.verifiedPrimaryEmail));
+    case 'acceptInvitation': {
+      if (!invite || invite.address !== w.session.verifiedPrimaryEmail) return missing;
+      if (invite.status !== 'pending') return problem(409, 'A new invitation is required.');
+      const entry = w.directory.find(v => v.id === invite.teamId);
+      if (!entry) return missing;
+      invite.status = 'accepted';
+      const joined = { ...entry, role: invite.role };
+      w.teams.push(joined);
+      w.members.set(joined.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: invite.role },
+        { id: 'sam', displayName: 'Sam Rivera', role: 'owner' }]);
+      return ok(joined);
+    }
+    case 'listTeamInvitations': return page(w.invitations.filter(v => v.teamId === t!.id));
+    case 'replaceInvitation':
+    case 'inviteMember': {
+      if (operation === 'replaceInvitation') {
+        if (!invite || invite.status !== 'pending') return missing;
+        invite.status = 'revoked';
+      }
+      const created: Model['Invitation'] = { id: 'invite-' + w.revision, teamId: t!.id, teamDisplayName: t!.displayName,
+        address: body.address!, role, status: 'pending', delivery: 'sent' };
+      w.invitations.push(created);
+      return ok(created, 201);
+    }
+    case 'resendInvitation': return ok(invite);
+    case 'revokeInvitation':
+      if (!invite) return missing;
+      invite.status = 'revoked';
+      return empty;
+    case 'listMembers': return page(members);
+    case 'getMember': return ok(member);
+    case 'removeMember':
+    case 'changeMemberRole':
+      if (!member || member.id === w.session.subjectId) return denied;
+      if (operation === 'removeMember') {
+        members.splice(members.indexOf(member),1);
+        return empty;
+      }
+      member.role = role;
+      return ok(member);
+    case 'listNotifications': {
+      const items = w.notifications.filter(v => (!query.has('event') || query.get('event') === v.event.type)
+        && (query.get('view') !== 'unread' || !v.read) && (query.get('view') !== 'critical' || v.alertState === 'open'));
+      return ok({ items: items.slice(0, Number(query.get('limit') || 100)), totalUnread: w.notifications.filter(v => !v.read).length });
+    }
+    case 'markNotification': {
+      const n = w.notifications.find(v => v.id === path.notificationId);
+      if (n) n.read = Boolean(body.read);
+      return ok(n);
+    }
+    case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
+    case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
+    case 'getSpokePackage': return missing;
+    case 'listPlatformFollows':
+    case 'listOffers':
+    case 'listSpokePackages':
+    case 'listDeployments': return page([]);
+    case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id));
+    case 'getApp': return ok(app);
+    case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
+    case 'listEnvironments': return page(w.environments);
+    case 'getEnvironment': return ok(w.environments.find(v => v.name === path.environment));
+    case 'getDeployment': return ok({ id: path.deploymentId, state: 'succeeded', scope: {
+      installationId: w.installation.id, teamId: t!.id, appId: app!.id, environment: path.environment }, evidence: [] });
+    case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
+      && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
+    case 'getPlatform': return ok(w.listings.find(v => v.id === path.listingId));
+    case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
+    case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));
+    case 'search': {
+      if (w.scenario==='search-unavailable') return problem(503,'Search is temporarily unavailable.');
+      const scope = query.get('scope');
+      const visible = w.teams.filter(v => scope !== 'team' || v.id === query.get('teamId'));
+      const hits = scope === 'marketplace' ? w.listings.filter(v => v.status === 'published').map(v =>
+        ({ id: v.id, kind: 'platform', scope, title: v.title, link: link('/marketplace/' + v.id) })) : [
+        ...visible.map(v => ({ id: v.id, kind: 'team', scope, title: v.displayName, link: link('/dashboard/teams/' + v.slug) })),
+        ...w.apps.filter(v => visible.some(group => group.id === v.teamId)).map(v => ({
+          id: v.id, kind: 'app', scope, title: v.displayName, link: link('/dashboard/teams/' + v.teamId + '/apps/' + v.slug) })),
+      ];
+      return page(hits.filter(v => matches(v.title)));
+    }
+  }
+}
+
+export async function dispatch(w: World, request: Request) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/api\/v2/, '');
+  const method = request.method;
+  const route = routes.find(v => v.method.toUpperCase() === method && v.pattern.test(path));
+  const operation = route?.operationId ?? 'unregistered';
+  const fail = (issue: string) => {
+    w.traces.push({ operation, path, method, status: 501, issue });
+    return Response.json({ title: issue }, { status: 501 });
+  };
+  if (!route) return fail('Unknown fixture request ' + path);
+  const body = request.body ? await request.json() : undefined;
+  const key = request.headers.get('Idempotency-Key');
+  const cacheKey = method + path + key;
+  if (key && w.writes.has(cacheKey)) return w.writes.get(cacheKey)!.clone();
+  const valid = body === undefined || validateRequestBody(contract.api, operation, body).ok;
+  const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
+    : problem(400, 'Check the submitted values.');
+  if (!result) return fail('Missing fixture for ' + operation);
+  const { status, data } = result;
+  const check = validateResponse(contract.api, operation, status, data);
+  if (!check.ok) return fail(operation + ' ' + status + ' ' + check.errors.join(', '));
+  if (method !== 'GET' && status < 300) w.revision++;
+  const response = new Response(JSON.stringify(data), { status, headers: {
+    'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ETag: '"' + w.revision + '"',
+  } });
+  w.traces.push({ operation, method, path, status });
+  if (key && status < 300) w.writes.set(cacheKey, response.clone());
+  return response;
+}
+export function productClient() {
+  const { state } = current();
+  return createProductClient({ baseUrl: 'https://design.invalid/api/v2', fetch: request => dispatch(state, request) });
+}
+export function productApiOrigin(): never { throw new Error('Network access is unavailable in the design site'); }
+export async function feedbackProject() {
+  const { installation } = current().state;
+  return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
+    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: [{id:'chat',label:'Chat',src:'/chat'}] };
+}

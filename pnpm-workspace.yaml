@@ -1,6 +1,7 @@
 packages:
   - packages/*
   - apps/*
+  - design/nav
   - integrations/*
 
 # Repository tooling runs no dependency build scripts. pnpm blocks them by default and reports it;

@@ -13,11 +13,11 @@ import ConfigurationReview from '../../../features/deployment/ConfigurationRevie
 import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
 import RemovalConfirmation from '../../../features/deployment/RemovalConfirmation.astro';
 import WorkspaceRemovalReview from '../../../features/setup/WorkspaceRemovalReview.astro';
-import { appRoutes, environmentName } from '../../../features/deployment/app-overview.ts';
-import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
+import { appRoutes, environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
 import RetainedLifecycleReview from '../../../features/deployment/RetainedLifecycleReview.astro';
-import ObservationTime from '../../../features/deployment/ObservationTime.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import { deploymentReturn, withDeploymentReturn } from '../../../server/deployment-navigation.ts';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable, startSignIn } from '../../../server/session.ts';
@@ -32,8 +32,8 @@ import ServiceRetirementDetails from '../../../features/deployment/ServiceRetire
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
 import IntegrationActivationReview from '../../../features/integrations/IntegrationActivationReview.astro';
-import StatusChip from '../../../features/account/StatusChip.astro';
-import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
 
 const identity = Astro.locals.identity;

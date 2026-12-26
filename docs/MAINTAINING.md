@@ -1355,3 +1355,19 @@ The focused routing test also checks a signed three-runner rollout and
 rollback with a local HTTPS workload fixture. The single-guest native test
 checks an actual package upgrade and downgrade. Use the full rehearsal to
 verify the production control-plane wiring and real network election together.
+
+## Review an interface change
+
+Run `pnpm run design` and open [the workspace](http://127.0.0.1:4328/viewer).
+Use [the design guide](../design/README.md#interactive-review) to select a state.
+Use these checks from the repository root with the repository's Chromium installation.
+
+| Command | Evidence |
+| --- | --- |
+| `pnpm run design:check` | Validate catalog references, historical membership, registered routes and fixture types. Generate `test-results/design/coverage.json` and `impact.json`. |
+| `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
+| `pnpm run design:replay` | Replay browser actions and inspect interactive states in both themes and all three fixed widths. Read `test-results/design/replay.json`. |
+| `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
+| `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |
+
+Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. Retain the historical renderer until every replacement and the composed-only references have independent visual evidence.

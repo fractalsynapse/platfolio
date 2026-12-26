@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { components } from '@platfolio/api-contract/product-types';
-import { eventLabels, followedEvents, frequencyLabels, kindLabels, managedEvents, settingsHref } from './options.ts';
+import { eventLabels, followedEvents, frequencyLabels, kindLabels, managedEvents, settingsHref } from '@platfolio/ui/regions/options.ts';
 
 type Types = components['schemas'];
 type Rule = Types['NotificationRule'];

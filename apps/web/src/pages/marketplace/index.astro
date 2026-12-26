@@ -4,8 +4,8 @@ import Public from '../../layouts/Public.astro';
 import CatalogCard from '../../features/public/CatalogCard.astro';
 import { catalogHref, catalogQuery, catalogTabs, labelFor } from '../../features/public/catalog.ts';
 import { productClient } from '../../server/product.ts';
-import '../../features/public/marketing.css';
-import '../../features/public/catalog.css';
+import '@platfolio/ui/styles/marketing.css';
+import '@platfolio/ui/styles/catalog.css';
 
 const query = catalogQuery(Astro.url.searchParams);
 const result = await productClient(Astro.request).GET('/platforms', { params: { query } }).catch(() => null);

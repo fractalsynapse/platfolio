@@ -15,8 +15,9 @@ in GitHub settings.
 ## Contribute
 
 1. Start with the [design guide](design/README.md), [color palette](design/palette.png),
-   and [workflow guide](design/workflows.md). Find the reviewed page and state in the
-   [mockup index](design/mockups/README.md).
+   and [workflow guide](design/workflows.md). Choose a workflow in the
+   [design index](design/index.yaml). Run `pnpm run design` to open the [local viewer](http://127.0.0.1:4328/viewer)
+   with isolated fixtures and [historical references](design/mockups/README.md).
 2. Review the [sitemap](design/sitemap.yaml), [OpenAPI](design/openapi.yaml), and
    [MCP](design/mcp.yaml) together. Use the locked contracts for implementation and review changes with the maintainer.
 3. Reuse the [hosting backend](design/reference/02-architecture.md) and its Cordis

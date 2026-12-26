@@ -1,5 +1,5 @@
 import type { components } from '@platfolio/api-contract/product-types';
-import { deploymentLabels } from './app-overview.ts';
+import { deploymentLabels } from '@platfolio/ui/regions/app-overview.ts';
 
 type Deployment = components['schemas']['Deployment'];
 type HistoryState = components['schemas']['DeploymentHistoryState'];

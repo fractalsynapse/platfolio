@@ -1,14 +1,14 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
-import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 import DomainRecords from '../../../../../../../../features/deployment/DomainRecords.astro';
 import DomainVerification from '../../../../../../../../features/deployment/DomainVerification.astro';
 import AppDomainStatus from '../../../../../../../../features/deployment/AppDomainStatus.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
-import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
-import { appRoutes, environmentName } from '../../../../../../../../features/deployment/app-overview.ts';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import { appRoutes, environmentName } from '@platfolio/ui/regions/app-overview.ts';
 import { readAppWithEnvironments } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';

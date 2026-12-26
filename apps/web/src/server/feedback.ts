@@ -7,12 +7,12 @@ export function retainedFeedback(request: Request, path: string, init?: RequestI
   });
 }
 
-export async function feedbackProject(request: Request): Promise<SupportProject | undefined> {
+export async function feedbackProject(request: Request): Promise<(SupportProject & { applications?: { id: string; label: string; src: string }[] }) | undefined> {
   const result = await retainedFeedback(request, 'project').catch(() => undefined);
   if (!result?.ok) return;
   const value = await result.json().catch(() => undefined) as SupportProject | undefined;
   if (!value || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(value.id) || !Array.isArray(value.allowedOrigins)) return;
-  return value;
+  return { ...value, applications: [] };
 }
 
 export function feedbackResponse(response: Response) {

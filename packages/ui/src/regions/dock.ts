@@ -1,4 +1,4 @@
-import { captureHost, captureSupported, previewCapture } from './capture.ts';
+import { captureHost, captureSupported, previewCapture } from '@platfolio/ui/regions/capture.ts';
 
 const dock = document.querySelector<HTMLElement>('[data-feedback-dock]');
 if (dock) mountDock(dock);
@@ -12,6 +12,17 @@ function mountDock(panel: HTMLElement) {
   const host = document.querySelector<HTMLElement>('[data-feedback-host]')!;
   const capture = panel.querySelector<HTMLButtonElement>('[data-capture-host]')!;
   const preview = panel.querySelector<HTMLElement>('[data-capture-preview]')!;
+  const tabs = panel.querySelectorAll<HTMLButtonElement>('[data-dock-tab]');
+  const apps = panel.querySelectorAll<HTMLIFrameElement>('[data-dock-app]');
+  for (const tab of tabs) tab.addEventListener('click', () => {
+    for (const other of tabs) other.setAttribute('aria-pressed', String(other === tab));
+    for (const app of apps) {
+      app.hidden = app.dataset.dockApp !== tab.dataset.dockTab;
+      if (!app.hidden && !app.src && app.dataset.src) app.src = app.dataset.src;
+    }
+    capture.hidden = frame.hidden;
+    preview.hidden = frame.hidden || !preview.querySelector('canvas')?.width || !discard;
+  });
   const supported = captureSupported();
   let capturing = false;
   let screenshot: Blob | undefined;
@@ -64,7 +75,7 @@ function mountDock(panel: HTMLElement) {
   }
 
   async function takeScreenshot() {
-    if (capturing) return;
+    if (capturing || frame.hidden) return;
     if (!supported) {
       setOpen(true);
       notify('Page capture is unavailable in this browser. You can still attach a file or send text.');

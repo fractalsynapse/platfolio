@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import type { KeyboardEvent, MouseEvent } from 'react';
 import type { components } from '@platfolio/api-contract/product-types';
-import './search.css';
+import '@platfolio/ui/regions/search.css';
 import { showSiteDialog } from '@platfolio/ui/components/site-dialog.ts';
 
 type Hit = components['schemas']['SearchHit'];

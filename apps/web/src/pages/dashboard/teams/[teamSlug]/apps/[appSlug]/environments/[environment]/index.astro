@@ -1,16 +1,16 @@
 ---
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import StatusChip from '../../../../../../../../features/account/StatusChip.astro';
-import WorkspaceFacts from '../../../../../../../../features/account/WorkspaceFacts.astro';
-import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
-import ObservationTime from '../../../../../../../../features/deployment/ObservationTime.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import EnvironmentHealth from '../../../../../../../../features/deployment/EnvironmentHealth.astro';
 import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
 import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
 import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
 import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
-  environmentStatus, environmentName, lastProviderDeployment, openAppUrl, sameAppliedPin, sourceRepositoryHref } from '../../../../../../../../features/deployment/app-overview.ts';
+  environmentStatus, environmentName, lastProviderDeployment, openAppUrl, sameAppliedPin, sourceRepositoryHref } from '@platfolio/ui/regions/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout } from '../../../../../../../../server/product.ts';
 import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../server/session.ts';

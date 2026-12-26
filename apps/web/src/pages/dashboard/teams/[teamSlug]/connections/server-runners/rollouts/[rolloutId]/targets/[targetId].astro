@@ -2,8 +2,8 @@
 import { confirmRunnerAction } from '../../../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../../../../features/account/WorkspaceHeading.astro';
-import WorkspaceFacts from '../../../../../../../../../features/account/WorkspaceFacts.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import { productClient } from '../../../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../../server/session.ts';

@@ -1,6 +1,14 @@
 # Platfolio UI architecture
 
-Use this guide to assemble new pages from patterns in the reviewed mockups. Start with the route and workflow in the [design index](../design/history.md#pages-and-mockups). Open that page’s wide and compact references in both themes, including its normal outcome and its first actionable blocker. The [product design](../design/README.md) defines the visual rules and the [palette](../design/palette.png) shows the color roles. The [application architecture](architecture.md#astro-and-react) defines the gateway and package boundaries.
+## Shared application and design views
+
+The web gateway and the local design application render the same Astro page views and React islands. Put reusable visuals, styles, assets, text and typed inputs in `packages/ui/src`. Keep identity, permission checks, loading, submissions and redirects in the gateway. The design server supplies local request state and substitutes a typed fixture transport for the production SDK transport. Its allowlist of page adapters excludes production middleware, callbacks and machine ingress. Review changes using the [design workspace](../design/README.md#interactive-review).
+
+Compose the signed-in shell from a global header, scope, contextual sidebar, page context, content, optional aside, footer and independent application dock. Use the same ordered destinations for wide and compact navigation. Let regions wrap or collapse as their container narrows. Preserve the site document and each mounted application when selecting another dock tab. Only the design fixture registers Chat. Never give fixture code a production import path.
+
+## Visual references
+
+Use this guide to assemble new pages from patterns in the reviewed mockups. Start with the route and workflow in the [design index](../design/index.yaml). Open that page’s wide and compact references in both themes, including its normal outcome and its first actionable blocker. The [product design](../design/README.md) defines the visual rules and the [palette](../design/palette.png) shows the color roles. The [application architecture](architecture.md#astro-and-react) defines the gateway and package boundaries.
 
 The [draft Hosting settings view](../design/history.md#proposed-recipe-inspection-and-shared-provisioning) reuses the source and settings comparison for both imported Compose and acquired recipes. Use the same read-only code viewer for each exact file and the same service group for a container, job, or managed resource. On compact layouts, keep links to all planned resources above the bounded recipe pane. Show provider credentials and secret inputs by reference or presence.
 
@@ -109,7 +117,7 @@ Mount the feedback iframe in a sibling dock region in Platfolio's existing web s
 
 ## Mockup families and assembly
 
-This map covers the 31 review rounds and the shared unavailable screen. The linked round holds the individual comparison states. For the exact route and operations, follow its entry in the [design index](../design/history.md#pages-and-mockups). Folder suffixes often represent example states within the same page. Use the [locked sitemap](../design/sitemap.yaml) to determine which addresses are actual routes.
+This map covers the 31 review rounds and the shared unavailable screen. The linked round holds the individual comparison states. For the exact route and operations, follow its entry in the [design index](../design/index.yaml). Folder suffixes often represent example states within the same page. Use the [locked sitemap](../design/sitemap.yaml) to determine which addresses are actual routes.
 
 | Review set | Reusable assembly |
 | --- | --- |

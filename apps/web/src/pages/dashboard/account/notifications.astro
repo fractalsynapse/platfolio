@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import RuleEditor from '../../../features/notifications/RuleEditor.tsx';
-import { eventLabels, frequencyLabels, inboxHref, kindLabels, settingsHref } from '../../../features/notifications/options.ts';
+import { eventLabels, frequencyLabels, inboxHref, kindLabels, settingsHref } from '@platfolio/ui/regions/options.ts';
 import Account from '../../../layouts/Account.astro';
 import { readProductCollection } from '../../../server/collection.ts';
 import { productClient } from '../../../server/product.ts';

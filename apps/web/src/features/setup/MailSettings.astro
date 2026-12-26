@@ -1,7 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import { standardSmtpTransport } from './smtp-transport.ts';
 
 interface Props { relay: components['schemas']['MailStatus']; error?: string | undefined; setup?: boolean }

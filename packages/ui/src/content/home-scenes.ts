@@ -97,3 +97,5 @@ export const recoveryScene: ProductScene = {
   evidence: { label: 'Recovery evidence', description: 'Environment: Staging', items: ['Images retained locally', 'Restore point available'] },
   action: 'Review and approve',
 };
+
+export const homeMeta = { title: 'Platfolio', description: 'Deploy and connect Docker Compose projects in a private workspace on Railway.' };

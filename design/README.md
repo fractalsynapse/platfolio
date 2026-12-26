@@ -4,6 +4,44 @@ This guide defines the visual language and interaction rules for the redesigned 
 
 Platfolio should feel familiar to someone who has opened a repository, joined a team, or followed a deployment in GitHub or GitLab. The app and its environment anchor the experience. The first screen of any operational page should identify the owner, the active environment, and the next available action.
 
+## Interactive review
+
+Run `pnpm run design` from the repository root and open the [viewer](http://127.0.0.1:4328/viewer).
+The [readable index](http://127.0.0.1:4328/reference) is generated from [index.yaml](index.yaml).
+Search by a route ID, HTTP operation, MCP tool, screen or workflow. Choose **Workspace home** to try
+[workflow 1.4](workflows.md#create-join-and-switch-teams). Create a team, change its settings and search for its new name.
+Try **Feedback**, switch to the simulated Chat tab, then return to the same draft.
+
+Use **Expand** to choose a screen, change theme or set the iframe width. Browser width is fluid.
+Desktop, Tablet and Compact use 1440, 768 and 360 CSS pixels. **Open preview** keeps the same session.
+Each directly selected fixture gets an independent world. Navigation within that world preserves linked edits.
+Reopening its starting screen restores that world in the same browser tab. **Reset** discards its edits.
+Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
+
+### How to change a screen
+
+1. Look up its permanent ID and workflow in [index.yaml](index.yaml). Check the [sitemap](sitemap.yaml),
+   [HTTP operations](openapi.yaml), [agent tools](mcp.yaml) and linked [historical references](mockups/README.md).
+2. Edit the component, layout, style or copy in `packages/ui/src`. Both sites consume that source.
+   Use the browser preview to check live edits. Keep the viewing controls separate in `design/viewer`.
+3. For a new state, register its scenario under `design/fixtures/scenarios`. Build related records
+   in the fixture world. Implement local reads and writes by operation ID and exercise the SDK in
+   `design/nav/test`. Add a page to the design route allowlist only after checking its server dependencies.
+4. Add its screen definition and ordered workflow membership to the YAML catalog. Keep old IDs
+   as aliases. Add the first blocker, recovery and expected result. Mark proposals as drafts.
+5. Follow the [verification procedure](../docs/MAINTAINING.md#review-an-interface-change).
+   A direct screen visit checks rendering. A replay proves the recorded interactions. Separate both from platform acceptance.
+
+### Migration status and discrepancies
+
+Interactive previews use the current web presentation. Compare them with **Original viewer** from the
+readable index before approving visual changes. The historical invitation review shows more continuation
+context than the shared form, which uses **Accept invitation** even for a saved app destination.
+The production documentation layout and identity provider remain separate migration work.
+Some shared navigation destinations only have historical coverage. A fixture preview grants no live access.
+The [old Markdown index](history.md) preserves the historical renderer inputs. Keep reviewed originals,
+sliced references and composed scenes available until replacement journeys and captures have passed review.
+
 ## Evidence from GitHub and GitLab
 
 On December 3, 2026, I inspected the visible desktop interfaces and navigation landmarks for a project, its build history, a group or organization, and a personal profile on each service. GitHub showed its signed-in shell around public content. GitLab showed its signed-out shell around public content. The study records the observed UI and separately draws from the products' published interaction and styling guidelines. These are comparative observations. The mockup review will test the resulting choices with Platfolio users.

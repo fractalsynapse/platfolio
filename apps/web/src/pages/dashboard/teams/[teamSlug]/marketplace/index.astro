@@ -2,14 +2,14 @@
 import MarketplaceTabs from '../../../../../features/integrations/MarketplaceTabs.astro';
 import TeamIntegrations from '../../../../../features/integrations/TeamIntegrations.astro';
 import { teamIntegrations } from '../../../../../server/integrations.ts';
-import StatusChip from '../../../../../features/account/StatusChip.astro';
-import ObservationTime from '../../../../../features/deployment/ObservationTime.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import FollowControl from '../../../../../features/notifications/FollowControl.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
 import ListingRetiredNotice from '../../../../../features/public/ListingRetiredNotice.astro';
 import ReleaseEntry from '../../../../../features/public/ReleaseEntry.astro';
-import '../../../../../features/public/catalog.css';
+import '@platfolio/ui/styles/catalog.css';
 import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';

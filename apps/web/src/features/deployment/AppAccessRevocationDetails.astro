@@ -1,6 +1,6 @@
 ---
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
-import ObservationTime from './ObservationTime.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 
 interface Props { changes: readonly string[]; scope: string; observedAt?: string | undefined; preview?: boolean }
 const { changes, scope, observedAt, preview } = Astro.props;

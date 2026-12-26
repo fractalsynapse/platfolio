@@ -1,10 +1,10 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { teamIntegrations } from '../../server/integrations.ts';
-import StatusChip from '../account/StatusChip.astro';
-import IntegrationMark from '../public/IntegrationMark.astro';
-import { integrationCategories } from '../public/integrations.ts';
-import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
+import { integrationCategories } from '@platfolio/ui/components/integrations.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import MarketplaceTabs from './MarketplaceTabs.astro';
 
 interface Props {

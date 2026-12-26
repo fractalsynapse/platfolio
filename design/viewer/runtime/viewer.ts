@@ -1,0 +1,209 @@
+import type { Catalog } from '../catalog/index.ts';
+
+const el = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
+const {catalog, labels, order}: {catalog:Catalog; labels:Record<string,{title:string;path:string}>; order:string[]} =
+  JSON.parse(el('catalog').textContent!);
+const { workflows, screens, aliases, landings } = catalog;
+const frame = el<HTMLIFrameElement>('product');
+const open = el<HTMLAnchorElement>('open');
+const toggle = el('review-toggle');
+const controls = el('review-controls');
+const notice = el('notice');
+const filter = el<HTMLInputElement>('screen-filter');
+const workflow = el<HTMLSelectElement>('journey');
+const picker = el<HTMLSelectElement>('screen');
+const viewport = el<HTMLSelectElement>('viewport');
+const theme = el<HTMLSelectElement>('theme');
+const prev = el<HTMLButtonElement>('previous-screen');
+const next = el<HTMLButtonElement>('next-screen');
+const preference = (control: HTMLSelectElement) => 'platfolio.mockup-viewer.' + control.id;
+const all = Object.keys(screens);
+const members = new Set(order.flatMap(k => workflows[k]!.screens));
+const extra = all.filter(id => !members.has(id));
+const ids = (key: string) => workflows[key]?.screens ?? extra;
+const owner = (id: string, key = '') => [key, ...order].find(k => workflows[k]?.screens.includes(id)) ?? 'other';
+const sizes: Record<string,string> = {auto:'100%',desktop:'1440px',tablet:'768px',compact:'360px'};
+let active = '';
+let journey = '';
+let base = '';
+let currentUrl = '';
+let lastScroll = 0;
+const params = new URLSearchParams(location.search);
+if (params.has('capture')) document.documentElement.dataset.capture = '';
+for (const key of order) workflow.add(new Option(key + ' ' + workflows[key]!.title,key));
+if (extra.length) workflow.add(new Option('Additional references', 'other'));
+for (const control of [theme,viewport]) {
+  const saved = localStorage.getItem(preference(control));
+  if (saved && [...control.options].some(o => o.value === saved)) control.value = saved;
+}
+function choices() {
+  const terms = filter.value.trim().toLowerCase().split(/\s+/);
+  const groups = new Map<string,HTMLOptGroupElement>();
+  const custom = workflows[workflow.value]?.groups;
+  picker.replaceChildren();
+  for (const id of ids(workflow.value)) {
+    const item = screens[id]!;
+    const group = Object.entries(custom ?? {}).find(([,entries]) => Object.hasOwn(entries,id));
+    const label = group?.[0] ?? labels[item.page]!.title;
+    const title = group?.[1][id] ?? item.title;
+    if (!terms.every(term => (label+' '+title+' '+id).toLowerCase().includes(term))) continue;
+    if (!groups.has(label)) {
+      const section = document.createElement('optgroup');
+      section.label = label;
+      groups.set(label,section);
+      picker.append(section);
+    }
+    groups.get(label)!.append(new Option(title,id));
+  }
+  if (workflow.value !== journey || ![...picker.options].some(o=>o.value===active)) {
+    const prompt = new Option(groups.size ? 'Choose a screen' : 'No matching screens','');
+    prompt.disabled = true;
+    picker.prepend(prompt);
+    picker.value = '';
+  } else picker.value = active;
+}
+function expanded(value:boolean) {
+  controls.hidden = !value;
+  toggle.textContent = value ? 'Collapse' : 'Expand';
+  toggle.setAttribute('aria-expanded',String(value));
+  el('review-steps').hidden = value;
+  if (value) lastScroll = frame.contentWindow?.scrollY ?? 0;
+  else if (lastScroll) frame.contentWindow?.scrollTo(0,lastScroll);
+}
+function details(id:string,key:string) {
+  active = id;
+  journey = owner(id,key);
+  workflow.value = journey;
+  filter.value = '';
+  choices();
+  const list = ids(journey);
+  prev.disabled = list.indexOf(id) <= 0;
+  next.disabled = list.indexOf(id) >= list.length-1;
+  const item = screens[id]!;
+  const route = labels[item.page]!.path;
+  document.title = item.title + ' · Platfolio mockup viewer';
+  el('reference-details').hidden = el('reference-state').hidden = false;
+  el('reference-details').textContent = route;
+  el('reference-state').textContent = item.title + ' · ' + (item.scenario ? 'Fixture · ' + item.scenario : 'Historical reference')
+    + (item.review === 'draft' ? ' · Draft' : '');
+}
+function hash(id:string,key:string) {
+  const flow = workflows[key];
+  return '#' + (flow ? 'reviewed-workflow/' + flow.anchor + '/' : 'reviewed/') + id;
+}
+function go(id:string,key:string) {
+  const target = hash(id,key);
+  if (target === location.hash) navigate();
+  else location.hash = target;
+}
+function appearance() {
+  const item = screens[active]!;
+  document.documentElement.dataset.theme = theme.value;
+  localStorage.setItem('platfolio.theme',theme.value);
+  notice.hidden = true;
+  frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
+  frame.style.width = sizes[viewport.value]!;
+  if (item.scenario) {
+    if (frame.contentDocument) frame.contentDocument.documentElement.dataset.theme = theme.value;
+  } else {
+    const size = viewport.value === 'auto' ? (innerWidth <= 800 ? 'compact':'desktop') : viewport.value;
+    let variant = size + '-' + theme.value;
+    if (!item.references[variant]) {
+      variant = ['desktop-'+theme.value,'compact-'+theme.value,...Object.keys(item.references)].find(v=>item.references[v])!;
+      notice.textContent = 'No ' + size + ' reference. Showing ' + variant.replace('-', ' ') + ' artwork.';
+      notice.hidden = false;
+    }
+    const query = new URLSearchParams({capture:'1'});
+    if (params.has('region')) query.set('region',params.get('region')!);
+    const src = '/history/viewer.html?' + query + '#reviewed/' + active + '/' + variant;
+    if (frame.getAttribute('src') !== src) frame.src = src;
+    open.href = src;
+  }
+}
+function navigate() {
+  let fragment = location.hash.slice(1) || 'public-home';
+  let [kind, a, b, c] = fragment.split('/');
+  let key = order.find(k=>workflows[k]!.anchor===a) ?? '';
+  let id = aliases[fragment] ?? fragment;
+  let variant: string | undefined;
+  if (kind === 'workspace-home' || kind === 'public-home') {
+    const landing = kind === 'workspace-home' ? landings.workspace : landings.public;
+    id = landing.screen;
+    key = landing.workflow;
+  } else if (kind === 'reviewed-workflow') {
+    id = b || workflows[key]?.entry || '';
+    variant = c;
+  } else if (kind === 'reviewed') {
+    id = a ?? '';
+    variant = b;
+  } else if (kind === 'reviewed-route') id = all.find(k=>screens[k]!.page===a) ?? '';
+  else if (kind === 'capture') {
+    try {
+      const path = decodeURIComponent(fragment.slice(8));
+      id = all.find(k=>Object.values(screens[k]!.references).includes(path)) ?? '';
+      variant = Object.keys(screens[id]?.references ?? {}).find(v=>screens[id]!.references[v]===path);
+    } catch { id = ''; }
+  }
+  id = aliases[id] ?? id;
+  if (!Object.hasOwn(screens,id)) id = landings.public.screen;
+  if (variant && /^(desktop|tablet|compact)-(light|dark)$/.test(variant)) {
+    viewport.value = variant.split('-')[0]!;
+    theme.value = variant.split('-')[1]!;
+  }
+  details(id,key);
+  expanded(fragment === 'public-home');
+  lastScroll = 0;
+  appearance();
+  const item = screens[id]!;
+  base = '';
+  if (!item.scenario) return;
+  const storage = 'design.run.' + id;
+  const run = sessionStorage.getItem(storage) ?? crypto.randomUUID();
+  sessionStorage.setItem(storage,run);
+  base = '/preview/' + run + '/' + id;
+  currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
+  if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
+  frame.src = open.href = currentUrl;
+}
+frame.addEventListener('load', () => {
+  const win = frame.contentWindow!;
+  if (!base) return;
+  if (win.location.pathname === '/viewer') {
+    location.hash = win.location.hash;
+    return;
+  }
+  if (!win.location.pathname.startsWith(base + '/')) return;
+  open.href = win.location.href;
+  const url = win.location.pathname + win.location.search;
+  const product = url.slice(base.length);
+  const found = product === screens[active]?.url ? active : all.find(k=>screens[k]!.url===product);
+  if (found && found !== active) {
+    details(found,journey);
+    expanded(false);
+  } else if (!found) {
+    el('reference-details').textContent = product;
+    el('reference-state').textContent = win.document.title + ' · Fixture';
+  }
+  if (url !== currentUrl) {
+    currentUrl = url;
+    history.replaceState({ screen: active, url },'',hash(active,journey));
+  }
+});
+workflow.onchange = () => { filter.value = ''; choices(); };
+filter.oninput = choices;
+picker.onchange = () => go(picker.value,workflow.value);
+prev.onclick = () => go(ids(journey)[ids(journey).indexOf(active)-1]!,journey);
+next.onclick = () => go(ids(journey)[ids(journey).indexOf(active)+1]!,journey);
+toggle.onclick = () => expanded(controls.hidden);
+el('reset').onclick = async () => {
+  if (base) await fetch(base + '/reset',{method:'POST'});
+  history.replaceState(null,'');
+  navigate();
+};
+for (const control of [theme,viewport]) control.onchange = () => {
+  localStorage.setItem(preference(control),control.value);
+  appearance();
+};
+window.addEventListener('hashchange',navigate);
+window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
+navigate();

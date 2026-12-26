@@ -1,0 +1,30 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+type Model = components['schemas'];
+interface Props {
+  incoming: Model['Invitation'][]; loaded: boolean; selected: string | null;
+  verified: boolean; error: string | undefined;
+}
+const { incoming, loaded, selected, verified, error } = Astro.props;
+---
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Invitations</span></nav>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Invitations</h1></header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!loaded ? <p role="status">Platfolio couldn’t load your invitations. <a href="/dashboard/invitations">Refresh</a></p>
+    : incoming.length ? (
+      <ul class="panel workspace-list">
+        {incoming.map((item) => (
+          <li>
+            <div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role} · {item.address}</span></div>
+            {item.status === 'pending' ? <form method="post">
+              <input type="hidden" name="invitation" value={item.id} />
+              <input type="hidden" name="idempotency" value={randomUUID()} />
+              <button class="button primary compact" type="submit">Accept invitation</button>
+            </form> : <p class="role">Invitation {item.status}</p>}
+          </li>
+        ))}
+      </ul>
+    ) : <p>{!verified ? 'Verify your email address to see invitations sent to you.'
+      : selected ? 'This invitation is unavailable for your verified email address.'
+      : 'No pending invitations match your verified email address.'}</p>}
