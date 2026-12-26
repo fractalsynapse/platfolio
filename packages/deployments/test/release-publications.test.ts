@@ -106,12 +106,13 @@ test('a local publication review freezes the exact image and recipe, and omits t
   assert.deepEqual(await publications.plan(scope, request, 'plan-request-key'), plan);
   assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
   assert.equal((await publications.plan(scope, { ...request, expectedPinDigest: 'sha256:' + '0'.repeat(64) }, 'stale-request-key')).status, 409);
-  const retained = await publications.createDraft(scope, { ...selected, delivery: 'hub_registry' }, 'retained-draft-key');
+  const retained = await publications.createDraft(scope, { ...selected, delivery: 'hub_registry', offer: 'maintenance' }, 'retained-draft-key');
   assert.ok('body' in retained);
   const retainedPlan = await publications.plan(scope, { ...request, draftReleaseId: retained.body.id }, 'retained-plan-key');
   assert.ok('body' in retainedPlan);
   assert.deepEqual(retainedPlan.body.blockers, []);
   assert.equal(retainedPlan.body.publication?.delivery, 'hub_registry');
+  assert.equal(retainedPlan.body.publication?.offer, 'maintenance');
   assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
   await publications.writeListing(scope, { ...listingInput, summary: 'Changed draft.' }, 'update-request-key',
     { id: listing.body.id, previousRevision: listing.etag });

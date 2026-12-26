@@ -32,15 +32,8 @@
 .dashboard-critical > header { padding: .65rem .8rem; background: var(--danger-bg); color: var(--danger); }
 .dashboard-critical > header p { margin: 0; font-size: .875rem; }
 .dashboard-critical .notification-rows { border: 0; border-radius: 0; }
-.header-inbox { display: inline-grid; flex: none; place-items: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; border-radius: var(--radius); color: var(--muted); }
-.header-inbox:is(:hover, [aria-current]) { color: var(--link); background: var(--selected); }
 .inbox-empty { padding: 1.45rem; text-align: center; }
 .inbox-empty :last-child { margin-block-end: 0; }
-@media (width < 30rem) {
-  .site-header-inner:has(.header-inbox) { gap: .3rem; }
-  .site-header-inner:has(.header-inbox) .brand img { inline-size: 5.4rem; }
-  .header-end:has(.header-inbox) { gap: .15rem; }
-}
 @container (width < 37rem) {
   .inbox-toolbar select { max-inline-size: 8.3rem; }
   .inbox-views a { padding-inline: .52rem; }

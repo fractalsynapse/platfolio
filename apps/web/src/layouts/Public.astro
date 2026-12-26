@@ -1,7 +1,9 @@
 ---
 import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+import { feedbackProject } from '../server/feedback.ts';
 import SignInControl from '../features/account/SignInControl.astro';
 import '../../../identity/themes/platfolio/login/resources/css/brand.css';
 import favicon from '../../../identity/themes/platfolio/login/resources/img/favicon.ico?url';
@@ -25,8 +27,13 @@ const navigation = workspace ? [
   ...gateway.publicNavigation,
   { label: 'Integrations', href: '/integrations' },
 ];
+const support = !setup && Astro.locals.identity?.state === 'authenticated'
+  ? await feedbackProject(Astro.request).catch(() => undefined) : undefined;
+const dockSource = support?.allowedOrigins.includes(Astro.locals.browserOrigin) &&
+  URL.parse('/embed/support/' + encodeURIComponent(support.id) + '/submit', support.intakeOrigin);
+if (dockSource) dockSource.searchParams.set('origin', Astro.locals.browserOrigin);
 const current = Astro.url.pathname;
-const active = (href: string) => current === href || href === '/integrations' && current.startsWith(href + '/');
+const active = (href: string) => current === href || (href === '/integrations' || href === '/proposals') && current.startsWith(href + '/');
 ---
 <!doctype html>
 <html lang="en">
@@ -44,7 +51,8 @@ const active = (href: string) => current === href || href === '/integrations' &&
       } catch {}
     </script>
   </head>
-  <body class:list={[workspace && 'site-workspace']}>
+  <body class:list={[workspace && 'site-workspace', dockSource && 'has-feedback-dock']}>
+    <div class="site-region" data-feedback-host><div class="site-frame">
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="wrap site-header-inner">
@@ -66,6 +74,8 @@ const active = (href: string) => current === href || href === '/integrations' &&
         </nav>}
         <div class="header-end">
           <slot name="workspace-tools" />
+          {dockSource && <button type="button" class="header-utility" data-feedback-toggle aria-label="Feedback" title="Feedback"
+            aria-expanded="false" aria-controls="feedback-dock"><LineIcon name="feedback" /></button>}
           <ThemeControl client:load />
           <SignInControl {account} {setup} {administration} />
         </div>
@@ -82,9 +92,53 @@ const active = (href: string) => current === href || href === '/integrations' &&
         </nav>
       </div>
     </footer>
+    </div></div>
+    {dockSource && <aside id="feedback-dock" data-feedback-dock hidden aria-label="Feedback panel">
+      <div class="feedback-dock-controls">
+        <button type="button" class="button secondary compact" data-capture-host>Capture page</button>
+        <button type="button" class="button secondary compact" data-feedback-close>Close feedback</button>
+      </div>
+      <p role="status"></p>
+      <section data-capture-preview aria-label="Review redacted screenshot" hidden>
+        <h2>Review screenshot</h2>
+        <p>Drag over any other details to hide them.</p>
+        <canvas aria-label="Screenshot with redactions"></canvas>
+        <div class="feedback-dock-controls">
+          <button type="button" class="button secondary compact" data-undo-mask>Undo last mask</button>
+          <button type="button" class="button secondary compact" data-discard-capture>Discard</button>
+          <button type="button" class="button primary compact" data-approve-capture>Attach screenshot</button>
+        </div>
+      </section>
+      <iframe title="Feedback" data-src={dockSource.href} sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer"></iframe>
+    </aside>}
   </body>
 </html>
 
 <script>
   import '../features/account/menu-dismiss.ts';
+  import '../features/feedback/dock.ts';
 </script>
+
+<style is:global>
+  .site-region { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
+  .has-feedback-dock { --capture-height: 100dvh; }
+  .has-feedback-dock .site-region { flex: 1 1 auto; max-block-size: var(--capture-height); overflow: auto; position: relative; isolation: isolate; contain: layout paint; }
+  .has-feedback-dock .site-frame { min-inline-size: var(--site-frame-inline-size, 0); }
+  .site-frame { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
+  .site-region [data-site-modal] { z-index: 30; box-shadow: 0 0 0 100vmax rgb(18 30 51 / .42); }
+  .site-frame .public-content { flex: 1; }
+  [data-feedback-dock]:not([hidden]) { display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); min-inline-size: 0; }
+  [data-feedback-dock] iframe { inline-size: 100%; border: 0; min-block-size: 30rem; flex: 1; }
+  [data-capture-preview] { padding: .65rem; }
+  [data-capture-preview] canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
+  .feedback-dock-controls { display: flex; flex-wrap: wrap; gap: .4rem; }
+  .feedback-dock-controls, [data-feedback-dock] > [role=status]:not(:empty) { padding: .65rem; }
+  @media (min-width: 64rem) {
+    .feedback-open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 31rem); }
+    .feedback-open [data-feedback-dock] { max-block-size: var(--capture-height); overflow: auto; }
+  }
+  @media (max-width: 63.999rem) {
+    .feedback-open .site-region { flex-shrink: 0; }
+    [data-feedback-dock]:not([hidden]) { border-inline-start: 0; border-block-start: 1px solid var(--line); }
+  }
+</style>

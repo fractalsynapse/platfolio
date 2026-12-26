@@ -58,3 +58,9 @@ export type AppDependency = z.infer<typeof appDependency>;
 export type DependencySelection = z.infer<typeof dependencySelections>[number];
 export type DependencyInput = z.infer<typeof dependencyInput>;
 export type DependencyInputPlacement = DependencyInput & { kind: 'value' | 'secret' };
+
+export function serviceMatchesDependency(declared: string, version: string, capability: string) {
+  const [name, generation] = capability.split('@');
+  const legacySharedIdentity = declared === 'identity' && capability === 'oidc@1';
+  return declared === capability || (declared === name || legacySharedIdentity) && version.split('.')[0] === generation;
+}

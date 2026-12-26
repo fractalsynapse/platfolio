@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
+import { z } from 'zod';
 import { validateRequestBody } from '@platfolio/api-contract';
 import type { ApiRequestBodies, FeedbackCreditView, RequestBodyOf } from '@platfolio/api-contract/generated/types';
 import { deliveryIssue, developmentCycle, FeedbackCreditCommandSchema, FeedbackCreditViewSchema, ProposalDeliveryInputSchema,
@@ -34,9 +35,30 @@ export function hubContactAlias(project: string, identity: { issuer: string; sub
   return createHash('sha256').update(JSON.stringify([project, 'hub-proof', identity.issuer, identity.subject])).digest('hex');
 }
 
+async function proposalEmailPreference(store: KernelContext['store'], personId: string, at: string) {
+  const account = await store.personalNotifications.read(personId);
+  // An explicit account choice takes precedence over a previously saved legacy opt-in.
+  if (account.revision > 0) {
+    const enabledAt = 'emailEnabledAt' in account && typeof account.emailEnabledAt === 'string' ? account.emailEnabledAt : undefined;
+    if (account.email && (!enabledAt || Date.parse(enabledAt) <= Date.parse(at))) {
+      return { kind: 'account' } as const;
+    }
+    return;
+  }
+  const legacy = await store.getNotificationEmailPreference(personId);
+  if (legacy && Date.parse(legacy.enabledAt) <= Date.parse(at)) return { kind: 'legacy', ...legacy } as const;
+}
+
+async function proposalEmailSubject(store: KernelContext['store'], personId: string, at: string, issuer: string) {
+  const preference = await proposalEmailPreference(store, personId, at);
+  if (preference?.kind === 'legacy') return preference.issuer === issuer ? preference.subject : undefined;
+  if (!preference) return;
+  const local = (await store.listIdentities(personId)).filter(identity => identity.issuer === issuer);
+  return local.length === 1 ? local[0]?.subject : undefined;
+}
+
 async function queueNotice(context: KernelContext, personId: string, proposalId: string, milestone: ProposalMilestone, origin: string) {
-  const preference = await context.store.getNotificationEmailPreference(personId);
-  if (!preference || Date.parse(preference.enabledAt) > Date.parse(milestone.at)) return;
+  if (!await proposalEmailPreference(context.store, personId, milestone.at)) return;
   await context.store.queueProposalNotice({ id: milestone.id + '-' + personId, personId, proposalId, milestone,
     link: new URL('/proposals#proposal-' + proposalId, origin).href });
 }
@@ -48,10 +70,11 @@ export async function deliverProposalNotices(context: Pick<KernelContext, 'store
     let retryAt: string | undefined;
     let sentAt: string | undefined;
     try {
-      const preference = await context.store.getNotificationEmailPreference(job.personId);
-      if (preference?.issuer === directory.issuer && Date.parse(preference.enabledAt) <= Date.parse(job.milestone.at)) {
-        const address = await directory.verifiedPrimary(preference.subject);
-        if (address) {
+      const subject = () => proposalEmailSubject(context.store, job.personId, job.milestone.at, directory.issuer);
+      const recipient = await subject();
+      if (recipient) {
+        const address = await directory.verifiedPrimary(recipient);
+        if (address && await subject() === recipient) {
           const version = job.milestone.release?.version;
           const title = version ? 'Proposal delivered in ' + version : 'Work started on a proposal';
           const rehearsal = job.milestone.release?.kind === 'rehearsal';
@@ -79,7 +102,7 @@ type Access = {
   publisher: (request: Request) => boolean;
   session: (context: KernelContext, request: Request) => Promise<{ reporter: string } | undefined>;
   report: (context: KernelContext, id: string | undefined, reporter?: string) => Promise<SupportReportRecord | undefined>;
-  toHub: (path: string, method: string, body: unknown) => Promise<Response | undefined>;
+  toHub: (path: string, method: string, body: unknown, key?: string) => Promise<Response | undefined>;
   directory?: NotificationDirectory;
 };
 
@@ -105,6 +128,55 @@ export function supportDelivery(access: Access) {
     if (result?.status === 409) return 'conflict' as const;
     if (!result?.ok) return undefined;
     return FeedbackCreditViewSchema.safeParse(await result.json().catch(() => undefined)).data;
+  }
+
+  const newReservations = '/api/v2/bridge/priority-credit-reservations/';
+  const publishedReservation = z.object({
+    id: z.uuid(), state: z.enum(['reserved', 'support_used', 'converted', 'released', 'expired', 'funding_reversed']),
+    activeCredits: z.number().int().min(0).max(100), reservedAt: z.iso.datetime(), revision: z.number().int().nonnegative(),
+  });
+  const intentStatus = z.object({
+    state: z.enum(['pending', 'confirmed', 'expired']), reservation: publishedReservation.optional(),
+  });
+
+  async function syncTeamCredit(context: KernelContext, report: SupportReportRecord) {
+    const base = '/api/v2/bridge/priority-credit-intents/';
+    async function inspect(id: string) {
+      const reply = await access.toHub(base + encodeURIComponent(id), 'GET', undefined);
+      return reply?.ok ? intentStatus.safeParse(await reply.json().catch(() => undefined)).data : undefined;
+    }
+    const latest = await inspect(report.priorityIntentId!);
+    const earlier = latest && !latest.reservation && report.priorityPreviousIntentId
+      ? await inspect(report.priorityPreviousIntentId) : undefined;
+    const reservation = latest?.reservation ?? earlier?.reservation;
+    const at = now();
+    let boost: SupportReportRecord['verifiedPriority'];
+    if (reservation?.state === 'reserved' && reservation.activeCredits) {
+      boost = { credits: reservation.activeCredits,
+        validUntil: new Date(Math.min(at.getTime() + 20_000, Date.parse(developmentCycle(at).cycleEnd))).toISOString() };
+    }
+    const substantive = reservation && report.history.find(entry => entry.by === 'maintainer' && entry.message &&
+      entry.status !== 'needs-clarification' && Date.parse(entry.at) >= Date.parse(reservation.reservedAt));
+    const action = reservation?.state === 'reserved' && substantive ? 'use_for_support'
+      : reservation?.state === 'support_used' && report.published ? 'convert'
+      : reservation?.state === 'reserved' && report.status === 'closed' ? 'release' : undefined;
+    if (reservation && action) {
+      const outcome = await access.toHub(newReservations + reservation.id, 'PUT', {
+        action, revision: reservation.revision,
+        ...(action === 'convert' ? { proposalId: report.proposalRef } : {}),
+        ...(action === 'use_for_support' ? { responseEvidenceId: substantive!.id } : {}),
+      }, createHash('sha256').update(JSON.stringify([reservation.id, action, reservation.revision])).digest('hex'));
+      if (outcome?.ok) boost = undefined;
+    }
+    if (report.verifiedPriority || boost) {
+      const { verifiedPriority: _prior, ...fields } = report;
+      await context.store.saveSupportReport({ ...fields, ...(boost ? { verifiedPriority: boost } : {}),
+        revision: report.revision + 1 }, report.revision);
+    }
+    const terminal = reservation && ['converted', 'released', 'expired', 'funding_reversed'].includes(reservation.state);
+    if ((terminal || latest?.state === 'expired' && !reservation) && latest?.state !== 'pending') {
+      await context.store.untrackFeedbackCredit(project, report.id);
+    }
   }
 
   async function syncCredit(context: KernelContext, report: SupportReportRecord) {
@@ -276,6 +348,8 @@ export function supportDelivery(access: Access) {
       const id = params.proposalId;
       const parsed = ProposalMilestoneSchema.safeParse(input(operation, request));
       if (!id || !uuid.test(id) || !parsed.success || (parsed.data.state === 'delivered') !== !!parsed.data.release ||
+          (parsed.data.phase && (parsed.data.state !== 'in-progress' || parsed.data.phaseAt !== parsed.data.at)) ||
+          (!parsed.data.phase && parsed.data.phaseAt) ||
           (parsed.data.release?.kind === 'rehearsal' && config?.rehearsal !== true)) return badRequest('Supply a valid public delivery milestone.');
       if (!await context.store.saveProposalMilestone(project, id, parsed.data)) return conflict('This milestone does not follow the recorded proposal history.');
       wake?.();
@@ -306,7 +380,8 @@ export function supportDelivery(access: Access) {
     if (config && 'publisherKey' in config) {
       for (const id of await context.store.listTrackedFeedbackCredits(project)) {
         const report = await access.report(context, id);
-        if (report) await syncCredit(context, report);
+        if (report?.priorityIntentId) await syncTeamCredit(context, report);
+        else if (report) await syncCredit(context, report);
       }
       for (const { proposalId, event } of await context.store.listPendingProposalDelivery(project)) {
         await publicDelivery(context, proposalId, event);

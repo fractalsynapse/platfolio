@@ -1,0 +1,61 @@
+---
+import type { components, operations } from '@platfolio/api-contract/product-types';
+import { deliveries, sorts, states, trackerHref } from './tracker.ts';
+import '../public/catalog.css';
+
+interface Props {
+  base: string;
+  query: NonNullable<operations['listProposals']['parameters']['query']>;
+  page?: components['schemas']['ProposalPage'] | undefined;
+}
+const { base, query, page } = Astro.props;
+const delivery = query.delivery ?? 'active';
+const tabs = Object.keys(deliveries) as (keyof typeof deliveries)[];
+const visibleStates = delivery === 'active' ? ['accepted', 'implementing', 'staging'] as const : ['delivered'] as const;
+---
+<nav class="catalog-tabs" aria-label="Proposal delivery">
+  {tabs.map((tab) => <a href={trackerHref(base, { ...query, delivery: tab, state: undefined, cursor: undefined })}
+    aria-current={delivery === tab ? 'page' : undefined}>{deliveries[tab]}</a>)}
+</nav>
+<form class="catalog-form" method="get" action={base}>
+  <input type="hidden" name="delivery" value={delivery} />
+  {base === '/proposals' && query.projectId && <input type="hidden" name="projectId" value={query.projectId} />}
+  <div class="catalog-search">
+    <label class="search-field"><span class="visually-hidden">Search proposals</span>
+      <input type="search" name="q" maxlength="140" value={query.q} placeholder="Search proposals" />
+    </label>
+    <button class="button primary compact" type="submit">Search</button>
+  </div>
+  <div class="catalog-filters">
+    <label><span>State</span><select name="state">
+      <option value="">Any</option>
+      {visibleStates.map((state) => <option value={state} selected={query.state === state}>{states[state]}</option>)}
+    </select></label>
+    <label><span>Topic</span><input type="search" name="topic" maxlength="160" value={query.topic} /></label>
+    <label><span>Changed since</span><input type="date" name="changedSince" value={query.changedSince?.slice(0, 10)} /></label>
+    <label><span>Sort by</span><select name="sort">
+      {Object.entries(sorts).map(([value, label]) => <option value={value} selected={query.sort === value}>{label}</option>)}
+    </select></label>
+  </div>
+</form>
+{page ? <>
+  {page.items.length ? <ul class="proposal-results">
+    {page.items.map((proposal) => <li class="panel panel-body">
+      <h2><a href={trackerHref(base, query, proposal.id)}>{proposal.title}</a></h2>
+      <p>{proposal.summary}</p>
+      <p>{states[proposal.state]}{proposal.topicLabel && ' · ' + proposal.topicLabel}
+        {proposal.releasedVersion && ' · ' + proposal.releasedVersion}</p>
+    </li>)}
+  </ul> : <p class="panel panel-body">No proposals match. <a href={trackerHref(base, { delivery, projectId: query.projectId })}>Clear filters</a></p>}
+  {page.nextCursor && <p class="catalog-next"><a class="button secondary"
+    href={trackerHref(base, { ...query, cursor: page.nextCursor })}>Next page</a></p>}
+</> : <div class="panel panel-body" role="status">
+  <p>Platfolio couldn’t load the proposals.</p>
+  <a href={trackerHref(base, { ...query, cursor: undefined })}>Restart the list</a>
+</div>}
+<style>
+  .catalog-tabs { margin-bottom: 1rem; }
+  .catalog-filters input { min-width: 0; }
+  .proposal-results { display: grid; gap: .75rem; list-style: none; padding: 0; }
+  .proposal-results h2 { font-size: 1.15rem; margin: 0 0 .5rem; }
+</style>

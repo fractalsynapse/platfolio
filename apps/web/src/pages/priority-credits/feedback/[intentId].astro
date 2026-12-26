@@ -1,0 +1,56 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import { productClient } from '../../../server/product.ts';
+import { feedbackProject } from '../../../server/feedback.ts';
+import { redirect, sessionUnavailable } from '../../../server/session.ts';
+
+const intentId = Astro.params.intentId;
+const identity = Astro.locals.identity;
+if (Astro.locals.gateway.role !== 'hub' || !intentId) return Astro.rewrite('/404');
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let error: string | undefined;
+let confirmed = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const result = await client.POST('/priority-credits/feedback/{intentId}/approval', {
+    params: { path: { intentId }, header: { 'Idempotency-Key': String(form.get('requestId') ?? '') } },
+    body: { teamId: String(form.get('teamId') ?? ''), reviewDigest: String(form.get('reviewDigest') ?? '') },
+  }).catch(() => undefined);
+  confirmed = result?.data?.state === 'confirmed';
+  if (confirmed && result?.data?.continuation) {
+    const project = await feedbackProject(Astro.request);
+    const destination = URL.parse(result.data.continuation.href);
+    if (project && destination?.origin === project.intakeOrigin &&
+        destination.pathname === '/embed/support/' + encodeURIComponent(project.id) + '/feedback' &&
+        destination.searchParams.get('intent') === intentId) return redirect(destination);
+  }
+  if (!confirmed) {
+    error = result?.error?.title ?? 'Platfolio couldn’t confirm the reservation. Review the current budget and try again.';
+    Astro.response.status = result?.response.status ?? 503;
+  }
+}
+const result = confirmed ? undefined : await client.GET('/priority-credits/feedback/{intentId}', { params: { path: { intentId } } }).catch(() => undefined);
+if (!confirmed && result?.response.status === 404) return Astro.rewrite('/404');
+const review = result?.data;
+if (!review && !confirmed && !error) Astro.response.status = result?.response.status ?? 503;
+---
+<Workspace title="Review feedback credits">
+  <WorkspaceHeading title="Review feedback credits" />
+  {error && <p role="alert">{error}</p>}
+  {confirmed ? <p role="status">Credit review complete. Return to the feedback panel to continue.</p> : review ? <>
+    <p>{review.credits > 0 ? 'Reserve ' + review.credits + ' credits for this feedback.' : 'Return the unused reservation to its funding team.'}</p>
+    {review.teams.length ? <ul>{review.teams.map(team => <li>
+      <form method="post">
+        <h2>{team.name}</h2>
+        <p>{team.budget.usable} credits available · {team.budget.periodId} UTC</p>
+        <input type="hidden" name="requestId" value={randomUUID()} />
+        <input type="hidden" name="teamId" value={team.id} />
+        <input type="hidden" name="reviewDigest" value={team.reviewDigest} />
+        <button class="button primary" type="submit">{review.credits ? 'Reserve from ' : 'Return to '}{team.name}</button>
+      </form>
+    </li>)}</ul> : <p>No eligible funding team is available. <a href="/dashboard/create-team">Create team</a></p>}
+  </> : <p role="status">The credit review is unavailable. Reopen it from your feedback panel.</p>}
+</Workspace>

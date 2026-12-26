@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["sidebar/connection"] = {
+  "managed-app-hosting-repair": {"desktop-light":[[0,132,360,703,"regions/sidebar/all/managed-app-rendered/desktop-light-0c97429b3600bc97.webp"]],"desktop-dark":[[0,132,360,703,"regions/sidebar/all/managed-app-rendered/desktop-dark-e87904cb6e3b5b1c.webp"]],"compact-light":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-light-a7ec951b7917b335.webp"]],"compact-dark":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-dark-2214a172c66523bf.webp"]]},
+  "managed-app-hosting-restored": {"desktop-light":[[0,132,360,754,"regions/sidebar/all/managed-app-rendered/desktop-light-bda2bdf92249969c.webp"]],"desktop-dark":[[0,132,360,754,"regions/sidebar/all/managed-app-rendered/desktop-dark-ba63234070986cf6.webp"]],"compact-light":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-light-a7ec951b7917b335.webp"]],"compact-dark":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-dark-2214a172c66523bf.webp"]]}
+};

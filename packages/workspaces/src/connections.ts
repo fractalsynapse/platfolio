@@ -5,6 +5,8 @@ import type { InstallationAuthorization, InstallationAuthorizationRequest, Insta
 type Connection = components['schemas']['Connection'];
 type Flow = components['schemas']['BrowserFlow'];
 type Owner = { teamId: string; personId: string };
+type UpdateConnection = { label: string; maintain: NonNullable<InstallationAuthorization['maintain']> };
+export type ExistingWorkspaceUpdateConnection = (owner: Owner, target: InstallationTarget) => UpdateConnection | undefined;
 type Origin = { key: string; label: string; path: string; resource?: string; project?: InstallationTarget;
   resumeDomains?: boolean; resumeManagedUpdate?: boolean };
 type Callback = Parameters<InstallationAuthorizationRequest['complete']>[0];
@@ -26,7 +28,7 @@ export const railwayProjectConnectionId = (owner: Owner, target: Pick<Installati
 const digest = (parts: unknown) => createHash('sha256').update(JSON.stringify(parts)).digest('hex');
 
 /** Provider grants are held only in the installation process. A lost grant requires fresh authorization. */
-export function workspaceConnections(provider: InstallationProvider, now = Date.now) {
+export function workspaceConnections(provider: InstallationProvider, now = Date.now, existing?: ExistingWorkspaceUpdateConnection) {
   const pending = new Map<string, Pending>();
   const requests = new Map<string, Pending>();
   const expiredReturns = new Map<string, ExpiredReturn>();
@@ -172,6 +174,15 @@ export function workspaceConnections(provider: InstallationProvider, now = Date.
     projectGrant(owner: Owner, id: string, target: Pick<InstallationTarget, 'id' | 'workspaceId' | 'projectId'>) {
       if (id !== railwayProjectConnectionId(owner, target)) return;
       return owned(owner, id)?.grant;
+    },
+    updateConnection(owner: Owner, target: InstallationTarget): UpdateConnection | undefined {
+      const project = owned(owner, railwayProjectConnectionId(owner, target));
+      if (project?.disconnectedBy) return;
+      if (project?.grant?.maintain) return { label: project.connection.label!, maintain: project.grant.maintain };
+      const workspace = owned(owner, railwayWorkspaceConnectionId(owner, target.workspaceId));
+      if (workspace?.disconnectedBy) return;
+      if (workspace?.grant?.maintain) return { label: workspace.connection.label!, maintain: workspace.grant.maintain };
+      return existing?.(owner, target);
     },
   };
 }

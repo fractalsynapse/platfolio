@@ -15,10 +15,9 @@ import { RailwayEnvironmentRemovalSchema } from './railway-environment-removal.t
 import { WorkerReportDeliverySchema } from './worker-report-grant.ts';
 import { ServiceAdvertisementSchema } from './service-advertisements.ts';
 import { PreparedServiceRelaySchema, ServiceRelayAckSchema, ServiceRelayPollSchema, ServiceRelayPrepareSchema } from './service-relay-crypto.ts';
-import { ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
+import { bindingCallback, ServiceBindingConsumerPeerSchema, ServiceBindingProviderCommandSchema, ServiceIdentityProviderCommandSchema } from './service-binding-peer.ts';
 import { AppAccessGrantIntentSchema } from './app-access-authority.ts';
 import { dependencyPlacement } from './deployment-dependency-placement.ts';
-import { treeDxPlacement } from './treedx-placement.ts';
 import { oidcPlacement } from './shared-dependency-placement.ts';
 
 import { MarketplaceListingWorkerCommandSchema } from './marketplace-coverage.ts';
@@ -58,6 +57,31 @@ export type AppAccessWorkerCommand = z.infer<typeof AppAccessWorkerCommandSchema
 export const AppAccessGrantsWorkerSchema = AppAccessWorkerCommandSchema.extend({ intent: AppAccessGrantIntentSchema,
   expectedHostingDeploymentId: z.string().min(1).max(160).optional() });
 export type AppAccessGrantsWorker = z.infer<typeof AppAccessGrantsWorkerSchema>;
+export const ProvisionedAppAccessWorkerSchema = z.strictObject({
+  target: AppAccessWorkerCommandSchema.shape.target,
+  environment: AppAccessWorkerCommandSchema.shape.environment,
+  callback: z.string().max(1024).refine((callback) => bindingCallback(callback)?.protocol === 'https:'),
+  controlPlaneIssuer: AppAccessWorkerCommandSchema.shape.controlPlaneIssuer,
+  dependencyId: dependencyPlacement.shape.id,
+  requiredInputs: z.array(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/)).min(1).max(100),
+  hostingDeploymentId: z.string().min(1).max(160),
+});
+export type ProvisionedAppAccessWorker = z.infer<typeof ProvisionedAppAccessWorkerSchema>;
+const ProvisionedAppAccessGrantsWorkerSchema = ProvisionedAppAccessWorkerSchema.extend({
+  intent: AppAccessGrantsWorkerSchema.shape.intent, expectedHostingDeploymentId: AppAccessGrantsWorkerSchema.shape.expectedHostingDeploymentId,
+});
+export type ProvisionedAppAccessGrantsWorker = z.infer<typeof ProvisionedAppAccessGrantsWorkerSchema>;
+const recoveryTarget = { binding: z.union([AppAccessWorkerCommandSchema, ProvisionedAppAccessWorkerSchema]), deploymentId: z.uuid() };
+export const AppRecoveryWorkerSchema = z.discriminatedUnion('mode', [
+  z.strictObject({ ...recoveryTarget, mode: z.literal('read') }),
+  z.strictObject({ ...recoveryTarget, mode: z.literal('configure'), revision: z.number().int().nonnegative(),
+    requestKey: z.uuid(), envelope: z.string().min(1).max(4096) }),
+  z.strictObject({ ...recoveryTarget, mode: z.literal('disconnect'), revision: z.number().int().positive() }),
+  z.strictObject({ ...recoveryTarget, mode: z.literal('send'), revision: z.number().int().positive(),
+    grantId: z.uuid(), grantRevision: z.uuid(), operationId: z.uuid(), approvedUntil: z.iso.datetime(),
+    hostingDeploymentId: z.string().min(1).max(160), issuer: z.url(), accountDigest: z.string().regex(/^[a-f0-9]{64}$/) }),
+]);
+export type AppRecoveryWorker = z.infer<typeof AppRecoveryWorkerSchema>;
 export const ServiceBindingSuccessorCommandSchema = ServiceBindingConsumerCommandSchema.omit({ action: true }).extend({
   mode: z.enum(['stage', 'observe', 'activate', 'retire', 'restore']), planId: z.uuid(), deploymentId: z.uuid(), preparationPlanId: z.uuid().optional(),
   previous: ServiceBindingConsumerPeerSchema.pick({ requestId: true, approvalId: true, providerApiOrigin: true }),
@@ -109,18 +133,27 @@ export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
 const reviewedConfiguration = z.strictObject({ projectId: z.string().min(1).max(160),
   name: z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/), value: z.string().min(1).max(4096) });
 export type ReviewedConfigurationWrite = z.infer<typeof reviewedConfiguration>;
+const reviewedMemoryResize = z.strictObject({
+  projectId: z.string().min(1).max(160),
+  cpu: z.number().positive(),
+  previousMemoryMiB: z.number().int().positive(),
+  memoryMiB: z.number().int().positive(),
+});
+export type ReviewedMemoryResize = z.infer<typeof reviewedMemoryResize>;
+
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   plan: InfraPlanSchema.optional(),
   checkOnly: z.literal(true).optional(),
   configuration: reviewedConfiguration.optional(),
-  // Preserve the old command shape so a newer worker can return an explicit stale result.
-  treeDxRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
-    placements: treeDxPlacement.array().min(1).max(32) }).optional(),
+  resize: reviewedMemoryResize.optional(),
   dependencyRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
-    placements: dependencyPlacement.array().min(1).max(32) }).optional(),
-}).refine(({ configuration, service, treeDxRenewal, dependencyRenewal, plan }) =>
-  (!configuration || Boolean(service)) && (!(dependencyRenewal || treeDxRenewal) || Boolean(plan && !service && !configuration)));
+    placements: dependencyPlacement.array().min(1).max(32), onlyPlacement: z.literal(true).optional() }).optional(),
+}).refine(({ configuration, service, dependencyRenewal, plan, resize }) =>
+  (!configuration || Boolean(service)) &&
+  (!resize || Boolean(service && !configuration && !dependencyRenewal && resize.memoryMiB !== resize.previousMemoryMiB)) &&
+  (!dependencyRenewal || Boolean(plan && !service && !configuration &&
+    (!dependencyRenewal.onlyPlacement || dependencyRenewal.placements.length === 1))));
 export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain', 'pending']),
   z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
 export type ReviewedRedeploy = z.infer<typeof ReviewedRedeploySchema>;
@@ -133,8 +166,9 @@ const rollbackWitness = z.strictObject({
 export const ReviewedImageRollbackSchema = z.strictObject({
   target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
   probe: MarketplaceRecoveryDeclarationSchema.optional(), witness: rollbackWitness.optional(),
+  update: z.strictObject({ bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }).optional(),
   readOnly: z.enum(['check', 'verify']).optional(),
-}).refine(({ witness, readOnly }) => readOnly === 'check' || witness !== undefined);
+}).refine(({ update, probe, witness, readOnly }) => (!update || !probe) && (readOnly === 'check' || witness !== undefined));
 export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });
 export type ReviewedImageRollback = z.infer<typeof ReviewedImageRollbackSchema>;
 export type ImageRollbackResult = z.infer<typeof ImageRollbackResultSchema>;
@@ -240,6 +274,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
   command('service-binding-consumer', ServiceBindingConsumerCommandSchema),
   command('read-app-access-authority', AppAccessWorkerCommandSchema),
   command('app-access-grants', AppAccessGrantsWorkerSchema),
+  command('read-provisioned-app-access', ProvisionedAppAccessWorkerSchema),
+  command('provisioned-app-access-grants', ProvisionedAppAccessGrantsWorkerSchema),
+  command('app-sign-in-recovery', AppRecoveryWorkerSchema),
   command('service-binding-successor', ServiceBindingSuccessorCommandSchema),
   command('service-identity-provider', ServiceIdentityProviderCommandSchema),
   command('marketplace-send-service-message', PreparedServiceRelaySchema),
@@ -361,7 +398,6 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     target: HostingTargetSchema, plan: InfraPlanSchema,
   })),
   command('hosting-apply', z.object({ target: HostingTargetSchema, plan: InfraPlanSchema,
-    treeDx: treeDxPlacement.array().min(1).max(32).optional(),
     oidc: z.strictObject({ operatorIssuer: z.string().url(), placements: oidcPlacement.array().min(1).max(32) }).optional(),
     dependencies: z.strictObject({ operatorIssuer: z.string().url(), placements: dependencyPlacement.array().min(1).max(32) }).optional() }).strict()),
   command('hosting-app-domains', appDomainTarget),

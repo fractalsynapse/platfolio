@@ -110,7 +110,8 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
 }
 
 /** Accept only the fields emitted by the portable compiler before storing public bytes. */
-export function approvedInstallBundle(recipe: { digest: string; compose: string; inputs: RecipeInput[] }, images: readonly RecipeImage[]) {
+export function approvedInstallBundle(recipe: { digest: string; compose: string; inputs: RecipeInput[] }, images: readonly RecipeImage[],
+  offer: 'free' | 'maintenance' = 'free') {
   const matches = (value: unknown, keys: readonly string[]) => value !== null && typeof value === 'object' &&
     !Array.isArray(value) && Object.keys(value).every((key) => keys.includes(key));
   if (installRecipeDigest(recipe.compose, recipe.inputs) !== recipe.digest) throw new Error('The recipe digest changed.');
@@ -187,6 +188,6 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
   if (inputs.size) throw new Error('The recipe input inventory contains unused entries.');
   const inventory = stringify(recipe.inputs.filter(({ kind }) => kind !== 'service_binding').map(({ name, kind, service, required }) => ({ name, service,
     ...(kind === 'secret' ? { kind: 'secret', required } : { kind: 'value' }) })));
-  return { compose: recipe.compose, inventory, offer: 'free' as const,
+  return { compose: recipe.compose, inventory, offer,
     deployment: { configuration: stringify({ platform: top }), services: mapped } };
 }

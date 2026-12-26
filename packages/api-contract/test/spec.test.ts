@@ -40,7 +40,7 @@ test('the shipped spec is internally true', () => {
   ]);
   const publishingWorkflowOperations = new Set(['issueGitHubMarketplaceUpload', 'publishGitHubMarketplaceBundle']);
   const supportSessions = new Set(['listMySupportReports', 'submitSupportReport', 'replyToSupportReport', 'getMySupportAttachment', 'getFeedbackCredits', 'putFeedbackCredits']);
-  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);
+  const supportPublisherOperations = new Set(['redeemSupportHandoff', 'receiveProposalReviewStatus', 'receiveSupportProposal', 'receiveSupportProposalEdition', 'receiveProposalDelivery', 'relayProposalRecipients', 'settleFeedbackCredits']);
   for (const guarded of ops.filter((o) => !publicOps.includes(o.operationId))) {
     const scheme = guarded.operationId === 'exchangeSupportHandoff' ? 'supportHandoffBearer'
       : guarded.operationId === 'registerInstallationSignInClient' ? 'installationSignInGrant'

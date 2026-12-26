@@ -63,6 +63,14 @@ export function codexIntegration(store: IntegrationState, options: Parameters<ty
       if (!flow) throw new Error('Enable Codex for this workspace before connecting a worker account.');
       return flow;
     },
+    async disconnect() {
+      const completed = await withAccount(async codex => {
+        if (typeof codex.disconnect !== 'function') throw new Error('Update the Codex integration to support account disconnection.');
+        await codex.disconnect();
+        return true;
+      });
+      if (!completed) throw new Error('The support worker account is unavailable');
+    },
     runtime: {
       async run(instructions, tools, signal) {
         const ran = await withAccount(async codex => {

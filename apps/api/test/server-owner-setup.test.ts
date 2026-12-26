@@ -16,6 +16,22 @@ import { productContributionPolicy } from '../src/product-contribution.ts';
 
 const read = (file: string) => readFileSync(new URL('../../../docs/' + file, import.meta.url), 'utf8');
 
+test('the pinned staging Server predecessor retains its reviewed fleet contribution during an app update', () => {
+  const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });
+  const source = JSON.parse(readFileSync(new URL('../../../integrations/server/package.json', import.meta.url), 'utf8'));
+  const contribution = approvedProductContribution(contract, source.name)!;
+  const predecessor = { ...contribution, schemaDigest: 'sha256:3e5678eb7e37d8b4cee58acdfe19bfb51fab312771e994d15ef71f9b5603edf6' };
+  const manifest = runtimeIntegrationManifest.parse({ ...source, version: '0.0.0-staging.51873337855.1',
+    platfolioIntegration: { ...source.platfolioIntegration, productContribution: predecessor } });
+  const accepts = productContributionPolicy(contract);
+  assert.notEqual(contribution.schemaDigest, predecessor.schemaDigest);
+  assert.equal(accepts(manifest), true);
+  assert.equal(accepts({ ...manifest, version: '0.0.0-staging.51873337855.2' }), false);
+  assert.equal(accepts({ ...manifest, version: '0.13.18' }), false);
+  manifest.platfolioIntegration.productContribution!.operationIds.push('revealLocalServerSpokeBootstrap');
+  assert.equal(accepts(manifest), false);
+});
+
 test('the shared first-sign-in contract keeps Server 0.13.17 mounted during an upgrade', () => {
   const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });
   const source = JSON.parse(readFileSync(new URL('../../../integrations/server/package.json', import.meta.url), 'utf8'));

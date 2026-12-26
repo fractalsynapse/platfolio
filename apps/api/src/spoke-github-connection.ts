@@ -34,6 +34,7 @@ export function bindSpokeGithubConnection(contract: ProductContract, context: Ke
     const value = await snapshot();
     return { id: 'github', integrationId: 'github', teamId, label: 'GitHub', status: value.status,
       ...('repositories' in value && value.repositories ? { allowedResources: value.repositories } : {}),
+      ...('organization' in value && value.organization ? { githubOrganization: value.organization } : {}),
       evidence: { source: 'worker', freshness: 'current', observedAt: new Date().toISOString(),
         result: value.status === 'verified' ? 'verified' : value.status === 'pending' ? 'pending' : 'unknown',
         ...(value.slug ? { reference: value.slug } : {}) } };

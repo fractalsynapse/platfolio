@@ -6,6 +6,8 @@ import type { appDomains } from '@platfolio/deployments/domains';
 import { appConfiguration, type AppSecretWorker } from '@platfolio/deployments/configuration';
 import { AppSecretEnvelopeSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { deploymentReviews } from '@platfolio/deployments/reviews';
+import type { DeploymentReview } from '@platfolio/deployments/reviews';
+import type { AppAccessRecoveryReview } from '@platfolio/deployments/app-access-reviews';
 import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -16,19 +18,41 @@ export function bindDeploymentReviews(contract: ProductContract, context: Kernel
   checkRetained?: Parameters<typeof deploymentReviews>[5], checkPromotion?: Parameters<typeof deploymentReviews>[6],
   checkVolumes?: Parameters<typeof deploymentReviews>[7], checkRollback?: Parameters<typeof deploymentReviews>[8],
   checkRestore?: Parameters<typeof deploymentReviews>[9], inspectRetainedLifecycle?: Parameters<typeof deploymentReviews>[10],
-  reviewIntegrations?: Parameters<typeof deploymentReviews>[12]) {
+  reviewIntegrations?: Parameters<typeof deploymentReviews>[12], localIdentityReady?: Parameters<typeof deploymentReviews>[14]) {
   const preview = deploymentReviews(context.store, siteOrigin, installationId, readConnection, checkRedeploy, checkRetained,
     checkPromotion, checkVolumes, checkRollback, checkRestore, inspectRetainedLifecycle,
-    (provider) => context.infra.forProvider(provider), reviewIntegrations, context.deploymentDependencies);
+    (provider) => context.infra.forProvider(provider), reviewIntegrations, context.deploymentDependencies, localIdentityReady);
   const operation = 'planEnvironmentChange';
   const address = (personId: string, path: Record<string, unknown>) => ({
     personId, teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment),
   });
   return {
-    route: bindProtectedOperation(contract, context, operation, ({ operator, path, body, headers }) =>
-      preview(address(operator.person.id, path), body as components['schemas']['LifecyclePlanInput'], headers.get('Idempotency-Key')!)),
-    tool: bindRecordTool(contract, operation, (args, personId) =>
-      preview(address(personId, args), args.input as components['schemas']['LifecyclePlanInput'], String(args.requestKey)), 'preview'),
+    route: bindProtectedOperation(contract, context, operation, ({ operator, path, body, headers }) => {
+      const input = body as components['schemas']['LifecyclePlanInput'];
+      if ((input.firstAdministrator || input.approveWorkspaceRequests?.length) && operator.claims.clientId !== 'platfolio-web') {
+        return Promise.resolve({ status: 403 });
+      }
+      return preview(address(operator.person.id, path), input, headers.get('Idempotency-Key')!);
+    }),
+    invitation: bindOperatorReader(contract, context, 'getAppReviewRecipient', async (personId, { path }, operator) => {
+      if (operator?.claims.clientId !== 'platfolio-web') return { status: 403 };
+      const stored = await context.store.readWorkspaceReview(String(path.planId), personId);
+      const review = stored?.document as DeploymentReview | AppAccessRecoveryReview | undefined;
+      if (!stored || !review?.plan || review.plan.scope.installationId !== installationId ||
+          review.plan.scope.teamId !== stored.teamId) return { status: 404 };
+      const recipient = review.kind === 'app-access-recovery' ? review.address :
+        review.kind === 'deployment' && review.plan.action === 'deploy' && review.plan.firstAdministratorRequested ? review.firstAdministrator : undefined;
+      const member = await context.store.getTeamMember(stored.teamId, personId);
+      return member.ok && member.value.role === 'owner' && recipient ? { status: 200, body: { address: recipient } } : { status: 404 };
+    }),
+    tool: bindRecordTool(contract, operation, (args, personId) => {
+      const input = args.input as components['schemas']['LifecyclePlanInput'];
+      if (input.renewDependencyId) return Promise.resolve({ status: 422, reason: 'Review this credential renewal in the browser.' });
+      if (input.firstAdministrator || input.approveWorkspaceRequests?.length) {
+        return Promise.resolve({ status: 422, reason: 'Review the invitation and workspace service approval in the browser.' });
+      }
+      return preview(address(personId, args), input, String(args.requestKey));
+    }, 'preview'),
   };
 }
 

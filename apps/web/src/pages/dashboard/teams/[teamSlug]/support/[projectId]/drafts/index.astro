@@ -1,0 +1,60 @@
+---
+import { randomUUID } from 'node:crypto';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
+
+const { projectId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const report = Astro.url.searchParams.get('report') ?? '';
+const cursor = Astro.url.searchParams.get('cursor');
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const key = String(form.get('key') ?? '');
+  const feedbackIds = String(form.get('report') ?? '').trim().split(/[\s,]+/).filter(Boolean);
+  const result = await client.POST('/teams/{teamId}/support/projects/{projectId}/proposals/drafts', {
+    params: { path, header: { 'Idempotency-Key': key } }, body: { feedbackIds, title: String(form.get('title') ?? ''),
+      problem: String(form.get('problem') ?? ''), outcome: String(form.get('outcome') ?? ''), evidenceIds: [] },
+  }).catch(() => undefined);
+  if (result?.data) return redirect(base + '/drafts/' + encodeURIComponent(result.data.id));
+  error = result?.error?.detail ?? 'Platfolio couldn’t save the draft.';
+  Astro.response.status = result?.response.status ?? 503;
+}
+const queue = await client.GET('/teams/{teamId}/support/projects/{projectId}/proposals/drafts', {
+  params: { path, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (queue?.response.status === 404) return Astro.rewrite('/404');
+---
+<Workspace title="Proposal drafts" {team} {teams}>
+  <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="drafts" />
+  <h2>Proposal drafts</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {queue?.data ? <>
+    {queue.data.items.length ? <ul class="panel workspace-list">{queue.data.items.map(item => <li>
+      <div><a href={base + '/drafts/' + encodeURIComponent(item.id)}>{item.content.title}</a>
+        <span>{item.status.replaceAll('_', ' ')} · {item.content.feedbackIds.length} related reports</span></div>
+    </li>)}</ul> : <p>No proposal drafts yet.</p>}
+    {queue.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(queue.data.nextCursor)}>Next page</a>}
+  </> : <p role="status">Platfolio couldn’t load the drafts.</p>}
+  <details open={Boolean(report)}>
+    <summary>Start a draft from feedback</summary>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <label>Feedback IDs<input name="report" required value={report} /></label>
+      <label>Title<input name="title" required maxlength="160" /></label>
+      <label>Problem<textarea name="problem" required maxlength="8000"></textarea></label>
+      <label>Proposed outcome<textarea name="outcome" required maxlength="8000"></textarea></label>
+      <button class="button primary" type="submit">Save private draft</button>
+    </form>
+  </details>
+</Workspace>

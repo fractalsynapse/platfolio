@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "57.4.0";
+var CONTRACT_VERSION = "60.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -20600,12 +20600,29 @@ async function writeRailwayServiceVariables({ transport, credential }, placement
   });
   if (result.variableCollectionUpsert !== true) throw new Error("Railway refused the service configuration");
 }
-async function configureRailwayServiceLimits({ transport, credential }, placement, limits) {
+async function readRailwayServiceLimits({ transport, credential }, placement) {
+  const { serviceInstanceLimits } = await transport.graphql({
+    operation: "serviceInstanceLimits",
+    credential,
+    query: "query ($environmentId: String!, $serviceId: String!) { serviceInstanceLimits(environmentId: $environmentId, serviceId: $serviceId) }",
+    variables: placement
+  });
+  const containers = serviceInstanceLimits && typeof serviceInstanceLimits === "object" && "containers" in serviceInstanceLimits ? serviceInstanceLimits.containers : void 0;
+  if (!containers || typeof containers !== "object" || !("cpu" in containers) || typeof containers.cpu !== "number" || !("memoryBytes" in containers) || typeof containers.memoryBytes !== "number" || !Number.isSafeInteger(containers.memoryBytes)) {
+    throw new Error("Railway did not report the service limits");
+  }
+  return { cpu: containers.cpu, memoryBytes: containers.memoryBytes };
+}
+function matchesRailwayMemoryLimit(memoryBytes, recordedMiB) {
+  return memoryBytes === recordedMiB * 2 ** 20 || memoryBytes === Math.round(recordedMiB / 1024 * 1e9);
+}
+async function configureRailwayServiceLimits({ transport, credential }, placement, limits, exactMiB = false) {
+  const memoryGB = exactMiB ? limits.memoryMB * 2 ** 20 / 1e9 : limits.memoryMB / 1024;
   await transport.graphql({
     operation: "serviceInstanceLimitsUpdate",
     credential,
     query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
-    variables: { input: { ...placement, memoryGB: limits.memoryMB / 1024, vCPUs: limits.cpu } }
+    variables: { input: { ...placement, memoryGB, vCPUs: limits.cpu } }
   });
 }
 async function deployRailwayService({ transport, credential }, placement) {
@@ -22523,6 +22540,15 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
+  switchReviewedImages(instanceId, previous, candidate, bindingVariables, allowPublicImages, readOnly) {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, {
+      reviewedUpdate: true,
+      allowPublicImages,
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain2) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain2));
     if (!host) return true;
@@ -22746,10 +22772,10 @@ var RailwayInfraProvider = class {
     await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
     return this.readDeploymentState(instanceId);
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false } = {}) {
     const environmentName = previous.environment;
-    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : staging || recovery && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
-    const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : (staging || recovery || reviewedUpdate) && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
+    const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate && environmentName === "production" ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
       throw staging || strictPrevious ? changed2() : new Error("The verified staging project no longer matches.");
@@ -22770,7 +22796,7 @@ var RailwayInfraProvider = class {
       if (!id6 || !image || !service || !observed) throw changed2();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
       const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
-      if (!registryCredentials && !readOnly && !unchanged) throw changed2();
+      if (!registryCredentials && !allowPublicImages && !readOnly && !unchanged) throw changed2();
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       if (recovery && (!replay || readOnly === "check") && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || readOnly !== "check" && observed.image === image))) {
@@ -22790,11 +22816,12 @@ var RailwayInfraProvider = class {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
       if (job.required.some((name) => !configured.includes(name))) {
-        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
+    const healthy = (seen, path) => reviewedUpdate && !path ? Promise.resolve(true) : this.releaseHealthy(seen, path);
     const verifyStoppedWriter = async (job, expectedImage) => {
       await beforeRecoveryWrite?.();
       const current = await this.instanceStatus(project.id, environment2.id, job.id, credential);
@@ -22824,7 +22851,7 @@ var RailwayInfraProvider = class {
     if (readOnly) {
       if (readOnly === "verify") {
         for (const job of jobs) {
-          if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
+          if (!verified(job.observed, job) || !await healthy(job.observed, job.healthPath)) {
             throw unhealthy();
           }
         }
@@ -22833,7 +22860,7 @@ var RailwayInfraProvider = class {
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
+        if ((staging || reuseUnchanged || recovery) && !await healthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment2.id, serviceId: job.id };
@@ -22842,7 +22869,7 @@ var RailwayInfraProvider = class {
         if (recovery) await verifyStoppedWriter(job, job.observed.image);
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image },
-          registryCredentials: job.registryCredentials
+          ...job.registryCredentials ? { registryCredentials: job.registryCredentials } : {}
         });
         observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
       }
@@ -22858,7 +22885,7 @@ var RailwayInfraProvider = class {
       for (; ; ) {
         const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
+          if ((staging || reuseUnchanged || recovery) && !await healthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
@@ -23047,14 +23074,17 @@ var RailwayInfraProvider = class {
   async observeIdentityClient(input2) {
     return this.placeIdentity({ ...input2, verifyOnly: true });
   }
+  async observeProvisionedIdentityClient(input2, requiredInputs) {
+    return this.placeIdentity({ ...input2, verifyOnly: true }, void 0, requiredInputs);
+  }
   async configureIdentitySuccessor(input2) {
     if (!input2.checkOnly && !input2.verifyOnly && (!input2.variables || !input2.expectedDeploymentId)) {
       throw new Error("Review the hosted deployment before placing a successor");
     }
     return this.placeIdentity(input2, "activate" in input2 && input2.activate ? "activate" : "prepare");
   }
-  async placeIdentity(input2, successor) {
-    const names = successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs;
+  async placeIdentity(input2, successor, requiredInputs) {
+    const names = requiredInputs ?? (successor === "activate" ? [...activeIdentityInputs, ...successorIdentityInputs] : successor === "prepare" ? successorIdentityInputs : activeIdentityInputs);
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!this.project || this.project.instanceId !== input2.instanceId || !project || !this.ownsBoundProject(project) || (input2.projectId ? project.id !== input2.projectId : project.description !== this.projectDescription(input2.planHash))) {
       throw new Error("Apply the pinned plan before changing identity configuration");
@@ -23201,6 +23231,17 @@ var RailwayInfraProvider = class {
       status: services.some((service) => names.get(service) === void 0) ? "unverifiable" : services.every((service) => names.get(service)?.includes(name)) ? "set" : "missing"
     }));
   }
+  async reviewedServiceMemory(input2) {
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (project?.id !== input2.projectId) return;
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    const name = physicalServiceName(input2.service, input2.environment);
+    const service = (await this.listServices(project.id, workspace)).find((entry) => entry.name === name);
+    if (!environment2 || !service) return;
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    return readRailwayServiceLimits({ transport: this.transport, credential }, { environmentId: environment2.id, serviceId: service.id });
+  }
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -23221,7 +23262,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage, expectedDeploymentId, configuration, attachedInputs) {
+  async redeploy(input2, expectedImage, expectedDeploymentId, configuration, attachedInputs, resize) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -23236,7 +23277,8 @@ var RailwayInfraProvider = class {
     if (attachedInputs?.length && (!this.project || !input2.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error("The attachment target changed after review");
     }
-    if (configuration && (!this.project || project.id !== configuration.projectId || !input2.service || !expectedImage || !expectedDeploymentId)) {
+    const reviewedProject = configuration?.projectId ?? resize?.projectId;
+    if (reviewedProject && (!this.project || project.id !== reviewedProject || !input2.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error("The configuration target changed after review");
     }
     const workspace = await this.credentials.workspace();
@@ -23313,7 +23355,27 @@ var RailwayInfraProvider = class {
           throw new Error("Railway did not confirm the setting on the reviewed deployment");
         }
       }
-      if (input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+      if (resize) {
+        const access = { transport: this.transport, credential: token };
+        const placement = { environmentId: env.id, serviceId };
+        const limits = await readRailwayServiceLimits(access, placement);
+        const expectedBytes = resize.memoryMiB * 2 ** 20;
+        if (limits.cpu !== resize.cpu || limits.memoryBytes !== expectedBytes && !matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)) {
+          throw new Error("The service limits changed after review");
+        }
+        if (limits.memoryBytes !== expectedBytes) {
+          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB }, true);
+          const applied = await readRailwayServiceLimits(access, placement);
+          if (applied.cpu !== resize.cpu || applied.memoryBytes !== expectedBytes) {
+            throw new Error("Railway did not confirm the reviewed memory limit");
+          }
+        }
+        const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+        if (current?.image !== expectedImage || current?.observedDeployment?.id !== expectedDeploymentId) {
+          throw new Error("The deployed service changed while applying the memory limit");
+        }
+      }
+      if (!resize && input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
         await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input2.service, token);
       }
       this.deploymentsUsed += 1;
@@ -23332,7 +23394,7 @@ var RailwayInfraProvider = class {
       }
     }
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    const configurationDeploymentId = (configuration || attachedInputs !== void 0) && verified ? after.get(wanted[0]) : void 0;
+    const configurationDeploymentId = (configuration || resize || attachedInputs !== void 0) && verified ? after.get(wanted[0]) : void 0;
     return {
       instanceId: input2.instanceId,
       environment: input2.environment,

@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, type MouseEvent } from 'react';
 import './confirmation-dialog.css';
+import { showSiteDialog } from './site-dialog.ts';
 
 interface Props {
   title: string;
@@ -27,10 +28,10 @@ export default function ConfirmationDialog({ title, description, triggerLabel, t
 
   useEffect(() => {
     const element = dialog.current;
-    if (!initiallyOpen || !element || element.matches(':modal')) return;
+    if (!initiallyOpen || !element || element.matches(':modal, [data-site-modal]')) return;
     // The server renders the inline review for clients without JavaScript.
     element.removeAttribute('open');
-    element.showModal();
+    showSiteDialog(element);
     cancel.current?.focus();
   }, [initiallyOpen]);
 
@@ -38,7 +39,7 @@ export default function ConfirmationDialog({ title, description, triggerLabel, t
     <a ref={trigger} className={triggerClass} href={reviewHref} aria-haspopup="dialog" onClick={(event) => {
       if (!dialog.current || !opensInCurrentTab(event)) return;
       event.preventDefault();
-      dialog.current.showModal();
+      showSiteDialog(dialog.current);
       cancel.current?.focus();
     }}>{triggerLabel}</a>
     <dialog ref={dialog} className="confirmation-dialog panel" aria-labelledby={id} aria-describedby={id + '-description'}
@@ -53,7 +54,7 @@ export default function ConfirmationDialog({ title, description, triggerLabel, t
         {Object.entries(fields).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         <button className="button primary" type="submit">{confirmLabel}</button>
         <a ref={cancel} className="button secondary" href={cancelHref} onClick={(event) => {
-          if (!dialog.current?.matches(':modal') || !opensInCurrentTab(event)) return;
+          if (!dialog.current?.matches(':modal, [data-site-modal]') || !opensInCurrentTab(event)) return;
           event.preventDefault();
           dialog.current.close();
         }}>Cancel</a>

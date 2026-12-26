@@ -50,12 +50,17 @@ export const ProposalMilestoneSchema = z.object({
   id: z.uuid(),
   state: z.enum(['in-progress', 'delivered']),
   at: z.iso.datetime(),
+  phase: z.enum(['implementing', 'staging']).optional(),
+  phaseAt: z.iso.datetime().optional(),
   release: release.pick({ kind: true, version: true, notesUrl: true }).optional(),
 }).strict();
 export type ProposalMilestone = z.infer<typeof ProposalMilestoneSchema>;
 
 export function publicMilestone(event: ProposalDeliveryStep): ProposalMilestone | undefined {
   if (event.action === 'start') return { id: event.id, state: 'in-progress', at: event.at };
+  if (event.action === 'stage' || event.action === 'request-changes') return {
+    id: event.id, state: 'in-progress', at: event.at, phase: event.action === 'stage' ? 'staging' : 'implementing', phaseAt: event.at,
+  };
   if (event.action === 'publish' && event.release) {
     const { kind, version, notesUrl } = event.release;
     return { id: event.id, state: 'delivered', at: event.at, release: { kind, version, notesUrl } };

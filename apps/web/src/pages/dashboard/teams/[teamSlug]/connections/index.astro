@@ -5,6 +5,7 @@ import ConnectionRows from '../../../../../features/account/ConnectionRows.astro
 import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
+import { rememberDeploymentSetup } from '../../../../../server/deployment-setup-return.ts';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
@@ -12,6 +13,7 @@ if (scope.state !== 'ready') return sessionUnavailable();
 const { team, teams, client } = scope;
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const gateway = Astro.locals.gateway;
+if (gateway.role === 'spoke') rememberDeploymentSetup(Astro, base, 'target');
 const includedServices = gateway.has('local-connections');
 const [items, registry, runnerFabrics] = await Promise.all([
   readConnections(client, team.id),

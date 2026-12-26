@@ -1,9 +1,8 @@
 import type { ProductContract } from '@platfolio/api-contract/product';
-import { validateResponse } from '@platfolio/api-contract';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { customerLaunch } from '@platfolio/control-plane';
 import { serviceRequests } from '@platfolio/deployments/service-requests';
-import { identityProviderTarget } from '@platfolio/deployments/identity-provider-target';
+import { identityProviderReadiness } from './service-identity-provider.ts';
 import type { KernelContext } from '@platfolio/kernel';
 import { PreparedServiceRelaySchema, ReceivedServiceRelayPageSchema, ServiceRelayReceiptSchema } from '../../../packages/contracts/src/service-relay-crypto.ts';
 import { bindOperatorReader } from './operator-reader.ts';
@@ -36,13 +35,7 @@ export function bindSpokeServiceRequests(contract: ProductContract, context: Ker
       if (reply.ok) return ReceivedServiceRelayPageSchema.safeParse(reply.body).data;
     },
     async acknowledge(id) { await worker.call('marketplace-acknowledge-service-message', { id }); },
-  }, Date.now, async (scope, deploymentId) => {
-    const selected = await identityProviderTarget(context.store, scope);
-    if (!('target' in selected) || selected.target.deploymentId !== deploymentId) return false;
-    const reply = await worker.call('service-identity-provider', { action: 'read', ...selected.target, controlPlaneIssuer: context.identity.config.issuer });
-    return reply.ok && validateResponse(contract.api, 'getIdentityProviderSetup', 200, reply.body).ok &&
-      (reply.body as components['schemas']['IdentityProviderSetup']).state === 'ready';
-  });
+  }, Date.now, identityProviderReadiness(contract, context, worker));
   const address = (personId: string, path: Record<string, unknown>) => ({ installationId, personId,
     teamId: String(path.teamId), appId: String(path.appId), environment: String(path.environment) });
   const poll = () => { void service.tick().catch(() => context.logger.warn('Could not reconcile service requests. Will retry.')); };

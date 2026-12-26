@@ -63,19 +63,36 @@ type VaultAppSecret = { services: readonly string[]; value: string };
 const appSecretKey = ({ appId, environment, name }: AppSecretAddress) =>
   appSecretPath + createHash('sha256').update(JSON.stringify([appId, environment, name])).digest('hex');
 
+function closedOpenBaoConnection(error: unknown) {
+  const cause = error instanceof Error ? error.cause : undefined;
+  return !!cause && typeof cause === 'object' && 'code' in cause &&
+    (cause.code === 'ECONNRESET' || cause.code === 'UND_ERR_SOCKET' || cause.code === 'EPIPE');
+}
+
 function privateOpenBaoRequest(origin: string, fetchImpl: typeof fetch = fetch) {
   const url = new URL(origin);
   if (!['http:', 'https:'].includes(url.protocol) || !/^[a-z0-9-]+\.railway\.internal$|^127\.0\.0\.1$/.test(url.hostname) ||
       url.username || url.password || url.pathname !== '/' || url.search || url.hash) throw new Error('Use the private OpenBao origin');
   return async function request<T>(path: string, body?: object, credential?: string, method = body ? 'POST' : 'GET') {
-    const init: RequestInit = {
-      // A fresh Raft store waits for leader election before returning the only copy of the recovery material.
-      method, redirect: 'error', signal: AbortSignal.timeout(path === 'sys/init' ? 30000 : 8000),
-      headers: { ...(credential ? { 'x-vault-token': credential } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
-      ...(body ? { body: JSON.stringify(body) } : {}),
-    };
-    const response = await fetchImpl(new URL('/v1/' + path, url), init);
-    return { ok: response.ok, status: response.status, data: await response.json().catch(() => undefined) as T | undefined };
+    const address = new URL('/v1/' + path, url);
+    async function send() {
+      const response = await fetchImpl(address, {
+        // A fresh Raft store waits for leader election before returning the only copy of the recovery material.
+        method, redirect: 'error', signal: AbortSignal.timeout(path === 'sys/init' ? 30_000 : 8_000),
+        headers: { ...(credential ? { 'x-vault-token': credential } : {}), ...(body ? { 'content-type': 'application/json' } : {}) },
+        ...(body ? { body: JSON.stringify(body) } : {}),
+      });
+      const data = await response.json().catch((error: unknown) => {
+        if (closedOpenBaoConnection(error)) throw error;
+      }) as T | undefined;
+      return { ok: response.ok, status: response.status, data };
+    }
+    try { return await send(); }
+    catch (error) {
+      // A pooled socket can close between requests. Repeat only a read, since a write may have committed.
+      if (method === 'GET' && closedOpenBaoConnection(error)) return send();
+      throw error;
+    }
   };
 }
 

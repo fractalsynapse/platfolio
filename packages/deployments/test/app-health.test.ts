@@ -152,3 +152,18 @@ test('managed database evidence ages independently from a healthy workload sampl
   assert.equal(database && databaseObservationLabel(database), 'PostgreSQL · app-db');
   assert.equal(JSON.stringify(environment).includes('fixture-pg'), false);
 });
+
+test('a verified Compose upload exposes the existing deployment for a new review without inventing a release pin', async () => {
+  const { store, address, record } = await deployedEnvironment();
+  const read = store.readAppDeploymentEvidence;
+  store.readAppDeploymentEvidence = async () => {
+    const { review, ...stored } = await read();
+    const { proposed: _pin, ...plan } = review.plan;
+    return { ...stored, review: { ...review, plan } };
+  };
+  const environment = await appEnvironments(store, async () => undefined, async () => true).read(address);
+  assert.equal(environment?.applied, undefined);
+  assert.equal(environment?.state, 'unknown');
+  assert.deepEqual(environment?.evidence, [{ source: 'provider', freshness: 'stale',
+    observedAt: record.updatedAt, result: 'verified', reference: record.id }]);
+});

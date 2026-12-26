@@ -6,6 +6,8 @@ const terms = {
   title: z.string().min(1).max(160),
   price: z.object({ amountMinor: z.number().int().min(1).max(99_999_999), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
   available: z.boolean(),
+  description: z.string().trim().min(1).max(8000).optional(),
+  sellerRevisionState: z.enum(['draft', 'inactive']).optional(),
 };
 
 export const MarketplaceMerchantSchema = z.object({
@@ -28,6 +30,8 @@ export const MarketplaceOfferInputSchema = z.discriminatedUnion('kind', [
     kind: z.literal('release'),
     release: MarketplacePlatformAcquisitionInputSchema,
     maintenanceDays: z.number().int().min(1).max(3650),
+    releaseAccessOnly: z.literal(true).optional(),
+    coverageInterval: z.literal('month').optional(),
     connectedSeller: MarketplaceMerchantSchema.optional(),
   }).strict(),
   z.object({
@@ -36,6 +40,13 @@ export const MarketplaceOfferInputSchema = z.discriminatedUnion('kind', [
     projectId: MarketplacePlatformAcquisitionInputSchema.shape.platformId,
     service: z.literal('development-participation'),
     monthlyPriorityCredits: z.number().int().min(1).max(2147483647),
+  }).strict(),
+  z.object({
+    ...terms,
+    kind: z.literal('service-delivery'),
+    projectId: MarketplacePlatformAcquisitionInputSchema.shape.platformId,
+    deliveryUrl: MarketplaceMerchantSchema.shape.supportUrl,
+    connectedSeller: MarketplaceMerchantSchema,
   }).strict(),
 ]);
 export type MarketplaceOfferInput = z.infer<typeof MarketplaceOfferInputSchema>;
@@ -51,11 +62,13 @@ export type MarketplaceOfferRevision = z.infer<typeof MarketplaceOfferRevisionSc
 export function marketplaceOfferTarget(offer: MarketplaceOfferInput) {
   return offer.kind === 'release'
     ? { kind: offer.kind, release: offer.release }
-    : { kind: offer.kind, projectId: offer.projectId, service: offer.service };
+    : offer.kind === 'service'
+      ? { kind: offer.kind, projectId: offer.projectId, service: offer.service }
+      : { kind: offer.kind, projectId: offer.projectId };
 }
 
 export function marketplaceOfferAnchor(offer: MarketplaceOfferInput) {
-  return { ...marketplaceOfferTarget(offer), ...(offer.kind === 'release' && offer.connectedSeller ? { connectedSeller: offer.connectedSeller } : {}) };
+  return { ...marketplaceOfferTarget(offer), ...(offer.kind !== 'service' && offer.connectedSeller ? { connectedSeller: offer.connectedSeller } : {}) };
 }
 
 export function marketplaceOfferRevisionAudit(actorRef: string, { id, sellerTeamId, revision }: MarketplaceOfferRevision): Omit<AuditEntry, 'id' | 'at'> {

@@ -1,0 +1,4 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["header/marketplace-pairing-review"] = {
+  "dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed": {"compact-light":[[0,0,360,57,"regions/header/marketplace-pairing-review/dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed/compact-light.webp"]],"compact-dark":[[0,0,360,57,"regions/header/marketplace-pairing-review/dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed/compact-dark.webp"]],"desktop-light":[[0,0,1440,57,"regions/header/marketplace-pairing-review/dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed/desktop-light.webp"]],"desktop-dark":[[0,0,1440,57,"regions/header/marketplace-pairing-review/dashboard-teams-fractalsynapse-marketplace-pairings-workspace-access-0f502aed/desktop-dark.webp"]]}
+};

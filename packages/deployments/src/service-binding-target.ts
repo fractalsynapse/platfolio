@@ -7,6 +7,7 @@ import { buildImagesMatchPlan } from '../../contracts/src/spoke-registry-key.ts'
 import { rollbackDeployment } from './image-rollback.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import { verifiedBuildPin } from './verified-build.ts';
+import { appAccessKeyOutput } from '../../contracts/src/app-access-authority.ts';
 
 type Evidence = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'readSpokeAcquisition' | 'readAppBuild' | 'hasAppRemovalFence' | 'findAppDraft'>;
 const names = ['OIDC_CLIENT_ID', 'OIDC_ISSUER', 'OIDC_JWKS_URI', 'OIDC_REDIRECT_URI'];
@@ -31,14 +32,19 @@ export async function bindingConsumerTarget(store: Evidence, address: ServiceAdd
 }
 
 export async function bindingHostingTarget(store: Evidence, address: ServiceAddress) {
-  const [app, matched] = await Promise.all([store.findAppDraft(address.teamId, { id: address.appId }), bindingConsumerTarget(store, address)]);
+  return hostingTarget(store, address, await bindingConsumerTarget(store, address));
+}
+
+async function hostingTarget(store: Evidence, address: ServiceAddress, matched: Awaited<ReturnType<typeof bindingConsumerTarget>>,
+  explicitService = false) {
+  const app = await store.findAppDraft(address.teamId, { id: address.appId });
   if (!app || !matched || matched.review.providerPlan.provider !== 'railway') return;
   const { review, pin, record, web } = matched;
   if (!review.providerTarget || !record.projectId) return;
   if (!web.image || !web.digest) return;
   const target: ServiceBindingConsumerCommand['target'] = { id: app.id, name: app.slug, teamId: address.teamId,
     provider: 'railway', workspaceId: review.providerTarget, projectId: record.projectId, planHash: review.providerPlan.planHash,
-    image: web.image + '@' + web.digest, ...(web.sharedIdentity ? { service: web.name } : {}) };
+    image: web.image + '@' + web.digest, ...(web.sharedIdentity || explicitService ? { service: web.name } : {}) };
   if (app.acquisition) {
     const acquired = await store.readSpokeAcquisition(address.teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
     if (!acquired || acquiredDeployment(acquired)?.source.digest !== pin.digest || !acquired.acquisition.release.images.includes(target.image)) return;
@@ -56,6 +62,30 @@ export async function bindingHostingTarget(store: Evidence, address: ServiceAddr
     web.secrets.some(({ name, source }) => name === input && (source === 'customer-held' || source === 'preserve')));
   return { target, callback: matched.callback, pin, digest: web.digest, deploymentId: record.id, revision: record.revision, supportsSuccessor,
     mappingRevision: review.mappingRevision, name: app.displayName, slug: app.slug };
+}
+
+export async function provisionedAppAccessTarget(store: Evidence, address: ServiceAddress) {
+  const current = await store.latestAppDeployment(address);
+  if (!current?.providerHostname || current.action === 'remove' || current.action === 'stop_keep_data' ||
+      await store.hasAppRemovalFence(address.appId, address.environment)) return;
+  const matched = await rollbackDeployment(store, address, current.id);
+  if (!matched || matched.record.revision !== current.revision) return;
+  const placements = matched.review.dependencyPlacements?.filter(({ capability, inputs }) =>
+    capability === 'oidc@1' && inputs.some(({ output }) => output === appAccessKeyOutput)) ?? [];
+  const dependency = placements.length === 1 ? placements[0] : undefined;
+  if (!dependency?.callback || dependency.placement.mode === 'bundled' || !dependency.callback.paths.includes('/auth/callback') ||
+      dependency.callback.consumerOrigin !== 'https://' + current.providerHostname) return;
+  const service = dependency.inputs.find(({ output }) => output === appAccessKeyOutput)?.service;
+  const environment = matched.review.providerPlan.environments[0]!;
+  const web = environment.services.find(({ name }) => name === service);
+  const observed = current.observed?.find((row) => row.service === service);
+  if (!web || !observed || !environment.domains.some(({ service: name, host }) => name === service && host === current.providerHostname) ||
+      dependency.inputs.some(({ service: name }) => name !== service)) return;
+  const callback = dependency.callback.consumerOrigin + '/auth/callback';
+  const selection = await hostingTarget(store, address, { ...matched, callback, web }, true);
+  if (!selection) return;
+  return { ...selection, dependencyId: dependency.id,
+    requiredInputs: dependency.inputs.map(({ input }) => input), hostingDeploymentId: observed.deploymentId };
 }
 
 export type BindingHostingSelection = NonNullable<Awaited<ReturnType<typeof bindingHostingTarget>>>;

@@ -89,7 +89,7 @@ export function bindManagedWorkspaceUpdates(contract: ProductContract, context: 
 
   const access = (review: Review) => {
     const owner = { teamId: review.teamId, personId: review.actorId };
-    return connections.projectGrant(owner, railwayProjectConnectionId(owner, review.target), review.target)?.maintain;
+    return connections.updateConnection(owner, review.target);
   };
   const reconnect = (kind: 'changes' | 'operations', id: string) =>
     ({ rel: 'reconnect_railway', href: route(kind, id), label: 'Reconnect Railway' });

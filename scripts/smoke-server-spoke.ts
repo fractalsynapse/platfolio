@@ -19,9 +19,10 @@ if (!candidatePath || !databaseImage || !/^postgres(?::[a-z0-9.-]+)?@sha256:[0-9
 const candidate = readReleaseCandidate(candidatePath);
 const digest = candidate.pluginProfileDigest;
 assert(digest, 'The tested candidate must pin the locked profile.');
+const marketplaceArtifactOrigin = 'https://registry.example.test';
 const railway = await renderRailwayInstaller(candidatePath, undefined, {
   source: { image: databaseImage }, variables: {}, volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } },
-});
+}, 'staging', undefined, marketplaceArtifactOrigin);
 const bundle = serverWorkspaceRelease(railway, digest, candidate.sourceCommit);
 const placementId = randomUUID();
 const project = projectName(placementId);
@@ -62,6 +63,8 @@ let placed = false;
 try {
   const secrets = await localSpokeSecrets(directory, true);
   const definition = serverCompose(bundle, job, config, secrets);
+  assert.equal(definition.services.api.environment.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, marketplaceArtifactOrigin);
+  assert.equal(definition.services.worker.environment.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN, marketplaceArtifactOrigin);
   const smokeCompose = {
     ...definition, services: { ...definition.services, vault: { ...definition.services.vault, ports: ['127.0.0.1::8200'] } },
   };

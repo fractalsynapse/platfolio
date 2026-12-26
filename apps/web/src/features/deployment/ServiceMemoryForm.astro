@@ -1,0 +1,33 @@
+---
+interface Props {
+  services: string[];
+  deployment: string;
+  requestKey: string;
+  service?: string | undefined;
+  memory?: string | undefined;
+  error?: string | undefined;
+}
+const { services, deployment, requestKey, service, memory, error } = Astro.props;
+---
+<section class="panel panel-body resize-panel" aria-labelledby="service-memory-heading">
+  <h2 id="service-memory-heading">Service memory</h2>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <form class="workspace-form" method="post">
+    <input type="hidden" name="requestKey" value={requestKey} />
+    <input type="hidden" name="deployment" value={deployment} />
+    <label>Service
+      <select name="service" required>
+        <option value="">Choose a service</option>
+        {services.map((name) => <option value={name} selected={name === service}>{name}</option>)}
+      </select>
+    </label>
+    <label>Memory per replica (MiB)
+      <input type="number" name="memoryMiB" min="1" step="1" value={memory} required />
+    </label>
+    <button class="button secondary" type="submit" name="intent" value="review-memory">Review memory change</button>
+  </form>
+</section>
+<style>
+  .resize-panel { margin-block: 1rem; }
+  .resize-panel h2 { margin: 0 0 .6rem; font-size: 1rem; }
+</style>

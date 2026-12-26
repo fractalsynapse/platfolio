@@ -19,7 +19,12 @@ export const dependencyPlacement = z.strictObject({
   placement: z.discriminatedUnion('mode', [
     bundled, teamIdentity, sharedDependencyApproval.extend({
       mode: z.literal('shared'), omittedImage,
-      local: z.strictObject({ publicationId: id, deploymentId: id, origin: z.string().max(512).url() }).optional(),
+      local: z.strictObject({
+        publicationId: id,
+        deploymentId: id,
+        origin: z.string().max(512).url(),
+        identityProvider: z.strictObject({ appId: id, environment: z.enum(['staging', 'production']) }).optional(),
+      }).optional(),
     }),
   ]),
   callback: z.strictObject({ definitionDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),

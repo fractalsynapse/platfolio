@@ -1,0 +1,28 @@
+---
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+import { states } from './tracker.ts';
+
+interface Props { proposal: components['schemas']['Proposal'] }
+const { proposal } = Astro.props;
+---
+<div class="panel panel-body">
+  <p>{states[proposal.state]}</p>
+  <p>{proposal.summary}</p>
+  {proposal.document && <Markdown document={proposal.document} />}
+  {proposal.releaseLink && <a href={proposal.releaseLink.href}>Release {proposal.releasedVersion}</a>}
+</div>
+{proposal.totalCredits !== undefined && <section class="panel panel-body" aria-label="Priority credits">
+  <h2>Priority credits</h2>
+  <dl>
+    {proposal.rank !== undefined && <div><dt>Current rank</dt><dd>{proposal.rank}</dd></div>}
+    <div><dt>Total credits</dt><dd>{proposal.totalCredits}</dd></div>
+    <div><dt>Supporting teams</dt><dd>{proposal.supporters ?? 0}</dd></div>
+    <div><dt>Included from feedback</dt><dd>{proposal.feedbackCredits ?? 0}</dd></div>
+  </dl>
+</section>}
+<style>
+  section { margin-top: 1rem; }
+  dl { display: flex; flex-wrap: wrap; gap: 1.5rem; }
+  dd { margin: 0; font-weight: 700; }
+</style>

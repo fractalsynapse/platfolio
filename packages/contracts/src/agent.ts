@@ -42,6 +42,7 @@ export type AgentRun = z.infer<typeof AgentRunSchema>;
 export type AgentRunOutcome = Pick<AgentRun, 'status' | 'calls' | 'decisions'>;
 
 export const AgentConfigurationViewSchema = AgentConfigurationInputSchema.extend({
+  settings: AgentConfigurationSchema.optional(),
   concurrency: z.number().int().positive(),
   tools: z.array(z.object({ name: tool, description: z.string(), effect: z.enum(['read', 'stage']) }).strict()),
   sources: z.array(z.object({ name, filters: z.array(name) }).strict()),

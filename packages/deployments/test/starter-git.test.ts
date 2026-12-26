@@ -8,6 +8,7 @@ import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import { test } from 'node:test';
 import { createStarterGit } from '../src/starter-git.ts';
+import { customerGithubStarters } from '../src/hosting/customer-github-starters.ts';
 
 const git = promisify(execFile);
 const date = '2026-12-05T22:00:00.000Z';
@@ -62,4 +63,77 @@ test('the starter handoff copies the reviewed tree into a new root and refuses a
   assert.equal((await gitAt(target, ['rev-list', '--count', 'refs/heads/main'])).stdout.trim(), '1');
   await assert.rejects(snapshot.publish(released, prepared, { url: pathToFileURL(occupied).href, branch: 'main' }), /branch already has commits/);
   assert.notEqual((await gitAt(occupied, ['rev-parse', 'refs/heads/main'])).stdout.trim(), prepared.commit);
+});
+
+test('an organization starter resumes a lost create response without taking over another repository', async () => {
+  const organization = { id: 437, login: 'platfolio-fixtures' };
+  const app = { appId: 13, installationId: 17, privateKeyPem: 'fixture' };
+  const repository = organization.login + '/new-starter';
+  const source = { sourceRepository: 'platfolio-fixtures/starter-template', repository, commit: 'a'.repeat(40),
+    composeDigest: digest, reviewedAt: date, createRepository: { visibility: 'private' as const } };
+  const snapshot = { commit: 'b'.repeat(40), tree: 'c'.repeat(40), compose: content,
+    workflows: ['.github/workflows/build.yaml'] };
+  const key = 'f0314f46-d16a-4414-bbff-02dd3c4f17a1';
+  let details: { id: number; full_name: string; owner: { id: number }; description: string;
+    visibility: string; default_branch: string } | undefined;
+  let creates = 0;
+  let publishes = 0;
+  let selectedInstallation = app.installationId;
+  const starters = customerGithubStarters(async (selected) => selected === repository && details
+    ? { id: details.id, fullName: repository, app: { ...app, installationId: selectedInstallation } } : undefined,
+  async ({ permissions, repositoryIds }) => {
+    if (permissions?.repository_creation) {
+      assert.deepEqual(permissions, { repository_creation: 'write' });
+      assert.equal(repositoryIds, undefined);
+      return { token: 'creation-token' };
+    }
+    assert.deepEqual(permissions, { contents: 'write', workflows: 'write' });
+    assert.deepEqual(repositoryIds, [23]);
+    return { token: 'source-token' };
+  }, async (input, init) => {
+    const url = new URL(String(input));
+    const headers = new Headers(init?.headers);
+    if (url.pathname === '/installation/token') return new Response(null, { status: 204 });
+    if (url.pathname === '/repos/' + repository) {
+      return details ? Response.json(details) : new Response(null, { status: 404 });
+    }
+    assert.equal(url.pathname, '/orgs/' + organization.login + '/repos');
+    assert.equal(init?.method, 'POST');
+    assert.equal(headers.get('authorization'), 'Bearer creation-token');
+    const body = JSON.parse(String(init?.body));
+    assert.equal(body.name, 'new-starter');
+    assert.equal(body.private, true);
+    assert.equal(body.auto_init, false);
+    creates++;
+    details = { id: 23, full_name: repository, owner: { id: organization.id }, description: body.description,
+      visibility: 'private', default_branch: 'main' };
+    throw new Error('The response was interrupted after creation');
+  }, {
+    ...createStarterGit(),
+    async inspect() { return snapshot; },
+    async publish(_source, approved, target) {
+      assert.deepEqual({ commit: approved.commit, tree: approved.tree }, { commit: snapshot.commit, tree: snapshot.tree });
+      assert.deepEqual(target, { url: 'https://github.com/' + repository + '.git', branch: 'main', token: 'source-token' });
+      publishes++;
+      return { commit: snapshot.commit };
+    },
+  }, async () => ({ ...organization, app }));
+  assert.equal(await starters.inspect({ ...source, repository: 'unrelated-fixture/new-starter' }), undefined);
+  const prepared = await starters.inspect(source);
+  assert.ok(prepared);
+  assert.equal(creates, 0);
+  assert.ok('organization' in prepared.destination);
+  const expected = { destination: prepared.destination, commit: prepared.commit, tree: prepared.tree };
+  await assert.rejects(starters.publish({ source, expected, creationKey: key }), /interrupted/);
+  assert.equal(creates, 1);
+  assert.equal(publishes, 0);
+  assert.equal(await starters.inspect(source), undefined);
+  assert.equal(await starters.publish({ source, expected, creationKey: 'f62dd433-068d-4647-be1e-0208eaba1fd2' }), undefined);
+  selectedInstallation = 100;
+  assert.equal(await starters.publish({ source, expected, creationKey: key }), undefined);
+  selectedInstallation = app.installationId;
+  assert.deepEqual(await starters.publish({ source, expected, creationKey: key }), { commit: snapshot.commit });
+  assert.deepEqual(await starters.publish({ source, expected, creationKey: key }), { commit: snapshot.commit });
+  assert.equal(creates, 1);
+  assert.equal(publishes, 2);
 });

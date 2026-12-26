@@ -1,3 +1,4 @@
+import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import { serverHostname } from '../../contracts/src/app-provider-integrations.ts';
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -32,6 +33,9 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
   if (state === 'succeeded' && action === 'restore') evidence.push({ ...verified, reference: 'Replacement volume, application data and health' });
   if (state === 'succeeded' && review?.stagingRecovery) evidence.unshift({ ...verified, reference: 'Restored checkpoint, new schema and original application record' });
   if (state === 'succeeded' && action === 'resume') evidence.unshift({ ...verified, reference: 'Same storage and release verified after resume' });
+  if (state === 'succeeded' && review?.memoryResize) {
+    evidence.unshift({ ...verified, reference: review.redeployService + ' · ' + review.memoryResize.memoryMiB + ' MiB per replica' });
+  }
   return evidence.slice(0, 100);
 }
 
@@ -119,6 +123,14 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
     ...(verifiedPlacement ? { placement: verifiedPlacement } : {}),
     ...(managedDatabases.length ? { managedDatabases } : {}),
   };
+}
+
+export function privateFleetReleasePin(review: DeploymentReview) {
+  const pin = review.plan.proposed;
+  if (review.plan.scope.environment === 'staging' && review.providerPlan?.provider === 'server' &&
+      review.plan.serverFabricPlacement?.appExecutionProfile === fleetRegistryProfile &&
+      !review.buildId && !review.artifactReceiptId && pin?.kind === 'release' &&
+      pin.digest === review.plan.serverFabricPlacement.servicePlanDigest && pin.composeDigest) return pin;
 }
 
 export function switchEvidence(record: Record, plan: InfraPlan) {

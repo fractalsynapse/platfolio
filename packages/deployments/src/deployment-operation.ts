@@ -48,6 +48,7 @@ export function deploymentOperation(siteOrigin: string, record: AppDeploymentRec
     link: { rel: 'operation', href },
     blockers: reason ? [issue(reason)] : [],
     evidence: deploymentEvidence(record, review),
+    ...(state === 'succeeded' && record.firstAdministrator ? { firstAdministrator: record.firstAdministrator } : {}),
     ...(review.plan.expected ? { before: review.plan.expected } : {}),
     cancellable: canCancelBeforeDispatch(record) || canCheckPreparedCancellation(record, review),
     retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),

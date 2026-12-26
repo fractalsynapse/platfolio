@@ -1,0 +1,6 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["header/account-emails"] = {
+  "dashboard-account-emails-confirm-primary-56fa8d43": {"desktop-light":[[0,0,1440,57,"regions/header/account-emails/dashboard-account-emails-confirm-primary-56fa8d43/desktop-light.webp"]],"desktop-dark":[[0,0,1440,57,"regions/header/account-emails/dashboard-account-emails-confirm-primary-56fa8d43/desktop-dark.webp"]],"compact-dark":[[0,0,360,55,"regions/header/all/consolidated/35752df73616c0096ac1.webp"]],"compact-light":[[0,0,360,54,"regions/header/all/consolidated/4cf021734d989ea9ddf3.webp"]]},
+  "dashboard-account-emails-f6da9b48": {"desktop-dark":[[0,0,1440,57,"regions/header/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,0,360,55,"regions/header/all/hub-home/compact-light.webp"]],"desktop-light":[[0,0,1440,57,"regions/header/all/hub-home/desktop-light.webp"]],"compact-dark":[[0,0,360,55,"regions/header/all/hub-home/compact-dark.webp"]]},
+  "dashboard-account-emails-verified-8aff5a42": {"compact-dark":[[0,0,360,55,"regions/header/all/hub-home/compact-dark.webp"]],"compact-light":[[0,0,360,55,"regions/header/all/hub-home/compact-light.webp"]],"desktop-light":[[0,0,1440,57,"regions/header/all/hub-home/desktop-light.webp"]],"desktop-dark":[[0,0,1440,57,"regions/header/all/hub-home/desktop-dark.webp"]]}
+};

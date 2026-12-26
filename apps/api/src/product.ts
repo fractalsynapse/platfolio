@@ -1,3 +1,30 @@
+import { bindSupportEmbed } from './support-embed.ts';
+import { bindFeedbackHandoffs } from './feedback-handoffs.ts';
+import { stripeCoverage } from '../../control-plane/src/stripe-coverage.ts';
+import { bindCommerceWebhooks } from './commerce-webhooks.ts';
+import { bindSupportAgent } from './support-agent.ts';
+import { supportWorkerClient } from '../../control-plane/src/support-worker-client.ts';
+import { bindSupportDrafts } from './support-drafts.ts';
+import { bindCommerceSellerReviews } from './commerce-seller-reviews.ts';
+import { bindSupportReviews } from './support-reviews.ts';
+import { bindFeedbackReporter } from './feedback-reporter.ts';
+import { feedbackFileLimit } from '@platfolio/contracts';
+import { bindContributorRecognition } from './contributor-recognition.ts';
+import { bindCommerceRenewals } from './commerce-renewals.ts';
+import { bindSupportTriage } from './support-triage.ts';
+import { bindCommerceSeller } from './commerce-seller.ts';
+import { bindCommerceOrders } from './commerce-orders.ts';
+import { marketplaceCheckout } from '../../control-plane/src/marketplace-checkout.ts';
+import { developmentSubscriptions } from '../../control-plane/src/development-subscriptions.ts';
+import { stripeDevelopment } from '../../control-plane/src/stripe-development.ts';
+import { stripeCheckout } from '../../control-plane/src/stripe-checkout.ts';
+import { stripeConnect } from '../../control-plane/src/stripe-connect.ts';
+import { scoped } from '../../control-plane/src/capabilities.ts';
+import { bindSupportPriority } from './support-priority.ts';
+import { bindTeamPriority } from './team-priority.ts';
+import { publicProposalReaders } from './public-proposals.ts';
+import { enrollStagingPriorityTeam } from './staging-platform-store.ts';
+import { isPlatformCatalogOperation, loadStagingPlatform, stagingCheckoutPublication, stagingPlatformBrowsePath, stagingPlatformIntake, stagingPlatformReader } from './staging-platform.ts';
 import { bindFleetCertificateReviews } from './fleet-certificate-reviews.ts';
 import { createDelegatedFleetApps } from './delegated-fleet-apps.ts';
 import { fleetRegistryCheckPath, fleetRegistryToken } from '../../../packages/contracts/src/fleet-registry-pull.ts';
@@ -118,6 +145,7 @@ import { bindSearch } from './search.ts';
 import { appSecretWorker } from './app-secret-worker.ts';
 import { bindAppHandover } from './app-handover.ts';
 import { bindServiceDrafts } from './service-drafts.ts';
+import { identityProviderReadiness } from './service-identity-provider.ts';
 import { bindSharedServiceBridge } from './shared-service-bridge.ts';
 import { bindServiceRelayBridge, startServiceRelayExpiry } from './service-relay-bridge.ts';
 import { bindAppDomains } from './app-domains.ts';
@@ -158,12 +186,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   return {
     id: 'product-gateways',
     requires: ['gatewayProfile', 'store', 'identity', 'email', 'infra', 'deploymentDependencies'],
-    onBoot(context) {
+    async onBoot(context) {
       const { has, bind, permits, hostsMarketplace, launchesWorkspaces, hostsApps, localHosting,
         hubBridgeKey, marketplaceBridgeKey, customDomainsEnabled, backupsEnabled, sharedServicesEnabled, installation } =
         productCapabilities(context.gatewayProfile.profile, contract, config, env, id, siteOrigin);
       const teamBindings = bindTeamOperations(contract, context, id, siteOrigin);
-      const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin));
+      const workspace = bind('workspace-launch', () => bindWorkspaceConnections(contract, context, config, siteOrigin, env));
       const spokeRailway = bind('local-connections', () => bindSpokeRailwayConnection(contract, context, config, siteOrigin, fetchKeys, id));
       const spokeGithub = bind('local-connections', () => bindSpokeGithubConnection(contract, context, config, siteOrigin, apiOrigin, fetchKeys));
       const providerFlow = workspace ?? (spokeRailway && spokeGithub && {
@@ -300,14 +328,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         return outcome.ok ? { status: input.method === 'POST' && input.path.endsWith('/offers') ? 201 : 200, body: outcome.body }
           : { status: outcome.status ?? 503 };
       } : undefined;
+      const verifyPrivateImages = async (images: string[]) => {
+        const response = await worker?.call('registry-fleet-verify', { images });
+        const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
+        const url = typeof value === 'string' && URL.parse(value);
+        return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
+      };
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, async images => {
-            const response = await worker?.call('registry-fleet-verify', { images });
-            const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
-            const url = typeof value === 'string' && URL.parse(value);
-            return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
-          }) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
@@ -343,6 +372,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
       const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
+        verifyPrivateImages,
         ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
         ...(sourceWorker ? { sourceCi: { ...sourceWorker, ...(customer ? { teamId: customer.teamId } : {}) } } : {}),
         ...(listingClient ? { async readVisibility(teamId: string, listingId: string) {
@@ -373,8 +403,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
       const artifactIngress = builds && bindBuildArtifacts(contract, apiOrigin, builds, fetchKeys,
         integrationRuntime && customer ? { teamId: customer.teamId, store: context.store, runtime: integrationRuntime } : undefined);
+      const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
+      const localIdentityReady = worker && identityProviderReadiness(contract, context, worker);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
         checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
+        ...(localIdentityReady ? { localIdentityReady } : {}),
+        ...(appAccess ? { inviteFirstAdministrator: appAccess.inviteFirstAdministrator } : {}),
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),
         async apply(target, plan, placements) {
           const response = await worker.call('hosting-apply', { target, plan,
@@ -449,7 +483,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.ok) return ImageRollbackResultSchema.safeParse(response.body).data;
           if (response.status !== 409) return;
           switch ((response.detail as { code?: unknown } | undefined)?.code) {
-            case 'rollback-changed': return 'pin_changed';
+            case 'rollback-changed':
+            case 'production-changed':
+            case 'staging-changed': return 'pin_changed';
+            case 'production-configuration': return 'production_configuration';
+            case 'production-unhealthy': return 'production_unhealthy';
+            case 'staging-unhealthy': return 'staging_unhealthy';
             case 'existing-volume-changed': return 'volume_changed';
             case 'rollback-unhealthy': return 'rollback_unhealthy';
             case 'rollback-recovery-required': return 'recovery_required';
@@ -627,19 +666,54 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       })();
       const fleetCertificates = runnerSigningKey && integrationRuntime ? bindFleetCertificateReviews(contract, context, integrationRuntime,
         { installationId: id, installationRole: installation.role }, apiOrigin, siteOrigin, managedServerRunners?.dnsChoices) : undefined;
-      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+      const stripe = config.stripeCheckout?.mode === 'sandbox' ? config.stripeCheckout : undefined;
+      const development = stripe?.development && hostsMarketplace ? stripeDevelopment(stripe, fetchKeys) : undefined;
+      const creditCheckout = development ? {
+        ...developmentSubscriptions(scoped, { developmentSubscriptions: development,
+          ...(stripe?.checkout ? { marketplaceCheckoutPolicy: stripe.checkout } : {}) },
+        async () => ({ ok: false, response: { status: 404, body: {} } })),
+        projectId: development.config.projectId, scope: development.scope, recoverInvoice: development.recoverInvoice, renewalTerms: development.renewalTerms,
+        testClockTime: development.testClockTime,
+      } : undefined;
+      const supportDrafts = config.support?.role === 'private'
+        ? bindSupportDrafts(contract, context, config.support, id, siteOrigin, Boolean(config.supportWorker), fetchKeys) : undefined;
+      const connect = stripe && hostsMarketplace ? stripeConnect(stripe, fetchKeys) : undefined;
+      const coverage = stripe && hostsMarketplace ? stripeCoverage(stripe, fetchKeys) : undefined;
+      const firstParty = coverage && config.marketplacePublisherTeam && { teamId: config.marketplacePublisherTeam, scope: coverage.scope };
+      const sellerReviews = connect || firstParty ? bindCommerceSellerReviews(contract, context, id, siteOrigin, connect, firstParty || undefined) : undefined;
+      const commerceRenewals = creditCheckout || coverage ? bindCommerceRenewals(contract, context, id, siteOrigin, creditCheckout, coverage) : undefined;
+      const reviews = bindWorkspaceReviews(contract, context, config, siteOrigin, id, workspace?.connections, Boolean(deploymentExecutor), launch?.removal, recovery, sharedServicesEnabled || Boolean(hostsApps && customer && worker), managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const starters = hostsApps ? starterReviews(context.store, siteOrigin, id, spokeGithub?.starter) : undefined;
       const handover = worker ? bindAppHandover(contract, context, id, siteOrigin, worker, readHosting, acquisitions, domains) : undefined;
       const services = hostsApps ? bindServiceDrafts(contract, context, id, siteOrigin, apiOrigin, sharedServicesEnabled,
         customer && worker ? { worker, teamId: customer.teamId, workspaceName: installation.name } : undefined) : undefined;
-      const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const applications = bindReviewApplications(contract, context, connectionReviews, launch, starters, deploymentExecutor || undefined,
-        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates);
+        builds || undefined, acquisitions?.retryOperation, domains, checkpointService ? checkpointService.retry : undefined, handover, services, appAccess?.reviews, publications?.execution, listingDecisions?.execution, managedUpdates, integrations, serverRunners, managedServerRunners?.reviews, sharedFleetReviews, fleetCertificates, commerceRenewals, sellerReviews, supportDrafts);
       const bootstrap = bind('workspace-launch', () => bindWorkspaceBootstrap(contract, context, config, fetchKeys)) ?? [];
+      const previewSpec = marketplaceBridgeKey && id === 'platfolio-hub' && env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE;
+      const paidPreview = stripe?.checkout?.pilot && { approval: stripe.checkout.pilot,
+        saveOffer: context.store.saveMarketplaceOfferRevision.bind(context.store) };
+      const readPreview = () => loadStagingPlatform(previewSpec || undefined, id, apiOrigin, context.store.config, config.artifacts, fetchKeys, paidPreview)
+          .catch(() => {
+            context.logger.warn('Could not verify the private staging platform candidate.');
+            return undefined;
+          });
+      let preview = previewSpec ? readPreview() : undefined;
+      const bindPreviewCatalog = () => marketplaceBridgeKey && preview?.then(candidate => candidate &&
+        stagingPlatformReader(contract, context, candidate, marketplaceBridgeKey, apiOrigin));
+      let previewCatalog = bindPreviewCatalog();
+      const previewIntake = previewSpec ? stagingPlatformIntake(previewSpec, context, apiOrigin, config.artifacts, async () => {
+        const active = await preview;
+        if (active) return active;
+        preview = readPreview();
+        previewCatalog = bindPreviewCatalog();
+        return preview;
+      }, paidPreview) : [];
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
-          bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin),
-          bindMarketplacePublicationBridge(contract, context.store, marketplaceBridgeKey, apiOrigin, undefined, Date.now, config.artifacts),
+          bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin, () => preview ?? Promise.resolve(undefined)),
+          bindMarketplacePublicationBridge(contract, context.store, marketplaceBridgeKey, apiOrigin, undefined, Date.now,
+            config.artifacts, undefined, config.marketplacePublisherTeam),
         ] : [];
       const pairings = marketplaceBridgeKey
         ? bindHubMarketplacePairing(contract, context, marketplaceBridgeKey, apiOrigin) : undefined;
@@ -667,7 +741,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         }, deploymentExecutor ? deploymentExecutor.previewImageChange : undefined, checkVolumes,
         deploymentExecutor ? deploymentExecutor.previewRollback : undefined,
         deploymentExecutor ? deploymentExecutor.previewRestore : undefined,
-        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations);
+        deploymentExecutor ? deploymentExecutor.previewRetainedLifecycle : undefined, reviewAppIntegrations, localIdentityReady);
       const records = { planSharedServerFleetCertificateRenewal: installation.role === 'spoke' ? fleetCertificates?.tool : undefined, prepareApp: drafts?.prepareTool, setHostingMappings: appEnvironments?.saveTool,
         setOpenAppDestination: appEnvironments?.openAppTool,
         requestBuild: builds ? bindRecordTool(contract, 'requestBuild', (args, personId) =>
@@ -693,7 +767,41 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const deploymentReaders = hostsApps ? bindDeploymentReads(contract, context, id,
         deploymentExecutor || undefined, builds || undefined) : [];
       const publicOperations = publicReaders(context, installation, acquisitions?.browse);
-      Object.assign(publicOperations, integrations?.publicOperations);
+      const proposalProject = config.support?.role === 'hub' ? config.support.id : undefined;
+      const developmentPilot = development?.config.pilot;
+      const database = context.store.config;
+      if (previewSpec && development && developmentPilot && proposalProject === development.config.projectId && database.connectionString) {
+        await enrollStagingPriorityTeam(database.connectionString, database.schema, proposalProject,
+          developmentPilot.teamId, developmentPilot.cutoverMonth + '-01T00:00:00Z').catch(() => {
+          context.logger.warn('Could not enroll the reviewed staging priority-credit team.');
+        });
+      }
+      const proposals = publicProposalReaders(context.store, proposalProject);
+      const contributors = bindContributorRecognition(contract, context, config.support);
+      const seller = bindCommerceSeller(contract, context, connect);
+      const commerceProvider = stripe && hostsMarketplace ? stripeCheckout(stripe, fetchKeys) : undefined;
+      const commerce = bindCommerceOrders(contract, context, stripe && commerceProvider
+        ? marketplaceCheckout(scoped, true, commerceProvider, undefined, undefined,
+          connect, stripe.checkout)
+        : undefined, !stripe || stripe.checkout?.paused === true, creditCheckout,
+        previewSpec ? async (teamId, quote) => stagingCheckoutPublication(await preview, teamId, quote) : undefined);
+      const feedbackReporter = bindFeedbackReporter(contract, context, config.support, fetchKeys);
+      const supportEmbed = bindSupportEmbed(contract, context, config.support);
+      const supportAgent = bindSupportAgent(contract, context, config.support,
+        config.supportWorker ? supportWorkerClient(config.supportWorker, fetchKeys) : undefined);
+      const supportReviews = bindSupportReviews(contract, context, siteOrigin, config.support, fetchKeys);
+      const supportTriage = bindSupportTriage(contract, context, config.support);
+      const priorityClockTeam = development?.config.testClockTeamId;
+      const priorityClock = development && priorityClockTeam && proposalProject === development.config.projectId ? {
+        teamId: priorityClockTeam,
+        async read() {
+          const record = await context.store.getDevelopmentSubscription(priorityClockTeam, development.config.projectId);
+          if (record) return development.testClockTime(record);
+        },
+      } : undefined;
+      const supportPriority = bindSupportPriority(contract, context, config.support, undefined, fetchKeys, priorityClock);
+      const teamPriority = bindTeamPriority(contract, context, proposalProject, proposals.read, priorityClock);
+      Object.assign(publicOperations, integrations?.publicOperations, proposals.operations);
       if (catalogProviders) {
         publicOperations.listMarketplaceCatalogs = () => catalogProviders.list();
         publicOperations.readMarketplaceCatalog = async ({ path, query }) => {
@@ -708,6 +816,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (result && typeof result === 'object' && !Array.isArray(result)) return result;
         };
       }
+      Object.assign(publicOperations, commerce.publicOperations, contributors.publicOperations);
       const notificationCatalog = marketplaceNotificationCatalog(contract, publicOperations);
       const catalogOrigin = () => marketplaceOrigin(contract, hostsMarketplace ? siteOrigin : undefined, acquisitions?.browse);
       const notificationSettings = bind('notifications', () => bindNotificationSettings(contract, context, config, notificationCatalog.listing, fetchKeys)) ?? [];
@@ -731,7 +840,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         publicOperations.listPlatforms!, hostsApps, catalogOrigin, has('marketplace-spoke'));
       const operatorReaders = new Map([...teamBindings.routes, ...(bind('workspace-launch', () => bindWorkspaceReaders(contract, context, config, siteOrigin, fetchKeys, serverRunners?.spokes)) ?? []),
         ...(setup?.readers ?? []), ...(workspaceUpdates ? [workspaceUpdates.reader] : []), ...connectionReaders, ...(registry?.readers ?? []),
-        operationReader, search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders, ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
+        operationReader, ...teamPriority.reads, ...supportPriority.reads, ...supportTriage.reads, ...supportEmbed.reads, ...supportAgent.reads, ...supportReviews.reads, ...(supportDrafts?.reads ?? []), contributors.read, ...commerce.reads, ...seller.reads, ...(sellerReviews?.reads ?? []), search, ...(notificationInbox ? [notificationInbox.list] : []), ...deploymentReaders,
+        ...(deployment ? [deployment.invitation] : []), ...(drafts?.readers ?? []), ...(appEnvironments?.readers ?? []), ...(domains ? [domains.reader] : []),
         ...(acquisitions?.readers ?? []), ...(handover ? [handover.reader] : []), ...(services ? [services.reader] : []),
         ...(publications?.readers ?? []), ...(listingDecisions?.readers ?? []), ...(services?.publication?.readers ?? []), ...(services?.requests?.readers ?? []), ...(sharedServiceBridge?.readers ?? []),
         ...(checkpoints?.readers ?? []), ...(backups ? [backups.reader] : []), ...(launch?.readers ?? []),
@@ -773,6 +883,14 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       }
       const mountRoutes = productRouteRegistry(app, contract, permits);
       if (serverOwnerSetup) mountRoutes(serverOwnerSetup, 12_288);
+      mountRoutes([teamPriority.write], 262_144);
+      mountRoutes([contributors.write, ...commerce.writes, ...seller.writes, ...(sellerReviews?.writes ?? []), ...(commerceRenewals?.writes ?? [])], 8192);
+      mountRoutes(bindCommerceWebhooks(contract, context, commerceProvider, connect?.provider), 1_048_576);
+      mountRoutes(supportPriority.writes, 8192);
+      mountRoutes([...supportTriage.writes, ...supportEmbed.writes, ...supportAgent.writes, ...supportReviews.writes, ...(supportDrafts?.writes ?? [])], 40_000);
+      mountRoutes(bindFeedbackHandoffs(contract, context, config.support, config.hubIdentity?.issuer, fetchKeys), 8192);
+      mountRoutes(feedbackReporter.routes, 40_000);
+      mountRoutes(feedbackReporter.upload, feedbackFileLimit + 16_384);
       mountRoutes(sharedFleetBridge, 65536);
       mountRoutes(sharedFleetInstaller, 4096);
       if (fleetCertificates && installation.role === 'spoke') mountRoutes([fleetCertificates.route], 4096);
@@ -816,9 +934,19 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       for (const binding of operatorReaders.values()) {
         app.get(binding.path, ({ req }) => binding.request(req.raw, { path: req.param(), query: req.query() }));
       }
-      for (const reader of readers.values()) {
+      mountRoutes(previewIntake, 1024);
+      if (previewSpec) mountRoutes([{
+        method: 'POST', path: stagingPlatformBrowsePath,
+        request: async request => (await previewCatalog || undefined)?.bridge(request) ?? productProblem(404),
+      }], 8192);
+      for (const [operation, reader] of readers) {
         app.get(reader.path, async ({ req }) => {
-          const reply = await reader.call({ path: req.param(), query: req.query() });
+          const groups = { path: req.param(), query: req.query() };
+          const platform = isPlatformCatalogOperation(operation);
+          const scoped = platform && req.header('authorization') && await (await previewCatalog || undefined)?.operator(req.raw, operation);
+          const relayed = platform && await acquisitions?.browsePreview?.(req.raw, operation, groups);
+          if (relayed) return Response.json(relayed, { headers: { 'Cache-Control': 'no-store' } });
+          const reply = await (scoped || reader).call(groups);
           return Response.json(reply.body, { status: reply.status, headers: {
             'Cache-Control': 'no-store',
             'Content-Type': reply.status === 200 ? 'application/json' : 'application/problem+json',

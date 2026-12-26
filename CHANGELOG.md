@@ -5,6 +5,56 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Resume hub verification after a timeout without redeploying the same Railway workloads, and identify the public check that timed out.
+
+- Retry temporary GitHub HTTPS errors during Server workspace manifest publication and report the exact failing read-back.
+
+- Fit the Feedback icon alongside the other header utilities on narrow screens.
+
+- Honor Account Notification preferences for proposal delivery email, including turning off notices that are still queued.
+
+- Scope the connected service checkout rehearsal to its approved sandbox buyer and offer.
+
+- Restrict each sandbox coverage offer to its reviewed buyer and create a test-clock customer for the approved monthly checkout when needed.
+
+- Show the seller's public team handle when saving, reopening and reviewing marketplace offers.
+
+- Carry the configured hub artifact registry into signed Server workspace installs so Fleet publishers can retain verified release images.
+
+- Keep the signed Fleet staging predecessor mounted so gateway reports and work polling continue during the pinned app update rollout.
+
+- Use the designated sandbox buyer’s verified test clock for monthly maintenance coverage.
+
+- Review and apply pinned private image updates to existing staging apps on the same Server fleet and publish their verified image digests using an approved version.
+
+- Publish first-party maintenance releases from verified deployments through the same approval and catalog flow as free releases.
+
+- Publish a digest-pinned staging support worker and use the verified sandbox billing period for that team's feedback credits.
+- Rehearse a private Starter Web purchase and a team's $0.50 monthly priority credits in the staging Stripe sandbox.
+- Resolve purchased staging images from the buyer’s exact receipt on the approved spoke.
+
+- Create a starter repository in the team's verified GitHub organization after owner review.
+- Add the public and team proposal trackers and immutable reviewed proposal editions.
+- Add reviewed enrollment for a 100-credit monthly team ballot and persistent proposal shortlists.
+- Show buyer-scoped order history and receipts, and bind exact release and development credit checkout to Stripe sandbox.
+- Add project-scoped feedback intake, publisher replies, and team credit reservations with refund reversal.
+- Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
+- Require an owner review for next-month credit quantities and renewal changes.
+- Add scoped feedback file uploads, host-side screenshot redaction, private technical reviews, and verified proposal delivery tracking.
+- Use the designated sandbox team's verified Stripe test clock for its ballot and funded credit views.
+- Resume external feedback consent after sign-in so approved Starter Web reporters can submit a redacted screenshot.
+- Show opt-in contributor tiers using confirmed net paid development credits.
+- Review connected offers, seller disconnection, and refunds through the owner approval flow. Reconcile automatic payouts against the verified seller ledger transaction.
+- Renew first-party release coverage from verified monthly sandbox invoices, with reviewed cancellation and retained release receipts.
+
+- Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
+- Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
+- Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.
+
+- Guide exact marketplace releases through hosting and workspace service setup, with a return to the same deployment draft after prerequisite work.
+- Review workspace service access with deployment, invite the first administrator after verification, and offer delegated sign-in recovery and scoped credential renewal.
+- Add workflow 3.5 mockups and make the viewer's Previous and Next buttons follow the grouped screen picker.
+
 ## [0.13.18]
 
 - Use the same temporary-password flow for workspace owners and Keycloak administrators on Server and Railway. Open workspace and app destinations in new tabs.

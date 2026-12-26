@@ -1,0 +1,34 @@
+---
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { sessionUnavailable } from '../../../../../../../server/session.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const cursor = Astro.url.searchParams.get('cursor');
+const queue = await client.GET('/teams/{teamId}/support/projects/{projectId}/review-queue', {
+  params: { path: { teamId: team.id, projectId }, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (queue?.response.status === 404) return Astro.rewrite('/404');
+if (!queue?.data) Astro.response.status = queue?.response.status ?? 503;
+---
+<Workspace title="Technical review" {team} {teams} navigationPath={base}>
+  <WorkspaceHeading title="Technical review" />
+  <SupportTabs {base} active="reviews" />
+  {queue?.data ? <>
+    {queue.data.items.length ? <ul class="panel workspace-list">{queue.data.items.map(row => <li>
+      <div>
+        <a href={base + '/reviews/' + encodeURIComponent(row.id)}>{row.evidence?.[0]?.reference ?? 'Proposal review'}</a>
+        <span>Rank {row.rank} · {row.state.replaceAll('_', ' ')}</span>
+      </div>
+    </li>)}</ul> : <p>No proposals are available for review.</p>}
+    {queue.data.nextCursor && <a class="button secondary" href={'?cursor=' + encodeURIComponent(queue.data.nextCursor)}>Next page</a>}
+  </> : <p role="status">The hub ranking is unavailable. <a href={base + '/reviews'}>Refresh the queue</a></p>}
+</Workspace>

@@ -1,7 +1,7 @@
 import { portablePublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
-import { marketplaceBundleManifest } from '@platfolio/manifest';
+import { enabledEnvironments, marketplaceBundleManifest } from '@platfolio/manifest';
 
 export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const { receipt: { pin, releaseId }, acquisition: { release, variant } } = record;
@@ -9,7 +9,8 @@ export function acquiredDeployment(record: SpokeAcquiredRelease) {
   const publicUpstream = portablePublicationInstaller(release.installer);
   const { manifest, inventory, dependencies } = marketplaceBundleManifest(release.bundle, release.images, variant, release.version, publicUpstream);
   const definition: components['schemas']['AppDeploymentDefinition'] = {
-    sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, issues: [],
+    sourceKind: 'acquisition', definitionDigest: pin.recipeDigest, releaseId, listingId: release.platformId, issues: [],
+    deploymentEnvironments: enabledEnvironments(manifest).filter((name) => name === 'production' || name === 'staging'),
     ...(dependencies.length ? { dependencies } : {}),
     services: Object.entries(manifest.spec.services).map(([name, service]) => ({
       name, source: 'release', containerPorts: service.port ? [service.port] : [],

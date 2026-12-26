@@ -71,7 +71,11 @@ export function notificationRequest(personId: string, requestKey: string, change
 export function changeNotificationSettings(current: NotificationSettings, { change, newId, now }: Request): { result: ChangeResult; next?: NotificationSettings } {
   if (change.action === 'preference') {
     if (change.revision !== notificationRevision(current.revision)) return { result: { kind: 'stale' } };
-    const next = { ...current, email: change.email, revision: current.revision + 1 };
+    // Keep the opt-in time in the stored document without changing the settings response.
+    const { emailEnabledAt, ...previous } = current as NotificationSettings & { emailEnabledAt?: string };
+    const enabledAt = change.email ? (current.email ? emailEnabledAt : now) : undefined;
+    const next = { ...previous, email: change.email, revision: current.revision + 1,
+      ...(enabledAt ? { emailEnabledAt: enabledAt } : {}) };
     return { next, result: { kind: 'preference', email: next.email, revision: next.revision } };
   }
   if ('listingId' in change) {

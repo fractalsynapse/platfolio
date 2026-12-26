@@ -138,6 +138,10 @@ export class CodexAppServer {
     return { verificationUrl: result.verificationUrl, userCode: result.userCode };
   }
 
+  async disconnect() {
+    await this.request('account/logout', {});
+  }
+
   async startThread(instructions: string, tools: readonly AgentTool[]) {
     return threadResponse.parse(await this.request('thread/start', {
       ephemeral: true, developerInstructions: instructions, approvalPolicy: 'never', sandbox: 'read-only',

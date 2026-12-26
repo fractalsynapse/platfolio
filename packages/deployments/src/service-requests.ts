@@ -29,7 +29,7 @@ const conflict = { status: 409, reason: 'This request already has different save
 const unavailable = { status: 503, reason: 'The service directory is unavailable. Check the marketplace connection and try again.' } as const;
 
 function binding(record: SpokeServiceRequest, siteOrigin: string): Types['Binding'] {
-  const { id, consumer, serviceId, decision, receipt, deliveryFailedAt, consumerWork, bindingCallback } = record;
+  const { id, consumer, serviceId, contractVersion, decision, receipt, deliveryFailedAt, consumerWork, bindingCallback } = record;
   const work = consumerWork?.revoke ?? consumerWork?.bind;
   if (work) {
     const cutover = record.successorCutover;
@@ -43,14 +43,14 @@ function binding(record: SpokeServiceRequest, siteOrigin: string): Types['Bindin
     const progress: Types['Observation'][] = !successor ? [] : [{ source: 'worker', freshness: 'unknown',
       observedAt: successor.observedAt ?? successor.startedAt,
       link: { rel: 'successor_operation', href: new URL('/dashboard/operations/' + successor.planId, siteOrigin).href } }];
-    return { id, consumer, serviceId, state, evidence: [evidence, ...progress],
+    return { id, consumer, serviceId, contractVersion, state, evidence: [evidence, ...progress],
       ...(ready && bindingCallback ? { environmentUrl: new URL(bindingCallback).origin,
         credentialPresence: { name: 'OIDC_CLIENT_SECRET', status: 'set' as const, destination: 'Railway · web', evidence } } : {}) };
   }
   const state = decision?.choice === 'approve' ? 'approved' : decision || deliveryFailedAt ? 'failed' : 'requested';
   const observedAt = decision?.at ?? receipt?.acceptedAt ?? deliveryFailedAt ?? record.startedAt;
   const result = state === 'failed' ? 'failed' : decision || receipt ? 'verified' : 'pending';
-  return { id, consumer, serviceId, state, evidence: [{ source: 'platfolio', freshness: 'current', observedAt, result,
+  return { id, consumer, serviceId, contractVersion, state, evidence: [{ source: 'platfolio', freshness: 'current', observedAt, result,
     reference: decision?.messageId ?? receipt?.id ?? id }] };
 }
 
@@ -240,6 +240,8 @@ export function serviceRequests(store: RequestsStore, installationId: string, te
               !sameServiceEnvironment(outgoing.scope, prior.consumer)) return;
           const current = prior.decision ? undefined : await localDependencyService(store, prior.consumer, serviceId, prior.contractVersion);
           if (!prior.decision && (!current || !sameServiceEnvironment(current.service, address))) return;
+          if (current && input.decision === 'approve' && ['oidc@1', 'oidc', 'identity'].includes(current.service.input.capability) &&
+              identityReady && !await identityReady(address, current.deployment.id)) return;
           const incoming = await records.update({ installationId, id }, address.personId, row => {
             if (row.decision) return row.decision.digest === decisionDigest ? row : undefined;
             if (!current) return;

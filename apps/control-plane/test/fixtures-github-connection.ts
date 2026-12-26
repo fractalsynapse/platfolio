@@ -6,6 +6,7 @@ export const githubFixtureCode = 'ef'.repeat(20);
 export const githubFixtureAccount = 'platfolio-fixtures';
 export const githubFixtureSlug = 'platfolio-spoke-fixture';
 export const githubFixtureRepo = githubFixtureAccount + '/source-fixture';
+export const githubFixtureCreatedRepo = githubFixtureAccount + '/organization-starter';
 export const githubFixtureCommit = 'a'.repeat(40);
 export const githubFixtureNextCommit = 'c'.repeat(40);
 export const githubFixtureUpdateCommit = 'd'.repeat(40);
@@ -28,8 +29,12 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
   const builds = new Map<number, { title: string; commit: string }>();
   const buildBehavior = { dropDispatchResponse: false, head: githubFixtureCommit, wrongHead: false, advanceSource: false };
   const visibility = { anonymousStatus: 404 };
-  const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount, removalDelayed: false, updatedAt: '2026-12-05T00:00:00Z' };
-  const account = () => ({ login: scope.owner, type: 'Organization' });
+  const scope = { installation: 'none' as 'none' | 'all' | 'selected' | 'suspended', owner: githubFixtureAccount,
+    removalDelayed: false, repositoryCreation: false, updatedAt: '2026-12-05T00:00:00Z' };
+  const organizationId = 404;
+  const createdRepositoryId = 124;
+  let created: { description: string; visibility: string } | undefined;
+  const account = () => ({ login: scope.owner, type: 'Organization', ...(scope.repositoryCreation ? { id: organizationId } : {}) });
   const fetcher: typeof fetch = async (input, init) => {
     const url = new URL(input instanceof Request ? input.url : input);
     assert.equal(url.origin, 'https://api.github.com');
@@ -52,6 +57,7 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
     if (url.pathname === '/app/installations') return Response.json(scope.installation === 'none' ? [] : [{
       id: 42, account: account(), app_id: 27, repository_selection: scope.installation === 'all' ? 'all' : 'selected',
       updated_at: scope.updatedAt, suspended_at: scope.installation === 'suspended' ? '2026-12-05T00:00:00Z' : null,
+      ...(scope.repositoryCreation ? { permissions: { repository_creation: 'write' } } : {}),
     }]);
     if (url.pathname === '/app/installations/42' && init?.method === 'DELETE') {
       calls.removals++;
@@ -59,9 +65,13 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       return new Response(null, { status: 202 });
     }
     if (url.pathname === '/app/installations/42/access_tokens') {
-      const body = JSON.parse(String(init?.body)) as { permissions: Record<string, string> };
+      const body = JSON.parse(String(init?.body)) as { repository_ids?: number[]; permissions: Record<string, string> };
       if (body.permissions.contents === 'write') {
-        assert.deepEqual(body, { repository_ids: [123], permissions: { contents: 'write', workflows: 'write' } });
+        const repositoryId = created && body.repository_ids?.[0] === createdRepositoryId ? createdRepositoryId : 123;
+        assert.deepEqual(body, { repository_ids: [repositoryId], permissions: { contents: 'write', workflows: 'write' } });
+      } else if (body.permissions.repository_creation) {
+        assert.equal(scope.repositoryCreation, true);
+        assert.deepEqual(body, { permissions: { repository_creation: 'write' } });
       } else if (body.permissions.actions) {
         assert.ok(['read', 'write'].includes(body.permissions.actions));
         assert.deepEqual(body, { repository_ids: [123], permissions: { actions: body.permissions.actions, contents: 'read' } });
@@ -71,7 +81,27 @@ export function githubConnectionFixture(siteOrigin: string, getState: () => stri
       return Response.json({ token: 'fixture-repository-token', expires_at: '2099-01-01T00:00:00Z', repository_selection: 'selected' });
     }
     assert.equal(authorization, 'Bearer fixture-repository-token');
-    if (url.pathname === '/installation/repositories') return Response.json({ total_count: 1, repositories: [{ id: 123, full_name: githubFixtureRepo }] });
+    if (url.pathname === '/installation/repositories') {
+      const repositories = [{ id: 123, full_name: githubFixtureRepo }];
+      if (created) repositories.push({ id: createdRepositoryId, full_name: githubFixtureCreatedRepo });
+      return Response.json({ total_count: repositories.length, repositories });
+    }
+    const createdDetails = () => ({ ...created!, id: createdRepositoryId, full_name: githubFixtureCreatedRepo, default_branch: 'main',
+      owner: { id: organizationId } });
+    if (scope.repositoryCreation && url.pathname === '/repos/' + githubFixtureCreatedRepo) {
+      return created ? Response.json(createdDetails()) : new Response(null, { status: 404 });
+    }
+    if (scope.repositoryCreation && url.pathname === '/orgs/' + githubFixtureAccount + '/repos') {
+      assert.equal(init?.method, 'POST');
+      const body = JSON.parse(String(init?.body)) as { name: string; description: string; private: boolean; auto_init: boolean };
+      assert.equal(body.name, 'organization-starter');
+      assert.equal(body.private, true);
+      assert.equal(body.auto_init, false);
+      assert.match(body.description, /^Created with Platfolio · [a-f0-9-]{36}$/);
+      if (created) return new Response(null, { status: 422 });
+      created = { description: body.description, visibility: 'private' };
+      return Response.json(createdDetails(), { status: 201 });
+    }
     const contentPath = '/repos/' + githubFixtureRepo;
     if (url.pathname === contentPath) return Response.json({ id: 123, full_name: githubFixtureRepo,
       default_branch: 'main', archived: false, disabled: false });

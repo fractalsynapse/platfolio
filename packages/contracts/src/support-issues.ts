@@ -19,6 +19,7 @@ export interface SupportIssue {
 
 export interface SupportIssueRepository {
   readonly id: number;
+  readonly repository?: string;
   use<T>(action: (issues: {
     list(): Promise<SupportIssue[]>;
     get(number: number): Promise<SupportIssue | undefined>;
@@ -56,6 +57,7 @@ export function githubSupportIssues(
   const repository = 'https://api.github.com/repos/' + config.repository;
   return {
     id: config.repositoryId,
+    repository: config.repository,
     async use(action) {
       const { token } = await createInstallationAccessToken({
         ...config, repositoryIds: [config.repositoryId], permissions: { issues: 'write' }, fetch: github,

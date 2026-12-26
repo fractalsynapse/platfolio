@@ -624,7 +624,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, and one optional staging test-clock team ID."
+    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, one optional $0.50 unit price, a scoped staging team and UTC cutover month, optional development test-clock team and customer, and optional coverageTestClock with a separate sandbox buyer team and customer."
   - name: PLATFOLIO_STRIPE_MODE
     kind: value
     secret: false
@@ -643,7 +643,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Required to open live checkout. JSON with buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100. One lifetime order per Stripe account and mode."
+    note: "Required to open live checkout. The release pilot specifies buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100, and permits one lifetime order per account and mode. Sandbox also accepts kind sandbox_coverage with sellerTeamId and exact buyerTeamId, offerId, revision, and price for each of oneTime and monthly. Sandbox also accepts kind sandbox_connect for one approved connected service offer, buyer, seller, revision, and USD amountMinor from 50 to 500."
   - name: PLATFOLIO_STRIPE_ACCOUNT
     kind: value
     secret: false
@@ -749,54 +749,6 @@ variables:
     required: false
     deployedTo: railway:variable
     note: "Installation-local Keycloak realm setup credential, referenced by the private API."
-  - name: PLATFOLIO_TREEDX_BOOTSTRAP
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Version marker from the reviewed private TreeDX companion recipe."
-  - name: PLATFOLIO_TREEDX_BOOTSTRAP_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: railway:variable
-    note: "Short-lived repository provisioning grant delivered to the private companion."
-  - name: PLATFOLIO_TREEDX_CONTENT_ACTOR
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Actor ID associated with the private companion repository grant."
-  - name: PLATFOLIO_TREEDX_CONTENT_CAPABILITIES
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Allowed operations on the private companion content repository."
-  - name: PLATFOLIO_TREEDX_CONTENT_TOKEN
-    kind: secret
-    secret: true
-    environments: all
-    deployedTo: railway:variable
-    note: "Repository-scoped credential verified by the private companion before startup."
-  - name: PLATFOLIO_TREEDX_JWKS
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Public verification keys for the private companion."
-  - name: PLATFOLIO_TREEDX_REPOSITORY_ID
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Exact repository ID verified during private companion startup."
-  - name: PLATFOLIO_TREEDX_REPOSITORY_NAME
-    kind: value
-    secret: false
-    environments: all
-    deployedTo: railway:variable
-    note: "Reviewed repository name for the private companion."
   - name: PLATFOLIO_TEAM_OIDC_SECRET
     kind: secret
     secret: true
@@ -1098,6 +1050,18 @@ variables:
     environments: [staging, production]
     deployedTo: railway:variable
     note: "Exact hub API callback for the short-lived installation authorization."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Protected staging configuration for the exact hub team, Railway workspace, project and spoke eligible for an existing update connection."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Existing CI workspace credential, installed on the staging hub API only when an exact spoke update scope is configured."
   - name: PLATFOLIO_RAILWAY_OAUTH_CALLBACK
     kind: value
     secret: false
@@ -1429,6 +1393,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Optional scoped rehearsal access to private catalog routes. Provider and team owner checks still apply."
+  - name: PLATFOLIO_STAGING_PLATFORM_CANDIDATE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Reviewed exact preview Platform recipe, private OCI digests, and the enrolled rehearsal spoke allowed to acquire it."
   - name: PLATFOLIO_STAGING_CATALOG_SETTINGS
     kind: secret
     secret: true

@@ -9,14 +9,16 @@ import { integrationCallback } from './integration-callback.ts';
 import { isManagedWorkspaceUpdate } from './managed-workspace-updates.ts';
 import { beginWorkspaceMarketplaceConnection } from './workspace-marketplace-connection.ts';
 import { authorizeInstallation } from '../../control-plane/src/scoped-installation-authorization.ts';
+import { retainedRailwayUpdateConnection } from './railway-workspace-update.ts';
 
 type ConnectionCreate = components['schemas']['ConnectionCreate'];
 
 export function bindWorkspaceConnections(contract: ProductContract, context: KernelContext, config: BootConfig,
-  siteOrigin: string) {
+  siteOrigin: string, env: NodeJS.ProcessEnv = process.env) {
   const providerId = config.installationProvider?.provider.id ?? 'railway';
-  const installer = context.infra.installation(providerId)?.workspace;
-  const connections = installer && workspaceConnections(installer);
+  const provider = context.infra.installation(providerId);
+  const installer = provider?.workspace;
+  const connections = installer && workspaceConnections(installer, Date.now, retainedRailwayUpdateConnection(env, provider));
   const canRead = async ({ teamId, personId }: { teamId: string; personId: string }) => context.store.getTeamMember(teamId, personId);
   async function railwayProject(owner: { teamId: string; personId: string }, spokeId: string): Promise<InstallationTarget | undefined> {
     const row = (await context.store.readTeamSpokeJournals(owner.teamId, owner.personId))?.find(({ id }) => id === spokeId);

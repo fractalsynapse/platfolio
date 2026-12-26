@@ -6,6 +6,8 @@ import { createIdentityFixture, defaultIdentityConfig, MarketplaceCheckoutSchema
   type MarketplaceCheckoutProvider, type MarketplacePaymentObservation } from '@platfolio/contracts';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
+import { scoped } from '../src/capabilities.ts';
+import { marketplaceCheckout } from '../src/marketplace-checkout.ts';
 
 test('checkout recovers a lost session response and signed events retry paid fulfillment without a second order', async (t) => {
   const fixture = createIdentityFixture();
@@ -124,6 +126,8 @@ test('checkout recovers a lost session response and signed events retry paid ful
 
   observation = { status: 'paid', orderId: order.id, sessionRef, paymentRef: `payment-${order.id}`,
     amountMinor: 1200, currency: 'USD', paidAt: new Date().toISOString() };
+  assert.equal((await call(buyer, orderPath + '/reconcile', 'POST')).status, 200);
+  assert.equal((await readOrder()).payment, 'awaiting-payment');
   const fulfill = hub.store.fulfillMarketplaceOrder.bind(hub.store);
   hub.store.fulfillMarketplaceOrder = async () => { throw new Error('local fulfillment interruption'); };
   const paidNotice = JSON.stringify({ eventId: 'paid', sessionRef });
@@ -134,7 +138,7 @@ test('checkout recovers a lost session response and signed events retry paid ful
   hub.store.fulfillMarketplaceOrder = fulfill;
   const delivered = await until(readOrder, ({ fulfillment }) => fulfillment.state === 'fulfilled');
   assert.equal(delivered.fulfillment.state, 'fulfilled');
-  assert.equal(observations, 3);
+  assert.equal(observations, 4);
   assert.equal((await hub.store.recentAuditForTargets([order.id], 15)).filter(({ action }) => action === 'marketplace.order.fulfilled').length, 1);
   assert.equal((await call(buyer, orderPath + '/reconcile', 'POST')).status, 200);
   policy.paused = false;
@@ -143,7 +147,7 @@ test('checkout recovers a lost session response and signed events retry paid ful
   assert.equal(sessions.size, 1);
 });
 
-test('only the approved release quote can reach Stripe and an expired pilot order cannot be replaced', async t => {
+test('the legacy pilot holds one order while the sandbox coverage pilot admits its two exact offers', async t => {
   const fixture = createIdentityFixture();
   const approval = { buyerTeamId: randomUUID(), sellerTeamId: randomUUID(), offerId: randomUUID(), revision: 1, amountMinor: 100 };
   const started = new Set<string>();
@@ -163,7 +167,8 @@ test('only the approved release quote can reach Stripe and an expired pilot orde
     store: { driver: 'memory' }, server: { port: 0 }, extensions: capabilitiesForRole({ build, marketplaceEnabled: true,
       marketplaceCheckout: provider, marketplaceCheckoutPolicy: { paused: false, pilot: approval } }, 'hub') });
   t.after(() => disposeKernel(hub));
-  for (const [id, subject] of [[approval.buyerTeamId, 'buyer'], [approval.sellerTeamId, 'seller']] as const) {
+  const monthlyBuyerTeamId = randomUUID();
+  for (const [id, subject] of [[approval.buyerTeamId, 'buyer'], [approval.sellerTeamId, 'seller'], [monthlyBuyerTeamId, 'monthly-buyer']] as const) {
     const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject });
     assert.ok(person.ok);
     assert.ok((await hub.store.seedInstallationTeam({ id, name: subject, personId: person.value.person.id })).ok);
@@ -198,4 +203,43 @@ test('only the approved release quote can reach Stripe and an expired pilot orde
   })).ok);
   assert.equal((await checkout(approval.buyerTeamId, 'buyer')).status, 503);
   assert.equal(started.size, 1);
+
+  const oneTime = { offerId: randomUUID(), revision: 1, amountMinor: 100, buyerTeamId: approval.buyerTeamId };
+  const monthly = { ...oneTime, offerId: randomUUID(), buyerTeamId: monthlyBuyerTeamId };
+  const published = await hub.store.createMarketplacePlatform(approval.sellerTeamId, {
+    slug: 'coverage-release', title: 'Coverage release', variant: 'shared-service',
+  });
+  assert.ok(published.ok);
+  const terms = { kind: 'release' as const, title: 'Maintenance coverage', available: true, maintenanceDays: 30,
+    price: { amountMinor: 100, currency: 'USD' },
+    release: { platformId: published.value.id, version: '1.0.0', descriptorDigest: 'b'.repeat(64) } };
+  for (const [offer, policyOffer] of [[terms, oneTime], [{ ...terms, coverageInterval: 'month' as const }, monthly]] as const) {
+    assert.ok((await hub.store.saveMarketplaceOfferRevision({ id: policyOffer.offerId, sellerTeamId: approval.sellerTeamId,
+      revision: policyOffer.revision, offer }, 'seller')).ok);
+  }
+  const coveragePilot = { kind: 'sandbox_coverage' as const, sellerTeamId: approval.sellerTeamId,
+    oneTime: { ...oneTime, amountMinor: 99 }, monthly };
+  const coverageCheckout = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, { paused: false, coveragePilot });
+  const buyCoverage = (offerId: string, teamId = approval.buyerTeamId, revision = 1, purpose: 'purchase' | 'renew-maintenance' = 'purchase') =>
+    coverageCheckout.begin(hub.store, teamId, 'buyer', { requestId: randomUUID(), offerId, revision, purpose });
+  assert.equal((await buyCoverage(oneTime.offerId)).status, 503, 'changed price');
+  coveragePilot.oneTime = oneTime;
+  assert.equal((await buyCoverage(oneTime.offerId, approval.sellerTeamId)).status, 503, 'wrong buyer');
+  assert.equal((await buyCoverage(oneTime.offerId, approval.buyerTeamId, 2)).status, 503, 'wrong revision');
+  assert.equal((await buyCoverage(approval.offerId)).status, 503, 'unapproved offer');
+  assert.equal((await buyCoverage(monthly.offerId, approval.buyerTeamId)).status, 503, 'buyer scoped to the other offer');
+  assert.equal((await buyCoverage(monthly.offerId, monthlyBuyerTeamId, 1, 'renew-maintenance')).status, 503, 'manual monthly renewal');
+  assert.equal(started.size, 1);
+
+  for (const offer of [oneTime, monthly]) {
+    const response = await buyCoverage(offer.offerId, offer.buyerTeamId);
+    assert.equal(response.status, 200, JSON.stringify(response.body));
+    const result = MarketplaceCheckoutSchema.parse(response.body);
+    assert.ok(result.state === 'order' && result.checkoutUrl);
+    assert.equal(result.order.quote.id, offer.offerId);
+    assert.ok((await hub.store.recordMarketplacePayment(offer.buyerTeamId, result.order.id, {
+      orderId: result.order.id, sessionRef: `session-${result.order.id}`, status: 'expired',
+    })).ok);
+  }
+  assert.equal(started.size, 3, 'both approved sandbox orders can start after the legacy pilot was used');
 });

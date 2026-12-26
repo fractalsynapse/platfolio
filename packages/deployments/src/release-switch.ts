@@ -32,7 +32,7 @@ export async function executeReleaseSwitch(current: AppDeploymentRecord, plan: I
   const observed = observation?.observed;
   const verified = observed?.length === previous.services.length && previous.services.every(({ name, deploymentId, digest }) =>
     observed.some((service) => service.service === name && (service.deploymentId !== deploymentId ||
-      (change.origin === 'build' || change.origin === 'build-stage' || change.origin === 'rollback') && service.digest === digest)));
+      (change.origin === 'build' || change.origin === 'build-stage' || change.origin === 'rollback' || change.origin === 'image-update') && service.digest === digest)));
   await write(applying, verified ? { state: 'succeeded', attempts: applying.attempts, ...observation }
     : { state: 'uncertain', attempts: applying.attempts, reason: 'unconfirmed' });
 }

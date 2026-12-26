@@ -17,6 +17,10 @@ const pairPath = '/dashboard/teams/' + team.slug + '/marketplace-pairings/' + pa
 const base = '/api/v2';
 const endpoint = '/teams/' + team.id + '/marketplace-pairings';
 const ownerSetup = '/dashboard/setup';
+const platform = { id: 'platform-fixture', title: 'Fixture platform', summary: 'A platform for checking catalog navigation.',
+  kind: 'hosted_application', status: 'published', publisher: { displayName: 'Fixture publisher' } };
+const release = { id: 'release-fixture', listingId: platform.id, version: '1.0.0', status: 'published',
+  pin: { digest: reviewDigest } };
 
 async function loopbackPort() {
   const listener = createServer();
@@ -46,6 +50,10 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
     if (path === '/account/profile') return reply({ displayName: 'Workspace owner', handle: 'owner', public: false });
     if (path === '/teams') return reply({ items: [team] });
     if (path === '/team-addresses/' + team.slug) return reply(team);
+    if (path === '/platforms') return reply({ items: [platform] });
+    if (path === '/platforms/' + platform.id) return reply(platform);
+    if (path === '/platforms/' + platform.id + '/releases') return reply({ items: [release] });
+    if (path === '/platforms/' + platform.id + '/releases/' + release.id) return reply(release);
     if (path === '/setup') return reply({ currentStep: approved ? 'ready' : 'connect_services', required: false,
       marketplace: approved ? 'connected' : requested ? 'connecting' : 'unconnected', mail: 'ready', vault: 'ready', registry: 'ready',
       next: { rel: 'marketplace-connection', href: spoke + base + '/teams/' + team.id + '/marketplace-connection' } });
@@ -81,6 +89,7 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
     return spawn('pnpm', ['--filter', '@platfolio/web', 'exec', 'astro', 'dev', '--host', '127.0.0.1', '--port', String(port)], {
       cwd, detached: true, stdio: 'ignore',
       env: { ...process.env, PLATFOLIO_DEPLOY_PROFILE: role, PLATFOLIO_SITE_ORIGIN: site(port),
+        PLATFOLIO_INTEGRATION_MARKETPLACE: 'on',
         PLATFOLIO_INTERNAL_API_ORIGIN: site(address.port), PLATFOLIO_WEB_SESSION_KEY: 'c'.repeat(64),
         PLATFOLIO_IDENTITY_ISSUER: issuer, PLATFOLIO_WEB_CACHE_DIR: join(cache, role) },
     });
@@ -106,6 +115,23 @@ test('independent marketplace pairing starts from setup and resumes after hub ap
     await expect(hubPage.getByRole('status').filter({ hasText: 'Marketplace access approved' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Open private workspace' })).toBeVisible({ timeout: 20_000 });
     await expect(page).toHaveURL(spoke + ownerSetup);
+
+    const catalog = hub + '/dashboard/teams/' + team.slug + '/marketplace';
+    await hubPage.goto(catalog);
+    const sections = hubPage.getByRole('navigation', { name: 'Marketplace sections' });
+    await expect(sections.getByRole('link', { name: 'Integrations' })).toHaveAttribute('aria-current', 'page');
+    await sections.getByRole('link', { name: 'Platforms' }).click();
+    await hubPage.getByRole('link', { name: platform.title }).click();
+    await expect(hubPage.getByRole('heading', { name: platform.title })).toBeVisible();
+    await hubPage.getByRole('link', { name: release.version, exact: true }).click();
+    await expect(hubPage.getByRole('region', { name: 'Selected release' })).toBeVisible();
+    await hubPage.getByRole('link', { name: 'All releases' }).click();
+    await hubPage.getByRole('navigation', { name: 'Breadcrumb' }).getByRole('link', { name: 'Marketplace' }).click();
+    await expect(sections.getByRole('link', { name: 'Platforms' })).toHaveAttribute('aria-current', 'page');
+    await hubPage.getByRole('button', { name: 'Search', exact: true }).click();
+    await expect(sections.getByRole('link', { name: 'Platforms' })).toHaveAttribute('aria-current', 'page');
+    await hubPage.goto(catalog + '?listing=' + platform.id + '&release=' + release.id);
+    await expect(hubPage.getByRole('region', { name: 'Selected release' })).toBeVisible();
   } finally {
     await Promise.all(processes.map(async (child) => {
       if (!child.pid || child.exitCode !== null) return;

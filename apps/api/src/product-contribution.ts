@@ -2,6 +2,7 @@ import { approvedProductContribution, type ProductContract } from '@platfolio/ap
 import type { RuntimeIntegrationManifest } from '../../../packages/contracts/src/runtime-integration.ts';
 
 const serverBeforeAppPlacementReview = 'sha256:9af213d8cb4444dec891947f3c07fd753a2557be21a91b21f2a2268a55cf1033';
+const serverBeforePinnedAppUpdate = 'sha256:3e5678eb7e37d8b4cee58acdfe19bfb51fab312771e994d15ef71f9b5603edf6';
 const serverBeforePrivateRegistryPulls = 'sha256:ec7df976cb84cba7a8adb4ff7e1474051ccc8522b9f51f45cd0850d2a93c88ac';
 const previousServerDigest = 'sha256:84736dc4341a25b322aea172e51f8dcd7ad393803d5f5e8bb961098241f72d99';
 const serverBeforeStableInstallerFilenameDigest = 'sha256:50cc688d0197f465515b8bbe766a59d972b4e458cc22f1236aadc8b779ed4033';
@@ -49,12 +50,16 @@ export function productContributionPolicy(contract: ProductContract) {
     const acceptsServerBeforeAppPlacementReview = manifest.name === '@platfolio/server' &&
       /^0\.0\.0-staging\.\d+\.\d+$/.test(manifest.version) &&
       candidate.schemaDigest === serverBeforeAppPlacementReview;
+    // The installed staging predecessor must still report ingress and receive work during the upgrade.
+    const acceptsServerBeforePinnedAppUpdate = manifest.name === '@platfolio/server' &&
+      manifest.version === '0.0.0-staging.51873337855.1' && candidate.schemaDigest === serverBeforePinnedAppUpdate;
     const expectedOperations = acceptsPreviousServerUpdater
       ? approved?.operationIds.filter(name => name !== 'downloadSharedServerFleetUpdateArtifact')
       : approved?.operationIds;
     return Boolean(approved && candidate.namespace === approved.namespace && candidate.sdk === approved.sdk &&
       (candidate.schemaDigest === approved.schemaDigest || acceptsPreviousServerInstallerSchema || acceptsPreviousServerUpdater ||
         acceptsServerBeforeSharedBootstrap || acceptsServerBeforeIdleSessions || acceptsServerBeforeAppPlacementReview ||
+        acceptsServerBeforePinnedAppUpdate ||
         manifest.name === '@platfolio/server' && candidate.schemaDigest === serverBeforePrivateRegistryPulls) &&
       sameNames(candidate.operationIds, expectedOperations!) &&
       sameNames(candidate.routeIds, approved.routeIds) && sameNames(candidate.tools, approved.tools) && sameNames(candidate.cliCommands ?? [], approved.cliCommands ?? []));

@@ -102,6 +102,14 @@ test('the reviewed cache mode controls whether the private companion is placed',
         volumes: [{ volume: 'tree-data', storage: 'new' }] },
     ],
   };
+  await withHosting({}, async ({ deploymentDependencies }) => {
+    const blocked = compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies);
+    assert.deepEqual(blocked.issues, [{
+      code: 'unsupported_capability', field: 'dependencies.content',
+      message: 'No installation worker adapter is available for cache@1 in bundled mode.',
+    }]);
+    assert.deepEqual(blocked.dependencyPlacements ?? [], []);
+  });
   await withHosting({ deploymentDependencies: [cacheAdapter] }, async ({ deploymentDependencies }) => {
     const compile = () => compileHostingPlan(app, environment, undefined, false, 'railway', deploymentDependencies);
     const bundled = compile();

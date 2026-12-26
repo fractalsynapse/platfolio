@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["footer/workspace-integrations"] = {
+  "dashboard-administration-integrations-github-sign-in-setup-18c9a680": {"compact-dark":[[0,1034,360,62,"regions/footer/workspace-integrations/dashboard-administration-integrations-github-sign-in-setup-18c9a680/compact-dark.webp"]],"compact-light":[[0,1034,360,62,"regions/footer/all/consolidated/4929df09d93df79c9e37.webp"]],"desktop-dark":[[0,988,1440,62,"regions/footer/all/consolidated/8fca1a0f2b163f455571.webp"]],"desktop-light":[[0,988,1440,62,"regions/footer/all/consolidated/7831d6dd851d73cfd68f.webp"]]},
+  "dashboard-administration-integrations-github-sign-in-spoke-verified-2d2982d6": {"compact-light":[[0,971,360,62,"regions/footer/all/consolidated/298951dcab7be4548887.webp"]],"desktop-dark":[[0,988,1440,62,"regions/footer/all/consolidated/8fca1a0f2b163f455571.webp"]],"compact-dark":[[0,971,360,62,"regions/footer/all/consolidated/69542f33aea9c553009c.webp"]],"desktop-light":[[0,988,1440,62,"regions/footer/all/consolidated/7831d6dd851d73cfd68f.webp"]]}
+};

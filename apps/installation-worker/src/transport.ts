@@ -4,6 +4,7 @@ import { pluginProfileHeader } from '../../../packages/kernel/src/plugin-loader.
 import { CustomerHostingCommandSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import { installationWorkerReadiness } from '../../../packages/contracts/src/installation-runtime.ts';
 import { SharedIdentityWorkerError } from '@platfolio/deployments/hosting/customer-shared-identity';
+import { managedIdentityCommand } from '@platfolio/deployments/hosting/managed-identity-command';
 import { fleetRegistryCheckPath, fleetRegistryImages, fleetRegistryToken, fleetRegistryUser } from '../../../packages/contracts/src/fleet-registry-pull.ts';
 import { createRegistryGateway } from '@platfolio/deployments/artifacts/artifact-gateway';
 import { setupUnavailable, type installationCommands } from './commands.ts';
@@ -51,6 +52,8 @@ export function installationTransport(runtime: InstallationRuntime, commands: Re
         if (!called) reply(503, { message: 'Enable Railway for this platform to continue.' });
         return;
       }
+      const managed = managedIdentityCommand.safeParse(input);
+      if (managed.success) { await identityCommands.setup(managed.data.body, reply); return; }
       const parsed = CustomerHostingCommandSchema.safeParse(input);
       if (!parsed.success) { reply(400, null); return; }
       const selection = integrations && scopedProviderCommand(parsed.data);

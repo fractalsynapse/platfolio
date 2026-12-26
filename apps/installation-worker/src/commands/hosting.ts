@@ -14,6 +14,25 @@ import type { InstallationRuntime, SpokeHosting } from '../runtime.ts';
 type Dependencies = Pick<InstallationRuntime & SpokeHosting,
   'hosting' | 'gatewayOrigin' | 'registryRetention' | 'bao' | 'team' | 'teamIdentity'> & { deploymentDependencies: DeploymentDependencyService };
 
+// Provider exceptions can quote credentials. Log only known labels from the placement code.
+const dependencyFailure = new Map([
+  ['The connected workspace grant is unavailable.', 'workspace credential'],
+  ['The approved Railway target changed.', 'workspace scope'],
+  ['Load the exact reviewed Cordis deployment dependency adapter.', 'adapter pin'],
+  ['Application issuer discovery did not match its configured realm', 'issuer discovery'],
+  ['Keycloak did not issue a client management grant', 'manager authentication'],
+  ['The delegated application realm manager could not be verified.', 'manager verification'],
+  ['The delegated realm authority does not cover the reviewed definition and callbacks.', 'binding authority'],
+  ['OIDC outputs and callbacks must use the reviewed public service.', 'public callback'],
+  ['The installed OIDC binding changed.', 'binding checkpoint'],
+  ['Keycloak refused the approved public client.', 'client registration'],
+  ['The Keycloak client does not match the approved public PKCE registration.', 'client verification'],
+  ['OpenBao could not read the provider grant', 'vault read'],
+  ['OpenBao could not save the provider grant', 'vault write'],
+  ['The plan images do not match this acquisition', 'retained image plan'],
+  ['The existing service source did not match this acquired release', 'existing service image'],
+]);
+
 function blocked(error: unknown, allowed: object) {
   if (!(error instanceof Error) || !('code' in error) || typeof error.code !== 'string' ||
       !Object.hasOwn(allowed, error.code)) throw error;
@@ -92,7 +111,6 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     }
   });
   on('hosting-redeploy-reviewed', async (command, reply) => {
-    if (command.body.treeDxRenewal) return reply(200, 'stale');
     reply(200, await hosting.redeployReviewed(command.body, renewDependencies));
   });
   on(['hosting-retained-lifecycle', 'hosting-environment-removal'], async (command, reply) => {
@@ -120,16 +138,24 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
     'hosting-draft-secret-save',
     'hosting-secret-place',
   ], async (command, reply) => {
-    if (command.action === 'hosting-apply' && (command.body.treeDx || command.body.oidc)) {
+    if (command.action === 'hosting-apply' && command.body.oidc) {
       return reply(422, { message: 'Review the current Cordis deployment dependency bindings.' });
     }
     if (command.action === 'hosting-apply' && command.body.dependencies) {
       const { target, plan, dependencies: { operatorIssuer, placements } } = command.body;
       if (target.teamId !== team) return reply(404, null);
       if (typeof hosting.applyDependencyPlan !== 'function') return reply(422, { message: 'Enable a hosting release that supports deployment dependencies.' });
+      let phase = 'workspace authorization';
       try {
-        return reply(200, await hosting.applyDependencyPlan(target, plan, () => provision(target, plan, placements, { operatorIssuer })));
-      } catch {
+        return reply(200, await hosting.applyDependencyPlan(target, plan, async () => {
+          phase = 'dependency preparation';
+          const prepared = await provision(target, plan, placements, { operatorIssuer });
+          phase = 'hosting apply and verification';
+          return prepared;
+        }));
+      } catch (error) {
+        const detail = error instanceof Error ? dependencyFailure.get(error.message) : undefined;
+        console.warn('Reviewed app deployment stopped during ' + phase + (detail ? ' (' + detail + ').' : '.'));
         return reply(200, { instanceId: target.id, planHash: plan.planHash, verified: false, noop: false, services: [], domains: [],
           failures: [{ step: 'dependencies', code: 'dependency-unavailable', message: 'The worker could not verify the approved dependency placement.' }] });
       }

@@ -1,3 +1,4 @@
+import { PublicProposalEditionReceiptSchema } from '@platfolio/contracts';
 import { codexIntegration } from './codex-integration.ts';
 import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
@@ -97,6 +98,15 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
               const proposal = SupportProposalSchema.parse(await response.json());
               if (proposal.id === record.id && proposal.title === record.approved.title && proposal.summary === record.approved.summary) return proposal;
             },
+            async publishEdition(id, edition) {
+              const response = await fetch(new URL('/api/v1/support/proposals/' + id + '/editions', support.hubApiOrigin), {
+                method: 'PUT', redirect: 'error', signal: AbortSignal.timeout(8000),
+                headers: { authorization: 'Bearer ' + support.publisherKey, 'content-type': 'application/json' }, body: JSON.stringify(edition),
+              });
+              const result = response.ok && PublicProposalEditionReceiptSchema.safeParse(await response.json().catch(() => undefined)).data;
+              return Boolean(result && result.id === edition.id && result.revision === edition.expectedRevision + 1 &&
+                result.changeNote === edition.changeNote);
+            },
           });
           const worker = agent = await createAgentWorker({
             projectId: support.id, journal: store, runtime: integrations?.runtime ?? codex.runtime, sources: workflow.sources, tools: workflow.tools,
@@ -106,6 +116,8 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
 
           let state: 'disconnected' | 'idle' | 'degraded' = 'disconnected';
           let lastRunAt: string | undefined;
+          let login: { result: Awaited<ReturnType<typeof account.connect>>; reuseUntil: number } | undefined;
+          let loginOpening: ReturnType<typeof account.connect> | undefined;
 
           const api: RequestListener = async (request, response) => {
             const json = (status: number, value: unknown) => response.writeHead(status, {
@@ -135,7 +147,23 @@ async function configureSupportWorker(env: NodeJS.ProcessEnv): Promise<KernelOpt
                 return json(200, { state: !connected ? 'disconnected' : active ? 'working' : state === 'degraded' ? state : 'idle',
                   ...(lastRunAt ? { lastRunAt } : {}) });
               }
-              if (request.method === 'POST' && request.url === '/connect') return json(200, await account.connect());
+              if (request.method === 'POST' && request.url === '/connect') {
+                if (await account.connected()) return json(409, { error: 'already-connected' });
+                if (login && login.reuseUntil > Date.now()) return json(200, login.result);
+                const pending = loginOpening ??= account.connect();
+                try {
+                  const result = await pending;
+                  login = { result, reuseUntil: Date.now() + 60_000 };
+                  return json(200, result);
+                } finally {
+                  if (loginOpening === pending) loginOpening = undefined;
+                }
+              }
+              if (request.method === 'DELETE' && request.url === '/connect') {
+                await account.disconnect();
+                login = undefined;
+                return json(200, { disconnected: true });
+              }
               if (request.method === 'GET' && request.url === '/configuration') return json(200, await configuration.view());
               if (request.method === 'PUT' && request.url === '/configuration') {
                 const input = await configurationInput(request);

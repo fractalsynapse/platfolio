@@ -10,6 +10,8 @@ import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
 import { stripeCheckout, stripeCheckoutConfig } from '../src/stripe-checkout.ts';
 import { stripeConnect } from '../src/stripe-connect.ts';
+import { marketplaceCheckout } from '../src/marketplace-checkout.ts';
+import { scoped } from '../src/capabilities.ts';
 
 test('sandbox Connect scopes checkout and webhooks to the seller, then reconciles payout and partial and full refunds', async t => {
   const identity = createIdentityFixture();
@@ -92,11 +94,17 @@ test('sandbox Connect scopes checkout and webhooks to the seller, then reconcile
       return Response.json({ id: 'fr_connect', fee: 'fee_connect', amount });
     }
     if (path === '/v1/balance_transactions/txn_connect') return Response.json({ id: 'txn_connect', source: 'ch_connect',
-      currency: 'usd', status: 'available', amount: 2000, net: 1712, fee_details: [{ type: 'stripe_fee', amount: 88 }] });
+      created: 1_790_000_000, currency: 'usd', status: 'available', amount: 2000, net: 1712, fee_details: [{ type: 'stripe_fee', amount: 88 }] });
     if (path === '/v1/payouts') return Response.json({ data: [{ id: 'po_connect', status: 'paid', automatic: true, currency: 'usd' }] });
     if (path === '/v1/balance_transactions') {
       assert.equal(url.searchParams.get('payout'), 'po_connect');
-      return Response.json({ data: [{ id: 'txn_connect', source: 'ch_connect' }] });
+      assert.equal(url.searchParams.get('created'), '1790000000');
+      assert.equal(url.searchParams.has('source'), false);
+      if (!url.searchParams.has('starting_after')) {
+        return Response.json({ has_more: true, data: [{ id: 'txn_previous', source: 'ch_other' }] });
+      }
+      assert.equal(url.searchParams.get('starting_after'), 'txn_previous');
+      return Response.json({ has_more: false, data: [{ id: 'txn_connect', source: 'ch_connect' }] });
     }
     assert.fail('Unexpected Stripe test request ' + path);
   };
@@ -153,6 +161,49 @@ test('sandbox Connect scopes checkout and webhooks to the seller, then reconcile
   assert.equal(spokeOffer.connectedSeller, undefined, 'older spokes follow the same offer to the hub');
   const begin = (token: string, team: string, requestId = randomUUID()) => request(token, `/teams/${team}/marketplace/checkout`, 'POST',
     { requestId, offerId, revision: 1, purpose: 'purchase' });
+  await t.test('the scoped service pilot only starts the reviewed sandbox buyer and connected offer', async () => {
+    const serviceId = randomUUID();
+    const service = MarketplaceOfferRevisionSchema.parse({ id: serviceId, sellerTeamId: sellerTeam, revision: 1,
+      offer: { kind: 'service-delivery', title: 'Staging service', available: true, connectedSeller: merchant,
+        price: { currency: 'USD', amountMinor: 500 }, projectId: platform.value.id, deliveryUrl: 'https://seller.example.test/receipt' } });
+    assert.ok((await hub.store.saveMarketplaceOfferRevision(service, 'seller')).ok);
+    const connectPilot = { kind: 'sandbox_connect' as const, buyerTeamId: buyerTeam, sellerTeamId: sellerTeam, offerId: serviceId,
+      revision: 1, amountMinor: 500 };
+    const env = { PLATFOLIO_STRIPE_MODE: 'sandbox', PLATFOLIO_STRIPE_ACCOUNT: platformAccount,
+      PLATFOLIO_STRIPE_KEY: 'rk_test_fixture', PLATFOLIO_STRIPE_WEBHOOK_SECRET: 'whsec_platform',
+      PLATFOLIO_STRIPE_CONNECT_PILOT: JSON.stringify({ teamId: sellerTeam, account: connectedAccount, supportUrl: merchant.supportUrl }),
+      PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET: signingSecret, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(connectPilot) };
+    assert.deepEqual(stripeCheckoutConfig(env, config.siteOrigin)?.checkout, { paused: true, connectPilot });
+    assert.throws(() => stripeCheckoutConfig({ ...env, PLATFOLIO_STRIPE_CONNECT_PILOT: '' }, config.siteOrigin), /configured Connect seller/);
+    assert.throws(() => stripeCheckoutConfig({ ...env, PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_KEY: 'rk_live_fixture',
+      PLATFOLIO_STRIPE_CONNECT_PILOT: '' }, 'https://example.test'), /valid Stripe release pilot/);
+    const checkoutConfig = stripeCheckoutConfig({ ...env, PLATFOLIO_STRIPE_CHECKOUT: 'open' }, config.siteOrigin);
+    assert.ok(checkoutConfig?.checkout);
+    let starts = 0;
+    const processor = { ...connect, provider: { ...connect.provider, async start(order: Parameters<typeof connect.provider.start>[0]) {
+      assert.equal(order.quote.offer.kind, 'service-delivery');
+      assert.equal(order.connectFeeMinor, 50);
+      starts++;
+      return { sessionRef: 'cs_test_service', url: 'https://checkout.stripe.com/c/pay/sandbox-service' };
+    } } };
+    const checkout = marketplaceCheckout(scoped, true, stripeCheckout(config, transport), undefined, undefined, processor, checkoutConfig.checkout);
+    const makeRequest = (buyerId: string, quoteId = serviceId, revision = 1) => checkout.begin(hub.store, buyerId, 'buyer',
+      { requestId: randomUUID(), offerId: quoteId, revision, purpose: 'purchase' });
+    assert.equal(checkout.canStartQuote(buyerTeam, service), true);
+    assert.equal(checkout.canStartQuote(otherTeam, service), false);
+    assert.equal(checkout.canStartQuote(buyerTeam, { ...service, offer: { ...service.offer, price: { currency: 'USD', amountMinor: 499 } } }), false);
+    assert.equal((await makeRequest(otherTeam)).status, 503);
+    assert.equal((await makeRequest(buyerTeam, offerId)).status, 503);
+    assert.equal((await makeRequest(buyerTeam, serviceId, 2)).status, 503);
+    assert.equal(starts, 0);
+    const accepted = await makeRequest(buyerTeam);
+    assert.equal(accepted.status, 200, JSON.stringify(accepted.body));
+    const result = MarketplaceCheckoutSchema.parse(accepted.body);
+    assert.ok(result.state === 'order');
+    assert.equal((await hub.store.getMarketplaceOrder(buyerTeam, result.order.id))?.providerScope, connect.provider.scope);
+    assert.equal(starts, 1);
+  });
+
   const requestId = randomUUID();
   cards = 'restricted';
   assert.equal((await begin(buyer, buyerTeam, requestId)).status, 409);

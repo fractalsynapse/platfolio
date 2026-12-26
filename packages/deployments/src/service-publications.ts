@@ -10,6 +10,11 @@ import { verifiedDeployment } from './image-rollback.ts';
 import { serviceContract } from './service-drafts.ts';
 
 type Types = components['schemas'];
+function visibleService(draft: ServiceDraft): Types['ServiceContract'] {
+  const { installationId, teamId, appId, environment } = draft;
+  return { ...serviceContract(draft), ...(draft.input.audience === 'workspace'
+    ? { workspaceProvider: { installationId, teamId, appId, environment } } : {}) };
+}
 type Plan = Types['Plan'];
 type Reviews = Pick<Store, 'serviceDrafts' | 'teamsForPerson' | 'getTeamMember' | 'latestAppDeployment' | 'hasAppRemovalFence' |
   'readAppDeploymentEvidence' | 'readAppBuild' | 'readSpokeAcquisition' | 'findWorkspaceReviewByRequest' |
@@ -174,6 +179,7 @@ export function servicePublications(store: Reviews, installationId: string, site
     },
     async discover(personId: string, { teamId, capability, contractVersion, cursor, limit = 30 }: Filters) {
       if (!await allowed(personId, teamId)) return { status: 404 } as const;
+      const teams = new Set(teamId ? [teamId] : await store.teamsForPerson(personId));
       const scope = ['local-service-discovery', installationId, personId, teamId, capability, contractVersion, limit];
       const paging = scopedCursor(scope);
       const continuation = cursor ? paging.decode(cursor) : undefined;
@@ -187,12 +193,13 @@ export function servicePublications(store: Reviews, installationId: string, site
         const { items, nextCursor } = result.body;
         return { status: 200, body: { items, ...(nextCursor ? { nextCursor: paging.encode('h:' + nextCursor) } : {}) } } as const;
       }
-      const candidates = (await store.serviceDrafts.discover(installationId)).filter(({ input }) =>
-        (!capability || input.capability === capability) && (!contractVersion || input.version === contractVersion));
+      const candidates = (await store.serviceDrafts.discover(installationId)).filter((draft) =>
+        (draft.input.audience !== 'workspace' || teams.has(draft.teamId)) &&
+        (!capability || draft.input.capability === capability) && (!contractVersion || draft.input.version === contractVersion));
       const verified = await Promise.all(candidates.map(async (row) => await available(row) ? row : undefined));
       const list = verified.filter((row) => row !== undefined).sort((a, b) => a.id.localeCompare(b.id));
       const page = paginateById(list, limit, continuation?.slice(2), scope);
-      const items = page.items.map(serviceContract);
+      const items = page.items.map(visibleService);
       if (page.nextCursor) return { status: 200, body: { items, nextCursor: paging.encode('l:' + page.nextCursor) } } as const;
       if (!external) return { status: 200, body: { items } } as const;
       const result = await external.read({ capability, contractVersion, limit });
@@ -206,7 +213,8 @@ export function servicePublications(store: Reviews, installationId: string, site
     async read(personId: string, id: string) {
       if (!await allowed(personId)) return { status: 404 } as const;
       const row = (await store.serviceDrafts.discover(installationId)).find((candidate) => candidate.id === id);
-      if (row && await available(row)) return { status: 200, body: serviceContract(row) } as const;
+      if (row?.input.audience === 'workspace' && !await allowed(personId, row.teamId)) return { status: 404 } as const;
+      if (row && await available(row)) return { status: 200, body: visibleService(row) } as const;
       const result = remote && await allowed(personId, remote.teamId) ? await remote.read({ serviceId: id }) : undefined;
       if (result?.status === 503) return result;
       const known = result?.status === 200 ? result.body.items.find((item) => item.id === id) : undefined;

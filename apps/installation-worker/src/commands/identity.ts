@@ -15,11 +15,14 @@ export function registerIdentity(on: RegisterCommand, dependencies: Dependencies
   on('service-binding-successor', async (command, reply) => {
     return identityCommands.successor(command.body, reply);
   });
-  on('read-app-access-authority', async (command, reply) => {
+  on(['read-app-access-authority', 'read-provisioned-app-access'], async (command, reply) => {
     return identityCommands.appAccess(command.body, reply);
   });
-  on('app-access-grants', async (command, reply) => {
+  on(['app-access-grants', 'provisioned-app-access-grants'], async (command, reply) => {
     return identityCommands.appAccessGrants(command.body, reply);
+  });
+  on('app-sign-in-recovery', async (command, reply) => {
+    return identityCommands.appRecovery(command.body, reply);
   });
   on('service-identity-provider', async (command, reply) => {
     return identityCommands.setup(command.body, reply);

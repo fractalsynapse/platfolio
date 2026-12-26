@@ -17,14 +17,14 @@ const connectedAccount = z.object({
 });
 const charge = z.object({ id: z.string().regex(/^ch_[A-Za-z0-9]+$/), livemode: z.literal(false), currency: z.literal('usd'),
   disputed: z.boolean(), amount_refunded: z.number().int().nonnegative(), balance_transaction: z.string().regex(/^txn_[A-Za-z0-9]+$/).nullish() });
-const transaction = z.object({ id: z.string(), source: z.string(), currency: z.literal('usd'), amount: z.number().int(), net: z.number().int(),
+const transaction = z.object({ id: z.string(), source: z.string(), created: z.number().int().positive(), currency: z.literal('usd'), amount: z.number().int(), net: z.number().int(),
   status: z.enum(['available', 'pending']), fee_details: z.array(z.object({ type: z.string(), amount: z.number().int() })) });
 const fee = z.object({ id: z.string().regex(/^fee_[A-Za-z0-9]+$/), account: z.string(), charge: z.string(), livemode: z.literal(false),
   currency: z.literal('usd'), amount: z.number().int().positive(), amount_refunded: z.number().int().nonnegative(),
   refunds: z.object({ data: z.array(z.object({ id: z.string().regex(/^fr_[A-Za-z0-9]+$/) })) }).optional() });
 const payouts = z.object({ data: z.array(z.object({ id: z.string().regex(/^po_[A-Za-z0-9]+$/), status: z.string(),
   automatic: z.boolean(), currency: z.string() })) });
-const payoutTransactions = z.object({ data: z.array(z.object({ id: z.string(), source: z.string().nullish() })) });
+const payoutTransactions = z.object({ has_more: z.boolean(), data: z.array(z.object({ id: z.string(), source: z.string().nullish() })) });
 
 type Settlement = NonNullable<MarketplaceSellerSale['settlement']>;
 
@@ -55,18 +55,23 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
       ...(account.display_name ? { merchant: { name: account.display_name, supportUrl } } : {}) };
   }
 
-  async function onboard(team: string): Promise<string> {
-    const back = new URL(workspacePaths.teamConnections(team), config.siteOrigin).href;
-    const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url() }).parse(await platform.core('account_links', {
+  async function onboardFlow(team: string, key?: string, destination: 'connections' | 'seller' = 'connections') {
+    const path = destination === 'seller' ? workspacePaths.team(encodeURIComponent(team)) + '/seller' : workspacePaths.teamConnections(team);
+    const back = new URL(path, config.siteOrigin).href;
+    const result = z.object({ account: z.literal(accountId), livemode: z.literal(false), url: z.string().url(), expires_at: z.iso.datetime({ offset: true }).optional() }).parse(await platform.core('account_links', {
       account: accountId, use_case: { type: 'account_onboarding', account_onboarding: {
         return_url: back, refresh_url: back,
       } },
-    }));
+    }, key));
     const url = new URL(result.url);
     const stripeLink = (url.origin === 'https://accounts.stripe.com' && url.pathname.startsWith('/r/')) ||
       (url.origin === 'https://connect.stripe.com' && url.pathname.startsWith('/setup/s/'));
     if (!stripeLink || url.username || url.password) throw new Error('Unexpected Stripe onboarding URL.');
-    return url.href;
+    return { href: url.href, expiresAt: result.expires_at };
+  }
+
+  async function onboard(team: string) {
+    return (await onboardFlow(team)).href;
   }
 
   async function paymentCharge(paymentRef: string) {
@@ -101,6 +106,34 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
     }
   }
 
+  async function refund(order: MarketplaceOrder, paymentRef: string, sessionRef: string, planId: string,
+    amountMinor: number, observedRefunds: number, reason: 'duplicate' | 'requested_by_customer' | 'seller_decision') {
+    await platform.verifyAccount();
+    if (!order.connectFeeMinor || order.quote.sellerTeamId !== teamId) throw new Error('Seller scope changed.');
+    const current = await provider.read(sessionRef, order);
+    if (!('paymentRef' in current) || current.paymentRef !== paymentRef) throw new Error('The charge changed.');
+    const captured = await paymentCharge(paymentRef);
+    const refundSchema = z.object({
+      id: z.string().regex(/^re_[A-Za-z0-9]+$/), charge: z.literal(captured.id), payment_intent: z.literal(paymentRef),
+      currency: z.literal('usd'), amount: z.number().int().positive(), status: z.string(), metadata: z.record(z.string(), z.string()),
+    });
+    const prior = z.object({ has_more: z.literal(false), data: z.array(refundSchema) }).parse(await seller.call(
+      'refunds?' + new URLSearchParams({ charge: captured.id, limit: '100' })));
+    const replay = prior.data.find(item => item.metadata.platfolio_refund_plan === planId);
+    if (replay) {
+      return replay.amount === amountMinor && ['succeeded', 'pending', 'requires_action'].includes(replay.status) ? replay : undefined;
+    }
+    if (captured.disputed || prior.data.some(item => ['pending', 'requires_action'].includes(item.status)) ||
+        captured.amount_refunded !== observedRefunds || amountMinor > order.quote.offer.price.amountMinor - captured.amount_refunded) return;
+    const params = new URLSearchParams({ payment_intent: paymentRef, amount: String(amountMinor), 'metadata[platfolio_refund_plan]': planId });
+    if (reason !== 'seller_decision') params.set('reason', reason);
+    const created = refundSchema.parse(await seller.call('refunds', params, 'platfolio-refund-' + planId));
+    const result = refundSchema.parse(await seller.call('refunds/' + created.id));
+    if (result.id !== created.id) throw new Error('Unexpected Stripe refund reference.');
+    return result.amount === amountMinor && result.metadata.platfolio_refund_plan === planId &&
+      ['succeeded', 'pending', 'requires_action'].includes(result.status) ? result : undefined;
+  }
+
   async function settlement(order: MarketplaceOrder, paymentRef: string): Promise<Settlement> {
     await platform.verifyAccount();
     const captured = await paymentCharge(paymentRef);
@@ -118,8 +151,19 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
     if (balance.status === 'pending') return { state: 'pending', ...amounts };
     const history = payouts.parse(await seller.call('payouts?status=paid&limit=10'));
     for (const payout of history.data.filter(item => item.automatic && item.status === 'paid' && item.currency === 'usd')) {
-      const details = payoutTransactions.parse(await seller.call('balance_transactions?' + new URLSearchParams({ payout: payout.id, source: captured.id, limit: '2' })));
-      if (details.data.some(item => item.id === balance.id && item.source === captured.id)) return { state: 'paid-out', ...amounts, payoutRef: payout.id };
+      // Stripe forbids combining payout and source. Narrow by the verified ledger timestamp,
+      // then match both the balance transaction and its charge in the payout's transactions.
+      const query = new URLSearchParams({ payout: payout.id, created: String(balance.created), limit: '100' });
+      while (true) {
+        const details = payoutTransactions.parse(await seller.call('balance_transactions?' + query));
+        if (details.data.some(item => item.id === balance.id && item.source === captured.id)) {
+          return { state: 'paid-out', ...amounts, payoutRef: payout.id };
+        }
+        if (!details.has_more) break;
+        const cursor = details.data.at(-1)?.id;
+        if (!cursor || cursor === query.get('starting_after')) throw new Error('Stripe returned an invalid automatic payout cursor.');
+        query.set('starting_after', cursor);
+      }
     }
     return { state: 'available', ...amounts };
   }
@@ -127,11 +171,11 @@ export function stripeConnect(config: StripeCheckoutConfig, fetchImpl: typeof fe
   async function canSell(order: MarketplaceOrder) {
     const observed = await status();
     const { offer } = order.quote;
-    return order.quote.sellerTeamId === teamId && offer.kind === 'release' && observed.state === 'ready' &&
+    return order.quote.sellerTeamId === teamId && offer.kind !== 'service' && observed.state === 'ready' &&
       isDeepStrictEqual(offer.connectedSeller, observed.merchant);
   }
 
-  return { teamId, provider, status, onboard, canSell, settlement, refundFee };
+  return { teamId, provider, status, onboard, onboardFlow, canSell, settlement, refundFee, refund };
 }
 
 export type StripeConnect = NonNullable<ReturnType<typeof stripeConnect>>;

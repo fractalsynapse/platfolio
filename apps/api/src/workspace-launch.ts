@@ -3,7 +3,7 @@ import type { components } from '@platfolio/api-contract/product-types';
 import { configuredHubSignInRegistration, installationBootstrap, type BootConfig } from '@platfolio/control-plane';
 import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke } from '@platfolio/workspaces';
-import { railwayProjectConnectionId, type workspaceConnections } from '@platfolio/workspaces/connections';
+import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
 import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
@@ -78,9 +78,8 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
         !row.environments.some(({ name, revision }) => name === 'production' && revision === review.expected.sourceCommit)) {
       return { status: 412, reason: 'The workspace or its installed release changed. Request a fresh review.' } as const;
     }
-    const connectionId = railwayProjectConnectionId(owner, target);
-    const grant = connections?.projectGrant(owner, connectionId, target);
-    if (!grant?.maintain) return { status: 422, code: 'provider_authorization_required',
+    const connection = connections?.updateConnection(owner, target);
+    if (!connection) return { status: 422, code: 'provider_authorization_required',
       reason: 'Reconnect the original Railway project to continue.' } as const;
     const additionsSubmitted = row.updateOperationId === review.id && row.maintenance?.action === 'update' &&
       row.maintenance.additionsSubmitted === true;
@@ -92,7 +91,6 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
       const winner = (await store.readWorkspaceReview(review.id, owner.personId))?.operation;
       return winner ? reply(review, winner) : { status: 409, reason: 'Another operation is changing this workspace' } as const;
     }
-    const run = grant.maintain.bind(grant);
     const binding = !row.managedUpdateKey && makeUpdateBinding(row.id);
     const placement = { ...target, deploymentControl: 'hub_managed' as const,
       ...(binding ? { managedUpdateCredential: binding.material } : {}),
@@ -101,12 +99,12 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     };
     const reviewed = { ...maintenance, addServices: reviewedWorkspaceAdditions(review) };
     runInstallation(store, next, active, async (observer, beforeWrite, checkpoint) => {
-      await run(placement, {
+      await connection.maintain(placement, {
         ...reviewed, ...(review.recipe ? { recipe: review.recipe } : {}),
         checkpointAddition: () => checkpoint(() => ({ maintenance: { ...maintenance, additionsSubmitted: true } })),
       }, observer, async () => {
         const membership = await store.getTeamMember(owner.teamId, owner.personId);
-        if (!membership.ok || membership.value.role !== 'owner' || connections?.projectGrant(owner, connectionId, target) !== grant) {
+        if (!membership.ok || membership.value.role !== 'owner' || connections?.updateConnection(owner, target)?.maintain !== connection.maintain) {
           throw new Error('Reconnect the original Railway project to continue.');
         }
         await beforeWrite();

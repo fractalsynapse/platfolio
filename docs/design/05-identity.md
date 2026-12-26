@@ -71,6 +71,13 @@ selects the login theme in the operator and administration realms on startup, in
 upgrading an existing realm. The release candidate records
 the identity image digest alongside the API and site digests. [Keycloak theme guide](https://www.keycloak.org/ui-customization/themes)
 
+Shared Identity also uses the branded identity image for authentication at a managed application realm.
+Its Compose recipe starts Keycloak with the provider's own database. Platfolio verifies that the image serves
+the theme and selects it when provisioning the realm. Reapplying setup on the upgraded provider preserves
+the realm, accounts and delegated credentials. The sign-in, registration, email verification, password
+recovery and action result pages reuse the existing authentication theme and reviewed layouts.
+[Authentication screens](../design-index.md#sign-in-and-keycloak)
+
 The hub’s operator sign-in offers **Create an account** and shows an email setup message until public
 registration is enabled. Spoke sign-in offers password recovery and uses the installation’s existing
 account policy.

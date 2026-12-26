@@ -1,0 +1,44 @@
+---
+import Workspace from '../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
+import Tracker from '../../../../../../features/proposals/Tracker.astro';
+import Detail from '../../../../../../features/proposals/Detail.astro';
+import { trackerHref, trackerQuery } from '../../../../../../features/proposals/tracker.ts';
+import { sessionUnavailable } from '../../../../../../server/session.ts';
+import { readTeamPage } from '../../../../../../server/team.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'hub' || !projectId || !/^[A-Za-z0-9][A-Za-z0-9._~-]{0,159}$/.test(projectId)) {
+  return Astro.rewrite('/404');
+}
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/proposals';
+const query = trackerQuery(Astro.url.searchParams, projectId);
+const proposalId = Astro.url.searchParams.get('proposalId');
+const priorityAccess = team.role === 'owner'
+  ? await client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { teamId: team.id, projectId } } }).catch(() => null)
+  : null;
+const priorities = base.replace(/proposals$/, 'priorities');
+const revisionId = Astro.url.searchParams.get('revisionId');
+const detail = proposalId ? await client.GET('/proposals/{proposalId}', { params: {
+  path: { proposalId }, ...(revisionId ? { query: { revisionId } } : {}),
+} }).catch(() => null) : null;
+if (detail?.response.status === 404 || (detail?.data && detail.data.projectId !== projectId)) return Astro.rewrite('/404');
+const list = proposalId ? null : await client.GET('/proposals', { params: { query } }).catch(() => null);
+if (!detail?.data && !list?.data) Astro.response.status = (detail ?? list)?.response.status === 400 ? 400 : 503;
+---
+<Workspace title={detail?.data?.title ?? 'Proposals'} {team} {teams}>
+  {proposalId ? <>
+    <a href={trackerHref(base, query)}>Back to proposals</a>
+    <WorkspaceHeading title={detail?.data?.title ?? 'Proposal'} />
+    {detail?.data ? <Detail proposal={detail.data} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
+  </> : <>
+    <WorkspaceHeading title="Proposals">
+      {priorityAccess?.data && <a class="button secondary" href={priorities}>Proposal priorities</a>}
+    </WorkspaceHeading>
+    <Tracker {base} {query} page={list?.data} />
+  </>}
+</Workspace>

@@ -107,7 +107,7 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
           return { case: recovered };
         }
         canonical = { projectId: report.projectId, id: report.proposalRef, repositoryId: tracker.id,
-          marker: randomUUID(), type: report.type, terms: terms(report.message), approved,
+          marker: randomUUID(), ...(tracker.repository ? { repository: tracker.repository } : {}), type: report.type, terms: terms(report.message), approved,
           ...(input.issueTitle ? { issueTitle: input.issueTitle } : {}),
           ...(input.issueBody ? { issueBody: input.issueBody } : {}),
           issue: found.match ? { state: 'linked', number: found.match.number } : { state: 'unstarted' } };
@@ -143,6 +143,10 @@ export async function approveSupportCase(store: SupportAgentStore, tracker: Supp
     });
     if ('reason' in resolution) return resolution;
     canonical = resolution.case;
+  }
+  if (!canonical.repository && tracker.repository) {
+    canonical = { ...canonical, repository: tracker.repository };
+    await store.saveSupportCase(canonical);
   }
   // Save the report's selection before retrying either external operation.
   const stagedReport = await linkReport(store, report, canonical);

@@ -22,7 +22,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     return new Response('Submit this form from your Platfolio site.', { status: 403, headers: { 'Cache-Control': 'no-store' } });
   }
   if (['/callback', '/sign-out'].includes(path)) return next();
-  const workspace = path === '/dashboard' || path.startsWith('/dashboard/');
+  const workspace = path === '/dashboard' || path.startsWith('/dashboard/') || path.startsWith('/priority-credits/feedback/');
   if (!workspace && !gateway.allows(path)) return context.rewrite('/404');
 
   context.locals.identity ??= await resolveRequestIdentity(context.request, context.cookies, origin);

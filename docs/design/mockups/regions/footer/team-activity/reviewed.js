@@ -1,0 +1,6 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["footer/team-activity"] = {
+  "dashboard-teams-fractalsynapse-activity-8b11f014": {"compact-dark":[[0,873,360,56,"regions/footer/all/consolidated/50d62945ba385071bdbb.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,873,360,56,"regions/footer/all/consolidated/76de51f47a0f610e82c4.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]]},
+  "dashboard-teams-product-engineering-activity-006c7f5f": {"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]],"compact-dark":[[0,853,360,56,"regions/footer/all/consolidated/1a759c95a661c38d8717.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,853,360,56,"regions/footer/all/consolidated/2b830bfb8ac2bf65779c.webp"]]},
+  "dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2": {"compact-dark":[[0,1280,360,56,"regions/footer/all/consolidated/89094e91ed128d0db671.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,1280,360,56,"regions/footer/all/consolidated/d50b20244cfe10de2cdd.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]]}
+};

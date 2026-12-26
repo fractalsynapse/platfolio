@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { deploymentSetupReturn } from '../src/server/deployment-setup-return.ts';
 import { deploymentReturn, withDeploymentReturn } from '../src/server/deployment-navigation.ts';
 
 const team = '/dashboard/teams/fixture-team';
@@ -36,4 +37,24 @@ test('an authorized promotion can return to the same app’s staging history', (
   assert.equal(deploymentReturn(history, team, production), undefined);
   assert.equal(deploymentReturn(history, team, production, environment)?.href, history);
   assert.equal(deploymentReturn(history.replace('starter-web', 'other-app'), team, production, environment), undefined);
+});
+
+test('a prerequisite handoff returns to the exact guided deployment tab and review', () => {
+  const path = environment + '/configuration';
+  const review = '44a3ac0c-c846-4623-888b-1d75b05fa2b1';
+  const href = path + '?setup=services&fromPlan=' + review;
+  assert.deepEqual(deploymentSetupReturn(href, team), {
+    href, pathname: path, step: 'services', label: 'Return to workspace services',
+  });
+  assert.equal(deploymentSetupReturn(path + '?setup=target', team)?.label, 'Return to app and target');
+  for (const invalid of [
+    href.replace('fixture-team', 'other-team'),
+    href.replace('staging', 'preview'),
+    path + '?setup=services&setup=target',
+    href + '&next=https://example.test',
+    path + '?setup=services&fromPlan=invalid',
+    '/\\example.test' + href,
+    href + '#unreviewed',
+    'https://example.test' + href,
+  ]) assert.equal(deploymentSetupReturn(invalid, team), undefined, invalid);
 });

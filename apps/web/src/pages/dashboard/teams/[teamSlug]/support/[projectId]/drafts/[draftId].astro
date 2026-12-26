@@ -1,0 +1,108 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import Workspace from '../../../../../../../layouts/Workspace.astro';
+import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
+import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
+import { readTeamPage } from '../../../../../../../server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
+
+const { projectId, draftId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId || !draftId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId, draftId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const detail = await client.GET('/teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}', { params: { path } }).catch(() => undefined);
+if (detail?.response.status === 404) return Astro.rewrite('/404');
+if (!detail?.data) return sessionUnavailable();
+const draft = detail.data;
+const canEdit = ['draft', 'awaiting_review', 'deferred'].includes(draft.status);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const value = (name: string) => String(form.get(name) ?? '').trim();
+  const key = value('key');
+  if (value('action') === 'save') {
+    const result = await client.PUT('/teams/{teamId}/support/projects/{projectId}/proposals/drafts/{draftId}', {
+      params: { path, header: { 'Idempotency-Key': key, 'If-Match': value('etag') } },
+      body: { ...draft.content, title: value('title'), problem: value('problem'), outcome: value('outcome'),
+        ...(value('issue') ? { existingIssue: value('issue') } : {}) },
+    }).catch(() => undefined);
+    if (result?.data) return redirect(Astro.url.pathname);
+    error = result?.error?.detail;
+    Astro.response.status = result?.response.status ?? 503;
+  } else {
+    const disposition = value('disposition') as components['schemas']['ProposalDecision']['disposition'];
+    const command = { draftId, revision: Number(value('revision')), disposition };
+    const terminal = ['approve_local', 'defer', 'close'] as const;
+    const fields = { publicSummary: value('publicSummary'), publicDocument: value('publicDocument'),
+      publicTopic: value('publicTopic'), publicChangeNote: value('publicChangeNote') };
+    const body = disposition === 'revise_public' ? { ...command, ...fields, ...(draft.publicProposalId ? { canonicalProposalId: draft.publicProposalId } : {}),
+      expectedPublicEditionId: value('expectedPublicEditionId') }
+      : disposition === 'publish_for_voting' ? { ...command, ...fields }
+      : disposition === 'merge' ? { ...command, canonicalProposalId: value('canonicalProposalId') }
+      : command;
+    if (disposition === 'revise_public' || disposition === 'publish_for_voting' || disposition === 'merge' ||
+        terminal.some(item => item === disposition)) {
+      const result = await client.POST('/teams/{teamId}/support/projects/{projectId}/proposal-decision-plans', {
+        params: { path: { teamId: team.id, projectId }, header: { 'Idempotency-Key': key } }, body,
+      }).catch(() => undefined);
+      if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+      error = result?.error?.detail;
+      Astro.response.status = result?.response.status ?? 503;
+    } else Astro.response.status = 400;
+  }
+  error ??= 'Platfolio couldn’t save this change. Check the draft and try again.';
+}
+const proposedText = '## Problem\n\n' + draft.content.problem + '\n\n## Proposed outcome\n\n' + draft.content.outcome + '\n\n## Acceptance criteria\n\n';
+---
+<Workspace title="Proposal draft" {team} {teams}>
+  <WorkspaceHeading title="Support" />
+  <SupportTabs {base} active="drafts" />
+  <a href={base + '/drafts'}>Back to drafts</a>
+  <h2>{draft.content.title}</h2>
+  <p>{draft.status.replaceAll('_', ' ')} · Revision {draft.revision}</p>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block panel">
+    <h3>Private draft</h3>
+    {canEdit ? <form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="etag" value={detail.response.headers.get('ETag')} />
+      <label>Title<input name="title" required maxlength="160" value={draft.content.title} /></label>
+      <label>Problem<textarea name="problem" required maxlength="8000">{draft.content.problem}</textarea></label>
+      <label>Proposed outcome<textarea name="outcome" required maxlength="8000">{draft.content.outcome}</textarea></label>
+      <label>Existing GitHub issue number<input name="issue" type="number" min="1" value={draft.content.existingIssue} /></label>
+      <button name="action" value="save" class="button secondary" type="submit">Save private draft</button>
+    </form> : <dl><dt>Problem</dt><dd>{draft.content.problem}</dd><dt>Proposed outcome</dt><dd>{draft.content.outcome}</dd></dl>}
+    <h3>Related feedback</h3>
+    <ul>{draft.content.feedbackIds.map(id => <li><a href={base + '/feedback/' + encodeURIComponent(id)}>{id}</a></li>)}</ul>
+  </section>
+  {draft.status !== 'closed' && <section class="workspace-block panel">
+    <h3>Prepare a decision</h3>
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <input type="hidden" name="revision" value={draft.revision} />
+      <label>Decision<select name="disposition">
+        {draft.publicProposalId ? <option value="revise_public">Publish a new edition</option> : <>
+          <option value="approve_local">Approve for local work</option>
+          <option value="publish_for_voting">Publish for team voting</option>
+          <option value="merge">Link reports to a canonical proposal</option>
+          <option value="defer">Defer</option><option value="close">Close draft</option>
+        </>}
+      </select></label>
+      {draft.publicProposalId ? <label>Current public edition ID<input name="expectedPublicEditionId" /></label>
+        : <label>Canonical proposal ID for a merge<input name="canonicalProposalId" /></label>}
+      <details>
+        <summary>Public text for publication</summary>
+        <label>Summary<textarea name="publicSummary" maxlength="4000"></textarea></label>
+        <label>Document<textarea name="publicDocument" rows="12" maxlength="24000">{proposedText}</textarea></label>
+        <label>Topic<input name="publicTopic" maxlength="63" pattern="[a-z0-9][a-z0-9-]*" /></label>
+        <label>Change note<input name="publicChangeNote" maxlength="500" /></label>
+      </details>
+      <button class="button primary" type="submit">Review decision</button>
+    </form>
+  </section>}
+</Workspace>

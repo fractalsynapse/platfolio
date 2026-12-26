@@ -7,6 +7,7 @@ export function fixtureAppAccessGrants() {
   const grants = new Map<string, Grant>();
   const delivery = new Map<string, string>();
   const revisions = new Map<string, string>();
+  const subjects = new Map<string, string>();
   const operations = new Map<string, string>();
   let hostingDeploymentId = 'fixture-hosting-deployment';
   let loseRevocation = false;
@@ -45,7 +46,8 @@ export function fixtureAppAccessGrants() {
     if (intent.action === 'list') return { items: [...grants.values()].filter(({ id }) => !intent.after || id > intent.after).slice(0, intent.limit) };
     const grant = find(intent.id);
     if (!grant) return { error: 'not_found' };
-    const observed = () => ({ grant, revision: revisions.get(grant.id), hostingDeploymentId, revocationId: operations.get(grant.id) });
+    const observed = () => ({ grant, revision: revisions.get(grant.id), hostingDeploymentId, revocationId: operations.get(grant.id),
+      subject: subjects.get(grant.id) });
     if (intent.action === 'inspect_grant') {
       if (loseRead) { loseRead = false; return; }
       return observed();
@@ -73,7 +75,13 @@ export function fixtureAppAccessGrants() {
     policy,
     registrations(allowed: boolean) { issuerSupportsRegistration = allowed; },
     host(id: string) { hostingDeploymentId = id; },
-    active(id: string) { const grant = find(id); if (grant) { grant.status = 'active'; revisions.set(id, randomUUID()); } },
+    active(id: string, subject?: string) {
+      const grant = find(id);
+      if (!grant) return;
+      grant.status = 'active';
+      revisions.set(id, randomUUID());
+      if (subject) subjects.set(id, subject);
+    },
     loseNextRevocation() { loseRevocation = true; },
     changes: () => changes,
   });

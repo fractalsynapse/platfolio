@@ -93,6 +93,13 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
     }, false);
   }
 
+  function starterOrganization(grant: GithubAppGrant, installation: GithubAppInstallation | undefined) {
+    const account = installation?.account;
+    if (grant.kind !== 'organization' || !account?.id || !installation ||
+      installation.repository_selection !== 'selected' || installation.suspended_at) return;
+    return { id: account.id, login: account.login, repositoryCreation: installation.permissions?.repository_creation === 'write' };
+  }
+
   async function status(): Promise<GithubConnectionStatus> {
     let slug: string | undefined;
     try {
@@ -105,7 +112,9 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
       if (!result.selected) return { status: 'pending', slug };
       if (result.selected.repository_selection !== 'selected') return { status: 'failed', slug };
       const repositories = (await listRepositories(grant, result.selected.id)).map((item) => item.full_name);
-      return repositories.length ? { status: 'verified', slug, repositories } : { status: 'pending', slug };
+      const organization = starterOrganization(grant, result.selected);
+      return { status: repositories.length || organization?.repositoryCreation ? 'verified' : 'pending', slug,
+        ...(repositories.length ? { repositories } : {}), ...(organization ? { organization } : {}) };
     } catch { return { status: 'failed', ...(slug ? { slug } : {}) }; }
   }
 
@@ -123,7 +132,15 @@ export function customerGithubConnection(vault: Vault, request: typeof fetch = f
   const starters = customerGithubStarters(async (name) => {
     const selected = await selectedRepository(name);
     if (selected) return { id: selected.id, fullName: selected.fullName, app: selected };
-  }, createInstallationAccessToken, github);
+  }, createInstallationAccessToken, github, undefined, async () => {
+    const { grant } = await vault.readGithubGrant();
+    if (!grant || 'disconnectedBy' in grant) return;
+    const installation = await inspect(grant);
+    if (installation.state !== 'available' || !installation.selected) return;
+    const organization = starterOrganization(grant, installation.selected);
+    if (organization?.repositoryCreation) return { ...organization,
+      app: { appId: grant.appId, installationId: installation.selected.id, privateKeyPem: grant.privateKeyPem } };
+  });
   const buildProvider = customerGithubBuilds(selectedRepository, github);
   const builds = { observe: buildProvider.observe, dispatch: (input: Parameters<typeof buildProvider.dispatch>[0]) =>
     exclusive(() => buildProvider.dispatch(input), { state: 'blocked', reason: 'connection' }) };

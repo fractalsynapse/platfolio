@@ -1,0 +1,7 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["footer/members"] = {
+  "dashboard-teams-fractalsynapse-members-da19bf52": {"compact-dark":[[0,1044,360,56,"regions/footer/all/hub-team/compact-dark.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]],"compact-light":[[0,1044,360,56,"regions/footer/all/hub-home/compact-light.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]]},
+  "dashboard-teams-fractalsynapse-members-member-1be8e999": {"compact-dark":[[0,764,360,56,"regions/footer/all/hub-team/compact-dark.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-light":[[0,764,360,56,"regions/footer/all/hub-home/compact-light.webp"]],"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]]},
+  "dashboard-teams-fractalsynapse-members-review-role-18837206": {"desktop-light":[[0,860,1440,60,"regions/footer/all/consolidated/d131fafba0aafce080a5.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/consolidated/b07662745ff8fa23e1f9.webp"]]},
+  "dashboard-teams-product-engineering-members-5034be06": {"desktop-light":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-light.webp"]],"desktop-dark":[[0,860,1440,60,"regions/footer/all/hub-home/desktop-dark.webp"]],"compact-dark":[[0,1044,360,56,"regions/footer/all/hub-team/compact-dark.webp"]],"compact-light":[[0,1044,360,56,"regions/footer/all/hub-home/compact-light.webp"]]}
+};

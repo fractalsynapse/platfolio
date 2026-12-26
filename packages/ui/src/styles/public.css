@@ -17,6 +17,23 @@ button, summary { cursor: pointer; }
 .header-links a, .site-footer a { color: var(--muted); text-decoration: none; font-weight: 600; }
 .header-links a:hover, .site-footer a:hover { color: var(--link); text-decoration: underline; }
 .header-end { margin-left: auto; display: flex; gap: 0.625rem; align-items: center; }
+.header-utility {
+  display: inline-grid; flex: none; place-items: center; inline-size: 2.75rem; block-size: 2.75rem;
+  border: 0; border-radius: var(--radius); padding: 0; color: var(--muted); background: transparent;
+}
+.header-utility:is(:hover, [aria-current], [aria-expanded='true']) { color: var(--link); background: var(--selected); }
+@media (width < 30rem) {
+  .site-header-inner:has(.header-utility) { gap: .3rem; }
+  .header-end:has(.header-utility) { gap: .15rem; }
+  .site-header-inner:has([data-feedback-toggle]) { width: calc(100% - 1rem); }
+  .site-header-inner:has([data-feedback-toggle]) .brand { flex: 0 1 auto; min-inline-size: 0; }
+  .site-header-inner:has([data-feedback-toggle]) .platfolio-wordmark {
+    flex: 0 1 auto; min-inline-size: 0; inline-size: calc(730 / 118 * 1rem); block-size: auto;
+  }
+}
+@media (width < 22rem) {
+  .site-header-inner:has([data-feedback-toggle]), .header-end:has([data-feedback-toggle]) { gap: 0; }
+}
 .site-menu, .theme-control { position: relative; }
 .site-menu summary, .theme-control summary { display: grid; min-height: 2.75rem; min-width: 2.75rem; place-content: center; list-style: none; }
 .site-menu summary::-webkit-details-marker, .theme-control summary::-webkit-details-marker { display: none; }

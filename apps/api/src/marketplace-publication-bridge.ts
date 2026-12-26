@@ -21,7 +21,8 @@ type StoreAccess = Pick<Store, 'verifyMarketplaceCredential' | 'getMarketplacePu
   'recordApprovedMarketplacePublication' | 'findApprovedMarketplacePublication'>;
 
 export function bindMarketplacePublicationBridge(contract: ProductContract, store: StoreAccess, secret: string, origin: string,
-  verifyImage: (reference: string) => Promise<boolean> = checkPublicSourceImage, now = Date.now, artifacts?: ArtifactConfig, verifySource = readPublicSourceRelease) {
+  verifyImage: (reference: string) => Promise<boolean> = checkPublicSourceImage, now = Date.now, artifacts?: ArtifactConfig,
+  verifySource = readPublicSourceRelease, firstPartyPublisherTeam?: string) {
   const name = 'acceptPublication';
   const operation = contract.operations.get(name)!;
   const path = operationPath(contract.base, operation);
@@ -51,7 +52,10 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
       if (digest([grant.spokeId, draftReleaseId, projection]) !== input.digest) return productProblem(409);
       try {
         if (!await store.verifyMarketplaceCredential(grant.spokeId, grant.registryDigest)) return productProblem(404);
-        const { listing, recipe, images, delivery, version, visibility } = projection;
+        const { listing, recipe, images, delivery, version, visibility, offer } = projection;
+        if (offer === 'maintenance' && grant.hubTeamId !== firstPartyPublisherTeam) {
+          return productProblem(403, 'Maintenance publication requires the approved first-party publisher.');
+        }
         const variant = listing.kind === 'starter_template' ? 'starter-template'
           : listing.kind === 'shared_service' ? 'shared-service' : 'hosted-application';
         const previous = await store.getMarketplacePublisherPlatformBySlug(grant.hubTeamId, listing.slug);
@@ -120,7 +124,7 @@ export function bindMarketplacePublicationBridge(contract: ProductContract, stor
         const refs = [...new Set(images.map(({ repository, digest }) => repository + '@' + digest))];
         let bundle: ReturnType<typeof approvedInstallBundle>;
         try {
-          bundle = approvedInstallBundle(recipe, images);
+          bundle = approvedInstallBundle(recipe, images, offer);
           const { manifest } = marketplaceBundleManifest(bundle, refs, variant, version, true);
           if (manifest.metadata.name !== listing.slug || manifest.metadata.title !== listing.title) {
             return productProblem(422, 'The recipe and listing must have the same name.');

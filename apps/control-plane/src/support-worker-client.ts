@@ -35,6 +35,12 @@ export function supportWorkerClient(connection: SupportWorkerConnection, request
       return result === 400 || result === 409 ? result : AgentConfigurationViewSchema.parse(result);
     },
     async status() { return SupportWorkerStatusSchema.parse(await call('/status', 'GET')); },
+    async disconnect() {
+      const reply = await call('/connect', 'DELETE');
+      if (!reply || typeof reply !== 'object' || !('disconnected' in reply) || reply.disconnected !== true) {
+        throw new Error('The support worker could not confirm disconnection');
+      }
+    },
     async connect() {
       const login = SupportWorkerLoginSchema.parse(await call('/connect', 'POST'));
       if (new URL(login.verificationUrl).origin !== 'https://auth.openai.com') throw new Error('Invalid sign-in origin');

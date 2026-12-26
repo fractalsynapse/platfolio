@@ -42,6 +42,7 @@ globalThis.fetch = async (input, init) => {
       return Response.json(AppAccessWorkerReadSchema.parse({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
         policy: enabled ? grants.policy() : { mode: 'closed', roles: ['member'], enrollment: 'unverified' } }));
     }
+    if (request.action === 'app-sign-in-recovery') return new Response(null, { status: 503 });
     if (request.action === 'app-access-grants') {
       const command = CustomerHostingCommandSchema.parse(request);
       assert.equal(command.action, 'app-access-grants');

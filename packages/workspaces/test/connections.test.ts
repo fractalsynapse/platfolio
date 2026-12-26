@@ -22,7 +22,7 @@ test('a verified Railway grant returns to the initiating action and exposes only
         if (input.error || !input.code) throw new Error('consent denied');
         return { expires: time + 120_000, workspaces: [
           { id: 'workspace-1', name: 'Target workspace' }, { id: 'workspace-2', name: 'Other workspace' },
-        ], async launch() {} };
+        ], async launch() {}, async maintain() {} };
       } };
     },
   };
@@ -49,6 +49,11 @@ test('a verified Railway grant returns to the initiating action and exposes only
   assert.equal(flows.grant(other, connection.id, 'workspace-1'), undefined);
   assert.equal(flows.grant(first, connection.id, 'workspace-2'), undefined);
   assert.ok(flows.grant(first, connection.id, 'workspace-1'));
+  const target = { id: 'spoke-fixture', projectId: 'project-fixture', name: 'fixture', workspaceId: 'workspace-1', requested: ['production'] as const };
+  assert.equal(flows.updateConnection(first, target)?.maintain, flows.grant(first, connection.id, 'workspace-1')?.maintain);
+  assert.equal(flows.updateConnection(other, target), undefined);
+  assert.equal(flows.updateConnection(foreign, target), undefined);
+  assert.equal(flows.updateConnection(first, { ...target, workspaceId: 'workspace-2' }), undefined);
   const initial = flows.revision(first, connection.id)!;
   assert.equal(flows.begin(first, { label: start.label, path, key: 'fixture-pending-disconnect' }).status, 200);
   assert.equal(flows.disconnect(other, connection.id, initial, 'plan'), false);
@@ -56,6 +61,7 @@ test('a verified Railway grant returns to the initiating action and exposes only
   assert.equal(flows.disconnect(first, connection.id, initial, 'plan'), true);
   assert.equal(flows.disconnect(first, connection.id, initial, 'other-plan'), false);
   assert.equal(flows.grant(first, connection.id, 'workspace-1'), undefined);
+  assert.equal(flows.updateConnection(first, target), undefined);
   assert.equal(await flows.complete({ ...waiting, state: 'fixture-state-2' }, async () => true), path);
   assert.equal(flows.list(first).find(({ id }) => id === connection.id)?.status, 'revoked');
   assert.equal(flows.grant(first, connection.id, 'workspace-1'), undefined);
