@@ -33,3 +33,7 @@ export function describeHistoryRow({ review, summary, state, evidence }: Deploym
     status: review ? reviewLabels[review.status] : state === 'failed' ? reviewLabels.blocked : deploymentLabels[state],
     action: review ? 'Review plan' : state === 'failed' || state === 'uncertain' ? 'Open blocker' : 'View evidence' };
 }
+
+export function withDeploymentReturn(path: string, href?: string) {
+  return href ? path + '?' + new URLSearchParams({ from: href }) : path;
+}

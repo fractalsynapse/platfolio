@@ -1,11 +1,6 @@
 ---
+import TeamActivity from '@platfolio/ui/views/TeamActivity.astro';
 import Workspace from '../../../../layouts/Workspace.astro';
-import WorkspaceCollectionFilters from '../../../../features/account/WorkspaceCollectionFilters.astro';
-import WorkspaceCollectionSummary from '../../../../features/account/WorkspaceCollectionSummary.astro';
-import WorkspaceCollectionTable from '../../../../features/account/WorkspaceCollectionTable.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
-import { environmentName } from '@platfolio/ui/regions/app-overview.ts';
 import { readProductCollection } from '../../../../server/collection.ts';
 import { siteOrigin } from '../../../../server/oidc.ts';
 import { redirect, safeDestination, sessionUnavailable } from '../../../../server/session.ts';
@@ -41,10 +36,6 @@ const [result, apps, members] = await Promise.all([
 if (result.status === 404) return Astro.rewrite('/404');
 if (cursor && result.status === 400) return redirect(href(filters));
 if (!('items' in result) || !apps || !members) return sessionUnavailable();
-const labels = { deployment: 'Deployment activity', build: 'Build activity', approval: 'Approvals', connection: 'Connections' };
-const environments = [...new Set(apps.flatMap((app) => app.environments))].sort();
-const byApp = new Map(apps.map((app) => [app.id, app]));
-const byMember = new Map(members.map((member) => [member.id, member.displayName]));
 const returnTo = href({ ...filters, ...(cursor ? { cursor } : {}) });
 const scopedLink = (link: { href: string; rel: string }) => {
   const target = new URL(link.href);
@@ -52,46 +43,13 @@ const scopedLink = (link: { href: string; rel: string }) => {
   if (link.rel === 'deployment' && target.pathname.startsWith(base + '/apps/')) target.searchParams.set('from', returnTo);
   return safeDestination(target.pathname + target.search, '');
 };
+
+const events = result.items.map(event=>({ ...event, destination:event.link && scopedLink(event.link) }));
+const clearHref = Object.keys(filters).length ? href({}) : undefined;
+const firstHref = cursor ? href(filters) : undefined;
+const nextHref = result.nextCursor ? href({ ...filters,cursor:result.nextCursor }) : undefined;
 ---
 <Workspace title="Activity" {team} {teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">Activity</span></nav>
-  <WorkspaceHeading title="Activity" description="See who requested, approved, and verified team work." />
-  <WorkspaceCollectionFilters action={path} label="Activity filters">
-    {fromDeployments && <input type="hidden" name="from" value={fromDeployments} />}
-    {includeApps && <label>App<select name="appId"><option value="">All apps</option>
-      {apps.map((app) => <option value={app.id} selected={app.id === appId}>{app.displayName}</option>)}
-    </select></label>}
-    {includeApps && <label>Environment<select name="environment"><option value="">All environments</option>
-      {environments.map((name) => <option value={name} selected={name === environment}>{environmentName(name)}</option>)}
-    </select></label>}
-    <label>Activity type<select name="type"><option value="">All activity</option>
-      {Object.entries(labels).map(([value, label]) => <option {value} selected={value === type}>{label}</option>)}
-    </select></label>
-  </WorkspaceCollectionFilters>
-  <WorkspaceCollectionSummary count={result.items.length} item="event" clearHref={Object.keys(filters).length ? href({}) : undefined} />
-  {result.items.length ? <WorkspaceCollectionTable label="Team activity">
-    <thead><tr><th scope="col">Event</th><th scope="col">App and environment</th><th scope="col">Actor</th><th scope="col">Updated</th></tr></thead>
-    <tbody>{result.items.map(({ summary, target, recordedAt, link, actor, evidence }) => {
-      const destination = link && scopedLink(link);
-      const app = target.appId && byApp.get(target.appId);
-      return <tr>
-        <th scope="row">{destination ? <a href={destination}>{summary}</a> : summary}
-          {evidence?.source === 'provider' && <small>Provider verified the reviewed images</small>}
-          {evidence?.source === 'registry' && <small>Registry verified the build artifacts</small>}</th>
-        <td><span class="compact-label">Scope</span><span>{app ? app.displayName : team.displayName}
-          {target.environment && <> · {environmentName(target.environment)}</>}</span></td>
-        <td><span class="compact-label">Actor</span>{actor ? byMember.get(actor) ?? 'Former team member' : 'Platfolio'}</td>
-        <td><span class="compact-label">Updated</span><ObservationTime value={recordedAt} /></td>
-      </tr>;
-    })}</tbody>
-  </WorkspaceCollectionTable> : <section class="panel panel-body"><h2>{result.nextCursor ? 'No matching events on this page' : 'No activity to show'}</h2></section>}
-  {(cursor || result.nextCursor || fromDeployments) && <nav class="workspace-actions activity-toolbar" aria-label="Activity navigation">
-    {fromDeployments && <a href={fromDeployments}>Return to deployments</a>}
-    {cursor && <a href={href(filters)}>First page</a>}
-    {result.nextCursor && <a href={href({ ...filters, cursor: result.nextCursor })}>Next page</a>}
-  </nav>}
+  <TeamActivity {team} {apps} {members} {events} {base} {path} {includeApps} {filters}
+    {fromDeployments} {clearHref} {firstHref} {nextHref} />
 </Workspace>
-
-<style>
-  .activity-toolbar { margin-block: .7rem; font-size: .875rem; }
-</style>
