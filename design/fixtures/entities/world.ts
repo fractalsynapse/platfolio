@@ -35,6 +35,11 @@ export function world(scenario: Scenario, origin: string) {
     { id: 'welcome', teamId: target.id, teamDisplayName: target.displayName, address: session.verifiedPrimaryEmail!,
       role: 'member', status: scenario === 'expired' ? 'expired' : 'pending', delivery: 'sent' },
   ];
+  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
+  if (change?.decision?.phase==='member') {
+    const member = teams.find(t=>t.id===change.plan.scope.teamId);
+    if (member) member.role = 'member';
+  }
   const members = new Map<string, Model['Member'][]>();
   for (const t of teams) members.set(t.id, [
     { id: session.subjectId, displayName: profile.displayName, role: t.role },
@@ -95,7 +100,6 @@ export function world(scenario: Scenario, origin: string) {
       state:scenario==='delivered'?'delivered':'voting',topic:'domains',topicLabel:'Domains',
       publishedAt:timestamp,updatedAt:timestamp},
   ];
-  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
   if (spoke) {
     const teamId = 'product-engineering';
     apps.find(app=>app.teamId===teamId && app.slug==='studio-workbench')!.environments = ['staging'];
@@ -106,12 +110,18 @@ export function world(scenario: Scenario, origin: string) {
     if (scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
+  if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
+    const slug = change.plan.scope.appId.slice('product-engineering-'.length);
+    apps.push({id:change.plan.scope.appId,teamId:'product-engineering',slug,
+      displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
+      kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
+  }
   const deployments = journal(installation,apps,timestamp,scenario);
   return { backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
-    writes: new Map<string, Response>(), revision: 1 };
+    writes: new Map<string, {signature:string | undefined; response:Response}>(), revision: 1 };
 }
 export type World = ReturnType<typeof world>;

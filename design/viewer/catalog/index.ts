@@ -13,7 +13,7 @@ export interface Screen {
   evidence?: string[];
   state?: string;
   scenario?: Scenario;
-  actions?: {label: string; destination: string}[];
+  actions?: {label: string; destination: string; kind?: 'open' | 'submit' | 'recovery'}[];
 }
 export interface Workflow {
   title: string;
@@ -24,9 +24,10 @@ export interface Workflow {
   pages: string[];
   actors: string[];
   acceptance: string;
-  objective?: string;
-  start?: string;
-  recovery?: string[];
+  installation: 'hub' | 'spoke' | 'both';
+  objective: string;
+  start: string;
+  recovery: string[];
   handoffs?: string[];
   operations: string[];
   tools: string[];

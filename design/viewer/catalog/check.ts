@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
+import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
 import { scenarios } from '../../fixtures/scenarios/index.ts';
 import { catalog, contract, order, readDesign } from './index.ts';
 
@@ -41,6 +42,8 @@ for (const [id,page] of Object.entries(pages)) {
 for (const id of Object.keys(contract.routes)) has(pages,id);
 for (const [id,w] of Object.entries(workflows)) {
   assert.ok(w.title && w.acceptance && w.actors.length && w.screens.includes(w.entry),id);
+  assert.ok(['hub','spoke','both'].includes(w.installation) && w.objective?.trim() && w.start?.trim() &&
+    w.recovery?.length && w.recovery.every(step=>step.trim()),'Incomplete workflow '+id);
   assert.ok(guide.has(w.guide),'Unknown workflow guide '+w.guide);
   assert.equal(new Set(w.screens).size,w.screens.length,'Duplicate screen in '+id);
   for (const page of w.pages) has(pages,page);
@@ -58,6 +61,9 @@ for (const file of catalog.previews) asset(file);
 for (const to of Object.values(aliases)) has(screens,to);
 for (const [key,id] of Object.entries({...historical.aliases,...historical.bookmarks})) assert.equal(aliases[key],id,key);
 
+const anchors = Object.values(workflows).map(w=>w.anchor);
+assert.equal(new Set(anchors).size, anchors.length,'Workflow links must be unique');
+for (const group of Object.values(catalog.groups)) assert.ok(group.title && group.workflows.length);
 const routes = ['index',...adapters].map(page => {
   const file = resolve(web,page+'.astro');
   assert.ok(existsSync(file),file);
@@ -91,7 +97,7 @@ for (const [id,s] of Object.entries(screens)) {
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   coverage[s.implementation]!.push(id);
   for (const action of s.actions ?? []) {
-    assert.ok(action.label,id);
+    assert.ok(action.label && (!action.kind || ['open','submit','recovery'].includes(action.kind)),id);
     has(screens,action.destination);
   }
   for (const [variant,reference] of Object.entries(s.references)) {
@@ -121,6 +127,16 @@ for (const [id,s] of Object.entries(screens)) {
   }
   const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
+  if (Object.hasOwn(decisionScenarios,s.scenario)) {
+    const seed = decisionScenarios[s.scenario as keyof typeof decisionScenarios];
+    assert.equal(s.state,seed.phase,id);
+    assert.equal(s.url,(s.page==='operation'?'/dashboard/operations/':'/dashboard/changes/')+seed.id,id);
+    assert.ok(s.actions?.length && s.evidence?.length,id);
+    for (const dep of dependencies(resolve(root,'design/nav/src/pages/decision.astro'))) {
+      if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
+    }
+    continue;
+  }
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
   const source = existsSync(local) ? local : route.file;
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);

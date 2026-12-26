@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { recoveryOperation } from './recovery.ts';
 import { fleetOperation } from './fleet.ts';
 import { supportOperation } from './support.ts';
@@ -245,7 +246,12 @@ export async function dispatch(w: World, request: Request) {
   const body = request.body ? await request.json().catch(()=>null) : undefined;
   const key = request.headers.get('Idempotency-Key');
   const cacheKey = method + path + key;
-  if (key && w.writes.has(cacheKey)) return w.writes.get(cacheKey)!.clone();
+  const signature = key ? createHash('sha256').update(JSON.stringify(body ?? null)).digest('hex') : undefined;
+  const previous = key && w.writes.get(cacheKey);
+  if (previous) {
+    if (previous.signature!==signature) return Response.json(problem(409,'This request key has already been used for a different change.').data,{status:409});
+    return previous.response.clone();
+  }
   const acceptsBody = contract.api.paths[route.path][method.toLowerCase()].requestBody;
   const valid = acceptsBody ? validateRequestBody(contract.api,operation,body).ok : body===undefined;
   const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
@@ -259,7 +265,7 @@ export async function dispatch(w: World, request: Request) {
     'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ETag: '"' + w.revision + '"',
   } });
   w.traces.push({operation,method,path,status,fields:Object.keys(body ?? {}),query:[...url.searchParams.keys()]});
-  if (key && status < 300) w.writes.set(cacheKey, response.clone());
+  if (key && status < 300) w.writes.set(cacheKey, {signature,response:response.clone()});
   return response;
 }
 export function productClient() {

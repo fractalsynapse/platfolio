@@ -5,7 +5,7 @@ const ids = Object.keys(screens);
 const query = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const matches = (text:string) => text.toLowerCase().includes(query);
 const visible = order.filter(k => matches([k,workflows[k]!.title,...workflows[k]!.pages,...workflows[k]!.operations,
-  ...workflows[k]!.tools,...workflows[k]!.screens,workflows[k]!.acceptance].join(' ')));
+  workflows[k]!.objective,workflows[k]!.start,...workflows[k]!.recovery,...workflows[k]!.tools,...workflows[k]!.screens,workflows[k]!.acceptance].join(' ')));
 const included = new Set(visible.flatMap(k=>workflows[k]!.screens));
 const mode = Astro.url.searchParams.get('mode') ?? '';
 const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
@@ -49,8 +49,8 @@ const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
       {w.start && <p>{w.start}</p>}
       {w.recovery?.map(line=><p>{line}</p>)}
       <p>{w.acceptance}</p>
-      <p>{w.actors.join(' · ')}</p>
-      <p>{w.pages.map(p=><code>{contract.routes[p]?.path ?? p}</code>)}</p>
+      <p>{w.installation} · {w.actors.join(' · ')}</p>
+      <p>{w.pages.map(p=><a href={'/viewer#reviewed-route/'+p}><code>{contract.routes[p]?.path ?? p}</code></a>)}</p>
       <p>{w.operations.map(op=><code>{op}</code>)}</p>
       <p>{w.tools.map(tool=><code>{tool}</code>)}</p>
       <ol>{steps.map(id=><li><a href={'/viewer#reviewed-workflow/'+w.anchor+'/'+id}>{screens[id]!.title}</a> · {screens[id]!.implementation}</li>)}</ol>

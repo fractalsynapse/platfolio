@@ -96,6 +96,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
           {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
       }
     }
+    // Keep the browser on the contracted plan or operation URL. Only explicitly
+    // registered decision records use the offline review adapter.
+    if (w.change?.decision) {
+      const id = w.change.plan.id;
+      if (path==='/dashboard/changes/'+id || path==='/dashboard/operations/'+id) {
+        url.pathname='/decision';
+        url.searchParams.set('page',path.startsWith('/dashboard/changes/')?'review-plan':'operation');
+      }
+    }
     const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking) : await next(url);
     const location = response.headers.get('location');
     if (location) {

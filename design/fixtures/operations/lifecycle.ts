@@ -1,3 +1,4 @@
+import { decisionFor, recordDecision, type DecisionSeed } from './decisions.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 
 type Action = 'rollback_images' | 'restore' | 'handover_app' | 'promote_release' | 'redeploy' | 'stop_keep_data' | 'resume';
@@ -37,7 +38,8 @@ export const lifecycle = {
   'resume-verified':{...resume,state:'succeeded'},
 } as const satisfies Record<string,Seed>;
 
-interface Change {
+export interface Change {
+  decision?: DecisionSeed;
   plan:Model['Plan'];
   environment:Model['Environment'];
   approval?:Model['Approval'];
@@ -47,7 +49,7 @@ interface Change {
 }
 const digest = (value:string) => 'sha256:'+value.repeat(64);
 export function changeFor(key:string, installation:Model['Installation'], time:string):Change|undefined {
-  if (!Object.hasOwn(lifecycle,key)) return;
+  if (!Object.hasOwn(lifecycle,key)) return decisionFor(key,installation,time);
   const seed:Seed = lifecycle[key as keyof typeof lifecycle];
   const {action,id,state,blocker} = seed;
   const promotion = action==='promote_release';
@@ -100,6 +102,7 @@ export function approve(change:Change) {
   return change.approval ??= {id:'approval-'+id,planId:id,digest,expiresAt};
 }
 export function transition(change:Change,state:Stage) {
+  if (change.decision) return recordDecision(change,change.decision,state);
   const {plan,environment,origin,time} = change;
   const {id,scope,action,expected,proposed} = plan;
   const verified = state==='succeeded';
@@ -134,6 +137,7 @@ export function transition(change:Change,state:Stage) {
 // Advance on a progress poll, never on an ordinary reload or a trace read.
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
+  if (change.decision && change.operation.state==='waiting') return;
   const next:Partial<Record<Stage,Stage>> = {waiting:'verifying',queued:'applying',applying:'verifying',verifying:'succeeded'};
   const state = next[change.operation.state];
   if (state) transition(change,state);

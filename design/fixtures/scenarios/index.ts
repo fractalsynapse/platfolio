@@ -1,8 +1,9 @@
+import { decisionScenarios } from './decisions.ts';
 import { setupScenarios } from '../operations/setup.ts';
 // Context is stable through navigation. Only direct selection applies the initial control state.
 import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
-  ...lifecycle,
+  ...lifecycle, ...decisionScenarios,
   recovery:{world:'spoke'}, outage:{world:'spoke'}, 'checkpoint-saved':{world:'spoke'}, 'checkpoint-verifying':{world:'spoke'},
   ...setupScenarios,
   fleet: {world:'hub'}, 'runner-inventory':{world:'hub'}, 'runner-checking':{world:'hub'},
