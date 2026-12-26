@@ -4,6 +4,8 @@ import type { RepositorySource } from './template-catalog.ts';
 
 const keycloak = 'keycloak';
 export const identityBootstrapSetting = 'KC_BOOTSTRAP_ADMIN_PASSWORD';
+// The themed image is built and tested by the Platfolio staging Integration workflow.
+export const brandedSharedIdentityImage = 'ghcr.io/fractalsynapse/platfolio-identity:sha-4d68c7f4ecc2c72407ab0e42e78db143127662d0@sha256:9d92124898ebf399c6643c68c253dbf67b7453e4f88f99022345358f4cc77028';
 
 export function validateIdentitySource(source: RepositorySource, version: string, image: string) {
   const [taggedImage, digest] = image.split('@') as [string, string];

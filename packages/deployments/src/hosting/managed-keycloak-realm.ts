@@ -17,7 +17,7 @@ export function managedRealmIntent(issuer: string) {
 export type ManagedRealmIntent = ReturnType<typeof managedRealmIntent>;
 
 export async function provisionManagedKeycloakRealm(input: { origin: string; realm: string; user: string; password: string;
-  intent: ManagedRealmIntent; mail?: ServiceRealmMail; beforeCreate(): Promise<void> }, request: typeof fetch) {
+  intent: ManagedRealmIntent; branded?: true; mail?: ServiceRealmMail; beforeCreate(): Promise<void> }, request: typeof fetch) {
   const ask = (path: string, init?: RequestInit) => request(input.origin + path, {
     ...init, redirect: 'error', signal: AbortSignal.timeout(8_000),
   });
@@ -28,7 +28,7 @@ export async function provisionManagedKeycloakRealm(input: { origin: string; rea
   const token = z.object({ access_token: z.string().regex(/^[A-Za-z0-9._~-]+$/) }).safeParse(session).data?.access_token;
   if (!token) throw new Error('Could not authenticate the identity deployment bootstrap account');
 
-  const admin = (path: string, method = 'GET', data?: object) => ask('/admin/realms' + path, {
+  const admin = (path: string, method = 'GET', data?: object) => ask('/admin' + path, {
     method, headers: { authorization: 'Bearer ' + token, ...(data ? { 'content-type': 'application/json' } : {}) },
     ...(data ? { body: JSON.stringify(data) } : {}),
   });
@@ -37,7 +37,16 @@ export async function provisionManagedKeycloakRealm(input: { origin: string; rea
     await response.body?.cancel();
     if (!expected.includes(response.status)) throw new Error('Keycloak rejected managed realm provisioning');
   }
-  const realm = '/' + input.realm;
+  const realm = '/realms/' + input.realm;
+  const loginTheme = 'platfolio';
+  if (input.branded) {
+    // Keycloak's server information includes the complete provider inventory alongside themes.
+    const server = z.object({ themes: z.object({ login: z.array(z.object({ name: z.string() })) }) })
+      .safeParse(await identityResponse(await admin('/serverinfo'), 512 * 1024)).data;
+    if (!server?.themes.login.some(({ name }) => name === loginTheme)) {
+      throw new Error('The reviewed identity deployment does not serve the Platfolio theme');
+    }
+  }
   const smtpServer = input.mail && { host: input.mail.host, port: String(input.mail.port), from: input.mail.from,
     user: input.mail.user, password: input.mail.password, auth: 'true', authType: 'basic',
     ssl: String(input.mail.transport === 'tls'), starttls: String(input.mail.transport === 'starttls') };
@@ -45,16 +54,23 @@ export async function provisionManagedKeycloakRealm(input: { origin: string; rea
   if (existing.status === 404) {
     await existing.body?.cancel();
     await input.beforeCreate();
-    await write('', 'POST', [201, 409], { realm: input.realm, enabled: true, sslRequired: 'all',
+    await write('/realms', 'POST', [201, 409], { realm: input.realm, enabled: true, sslRequired: 'all',
       registrationAllowed: true, loginWithEmailAllowed: true, duplicateEmailsAllowed: false, verifyEmail: true,
-      resetPasswordAllowed: true, attributes: { [ownerAttribute]: input.intent.owner }, ...(smtpServer ? { smtpServer } : {}) });
+      resetPasswordAllowed: true, attributes: { [ownerAttribute]: input.intent.owner },
+      ...(input.branded ? { loginTheme } : {}), ...(smtpServer ? { smtpServer } : {}) });
   }
   const current = await identityResponse(existing.status === 404 ? await admin(realm) : existing);
   const owned = z.object({ realm: z.literal(input.realm), enabled: z.literal(true), attributes: z.object({
     [ownerAttribute]: z.literal(input.intent.owner),
   }) }).safeParse(current).success;
   if (!owned) throw new Error('The application realm is already owned outside this deployment');
-  if (smtpServer && existing.status !== 404) await write(realm, 'PUT', [204], { smtpServer });
+  if (existing.status !== 404 && (smtpServer || input.branded)) {
+    await write(realm, 'PUT', [204], { ...(smtpServer ? { smtpServer } : {}), ...(input.branded ? { loginTheme } : {}) });
+  }
+  if (input.branded && !z.object({ loginTheme: z.literal(loginTheme) })
+    .safeParse(await identityResponse(await admin(realm))).success) {
+    throw new Error('The managed application realm did not retain the Platfolio theme');
+  }
 
   async function client(name: string) {
     const rows = z.array(clientRecord).parse(await identityResponse(await admin(realm + '/clients?' + new URLSearchParams({ clientId: name }))));

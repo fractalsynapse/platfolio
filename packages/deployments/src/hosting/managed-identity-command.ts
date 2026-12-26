@@ -8,7 +8,7 @@ const bootstrapUser = z.string().regex(/^[A-Za-z0-9_.-]{1,100}$/);
 export const managedIdentityCommand = z.strictObject({ action: z.literal('service-identity-provisioning'), body: z.discriminatedUnion('action', [
   read.extend({ bootstrapUser }),
   configure.omit({ encryptedHandoff: true }).extend({ action: z.literal('provision'), bootstrapUser,
-    smtpHandoff: configure.shape.encryptedHandoff.optional() }),
+    branded: z.literal(true).optional(), smtpHandoff: configure.shape.encryptedHandoff.optional() }),
 ]) });
 export type ManagedIdentityCommand = z.infer<typeof managedIdentityCommand>['body'];
 

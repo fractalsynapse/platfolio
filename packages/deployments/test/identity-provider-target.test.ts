@@ -4,6 +4,7 @@ import { MemoryStore } from '@platfolio/contracts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
 import { SHARED_IDENTITY_RELEASE } from '../../manifest/src/index.ts';
+import { brandedSharedIdentityImage } from '../../manifest/src/shared-identity-release.ts';
 import { identityProviderTarget } from '../src/identity-provider-target.ts';
 
 test('a verified hosted Keycloak app can configure its published workspace-only identity offer', async () => {
@@ -59,7 +60,11 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
   keycloak = { ...keycloak, digest: SHARED_IDENTITY_RELEASE.image.split('@')[1]! };
   record = { ...record, observed: [{ service: 'keycloak', digest: keycloak.digest, deploymentId: 'keycloak-deployment' }] };
   const provisioning = await identityProviderTarget(store, address);
-  assert.ok('target' in provisioning && provisioning.bootstrapUser === 'admin');
+  assert.ok('target' in provisioning && provisioning.bootstrapUser === 'admin' && !provisioning.branded);
+  keycloak = { ...keycloak, digest: brandedSharedIdentityImage.split('@')[1]! };
+  record = { ...record, observed: [{ service: 'keycloak', digest: keycloak.digest, deploymentId: 'keycloak-deployment' }] };
+  const branded = await identityProviderTarget(store, address);
+  assert.ok('target' in branded && branded.bootstrapUser === 'admin' && branded.branded);
   keycloak = { ...keycloak, secrets: [] };
   const unmanaged = await identityProviderTarget(store, address);
   assert.ok('target' in unmanaged && !unmanaged.bootstrapUser);

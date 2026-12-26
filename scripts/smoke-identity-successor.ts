@@ -5,7 +5,8 @@ import { createServer } from 'node:net';
 import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { chromium, type Page } from '@playwright/test';
-import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
+import { templateCatalogEntry } from '../packages/manifest/src/index.ts';
+import { brandedSharedIdentityImage } from '../packages/manifest/src/shared-identity-release.ts';
 import { makeIdentitySuccessorCheck, readIdentitySuccessorProof } from '../packages/workspaces/src/identity-successor.ts';
 import { appAccessAuthorityPath, appAccessAuthoritySignature, appAccessProofHeader,
   verifyAppAccessAuthoritySignature, type AppAccessRead } from '../packages/contracts/src/app-access-authority.ts';
@@ -47,7 +48,7 @@ const unrelated = { name: 'starter-unlinked', subject: randomUUID(), password: s
 const unverified = { name: unverifiedInviteeName, subject: randomUUID(), password: secret(), role: 'member' };
 
 function realm(name: string, clientId: string, callback: string, password: string, users: Array<typeof previous>, signup = false) {
-  return { realm: name, enabled: true, sslRequired: 'none',
+  return { realm: name, enabled: true, sslRequired: 'none', loginTheme: 'platfolio',
     ...(signup ? { registrationAllowed: true, verifyEmail: true, loginWithEmailAllowed: true,
       smtpServer: { host: 'starter-mail', port: '1025', from: 'access@example.test' } } : {}),
     roles: { client: { [clientId]: [{ name: 'member' }, { name: 'viewer' }] } },
@@ -71,7 +72,7 @@ try {
   const admin = secret();
   const keycloakEnv = { KC_BOOTSTRAP_ADMIN_USERNAME: 'local-admin', KC_BOOTSTRAP_ADMIN_PASSWORD: admin };
   const keycloak = docker(['run', '--detach', '--rm', '--network', network, '--publish', '127.0.0.1::8080', ...Object.keys(keycloakEnv).flatMap((key) => ['-e', key]),
-    SHARED_IDENTITY_RELEASE.image, 'start-dev'], keycloakEnv);
+    brandedSharedIdentityImage, 'start-dev'], keycloakEnv);
   containers.push(keycloak);
   const identityOrigin = 'http://' + docker(['port', keycloak, '8080/tcp']);
   const port = await freePort();
@@ -145,6 +146,7 @@ try {
     async function enter(page: Page, expectedIssuer: string, user: Pick<typeof previous, 'name' | 'password'>, nextPage: (url: URL) => boolean) {
       assert.ok(page.url().startsWith(expectedIssuer + '/protocol/openid-connect/auth?'));
       assert.equal(new URL(page.url()).searchParams.get('redirect_uri'), callback);
+      await page.locator('body.platfolio-auth').waitFor();
       assert.equal(await page.locator('#username').count(), 1, 'Keycloak should show its account form: ' + (await page.locator('h1').allTextContents()).join(' '));
       await page.locator('#username').fill(user.name);
       await page.locator('#password').fill(user.password);
