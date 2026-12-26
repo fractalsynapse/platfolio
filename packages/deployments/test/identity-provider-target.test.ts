@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { MemoryStore } from '@platfolio/contracts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
+import { SHARED_IDENTITY_RELEASE } from '../../manifest/src/index.ts';
 import { identityProviderTarget } from '../src/identity-provider-target.ts';
 
 test('a verified hosted Keycloak app can configure its published workspace-only identity offer', async () => {
@@ -11,6 +12,8 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
   const { teamId, appId, environment } = address;
   const time = '2026-12-26T12:00:00Z';
   const digest = 'sha256:' + 'a'.repeat(64);
+  let keycloak = { name: 'keycloak', digest, secrets: [{ name: 'KC_BOOTSTRAP_ADMIN_PASSWORD' }],
+    env: [{ name: 'KC_BOOTSTRAP_ADMIN_USERNAME', literal: 'admin' }] };
   let record: AppDeploymentRecord = {
     id: 'deployment', actorId: address.personId, teamId, appId, environment, action: 'deploy', state: 'succeeded',
     attempts: 1, revision: 1, createdAt: time, updatedAt: time, projectId: 'fixture-project',
@@ -33,7 +36,7 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
     latestAppDeployment: async () => record,
     readAppDeploymentEvidence: async () => ({ record, review: { kind: 'deployment', plan: {}, providerPlan: {
       provider: 'railway', teamId, instanceId: appId, environments: [
-        { name: environment, services: [{ name: 'keycloak', digest }], domains: [{ service: 'keycloak', host: record.providerHostname }] },
+        { name: environment, services: [keycloak], domains: [{ service: 'keycloak', host: record.providerHostname }] },
       ],
     } } }),
     readSpokeAcquisition: async () => undefined,
@@ -53,6 +56,13 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
     status: 200,
     target: { teamId, appId, environment, deploymentId: record.id, origin: 'https://fixture.up.railway.app' },
   });
+  keycloak = { ...keycloak, digest: SHARED_IDENTITY_RELEASE.image.split('@')[1]! };
+  record = { ...record, observed: [{ service: 'keycloak', digest: keycloak.digest, deploymentId: 'keycloak-deployment' }] };
+  const provisioning = await identityProviderTarget(store, address);
+  assert.ok('target' in provisioning && provisioning.bootstrapUser === 'admin');
+  keycloak = { ...keycloak, secrets: [] };
+  const unmanaged = await identityProviderTarget(store, address);
+  assert.ok('target' in unmanaged && !unmanaged.bootstrapUser);
   record = { ...record, observed: [{ service: 'keycloak', digest: 'sha256:' + 'b'.repeat(64), deploymentId: 'changed' }] };
   assert.deepEqual(await identityProviderTarget(store, address), { status: 200, state: 'needs_deployment' });
 });

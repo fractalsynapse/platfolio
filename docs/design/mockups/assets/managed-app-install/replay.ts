@@ -303,7 +303,7 @@ try {
         await click('Resume TreeSeed install', 'install');
       } else if (first === 'identity-blocked') {
         await click('Open Shared Identity setup', 'identity-setup');
-        await click('Verify and resume install', 'configure-services');
+        await click('Provision application realm', 'configure-services');
       } else {
         await click('Retry verification', 'rotation-verified');
       }

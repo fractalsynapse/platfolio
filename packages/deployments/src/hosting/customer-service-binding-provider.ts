@@ -14,6 +14,7 @@ import { customerIdentityProvider } from './customer-identity-provider.ts';
 import { publicHttpsRequest } from './public-https.ts';
 import { customerAppAccessAuthority } from './customer-app-access-authority.ts';
 import { customerAppRecovery } from './customer-app-recovery.ts';
+import type { ManagedIdentityCommand } from './managed-identity-command.ts';
 
 export function customerServiceBindingProvider(team: string, identity: ReturnType<typeof customerSharedIdentity>, bao: ReturnType<typeof customerOpenBao>['identity']) {
   return async (input: ServiceBindingProviderCommand): Promise<ServiceBindingPeerResult | undefined> => {
@@ -73,7 +74,7 @@ export function customerIdentityCommands(team: string, bao: ReturnType<typeof cu
       const result = await successor(input);
       reply(result.status, 'body' in result ? result.body : null);
     },
-    async setup(input: ServiceIdentityProviderCommand, reply: Reply) {
+    async setup(input: ServiceIdentityProviderCommand | ManagedIdentityCommand, reply: Reply) {
       const result = await setup(input);
       reply(result.status, 'body' in result ? result.body : null);
     },

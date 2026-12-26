@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.71
+  version: 0.1.72
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -13266,9 +13266,10 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: configureIdentityProvider
-      summary: Verify and save an application realm credential to the provider spoke
-      description: The owner encrypts the credential to the provider worker. Only the worker can read it.
-        Bind the handoff to the named app, environment, realm, current deployment and request key.
+      summary: Provision or connect an application realm on the provider spoke
+      description: For a supported deployment, the worker uses the provider's deployment credential from Vault to
+        provision the application realm and scoped service accounts. An owner can also connect an existing realm
+        by encrypting a credential for the worker. Bind any handoff to the app, environment, realm, deployment and request key.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -21531,16 +21532,25 @@ components:
         deploymentId: { $ref: "#/components/schemas/Id" }
         origin: { $ref: "#/components/schemas/WebUrl" }
         issuer: { $ref: "#/components/schemas/WebUrl" }
+        canProvision: { type: boolean, description: The supported running deployment has its bootstrap credential in the spoke Vault. }
+        managed: { type: boolean, description: The spoke worker provisioned this application realm. }
         verifiedAt: { $ref: "#/components/schemas/Timestamp" }
         workerPublicKey: { type: string, minLength: 1, maxLength: 2048, pattern: "^[A-Za-z0-9+/=]+$" }
     IdentityProviderSetupWrite:
       type: object
       additionalProperties: false
-      required: [ deploymentId, realm, encryptedHandoff ]
+      required: [ deploymentId, realm ]
+      oneOf:
+        - required: [ encryptedHandoff ]
+          not: { anyOf: [ { required: [ provision ] }, { required: [ smtpHandoff ] } ] }
+        - required: [ provision ]
+          not: { required: [ encryptedHandoff ] }
       properties:
         deploymentId: { $ref: "#/components/schemas/Id" }
         realm: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
         encryptedHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }
+        provision: { const: true }
+        smtpHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }
 
     MarketplaceListingDecisionRevision:
       type: string

@@ -12123,12 +12123,12 @@
     "actions": {
       "desktop-light": [
         {
-          "label": "Verify and resume install",
+          "label": "Provision application realm",
           "target": "managed-app-configure-services",
           "rect": [
             360,
-            624,
-            205,
+            599,
+            222,
             45
           ]
         },
@@ -12136,8 +12136,8 @@
           "label": "Back to saved install",
           "target": "managed-app-identity-blocked",
           "rect": [
-            575,
-            624,
+            592,
+            599,
             172,
             45
           ]
@@ -12145,12 +12145,12 @@
       ],
       "desktop-dark": [
         {
-          "label": "Verify and resume install",
+          "label": "Provision application realm",
           "target": "managed-app-configure-services",
           "rect": [
             360,
-            624,
-            205,
+            599,
+            222,
             45
           ]
         },
@@ -12158,8 +12158,8 @@
           "label": "Back to saved install",
           "target": "managed-app-identity-blocked",
           "rect": [
-            575,
-            624,
+            592,
+            599,
             172,
             45
           ]
@@ -12167,12 +12167,12 @@
       ],
       "compact-light": [
         {
-          "label": "Verify and resume install",
+          "label": "Provision application realm",
           "target": "managed-app-configure-services",
           "rect": [
             12,
-            963,
-            205,
+            778,
+            222,
             45
           ]
         },
@@ -12181,7 +12181,7 @@
           "target": "managed-app-identity-blocked",
           "rect": [
             12,
-            1017,
+            832,
             172,
             45
           ]
@@ -12189,12 +12189,12 @@
       ],
       "compact-dark": [
         {
-          "label": "Verify and resume install",
+          "label": "Provision application realm",
           "target": "managed-app-configure-services",
           "rect": [
             12,
-            963,
-            205,
+            778,
+            222,
             45
           ]
         },
@@ -12203,7 +12203,7 @@
           "target": "managed-app-identity-blocked",
           "rect": [
             12,
-            1017,
+            832,
             172,
             45
           ]
