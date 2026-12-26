@@ -100,7 +100,7 @@ if (!selectedRelease && Astro.request.method === 'POST') {
         ...(changes ? { changes } : {}) },
     }).catch(() => null);
     release = drafted?.data;
-    if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t prepare this release.';
+    if (!release) error = drafted?.error?.detail ?? drafted?.error?.title ?? 'Platfolio couldn’t prepare this release.';
   }
   if (!error && !release && starterPin?.kind === 'source' && starterPin.sourceTag) {
     const changes = String(form?.get('changes') ?? '').trim();
