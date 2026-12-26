@@ -79,7 +79,8 @@ test('Stripe checkout rejects mismatched totals, separates delayed payment, and 
 
 test('only monthly coverage for the approved sandbox buyer uses the verified test-clock customer', async () => {
   const approved = { ...config, development: {
-    projectId: 'fixture', prices: [], testClockTeamId: order.buyerTeamId, testClockCustomerId: 'cus_coverage',
+    projectId: 'fixture', prices: [], testClockTeamId: 'other-buyer', testClockCustomerId: 'cus_development',
+    coverageTestClock: { buyerTeamId: order.buyerTeamId, customerId: 'cus_coverage' },
   } };
   const release = order.quote.offer;
   assert.equal(release.kind, 'release');

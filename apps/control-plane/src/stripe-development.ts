@@ -5,7 +5,7 @@ import {
   type MarketplacePaymentEvent, type DevelopmentPeriod,
 } from '@platfolio/contracts';
 import { workspacePaths } from './provider-return-paths.ts';
-import { sandboxTestClockCustomer, stripeConnection, stripeTestClockSchema, type StripeCheckoutConfig } from './stripe-checkout.ts';
+import { stripeConnection, stripeTestClockSchema, verifySandboxClockCustomer, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 const metadata = z.object({
   platfolio_development: z.uuid(),
@@ -113,7 +113,8 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
       throw new Error('The Checkout window is closing. Retry after it ends.');
     }
     await verifyPrice(record.next);
-    const customer = await sandboxTestClockCustomer(config, record.teamId, call);
+    const { testClockCustomerId, testClockTeamId } = config.development!;
+    const customer = testClockCustomerId && record.teamId === testClockTeamId ? await verifySandboxClockCustomer(testClockCustomerId, call) : undefined;
     const returnTo = new URL(workspacePaths.developmentForTeam(record.teamId), config.siteOrigin).href;
     return sessionFor(record, await call('checkout/sessions', new URLSearchParams({
       mode: 'subscription', client_reference_id: record.id, success_url: returnTo, cancel_url: returnTo,

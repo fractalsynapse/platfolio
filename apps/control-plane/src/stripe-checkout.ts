@@ -156,12 +156,9 @@ export const stripeTestClockSchema = z.object({
   frozen_time: z.number().int().min(1).max(253402300799), status: z.literal('ready'),
 });
 
-export async function sandboxTestClockCustomer(config: StripeCheckoutConfig, teamId: string,
-  call: ReturnType<typeof stripeConnection>['call']) {
-  const { testClockCustomerId, testClockTeamId } = config.development ?? {};
-  if (config.mode !== 'sandbox' || !testClockCustomerId || teamId !== testClockTeamId) return;
-  const customer = z.object({ id: z.literal(testClockCustomerId), livemode: z.literal(false), test_clock: stripeRef('clock') })
-    .parse(await call('customers/' + testClockCustomerId));
+export async function verifySandboxClockCustomer(customerId: string, call: ReturnType<typeof stripeConnection>['call']) {
+  const customer = z.object({ id: z.literal(customerId), livemode: z.literal(false), test_clock: stripeRef('clock') })
+    .parse(await call('customers/' + customerId));
   const testClock = stripeTestClockSchema.parse(await call('test_helpers/test_clocks/' + customer.test_clock));
   if (testClock.id !== customer.test_clock) throw new Error('The reviewed sandbox test clock changed.');
   return customer.id;
@@ -246,8 +243,10 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
         });
         if (monthly) {
-          const customer = await sandboxTestClockCustomer(config, order.buyerTeamId, call);
-          if (customer) data.set('customer', customer);
+          const testClock = config.development?.coverageTestClock;
+          if (testClock?.buyerTeamId === order.buyerTeamId) {
+            data.set('customer', await verifySandboxClockCustomer(testClock.customerId, call));
+          }
           data.set('mode', 'subscription');
           data.delete('payment_intent_data[capture_method]');
           data.set('line_items[0][price_data][recurring][interval]', 'month');
