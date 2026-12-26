@@ -1,6 +1,6 @@
 ---
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
-import type { ProgressMilestone } from './progress-milestones.ts';
+import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
 
 interface Props { label: string; steps: ProgressMilestone[]; markers?: boolean; }
 const { label, steps, markers } = Astro.props;

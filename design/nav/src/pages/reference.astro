@@ -7,7 +7,9 @@ const matches = (text:string) => text.toLowerCase().includes(query);
 const visible = order.filter(k => matches([k,workflows[k]!.title,...workflows[k]!.pages,...workflows[k]!.operations,
   ...workflows[k]!.tools,...workflows[k]!.screens,workflows[k]!.acceptance].join(' ')));
 const included = new Set(visible.flatMap(k=>workflows[k]!.screens));
-const results = ids.filter(id=>included.has(id) || matches([id,screens[id]!.title,screens[id]!.page].join(' ')));
+const mode = Astro.url.searchParams.get('mode') ?? '';
+const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
+  && (included.has(id) || matches([id,screens[id]!.title,screens[id]!.page,screens[id]!.scenario].join(' '))));
 ---
 <!doctype html>
 <html lang="en">
@@ -23,7 +25,7 @@ const results = ids.filter(id=>included.has(id) || matches([id,screens[id]!.titl
     details,li {border-block-start:1px solid #8885;}
     ol {padding-left:1.5rem;}
     li {padding-block:.5rem;}
-    input,button {font:inherit; max-width:100%; padding:.4rem;}
+    input,button,select {font:inherit; max-width:100%; padding:.4rem;}
     small {display:block;}
     code {margin-right:1rem;}
   </style>
@@ -32,18 +34,26 @@ const results = ids.filter(id=>included.has(id) || matches([id,screens[id]!.titl
   <a href="/viewer">← Mockup viewer</a>
   <h1>Platfolio design index</h1>
   <p>{order.length} workflows · {ids.length} screens · {ids.filter(id=>screens[id]!.scenario).length} interactive previews</p>
-  <form><label>Find a workflow, route, operation, tool or screen<br/><input type="search" name="q" value={query}/></label> <button>Search</button></form>
+  <form><label>Find a workflow, route, operation, tool or screen<br/><input type="search" name="q" value={query}/></label> <select aria-label="Screen implementation" name="mode">
+    <option value="">All screens</option><option value="interactive" selected={mode==='interactive'}>Interactive</option>
+    <option value="reference" selected={mode==='reference'}>Historical only</option>
+  </select> <button>Search</button></form>
   <h2>Workflows ({visible.length})</h2>
   {visible.map(k=>{
     const w=workflows[k]!;
+    const steps=w.screens.filter(id=>!mode || screens[id]!.implementation===mode);
+    const count=w.screens.filter(id=>screens[id]!.scenario).length;
     return <details id={w.anchor} open={Boolean(query)}>
-      <summary>{k} {w.title}</summary>
+      <summary>{k} {w.title} · {count}/{w.screens.length} interactive</summary>
+      {w.objective && <p>{w.objective}</p>}
+      {w.start && <p>{w.start}</p>}
+      {w.recovery?.map(line=><p>{line}</p>)}
       <p>{w.acceptance}</p>
       <p>{w.actors.join(' · ')}</p>
       <p>{w.pages.map(p=><code>{contract.routes[p]?.path ?? p}</code>)}</p>
       <p>{w.operations.map(op=><code>{op}</code>)}</p>
       <p>{w.tools.map(tool=><code>{tool}</code>)}</p>
-      <ol>{w.screens.map(id=><li><a href={'/viewer#reviewed-workflow/'+w.anchor+'/'+id}>{screens[id]!.title}</a> · {screens[id]!.implementation}</li>)}</ol>
+      <ol>{steps.map(id=><li><a href={'/viewer#reviewed-workflow/'+w.anchor+'/'+id}>{screens[id]!.title}</a> · {screens[id]!.implementation}</li>)}</ol>
     </details>;
   })}
   <h2>Independent previews</h2>
@@ -56,6 +66,7 @@ const results = ids.filter(id=>included.has(id) || matches([id,screens[id]!.titl
       <small>{page.route ?? page.surface ?? page.identity} · {id}</small>
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
       {Object.keys(s.references).length > 0 && <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>}
+      {s.actions?.map(action=><small><a href={'/viewer#reviewed/'+action.destination}>{action.label} → {screens[action.destination]!.title}</a></small>)}
       {s.evidence?.map(line=><small>{line}</small>)}
     </li>;
   })}</ol>

@@ -1,5 +1,8 @@
 # Platfolio design index
 
+> Archived image catalog. Author new workflows in [index.yaml](index.yaml).
+> Browse the [generated reference](http://127.0.0.1:4328/reference) with `pnpm run design`.
+
 Use this index to trace a user goal through its pages, operations, and reviewed visual states. It also provides a reverse lookup from a page or operation to its workflows. See the contract review record for design decisions and version history. Use implementation and acceptance evidence to verify what is deployed. [Product design](README.md) · [Color palette](palette.png) · [Service design guide](workflows.md) · [Mockup inventory](mockups/README.md) · [Contract review](#contract-review)
 
 [Workflows](#workflows) · [Acceptance walkthroughs](#acceptance-walkthroughs) · [Pages and mockups](#pages-and-mockups) · [Marketplace integration journeys](#marketplace-integration-journeys) · [OpenAPI and MCP lookup](#openapi-and-mcp-lookup) · [Contract review](#contract-review)

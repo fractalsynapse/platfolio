@@ -185,6 +185,29 @@ try {
     await page.getByRole('link',{name:'Public home'}).click();
     await expect(product.locator('h1')).toContainText('Bring your apps');
     runs.push({direct:archive,clicked:'historical fallback, unavailable tablet artwork, return to public home'});
+    await go('dashboard-ee4d911e');
+    for (const width of [1180,920,720,520,390]) {
+      await page.setViewportSize({width,height:900});
+      await expect.poll(()=>product.locator('html').evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(width+1);
+    }
+    await page.setViewportSize({width:1440,height:1000});
+    const documentRoot=product.locator('html');
+    await documentRoot.evaluate(el=>{el.style.zoom='200%';});
+    await expect.poll(()=>documentRoot.evaluate(el=>el.scrollWidth)).toBeLessThanOrEqual(1441);
+    await expect(product.getByRole('heading',{name:'Your workspaces'})).toBeVisible();
+    await documentRoot.evaluate(el=>{el.style.zoom='';});
+    await page.setViewportSize({width:1600,height:1100});
+    await page.locator('#review-toggle').press('Enter');
+    await page.locator('#journey').selectOption('1.4');
+    await page.locator('#screen-filter').fill('interactive create team');
+    await expect(page.locator('#screen option[value=dashboard-create-team-74a6dac9]')).toHaveCount(1);
+    await page.locator('#screen').selectOption('dashboard-create-team-74a6dac9');
+    await expect(product.getByLabel('Team name')).toBeVisible();
+    await page.locator('#previous-screen').press('Enter');
+    await expect(page.locator('#screen')).toHaveValue('dashboard-workspace-switcher-0ff5f0a5');
+    await page.locator('#next-screen').press('Enter');
+    await expect(page.locator('#screen')).toHaveValue('dashboard-create-team-74a6dac9');
+    runs.push({clicked:'keyboard controls, filtered selection, previous and next',widths:[1180,920,720,520,390],cssZoom:'200%'});
     if (process.argv.includes('--journey')) {
       if (errors.size) throw new Error([...errors].join('\n'));
       console.log('Journeys passed');

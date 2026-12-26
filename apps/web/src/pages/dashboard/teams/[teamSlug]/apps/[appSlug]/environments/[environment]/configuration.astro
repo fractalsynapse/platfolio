@@ -11,11 +11,11 @@ import AppDisplaySettings from '../../../../../../../../features/deployment/AppD
 import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
 import OpenAppDestination from '../../../../../../../../features/deployment/OpenAppDestination.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
-import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
 import MarketplaceSetup from '../../../../../../../../features/deployment/MarketplaceSetup.astro';
 import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
-import { releaseHref } from '../../../../../../../../features/public/catalog.ts';
+import { releaseHref } from '@platfolio/ui/components/catalog.ts';
 import { appRoutes, environmentName, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';

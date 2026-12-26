@@ -1,5 +1,5 @@
 import type { components } from '@platfolio/api-contract/product-types';
-import type { ProgressMilestone } from '../deployment/progress-milestones.ts';
+import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
 
 type Operation = components['schemas']['Operation'];
 

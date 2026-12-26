@@ -1,5 +1,5 @@
 import type { components } from '@platfolio/api-contract/product-types';
-import { kindLabel } from '../public/catalog.ts';
+import { kindLabel } from '@platfolio/ui/components/catalog.ts';
 
 type Listing = components['schemas']['Listing'];
 export type FollowCard = Pick<Listing, 'title' | 'publisher' | 'kind'>;

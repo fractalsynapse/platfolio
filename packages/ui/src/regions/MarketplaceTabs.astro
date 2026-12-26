@@ -1,9 +1,9 @@
 ---
-interface Props { base: string; view: 'platforms' | 'integrations' | 'installed'; publicCatalog?: boolean }
-const { base, view, publicCatalog } = Astro.props;
+interface Props { base: string; view: 'platforms' | 'integrations' | 'installed'; publicCatalog?: boolean; hub?: boolean }
+const { base, view, publicCatalog, hub } = Astro.props;
 ---
 <nav class="section-tabs marketplace-tabs" aria-label="Marketplace sections">
-  <a href={base + (!publicCatalog && Astro.locals.gateway.role === 'hub' ? '?view=platforms' : '')} aria-current={view === 'platforms' ? 'page' : undefined}>Platforms</a>
+  <a href={base + (!publicCatalog && hub ? '?view=platforms' : '')} aria-current={view === 'platforms' ? 'page' : undefined}>Platforms</a>
   <a href={publicCatalog ? '/integrations' : base + '?view=integrations'} aria-current={view === 'integrations' ? 'page' : undefined}>Integrations</a>
   {!publicCatalog && <a href={base + '?view=installed'} aria-current={view === 'installed' ? 'page' : undefined}>Installed</a>}
 </nav>

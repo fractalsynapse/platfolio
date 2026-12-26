@@ -1,6 +1,6 @@
 ---
-import CatalogCover from './CatalogCover.astro';
-import { kindLabel, labelFor, listingHref, type Listing } from './catalog.ts';
+import CatalogCover from '@platfolio/ui/components/CatalogCover.astro';
+import { kindLabel, labelFor, listingHref, type Listing } from '@platfolio/ui/components/catalog.ts';
 interface Props { listing: Listing; showFree?: boolean }
 const { listing, showFree } = Astro.props;
 const labels = [...listing.presentation?.topics ?? [], ...listing.presentation?.technologies ?? []];

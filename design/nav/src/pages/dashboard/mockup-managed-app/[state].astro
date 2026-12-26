@@ -1,17 +1,17 @@
 ---
 import Workspace from '../../../../../../apps/web/src/layouts/Workspace.astro';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import ScopeTabs from '../../../../../../apps/web/src/features/account/ScopeTabs.astro';
+import ScopeTabs from '@platfolio/ui/regions/ScopeTabs.astro';
 import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
-import EnvironmentNavigation from '../../../../../../apps/web/src/features/deployment/EnvironmentNavigation.astro';
-import ProgressMilestones from '../../../../../../apps/web/src/features/deployment/ProgressMilestones.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ProgressMilestones from '@platfolio/ui/regions/ProgressMilestones.astro';
 import AppAccessSettings from '../../../../../../apps/web/src/features/deployment/AppAccessSettings.astro';
 import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
 import PlatformFixture from '../../../managed/PlatformFixture.astro';
 import CatalogFixture from '../../../managed/CatalogFixture.astro';
 import { appName, deployTabs, email, id, otherUser, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { ProgressMilestone } from '../../../../../../apps/web/src/features/deployment/progress-milestones.ts';
+import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
 
 import { current } from '../../../../../fixtures/runtime/session.ts';
 import { recipient } from '../../../../../fixtures/managed/draft.ts';

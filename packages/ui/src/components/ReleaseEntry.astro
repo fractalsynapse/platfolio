@@ -1,6 +1,6 @@
 ---
 import Markdown from '@platfolio/ui/components/Markdown.astro';
-import { releaseHref, releaseTime, type Listing, type Release } from './catalog.ts';
+import { releaseHref, releaseTime, type Listing, type Release } from '@platfolio/ui/components/catalog.ts';
 interface Props { listing: Listing; release: Release; detail?: boolean; releaseHeading?: boolean }
 const { listing, release, detail, releaseHeading } = Astro.props;
 const url = releaseHref(listing.id, release.id);

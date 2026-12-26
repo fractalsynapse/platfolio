@@ -16,6 +16,8 @@ const archive = resolve(root,'design/mockups');
 const output = resolve(root,'test-results/design');
 const historical = JSON.parse(readDesign('mockups/assets/mockup-viewer/reviewed-index.js').split(' = ')[1]!.trim().slice(0,-1));
 const identities = parse(readDesign('sitemap.yaml')).identityProvider.views;
+const guide = new Set([...readDesign('workflows.md').matchAll(/^#+ (.+)$/gm)].map(([,title])=>
+  'workflows.md#'+title!.toLowerCase().replace(/[^\w -]/g,'').replaceAll(' ','-')));
 const { screens, workflows, pages, landings, aliases } = catalog;
 const has = (map: object,key: string) => assert.ok(Object.hasOwn(map,key),'Unknown reference ' + key);
 const asset = (file:string) => assert.ok(resolve(archive,file).startsWith(archive+'/') && existsSync(resolve(archive,file)),file);
@@ -24,13 +26,18 @@ assert.equal(catalog.version,'1.0.0');
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 for (const [id,page] of Object.entries(pages)) {
-  if (page.route) has(contract.routes,page.route);
+  if (page.route) {
+    assert.equal(id,page.route);
+    has(contract.routes,page.route);
+  }
   else if (page.identity) has(identities,page.identity);
   else assert.ok(page.surface,id);
 }
 for (const id of Object.keys(contract.routes)) has(pages,id);
 for (const [id,w] of Object.entries(workflows)) {
-  assert.ok(w.title && w.acceptance && w.guide && w.screens.includes(w.entry),id);
+  assert.ok(w.title && w.acceptance && w.actors.length && w.screens.includes(w.entry),id);
+  assert.ok(guide.has(w.guide),'Unknown workflow guide '+w.guide);
+  assert.equal(new Set(w.screens).size,w.screens.length,'Duplicate screen in '+id);
   for (const page of w.pages) has(pages,page);
   for (const key of w.screens) has(screens,key);
   for (const op of w.operations) assert.ok(contract.operations.has(op),op);
@@ -76,9 +83,12 @@ const coverage: Record<string,string[]> = {interactive:[],reference:[]};
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
-  assert.ok(s.title && s.review && ['interactive','reference'].includes(s.implementation),id);
+  assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   coverage[s.implementation]!.push(id);
-  for (const action of s.actions ?? []) has(screens,action.destination);
+  for (const action of s.actions ?? []) {
+    assert.ok(action.label,id);
+    has(screens,action.destination);
+  }
   for (const [variant,reference] of Object.entries(s.references)) {
     assert.match(variant,/^(desktop|compact)-(light|dark)$/);
     if (reference!=='composed') asset(reference);
@@ -106,10 +116,16 @@ for (const [id,s] of Object.entries(screens)) {
   }
   const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
-  for (const dep of dependencies(route.file)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
+  const source = s.url!.startsWith('/docs/') ? resolve(root,'design/nav/src/pages/docs/[article].astro') : route.file;
+  for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));
 for (const page of allPages) dependencies(resolve(web,page));
+const routesWithoutAdapter = allPages.filter(page=>!routes.some(r=>r.file===resolve(web,page)));
+const byWorkflow = Object.fromEntries(order.map(id=>{
+  const {screens:keys}=workflows[id]!;
+  return [id,{interactive:keys.filter(key=>!!screens[key]!.scenario),reference:keys.filter(key=>!screens[key]!.scenario)}];
+}));
 const members = new Set(order.flatMap(id=>workflows[id]!.screens));
 const independent = Object.keys(screens).filter(id=>!members.has(id));
 const reports = Object.fromEntries(Object.entries(impact).map(([component,affected])=>[component,{
@@ -117,5 +133,5 @@ const reports = Object.fromEntries(Object.entries(impact).map(([component,affect
 }]));
 mkdirSync(output,{recursive:true});
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
-writeFileSync(output+'/coverage.json',JSON.stringify({coverage,independent,variants,allPages,adapters},null,2));
+writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byWorkflow,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages');

@@ -1,11 +1,11 @@
 ---
-import MarketplaceTabs from '../../features/integrations/MarketplaceTabs.astro';
+import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
 import Public from '../../layouts/Public.astro';
 import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
 import { integrationCategories, integrationQuery, integrationsHref, readinessLabels } from '@platfolio/ui/components/integrations.ts';
 import { productClient } from '../../server/product.ts';
 import '@platfolio/ui/styles/catalog.css';
-import '../../features/public/integrations.css';
+import '@platfolio/ui/styles/integrations.css';
 
 const offerWorkspaceLaunch = Astro.locals.gateway.has('workspace-launch');
 const query = integrationQuery(Astro.url.searchParams);

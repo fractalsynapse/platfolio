@@ -1,7 +1,7 @@
 ---
-import CatalogCard from '../../../../apps/web/src/features/public/CatalogCard.astro';
-import MarketplaceTabs from '../../../../apps/web/src/features/integrations/MarketplaceTabs.astro';
-import { catalogQuery, catalogTabs, labelFor, type Listing } from '../../../../apps/web/src/features/public/catalog.ts';
+import CatalogCard from '@platfolio/ui/components/CatalogCard.astro';
+import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
+import { catalogQuery, catalogTabs, labelFor, type Listing } from '@platfolio/ui/components/catalog.ts';
 import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
 import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
 import '@platfolio/ui/styles/catalog.css';
@@ -26,7 +26,7 @@ const items = platforms.filter(item => (!query.q || [item.title, item.summary, i
 const filters = ([['topic', 'Topic', 'topics'], ['technology', 'Technology', 'technologies']] as const)
   .map(([name, label, source]) => ({ name, label, options: [...new Set(platforms.flatMap(item => item.presentation?.[source] ?? []))] }));
 ---
-<MarketplaceTabs {base} view="platforms" />
+<MarketplaceTabs {base} hub={Astro.locals.gateway.role === 'hub'} view="platforms" />
 <section aria-labelledby="browse-platforms" class="workspace-block workspace-full">
   <h2 id="browse-platforms">Browse platforms</h2>
   <form class="catalog-form" action={base} method="get">

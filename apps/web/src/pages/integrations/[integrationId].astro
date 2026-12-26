@@ -4,7 +4,7 @@ import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
 import { integrationCategories, integrationsHref, readinessLabels } from '@platfolio/ui/components/integrations.ts';
 import { productClient } from '../../server/product.ts';
 import '@platfolio/ui/styles/catalog.css';
-import '../../features/public/integrations.css';
+import '@platfolio/ui/styles/integrations.css';
 
 const action = Astro.locals.gateway.integrationAction;
 const integrationId = Astro.params.integrationId!;

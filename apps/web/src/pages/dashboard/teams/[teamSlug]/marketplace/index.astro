@@ -1,5 +1,5 @@
 ---
-import MarketplaceTabs from '../../../../../features/integrations/MarketplaceTabs.astro';
+import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
 import TeamIntegrations from '../../../../../features/integrations/TeamIntegrations.astro';
 import { teamIntegrations } from '../../../../../server/integrations.ts';
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
@@ -7,8 +7,8 @@ import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import FollowControl from '../../../../../features/notifications/FollowControl.astro';
 import InboxReturn from '../../../../../features/notifications/InboxReturn.astro';
-import ListingRetiredNotice from '../../../../../features/public/ListingRetiredNotice.astro';
-import ReleaseEntry from '../../../../../features/public/ReleaseEntry.astro';
+import ListingRetiredNotice from '@platfolio/ui/components/ListingRetiredNotice.astro';
+import ReleaseEntry from '@platfolio/ui/components/ReleaseEntry.astro';
 import '@platfolio/ui/styles/catalog.css';
 import { applyPlatformFollow, readPlatformFollows } from '../../../../../server/notification-settings.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
@@ -89,7 +89,7 @@ if (nextCursor) next.set('cursor', nextCursor);
     <h1 class="workspace-title">{listing?.data?.title ?? 'Marketplace'}</h1>
     <a class:list={['button', retired ? 'primary' : 'secondary']} href={base + '/acquisitions'}>Acquisitions</a>
   </header>
-  {!selected && <MarketplaceTabs {base} view="platforms" />}
+  {!selected && <MarketplaceTabs {base} hub={Astro.locals.gateway.role === 'hub'} view="platforms" />}
   {retired && <ListingRetiredNotice />}
   {coverage?.data && coverage.data.state !== 'pending' && <section aria-label="Upgrade coverage" class="workspace-block">
     <h2>Upgrade coverage</h2>

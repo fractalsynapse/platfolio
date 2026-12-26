@@ -47,7 +47,7 @@ function choices() {
     const group = Object.entries(custom ?? {}).find(([,entries]) => Object.hasOwn(entries,id));
     const label = group?.[0] ?? labels[item.page]!.title;
     const title = group?.[1][id] ?? item.title;
-    if (!terms.every(term => (label+' '+title+' '+id).toLowerCase().includes(term))) continue;
+    if (!terms.every(term => (label+' '+title+' '+id+' '+item.implementation+' '+(item.scenario ?? '')).toLowerCase().includes(term))) continue;
     if (!groups.has(label)) {
       const section = document.createElement('optgroup');
       section.label = label;
