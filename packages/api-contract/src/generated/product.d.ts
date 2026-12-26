@@ -8743,12 +8743,14 @@ export interface components {
             service?: components["schemas"]["Slug"];
             /** @description Renew only this applied dependency in a browser-reviewed redeploy. */
             renewDependencyId?: components["schemas"]["AppDependencyId"];
-            /** @description For deploy, identify the current verified Railway deployment to review an image-only update with its existing configuration, placement, storage and bindings. */
+            /** @description Set a single Railway container's memory limit per replica through a reviewed redeploy. */
+            memoryMiB?: number;
+            /** @description Identify the current verified Railway deployment for an image-only update or a reviewed service resize. */
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
             /** @description Name of the saved nonsensitive configuration setting to apply. */
             configurationName?: string;
-        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         SpokeRestorePlan: {
             restorePointId: components["schemas"]["Id"];
             recoveryTargetId: components["schemas"]["Id"];
@@ -8954,6 +8956,12 @@ export interface components {
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            serviceMemoryChange?: {
+                service: components["schemas"]["Slug"];
+                /** @description Limit recorded in the applied deployment plan. */
+                previousMemoryMiB: number;
+                memoryMiB: number;
+            };
             /** @description Present on a reviewed staging schema transition. The same plan binds its restorePointId, original pin, and proposed pin. The worker also verifies the saved provider placement and data. */
             stagingSchemaUpgrade?: components["schemas"]["PlannedStagingSchemaUpgrade"];
             publication?: components["schemas"]["ReleasePublicationProjection"];

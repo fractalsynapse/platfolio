@@ -720,6 +720,8 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 **Accept when** The correct environment and digest are observed healthy. A pending provider read-back remains visible.
 
+**Resize a running service.** The Railway owner selects one container and its memory limit in [Configuration](#configuration). The existing [deployment review](#review-plan) shows the current and requested MiB, service and exact image. The provider rechecks the current deployment and CPU and memory limits, then verifies the requested limit before the same-image restart. The [operation](#operation) remains unconfirmed until the replacement deployment is observed. A later Compose image update must carry the applied limit. [Workflow](workflows.md#resize-a-running-railway-service) · [Configuration review reference](mockups/viewer.html#reviewed/managed-app-resize-review/desktop-light)
+
 #### 3.5 Install a platform with saved workspace access
 
 **Workflow** [Install a platform with saved workspace access](workflows.md#install-a-platform-with-saved-workspace-access)

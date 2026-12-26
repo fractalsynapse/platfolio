@@ -79,7 +79,7 @@ export const TEMPLATE_DATABASE_VARIABLES = [
  * before and after a redeploy to answer `verified` from observation instead of from the mutations own boolean,
  * so a double without an identity would make every redeploy assertion vacuous.
  */
-interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string; deployedDigest?: string | undefined }
+interface MockInstance { instanceId: string; limits?: { cpu: number; memoryMB: number; memoryBytes: number }; settledDomains?: boolean | undefined; verifiedDomains?: boolean | undefined; status: string | null; image: string; numReplicas: number; domains: string[]; polls: number; variables: Set<string>; deploymentId?: string; deployedDigest?: string | undefined }
 
 export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
   readonly endpoint = RAILWAY_ENDPOINT;
@@ -300,7 +300,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
 
     // The measured authorization split. Getting this wrong is how a provider "works" against a fake and
     // fails on the first real call.
-    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
+    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimits', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
     if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
@@ -675,13 +675,19 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (input.source?.image) instance.image = input.source.image;
         return { serviceInstanceUpdate: true } as T;
       }
+      case 'serviceInstanceLimits': {
+        const instance = this.instances.get(`${v.environmentId}:${v.serviceId}`);
+        if (!instance?.limits) throw new Error('railway serviceInstanceLimits: no limits [NOT_FOUND]');
+        return { serviceInstanceLimits: { containers: { cpu: instance.limits.cpu, memoryBytes: instance.limits.memoryBytes, pidLimit: 1000 } } } as T;
+      }
       case 'serviceInstanceLimitsUpdate': {
         const lim = v.input as { environmentId: string; serviceId: string };
         const key = `${lim.environmentId}:${lim.serviceId}`;
         const instance = this.instances.get(key);
         if (!instance) throw new Error('railway serviceInstanceLimitsUpdate: no instance [NOT_FOUND]');
         const input = v.input as { memoryGB?: number; vCPUs?: number };
-        instance.limits = { cpu: input.vCPUs ?? 0, memoryMB: Math.round((input.memoryGB ?? 0) * 1024) };
+        const memoryGB = input.memoryGB ?? 0;
+        instance.limits = { cpu: input.vCPUs ?? 0, memoryMB: Math.round(memoryGB * 1024), memoryBytes: Math.round(memoryGB * 1e9) };
         return { serviceInstanceLimitsUpdate: true } as T;
       }
       case 'template': {

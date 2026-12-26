@@ -33,6 +33,9 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
   if (state === 'succeeded' && action === 'restore') evidence.push({ ...verified, reference: 'Replacement volume, application data and health' });
   if (state === 'succeeded' && review?.stagingRecovery) evidence.unshift({ ...verified, reference: 'Restored checkpoint, new schema and original application record' });
   if (state === 'succeeded' && action === 'resume') evidence.unshift({ ...verified, reference: 'Same storage and release verified after resume' });
+  if (state === 'succeeded' && review?.memoryResize) {
+    evidence.unshift({ ...verified, reference: review.redeployService + ' · ' + review.memoryResize.memoryMiB + ' MiB per replica' });
+  }
   return evidence.slice(0, 100);
 }
 

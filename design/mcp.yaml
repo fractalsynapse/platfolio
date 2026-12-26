@@ -2801,7 +2801,8 @@ tools:
       Server app deploy, redeploy, and image rollback may include a fleet placement and exact image pins
       in the app review. For a file-based staging update on the same fleet, pass the current applied
       digest and use the saved private image pins. Show the browser review link for approval.
-      Send owners to Dependencies for an individual credential renewal review. Use the browser
+      To resize a running Railway container, use redeploy with the service, previous deployment ID
+      and requested memoryMiB. Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.
     audience: product
     operationId: planEnvironmentChange

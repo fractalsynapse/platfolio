@@ -74,6 +74,19 @@ test('configuration-only deployment reviews require the exact saved setting, ser
   assert.equal(validate({ ...input, action: 'redeploy' }), false);
 });
 
+test('service memory is a reviewed same-deployment redeploy input', () => {
+  const contract = readProductContract(sources);
+  const args = { teamId: 'team-1', appId: 'app-1', environment: 'production', requestKey: 'resize-service-review' };
+  const input = { action: 'redeploy', previousDeploymentId: 'deployment-1', service: 'web', memoryMiB: 1536 };
+  assert.ok(validateRequestBody(contract.api, 'planEnvironmentChange', input).ok);
+  assert.ok(validateAgainst(contract.api, contract.tools.platfolio_plan_deployment!.inputSchema, { ...args, input }).ok);
+  for (const invalid of [{ ...input, memoryMiB: 0 }, { ...input, previousDeploymentId: undefined },
+    { ...input, action: 'deploy' }, { ...input, renewDependencyId: 'identity' }]) {
+    assert.equal(validateRequestBody(contract.api, 'planEnvironmentChange', Object.fromEntries(
+      Object.entries(invalid).filter(([, value]) => value !== undefined))).ok, false);
+  }
+});
+
 test('invitation recipients and combined workspace approval are browser deployment inputs', () => {
   const contract = readProductContract(sources);
   const tool = contract.tools.platfolio_plan_deployment!;

@@ -1313,6 +1313,9 @@ workflows:
       - managed-app-reset-sent
       - managed-app-remove-review
       - managed-app-removed
+      - managed-app-resize-service
+      - managed-app-resize-review
+      - managed-app-resize-verified
       - managed-app-dependencies
       - managed-app-rotation-review
       - managed-app-rotation-retry
@@ -1360,6 +1363,10 @@ workflows:
         managed-app-reset-sent: Password reset requested
         managed-app-remove-review: Review app access removal
         managed-app-removed: App access removed
+      Shared Identity capacity:
+        managed-app-resize-service: Configure service memory
+        managed-app-resize-review: Review memory change
+        managed-app-resize-verified: Service memory verified
       Storage and credentials:
         managed-app-dependencies: Storage connection
         managed-app-rotation-review: Review credential rotation
@@ -16276,6 +16283,53 @@ screens:
     actions:
       - label: Back to app access
         destination: managed-app-access
+    references:
+      desktop-light: composed
+      desktop-dark: composed
+      compact-light: composed
+      compact-dark: composed
+  managed-app-resize-service:
+    page: configuration
+    title: Shared Identity Smoke · Production · Configure service memory
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-resize-service
+    actions:
+      - label: Review memory change
+        destination: managed-app-resize-review
+    references:
+      desktop-light: composed
+      desktop-dark: composed
+      compact-light: composed
+      compact-dark: composed
+  managed-app-resize-review:
+    page: review-plan
+    title: Shared Identity Smoke · Production · Review memory change
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-resize-review
+    actions:
+      - label: Approve memory change
+        destination: managed-app-resize-verified
+      - label: Back to configuration
+        destination: managed-app-resize-service
+    references:
+      desktop-light: composed
+      desktop-dark: composed
+      compact-light: composed
+      compact-dark: composed
+  managed-app-resize-verified:
+    page: operation
+    title: Shared Identity Smoke · Production · Cold redeploy verified
+    review: draft
+    implementation: interactive
+    scenario: managed
+    url: /dashboard/mockup-managed-app/managed-app-resize-verified
+    actions:
+      - label: Back to configuration
+        destination: managed-app-resize-service
     references:
       desktop-light: composed
       desktop-dark: composed

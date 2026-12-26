@@ -1,6 +1,7 @@
 import { id, otherUser, screens, email } from './states.ts';
 
 export interface Draft {
+  memory?:number;
   fields: Record<string, { value:string; label:string }>;
   invitation?: {address:string; role:string};
   selected?: string;
@@ -13,6 +14,12 @@ export const route = '/dashboard/mockup-managed-app/';
 export function edit(record:Draft, form:FormData) {
   const recipient = String(form.get('grantId') ?? '');
   switch(form.get('intent')) {
+    case 'review-memory': {
+      const memory = Number(form.get('memoryMiB'));
+      if (form.get('service')!=='keycloak' || !Number.isSafeInteger(memory) || memory<1) return;
+      record.memory=memory;
+      return id('resize-review');
+    }
     case 'recover':
     case 'revoke':
       record.selected = recipient;

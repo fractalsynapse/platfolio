@@ -44,7 +44,7 @@ Add an entry to `states.json` keyed by the new state ID. Supply its `route`, `ti
 and `workflows`. Use route IDs and workflow anchors from the design index. Add that state and its
 variants to the applicable `reviewed.js` placement files, referring to existing artwork for
 shared regions and creating artwork only for changed regions. Each frame's dimensions follow its
-placements. Run `node docs/design/mockups/assets/mockup-viewer/migrate.mjs` to update the viewer
+placements. Run `node design/mockups/assets/mockup-viewer/migrate.mjs` to update the viewer
 catalog. The new state link has the form `viewer.html#reviewed/<state-id>`.
 Append `/desktop-light`, `/desktop-dark`, `/compact-light`, or `/compact-dark` to open a specific variant.
 

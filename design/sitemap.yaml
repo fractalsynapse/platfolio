@@ -979,7 +979,9 @@ routes:
       Guided install handoffs resume the selected app, environment, and setup tab with any existing deployment review reference.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
       to the same form when ready. For an existing staging app on a Server fleet, review a replacement
-      of its approved private image pins against the currently applied pin. Show only the next required fix or action. Secret placement remains browser-only.
+      of its approved private image pins against the currently applied pin. For a running Railway container,
+      a memory change opens a deployment review for that service. Show only the next required fix or action.
+      Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
       Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer

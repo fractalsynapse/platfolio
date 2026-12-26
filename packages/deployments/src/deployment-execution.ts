@@ -142,6 +142,16 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     if (action === 'apply_configuration' && (!review.configurationWrite || !review.redeployService ||
       review.configurationWrite.projectId !== prior?.projectId ||
       review.configurationWrite.value !== review.plan.configurationChange?.value)) return 'pin_changed';
+    if (review.memoryResize) {
+      const selected = plan.environments[0]?.services.find(({ name }) => name === review.redeployService);
+      if (action !== 'redeploy' || plan.provider !== 'railway' || review.configurationWrite || review.renewDependencyId ||
+          !selected || review.memoryResize.projectId !== prior?.projectId ||
+          plan.environments[0]?.services.length !== prior.observed?.length ||
+          selected.limits.memoryMB !== review.memoryResize.memoryMiB || selected.limits.cpu !== review.memoryResize.cpu ||
+          review.plan.serviceMemoryChange?.service !== selected.name ||
+          review.plan.serviceMemoryChange.memoryMiB !== review.memoryResize.memoryMiB ||
+          review.plan.serviceMemoryChange.previousMemoryMiB !== review.memoryResize.previousMemoryMiB) return 'pin_changed';
+    }
     const connection = await readConnection({ teamId, personId: actorId, appId: app.id }, targetConnection);
     const workspace = review.providerTarget;
     if (!workspace || connection?.integrationId !== plan.provider || connection.id !== targetConnection || connection.status !== 'verified' ||

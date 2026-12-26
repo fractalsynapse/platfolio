@@ -12,6 +12,7 @@ import AppAccessSettings from '../../../../../../../../features/deployment/AppAc
 import OpenAppDestination from '../../../../../../../../features/deployment/OpenAppDestination.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
 import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
 import MarketplaceSetup from '../../../../../../../../features/deployment/MarketplaceSetup.astro';
 import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
@@ -136,6 +137,13 @@ let openAppError: string | undefined;
 
 const appliedTarget = activePin && applied?.reference && loadedEnvironment?.data?.state !== 'stopped'
   ? { pin: activePin.digest, deployment: applied.reference, services: activePin.images?.map(({ service }) => service) ?? [] } : undefined;
+const resizeDeployment = owner && applied?.reference && savedHosting?.integrationId === 'railway' &&
+  loadedEnvironment?.data?.state !== 'stopped' ? applied.reference : undefined;
+const resizeServices = resizeDeployment ? read.data.mappings.services.filter(({ runtime, placement }) =>
+  runtime === 'container' && !placement).map(({ service }) => service) : [];
+let resizeError: string | undefined;
+let resizeService = '';
+let resizeValue = '';
 const displayNameVariable = 'UI_BRAND';
 const brand = configuration?.data?.nonsecretValues.find(({ name }) => name === displayNameVariable);
 const mappedBrand = read.data.mappings.services.some(({ service, inputs }) => service === 'web' &&
@@ -231,7 +239,25 @@ if (Astro.request.method === 'POST' && setup) {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
-  if ((intent === 'open-app-save' || intent === 'open-app-clear') && form) {
+  if (intent === 'review-memory' && form) {
+    resizeService = String(form.get('service') ?? '');
+    resizeValue = String(form.get('memoryMiB') ?? '');
+    const memoryMiB = Number(resizeValue);
+    if (!resizeDeployment || form.get('deployment') !== resizeDeployment ||
+        !resizeServices.includes(resizeService) || !Number.isSafeInteger(memoryMiB) || memoryMiB < 1) {
+      resizeError = 'Choose a running service and a positive memory limit in MiB.';
+    } else {
+      const planner = Astro.locals.identity.state === 'authenticated'
+        ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+      const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+        params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { action: 'redeploy', service: resizeService, memoryMiB, previousDeploymentId: resizeDeployment,
+          ...(activePin ? { expectedAppliedDigest: activePin.digest } : {}) },
+      }).catch(() => null);
+      if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+      resizeError = reviewed?.error?.detail ?? 'Platfolio couldn’t review this memory change.';
+    }
+  } else if ((intent === 'open-app-save' || intent === 'open-app-clear') && form) {
     const destination = intent === 'open-app-clear' ? null : {
       service: String(form.get('service') ?? ''), path: String(form.get('path') ?? ''),
     };
@@ -432,6 +458,9 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
       <button class="button" type="submit" name="intent" value="build">Request build</button>
     </form>}
+  {(editHosting || resizeError) && resizeDeployment && resizeServices.length > 0 &&
+    <ServiceMemoryForm services={resizeServices} deployment={resizeDeployment} requestKey={randomUUID()}
+      service={resizeService} memory={resizeValue} error={resizeError} />}
   {editHosting && <>
   <nav class="workspace-actions hosting-resources" aria-label="Planned resources">
     {definition.services.map(({name}) => <a href={'#hosting-service-' + name}>{name}</a>)}

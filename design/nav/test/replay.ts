@@ -157,6 +157,15 @@ try {
     await follow('Remove app access');
     await follow('Back to app access');
     await expect(product.locator('main')).not.toContainText('reader@example.test');
+    await go('managed-app-resize-service');
+    await product.locator('[name=memoryMiB]').fill('2048');
+    await product.getByRole('button',{name:'Review memory change'}).click();
+    await expect(product.locator('main')).toContainText('2048 MiB');
+    await follow('Approve memory change');
+    await expect(product.locator('main')).toContainText('2048 MiB per replica');
+    await follow('Back to configuration');
+    await expect(product.locator('[name=memoryMiB]')).toHaveValue('2048');
+    runs.push({clicked:'review an edited memory limit, approve it, inspect the result and return to configuration'});
     await go('managed-app-rotation-retry');
     await follow('Retry verification');
     await expect(product.locator('h1')).toContainText('Credential rotation verified');

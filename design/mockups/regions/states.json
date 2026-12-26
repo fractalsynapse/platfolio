@@ -15198,5 +15198,237 @@
         ]
       }
     }
+  },
+  "managed-app-resize-service": {
+    "route": "configuration",
+    "title": "Shared Identity Smoke · Production · Configure service memory",
+    "status": "Draft",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "35-install-a-platform-with-saved-workspace-access"
+    ],
+    "actions": {
+      "desktop-light": [
+        {
+          "label": "Review memory change",
+          "target": "managed-app-resize-review",
+          "rect": [
+            378,
+            550,
+            529,
+            45
+          ]
+        }
+      ],
+      "desktop-dark": [
+        {
+          "label": "Review memory change",
+          "target": "managed-app-resize-review",
+          "rect": [
+            378,
+            550,
+            529,
+            45
+          ]
+        }
+      ],
+      "compact-light": [
+        {
+          "label": "Review memory change",
+          "target": "managed-app-resize-review",
+          "rect": [
+            30,
+            657,
+            300,
+            45
+          ]
+        }
+      ],
+      "compact-dark": [
+        {
+          "label": "Review memory change",
+          "target": "managed-app-resize-review",
+          "rect": [
+            30,
+            657,
+            300,
+            45
+          ]
+        }
+      ]
+    }
+  },
+  "managed-app-resize-review": {
+    "route": "review-plan",
+    "title": "Shared Identity Smoke · Production · Review memory change",
+    "status": "Draft",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "35-install-a-platform-with-saved-workspace-access"
+    ],
+    "actions": {
+      "desktop-light": [
+        {
+          "label": "Approve memory change",
+          "target": "managed-app-resize-verified",
+          "rect": [
+            360,
+            372,
+            210,
+            45
+          ]
+        },
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            580,
+            372,
+            181,
+            45
+          ]
+        }
+      ],
+      "desktop-dark": [
+        {
+          "label": "Approve memory change",
+          "target": "managed-app-resize-verified",
+          "rect": [
+            360,
+            372,
+            210,
+            45
+          ]
+        },
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            580,
+            372,
+            181,
+            45
+          ]
+        }
+      ],
+      "compact-light": [
+        {
+          "label": "Approve memory change",
+          "target": "managed-app-resize-verified",
+          "rect": [
+            12,
+            485,
+            210,
+            45
+          ]
+        },
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            12,
+            540,
+            181,
+            45
+          ]
+        }
+      ],
+      "compact-dark": [
+        {
+          "label": "Approve memory change",
+          "target": "managed-app-resize-verified",
+          "rect": [
+            12,
+            485,
+            210,
+            45
+          ]
+        },
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            12,
+            540,
+            181,
+            45
+          ]
+        }
+      ]
+    }
+  },
+  "managed-app-resize-verified": {
+    "route": "operation",
+    "title": "Shared Identity Smoke · Production · Cold redeploy verified",
+    "status": "Draft",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "35-install-a-platform-with-saved-workspace-access"
+    ],
+    "actions": {
+      "desktop-light": [
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            360,
+            402,
+            181,
+            45
+          ]
+        }
+      ],
+      "desktop-dark": [
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            360,
+            402,
+            181,
+            45
+          ]
+        }
+      ],
+      "compact-light": [
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            12,
+            467,
+            181,
+            45
+          ]
+        }
+      ],
+      "compact-dark": [
+        {
+          "label": "Back to configuration",
+          "target": "managed-app-resize-service",
+          "rect": [
+            12,
+            467,
+            181,
+            45
+          ]
+        }
+      ]
+    }
   }
 }

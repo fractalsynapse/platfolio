@@ -10,17 +10,20 @@ import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
 import PlatformFixture from '../../../managed/PlatformFixture.astro';
 import CatalogFixture from '../../../managed/CatalogFixture.astro';
 import { appName, deployTabs, email, id, otherUser, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
+import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
 
 import { current } from '../../../../../fixtures/runtime/session.ts';
 import { recipient } from '../../../../../fixtures/managed/draft.ts';
 const {managed} = current();
+const memory = (managed.memory ?? 1536)+' MiB';
 const screen = screens.find(screen => screen.id === Astro.params.state);
 if (!screen) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + teamSlug;
 const reviewBase = '/dashboard/mockup-managed-app/';
-const environmentPath = base + '/apps/research-library/environments/production';
+const resize = screen.id === id('resize-service');
+const environmentPath = base + '/apps/' + (resize ? 'shared-identity-smoke' : 'research-library') + '/environments/production';
 const catalog = screen.id === id('catalog');
 const review = screen.id === id('review');
 const provider = screen.providerConfig || screen.id === id('provider-review');
@@ -75,7 +78,7 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
   {!catalog && !configure && !review && !provider && <nav class="breadcrumbs" aria-label="Breadcrumb">
     <a href={navigationPath}>{screen.route === 'connection' ? 'Connections' : 'Apps'}</a>
     <span>/</span>
-    <span aria-current="page">{configuration ? 'App access' : dependencies ? 'Dependencies' : screen.subject}</span>
+    <span aria-current="page">{configuration ? resize ? 'Hosting settings' : 'App access' : dependencies ? 'Dependencies' : screen.subject}</span>
   </nav>}
   <WorkspaceHeading title={screen.title} description={screen.description ?? (catalog ?
     'Find platforms to deploy and integrations to use in Platfolio.' : screen.subject)}>
@@ -83,7 +86,7 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
     {headingAction && <a class="button primary" href={reviewBase + headingAction.target} data-mockup-target={headingAction.target}>{headingAction.label}</a>}
   </WorkspaceHeading>
   {(configuration || dependencies) && <EnvironmentNavigation path={environmentPath} active={environmentPath + '/' + screen.route} lifecycle />}
-  {configuration && <nav class="tabs" aria-label="Configuration sections">
+  {configuration && !resize && <nav class="tabs" aria-label="Configuration sections">
     <a href={environmentPath + '/configuration#deployment-definition'}>Deployment definition</a>
     <a href={environmentPath + '/configuration#environment-variables'}>Variables and secrets</a>
     <a aria-current="page" href={reviewBase + id('access')}>App access</a>
@@ -99,6 +102,8 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
   {(configure || screen.providerConfig || starter) &&
     <ConfigurationFixture tab={configure ?? 'target'} provider={screen.providerConfig ?? false}
       starter={starter ?? false} state={screen.id} base={reviewBase} {platform} fields={managed.fields} />}
+  {resize && <ServiceMemoryForm services={['keycloak']} deployment="resize-fixture" requestKey="resize-fixture"
+    memory={String(managed.memory ?? 1536)} service="keycloak" />}
   {useAccess && <AppAccessSettings policy={access} scopeName={appName} address={reviewBase + id('access')}
     dependencies={reviewBase + id('dependencies')} invitations={invitationProps} />}
   {screen.sections.length > 0 && <div class:list={[screen.sections.length > 1 ? 'workspace-launch-layout' : 'workspace-full']}>
@@ -108,9 +113,9 @@ const stageTone = (status: string): ProgressMilestone['tone'] =>
         switch (block.kind) {
           case 'facts': return <WorkspaceFacts stacked>{block.rows.map(([label, value, field]) =>
             <div><dt>{label}</dt><dd data-mockup-value={field} data-mockup-label={field ? label : undefined}>{field ? managed.fields[platform+field]?.label ?? value :
-              label==='Recipient' ? recipient(managed,screen.id===id('reset-review')) : value}</dd></div>)}</WorkspaceFacts>;
+              screen.id===id('resize-verified') ? memory+' per replica' : label==='Recipient' ? recipient(managed,screen.id===id('reset-review')) : value}</dd></div>)}</WorkspaceFacts>;
           case 'field': return <div class="workspace-form" style="margin-block: .75rem"><label>{block.label}<input type={block.type} value={block.value} /></label></div>;
-          case 'prose': return <p>{block.text}</p>;
+          case 'prose': return <p>{screen.id===id('resize-review') ? block.text.replace('1536 MiB',memory) : block.text}</p>;
           case 'progress': return <ProgressMilestones label={block.label} markers steps={block.stages.map(([title, description, status]) =>
             ({ title, description, status, tone: stageTone(status), active: status === 'Checking' }))} />;
         }

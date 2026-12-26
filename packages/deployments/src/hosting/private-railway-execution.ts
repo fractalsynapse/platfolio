@@ -1,3 +1,4 @@
+import { matchesRailwayMemoryLimit } from '../../../contracts/src/railway-service.ts';
 import { r2Input } from '../../../contracts/src/app-provider-integrations.ts';
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
   ReleaseSwitchBlocked, existingVolumeSelections, physicalServiceName,
@@ -312,7 +313,7 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
     },
     describe, validatePlan: planIssues, applyPlan: refuse, readState: refuse, deleteInstance: refuse, redeploy: refuse,
     async redeployReviewed(command, renewDependencies) {
-      const { target, environment, service, previous, checkOnly, configuration, dependencyRenewal } = command;
+      const { target, environment, service, previous, checkOnly, configuration, dependencyRenewal, resize } = command;
       if (target.teamId !== team || target.provider !== 'railway' || target.build && target.artifact ||
         target.build && target.build.environment !== environment &&
         !(target.build.environment === 'staging' && environment === 'production')) return 'stale';
@@ -327,10 +328,11 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
       const selected = previous.filter((row) => !service || row.service === service);
       if (!selected.length || new Set(previous.map((row) => row.service)).size !== previous.length) return 'stale';
       return perform<ReviewedRedeployResult>(target, async (driver, credentials) => {
-        const state = configuration && await driver.readState(target.id);
-        if (configuration && (!state || state.projectExternalId !== configuration.projectId)) return 'stale';
+        const reviewedProject = configuration?.projectId ?? resize?.projectId;
+        const state = reviewedProject && await driver.readState(target.id);
+        if (reviewedProject && (!state || state.projectExternalId !== reviewedProject)) return 'stale';
         const snapshot = state ? state.services : await observed(driver, target);
-        const entries = (configuration ? previous : selected).map((row) => {
+        const entries = (reviewedProject ? previous : selected).map((row) => {
           const actual = snapshot.find(({ name, environment: current }) => current === environment && name === physicalServiceName(row.service, environment));
           return actual && actual.deploymentId === row.deploymentId && actual.deployedDigest === row.digest &&
             actual.image.endsWith('@' + row.digest) ? { ...row, image: actual.image } : undefined;
@@ -339,8 +341,13 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         const pins = entries.filter((entry) => entry !== undefined).filter((entry) => !service || entry.service === service);
         const access = await authorizeReviewedImages(sources, target, pins, credentials, checkOnly);
         if (access !== 'ready') return access;
-        if (checkOnly) return 'ready';
-        const r2 = target.appIntegrations?.r2;
+        if (checkOnly) {
+          if (!resize || !service) return 'ready';
+          const limits = await driver.reviewedServiceMemory({ instanceId: target.id, environment, projectId: resize.projectId, service });
+          return limits?.cpu === resize.cpu && matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)
+            ? 'ready' : 'stale';
+        }
+        const r2 = resize ? undefined : target.appIntegrations?.r2;
         const attachedInputs: { name: string; value: string }[] = [];
         if (r2) {
           if (!pins.some(pin => pin.service === r2.service)) return 'stale';
@@ -352,9 +359,9 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         }
         for (const pin of pins) {
           const result = await driver.redeploy({ instanceId: target.id, environment, service: pin.service }, pin.image, pin.deploymentId,
-            configuration, pin.service === r2?.service ? attachedInputs : undefined);
+            configuration, pin.service === r2?.service ? attachedInputs : undefined, resize);
           if (!result.verified) return 'uncertain';
-          if (configuration) return result.configurationDeploymentId
+          if (configuration || resize) return result.configurationDeploymentId
             ? { configurationDeploymentId: result.configurationDeploymentId } : 'uncertain';
         }
         return 'submitted';
