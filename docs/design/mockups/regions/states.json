@@ -1,0 +1,58 @@
+{
+  "starter-organization-repository": {
+    "route": "app-new",
+    "title": "Choose a repository name in the team organization",
+    "status": "Draft · Organization starter",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "31-start-a-new-source-project-from-a-starter-template"
+    ]
+  },
+  "starter-organization-repository-taken": {
+    "route": "app-new",
+    "title": "Choose another repository name",
+    "status": "Draft · Organization starter",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "31-start-a-new-source-project-from-a-starter-template"
+    ]
+  },
+  "starter-organization-review": {
+    "route": "review-plan",
+    "title": "Review new organization repository",
+    "status": "Draft · Organization starter",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "31-start-a-new-source-project-from-a-starter-template"
+    ]
+  },
+  "starter-organization-created": {
+    "route": "operation",
+    "title": "Verify the new starter repository",
+    "status": "Draft · Organization starter",
+    "variants": [
+      "desktop-light",
+      "desktop-dark",
+      "compact-light",
+      "compact-dark"
+    ],
+    "workflows": [
+      "31-start-a-new-source-project-from-a-starter-template"
+    ]
+  }
+}

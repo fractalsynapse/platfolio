@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.39
+version: 0.1.45
 governance:
   state: versioned
   initialApproval:
@@ -81,10 +81,17 @@ navigation:
     compact: Same capabilities as wide layout
   feedback:
     control: Header icon with the accessible name Feedback
-    wide: Right drawer including independent iframe navigation. Push the complete shell, preserve focus return
-      and freeze its state while the pane is active.
-    compact: Dock the iframe below the complete shell and resize the shell to the remaining height. The
-      pane uses its own scroll region. Freeze the host state and return focus on close in both layouts.
+    ownership: Platfolio keeps its existing site shell and mounts only the feedback widget as an iframe.
+      Approved hosted apps can mount the same widget with their own host adapter.
+    wide: Feedback sits to the right of the complete site in a sibling region outside the site's viewport
+      and modal layer. Use a presentation fit or scrolling while keeping the site's layout viewport intact.
+    compact: Feedback sits below the complete site. Both regions retain independent navigation and scroll.
+    preservedState: Retain the same live host instance, viewport layout, route, scroll, unsaved edits and
+      open dialogs, menus and popovers. Freeze the capture target before moving focus. Closing Feedback
+      restores normal host interaction and focus. Dock dialogs and shortcuts are scoped to the dock.
+    evidence: Capture only the preserved site viewport. Automatically mask designated sensitive areas,
+      offer additional redaction and review, and attach only the flattened redacted image on confirmation.
+      When exact capture or safe redaction is unavailable, allow file uploads and text without capture.
     panes: [ feedback-submit, feedback-list ]
 routes:
   home:
@@ -186,26 +193,50 @@ routes:
     role: hub
     access: public
     operations: [ listProposals ]
-    query: [ projectId, state, q, sort ]
+    query: [ projectId, delivery, state, topic, changedSince, q, sort, cursor ]
+    description: The global public entry tracks reviewed work in Active and Delivered sub-tabs.
+      Default to Active (accepted, implementing or staging). Delivered contains verified releases.
+      Preserve filters and cursor on return from an item. The Team section's Proposals entry uses
+      team-proposals. Offer an explicit link to the eligible team's Proposal priorities for voting.
   proposal:
     label: Proposal
     path: /proposals/{proposalId}
     parent: proposals
     role: hub
     access: public
-    operations:
-      [
-        getProposal,
-        getPersonalCredits,
-        getPersonalVote,
-        setPersonalVote,
-        getTeamCredits,
-        getTeamVote,
-        setTeamVote
-      ]
-    mutationsRequire: eligible signed-in voter or team owner for team credits
-    description: Show the reviewed proposal document before public progress. Preserve this proposal in the
-      sign-in continuation when a visitor chooses Vote.
+    operations: [ getProposal, listProposalRevisions, createContinuation ]
+    query: [ revisionId ]
+    description: Show approved public text, history, progress, and aggregate current support. From the
+      proposal, open the eligible active team’s project priorities with this proposal selected. Preserve
+      the selected proposal through sign-in or Create team.
+  team-proposal-priorities:
+    label: Proposal priorities
+    path: /dashboard/teams/{teamSlug}/projects/{projectId}/priorities
+    parent: team
+    role: hub
+    access: team_owner
+    feature: priority_credits
+    operations: [ getTeamCredits, getTeamBallot, setTeamBallot, listTeamPriorityProposals, getProposal, listProposalRevisions, createContinuation ]
+    query: [ view, q, topic, state, changedSince, votable, sort, cursor, proposalId, revisionId ]
+    description: Use the active eligible team as the default when entering from a proposal.
+      An explicit team in this route remains the budget owner. Show the team budget and shortlist
+      first. Let owners collapse the shortlist while keeping its count and direct credits visible.
+      Review and save appears inside the expanded shortlist. Preserve discovery filters and cursor when opening a detail
+      or an immutable public revision. Save the chosen team’s reviewed shortlist and credit changes together.
+  team-proposals:
+    label: Proposals
+    path: /dashboard/teams/{teamSlug}/projects/{projectId}/proposals
+    parent: team
+    role: hub
+    access: team_member
+    operations: [ resolveTeam, getTeam, listProposals, getProposal, listProposalRevisions ]
+    query: [ delivery, state, topic, changedSince, q, sort, cursor, proposalId, revisionId ]
+    description: Open the selected project in the explicit team context. Resolve membership before
+      rendering the team shell, scope every list read to the path project, and verify the returned
+      proposal belongs to the same project before rendering details. Keep the Team
+      section navigation visible and Proposals selected in results and detail, including on compact
+      screens. Active and Delivered are sub-tabs. Back to proposals restores the same sub-tab,
+      filters and cursor. Switch to Proposal priorities within the same team when the user may vote.
   contributors:
     label: Contributors
     path: /contributors
@@ -260,7 +291,7 @@ routes:
     parent: workspace
     role: both
     access: signed_in
-    operations: [ createTeam ]
+    operations: [ createTeam, createContinuation ]
   invitations:
     label: Invitations
     path: /dashboard/invitations
@@ -477,6 +508,7 @@ routes:
       spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
     description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
       holds its private connection secrets. Link to the owning installation's Server runner inventory on both roles.
+      For a guided install on a spoke, retain the same team's App and target return path during connection repair.
   server-runners:
     label: Server runners
     path: /dashboard/teams/{teamSlug}/connections/server-runners
@@ -655,6 +687,8 @@ routes:
       failure. Resume the originating task after the connection verifies.
       On a hub Railway project connection, show the authorized spoke project and the grant expiry.
       Reconnection keeps the same project and returns to the originating task or connection.
+      On an organization GitHub connection, show the verified organization and whether its
+      installation permits creating starter repositories.
   registry:
     label: Container registry
     path: /dashboard/teams/{teamSlug}/connections/registry
@@ -792,7 +826,7 @@ routes:
     access: team_owner
     operations: [ getOrder, listOrderInvoices, reconcileOrder, quoteOffer, startCheckout, planCoverageRenewal ]
     feature: commerce
-    continuation: A browser payment return always opens this order. It never determines fulfillment.
+    continuation: The provider return resolves the buyer team and order on the hub. Fulfillment uses provider-confirmed evidence.
     description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
       the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
       opens its own payment recovery across a verified provider handoff.
@@ -802,7 +836,9 @@ routes:
     parent: team
     role: hub
     access: team_owner
-    operations: [ listSubscriptions, planSubscription, getTeamCredits, setContributor ]
+    description: Show free and invoice-funded credits, current and next paid quantity, invoice status,
+      and scoped recovery. Quote recurring additions at the approved per-credit price.
+    operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
     feature: commerce
   seller:
     label: Seller and offers
@@ -854,6 +890,8 @@ routes:
     description: Choose a repository, Git tag and Compose file. Start with compose.yaml when present. Keep
       alternate files, ordered overrides and profiles under Compose options. Return here after a GitHub
       connection. Inspection stays private and leads directly to the existing Configure step.
+      For a source starter, offer repository creation in the team's verified GitHub organization.
+      Review the name, visibility and exact source before applying the GitHub write.
     inputs:
       [
         starter_template,
@@ -938,8 +976,10 @@ routes:
       Show required dependencies and their eligible provisioning or binding choices. Shared OIDC can use the default
       team application issuer. Shared services use approved requests for the app environment. Review the exact
       selected placement with the deployment plan. Credential delivery stays in the private worker.
+      Guided install handoffs resume the selected app, environment, and setup tab with any existing deployment review reference.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
-      to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
+      to the same form when ready. For an existing staging app on a Server fleet, review a replacement
+      of its approved private image pins against the currently applied pin. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
       Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer
@@ -1005,6 +1045,8 @@ routes:
         listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
         listIntegrationActivations, listStagingIntegrationCandidates, validateIntegrationPackage, planIntegrationActivation ]
     description: Retain the exact selection when moving into the authorized acquisition or deployment.
+      From Workspace services on a spoke, show the shared-service filter in Platforms and keep a return link
+      to the saved app setup during provider acquisition and setup within the same team.
       Distinguish public browsing from connected team access. On the eligible staging hub team, Installed
       shows admitted candidates, the active pin and its retained predecessor. An owner opens the existing
       Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
@@ -1054,8 +1096,10 @@ routes:
         planListingVisibility,
         planCoverage
       ]
-    description: For hosted releases, derive the version and package from the verified deployment. Review the
-      copied or upstream image delivery and the generated Compose before publication. New Git tags can
+    description: For hosted releases, derive the package from the verified deployment. A file-based Server
+      fleet deployment requires a version and hub registry delivery. Review the
+      release access, copied or upstream image delivery, and generated Compose before publication. The hub
+      checks the enrolled publisher before it accepts a maintenance release. New Git tags can
       produce private candidates. Each marketplace release requires a separate approval.
   support:
     label: Support
@@ -1067,12 +1111,20 @@ routes:
       [
         getEmbed,
         configureEmbed,
-        beginFeedbackHandoff,
         listTriageReports,
         listProposalDrafts,
         listReviewQueue
       ]
+    description: Use the existing team workspace with Feedback, Drafts, Technical review and Agent
+      sub-tabs. Show severity, ready age and verified priority reason for open reports.
     actions: [ copy_iframe, preview_origins, triage, review ]
+  support-embed:
+    label: Feedback iframe
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/embed
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ getEmbed, configureEmbed ]
   support-report:
     label: Feedback and conversation
     path: /dashboard/teams/{teamSlug}/support/{projectId}/feedback/{reportId}
@@ -1088,6 +1140,13 @@ routes:
         triageFeedback,
         draftProposal
       ]
+  proposal-drafts:
+    label: Proposal drafts
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ listProposalDrafts, draftProposal ]
   proposal-draft:
     label: Proposal draft
     path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts/{draftId}
@@ -1110,6 +1169,8 @@ routes:
         draftRepositoryTemplate
       ]
     feature: support_agent
+    description: The project's Agent sub-tab configures and observes the separate support worker.
+      Configuration, run evidence and human approvals use the existing Platfolio workspace.
   review-queue:
     label: Technical review
     path: /dashboard/teams/{teamSlug}/support/{projectId}/reviews
@@ -1124,12 +1185,31 @@ routes:
     role: spoke
     access: team_owner
     operations: [ getReview, setTechnicalReview, trackProposalDelivery ]
+  feedback-credit-review:
+    label: Review support priority
+    path: /priority-credits/feedback/{intentId}
+    parent: workspace
+    role: hub
+    access: signed_in
+    operations: [ getFeedbackCreditReview, approveFeedbackCredit, createContinuation ]
+    mutationsRequire: current owner of the selected eligible hub team in the authorized reporter continuation
+    navigation: false
+    description: Choose the funding team, review the exact amount and cycle, and return to the verified
+      private report after the hub confirms the result. Use Create team when no eligible team exists.
+  feedback-connect:
+    label: Connect feedback
+    path: /feedback-connect
+    role: hub
+    access: signed_in
+    operations: []
+    navigation: false
+    description: Approve a short-lived, origin-bound reporter handoff from an allowlisted external iframe.
   feedback-submit:
     label: Submit feedback
     path: /embed/support/{projectId}/submit
     role: spoke
     access: reporter
-    operations: [ exchangeFeedbackHandoff, uploadFeedbackAttachment, submitFeedback ]
+    operations: [ beginFeedbackHandoff, exchangeFeedbackHandoff, uploadFeedbackAttachment, submitFeedback ]
     navigation: false
     layout: feedback_iframe
   feedback-list:
@@ -1147,7 +1227,8 @@ routes:
     parent: feedback-list
     role: spoke
     access: reporter
-    operations: [ getFeedback, listFeedbackMessages, getReporterAttachment, replyToFeedback, setFeedbackCredits ]
+    operations: [ getFeedback, listFeedbackMessages, getReporterAttachment, replyToFeedback, beginFeedbackCreditReview ]
+    description: Show the verified credit outcome and continue to the hub to review a team allocation.
     navigation: false
     layout: feedback_iframe
 identityProvider:
@@ -1224,7 +1305,7 @@ workflowReview:
   ship: [ deployments, deployment, review-plan, operation, listing-editor ]
   recover: [ team-backups, installation-recovery, lifecycle, review-plan, operation ]
   publishAndBuy: [ publishing, listing-editor, hub-publishing, orders, order, seller ]
-  supportAndPrioritize: [ feedback-submit, feedback-thread, support-agent, proposal-draft, proposal, proposal-review ]
+  supportAndPrioritize: [ feedback-submit, feedback-thread, support-agent, proposal-drafts, proposal-draft, proposal, proposal-review ]
   delegate: [ agent-grants, review-plan, operation ]
 acceptance:
   [

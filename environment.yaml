@@ -624,7 +624,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, and one optional staging test-clock team ID."
+    note: "Optional first-party sandbox program with a project ID, immutable monthly plan revisions, one optional $0.50 unit price, a scoped staging team and UTC cutover month, optional development test-clock team and customer, and optional coverageTestClock with a separate sandbox buyer team and customer."
   - name: PLATFOLIO_STRIPE_MODE
     kind: value
     secret: false
@@ -1050,6 +1050,18 @@ variables:
     environments: [staging, production]
     deployedTo: railway:variable
     note: "Exact hub API callback for the short-lived installation authorization."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Protected staging configuration for the exact hub team, Railway workspace, project and spoke eligible for an existing update connection."
+  - name: PLATFOLIO_RAILWAY_SPOKE_UPDATE_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Existing CI workspace credential, installed on the staging hub API only when an exact spoke update scope is configured."
   - name: PLATFOLIO_RAILWAY_OAUTH_CALLBACK
     kind: value
     secret: false

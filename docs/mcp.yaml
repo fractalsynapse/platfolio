@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.50
+version: 0.1.56
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -193,6 +193,11 @@ bindings:
     - getAppRecoveryDelegation
     - setAppRecoveryDelegation
     - planCoverageRenewal
+  teamPriorityCredits: Public proposal tools expose aggregate direct and feedback-derived credits and
+    distinct supporting teams. Team balances, report allocations, refund reasons and billing evidence
+    remain scoped. Browser owners authorize spending and subscription changes. Private support tools
+    read assigned priority and deliver permitted responses through the spoke. Reporter handoff and
+    credit consent use the browser; publisher bridge credentials never authorize MCP calls.
   agentConfiguration: The spoke configures support workers with persona, goals, measures, constraints and an
     allowlisted tool set. Configuration reuses the audited runner and grant model. It adds no implicit
     tooling or access.
@@ -2123,7 +2128,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: marketplace-listing
   platfolio_list_proposals:
-    description: Search public proposals with priority, newest, and supporter ordering
+    description: Read public proposals, optionally scoped to the active or delivered tracker view
     audience: product
     operationId: listProposals
     installation: hub
@@ -2136,13 +2141,17 @@ tools:
         cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
         limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
         projectId: { $ref: openapi.yaml#/components/schemas/Id }
+        delivery: { $ref: openapi.yaml#/components/schemas/ProposalDeliveryGroup }
         state:
           type: string
           enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
         q: { type: string, minLength: 1, maxLength: 140 }
         sort: { $ref: openapi.yaml#/components/schemas/ProposalSort }
+        topic: { $ref: openapi.yaml#/components/schemas/Id }
+        changedSince: { $ref: openapi.yaml#/components/schemas/Timestamp }
+        votable: { type: boolean }
     argumentBindings:
-      { cursor: query:cursor, limit: query:limit, projectId: query:projectId, state: query:state, q: query:q, sort: query:sort }
+      { cursor: query:cursor, limit: query:limit, projectId: query:projectId, delivery: query:delivery, state: query:state, q: query:q, sort: query:sort, topic: query:topic, changedSince: query:changedSince, votable: query:votable }
     outputSchema:
       oneOf:
         - type: object
@@ -2159,7 +2168,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: proposals
   platfolio_get_proposal:
-    description: Read the reviewed public proposal document, progress, and published delivery
+    description: Read the reviewed proposal, aggregate team support and verified public progress
     audience: product
     operationId: getProposal
     installation: hub
@@ -2171,7 +2180,8 @@ tools:
       required: [ proposalId ]
       properties:
         proposalId: { $ref: openapi.yaml#/components/schemas/Id }
-    argumentBindings: { proposalId: path:proposalId }
+        revisionId: { $ref: openapi.yaml#/components/schemas/Id }
+    argumentBindings: { proposalId: path:proposalId, revisionId: query:revisionId }
     outputSchema:
       oneOf:
         - type: object
@@ -2187,9 +2197,40 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: proposal
+  platfolio_list_proposal_revisions:
+    description: Read paginated publisher-approved proposal editions and their public change notes
+    audience: product
+    operationId: listProposalRevisions
+    installation: hub
+    policy: { scope: public, actor: public, capability: proposals:read, effect: read }
+    annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false }
+    inputSchema:
+      type: object
+      additionalProperties: false
+      required: [ proposalId ]
+      properties:
+        proposalId: { $ref: openapi.yaml#/components/schemas/Id }
+        cursor: { $ref: openapi.yaml#/components/schemas/Cursor }
+        limit: { type: integer, minimum: 1, maximum: 100, default: 30 }
+    argumentBindings: { proposalId: path:proposalId, cursor: query:cursor, limit: query:limit }
+    outputSchema:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ ok, result ]
+          properties:
+            ok: { const: true }
+            result: { $ref: openapi.yaml#/components/schemas/PublicProposalEditionPage }
+        - type: object
+          additionalProperties: false
+          required: [ ok, problem ]
+          properties:
+            ok: { const: false }
+            problem: { $ref: openapi.yaml#/components/schemas/Problem }
+    uiRoute: proposal
   platfolio_list_contributors:
     description: Read opt-in supporters in descending order of trailing 12-month paid credits, with four
-      public tiers and private credit totals
+      public tiers. Team owners manage consent in the browser.
     audience: product
     operationId: listContributors
     installation: hub
@@ -2758,7 +2799,8 @@ tools:
     description: Review deployment, saved configuration, release, or app lifecycle changes. For a staging
       schema upgrade, pass the original applied digest, exact candidate release, and scoped restore point.
       Server app deploy, redeploy, and image rollback may include a fleet placement and exact image pins
-      in the app review. Show its existing browser review link for approval.
+      in the app review. For a file-based staging update on the same fleet, pass the current applied
+      digest and use the saved private image pins. Show the browser review link for approval.
       Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.
     audience: product
@@ -2996,7 +3038,9 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: dependencies
   platfolio_draft_release:
-    description: Draft a release privately from a verified deployment or tagged starter source
+    description: Draft a release privately from a verified deployment or tagged starter source. A verified
+      file-based Fleet deployment requires an explicit version and hub registry delivery. Hosted drafts may
+      request maintenance access, subject to the hub's publisher authorization and browser approval.
     audience: product
     operationId: draftRelease
     installation: spoke
@@ -3217,7 +3261,8 @@ tools:
     uiRoute: connections
   platfolio_prepare_app_draft:
     description: Prepare a Compose import with optional hosting defaults from the selected Git tag or a separate
-      file-only attachment, a source starter, or an exact acquired release.
+      file-only attachment, a source starter, or an exact acquired release. A source starter can request a new
+      repository in the team's verified GitHub organization.
     audience: product
     operationId: prepareApp
     installation: spoke
@@ -3227,7 +3272,7 @@ tools:
       capability: apps:write
       effect: record
       confirmation: An explicit delegated capability is required. Creates scoped preparatory state only. Applying
-        a deployment requires a separately approved plan.
+        a deployment or creating a GitHub repository requires a separately approved plan.
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
       type: object
@@ -3475,7 +3520,7 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
   platfolio_support_read_intake:
-    description: Read minimized inputs already assigned to this configured worker
+    description: Read assigned minimized inputs in the spoke’s priority order
     audience: support_worker
     operationId: readSupportIntake
     installation: spoke
@@ -3551,7 +3596,7 @@ tools:
             ok: { const: false }
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
   platfolio_support_send_clarification:
-    description: Send a permitted clarification message as the support worker
+    description: Send a permitted clarification or an approved answer on an assigned report
     audience: support_worker
     operationId: sendSupportAgentMessage
     installation: spoke
@@ -3561,8 +3606,7 @@ tools:
       capability: worker:write
       effect: record
       feature: support_agent
-      confirmation: Requires the publisher’s opt-in communication policy for an assigned reporter thread. Cannot
-        publish to the hub or GitHub.
+      confirmation: Requires the publisher’s opt-in communication policy for an assigned reporter thread. The spoke verifies substantive delivery and settles an eligible reservation.
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }
     inputSchema:
       type: object
@@ -3573,7 +3617,7 @@ tools:
         projectId: { $ref: openapi.yaml#/components/schemas/Id }
         reportId: { $ref: openapi.yaml#/components/schemas/Id }
         requestKey: { type: string, minLength: 16, maxLength: 160 }
-        input: { $ref: openapi.yaml#/components/schemas/MessageWrite }
+        input: { $ref: openapi.yaml#/components/schemas/SupportWorkerMessage }
     argumentBindings:
       {
         teamId: path:teamId,

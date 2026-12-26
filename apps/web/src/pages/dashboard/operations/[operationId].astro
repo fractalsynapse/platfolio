@@ -81,6 +81,7 @@ const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const developmentRenewal = operation.action === 'review_development_renewal';
 const sellerDecision = operation.action === 'marketplace_listing_visibility' || operation.action === 'marketplace_buyer_coverage';
 const sellerHeading = operation.action === 'marketplace_listing_visibility' ? 'Listing visibility verified' : 'Buyer coverage verified';
 const sellerBack = operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link?.href;
@@ -437,6 +438,11 @@ const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ lin
 </InstallationAdministration> : federation ? <FederationProgress {operation} {working} {revision} />
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
+</Workspace>
+: developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={base + '/development'}>
+  <WorkspaceHeading title="Development renewal verified" />
+  <p>Stripe confirmed the reviewed renewal settings.</p>
+  <a class="button secondary" href={base + '/development'}>Return to development subscriptions</a>
 </Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /

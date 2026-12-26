@@ -22,6 +22,7 @@ import { appInvitationPage, canInviteAppUser } from '../../../../../../../../fea
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
+import { clearDeploymentSetup } from '../../../../../../../../server/deployment-setup-return.ts';
 
 const scope = await readAppPage(Astro, hostingReadTimeout);
 const environment = Astro.params.environment;
@@ -71,14 +72,17 @@ const defaultsSource = owner && definition.hostingDefaults ? (await client.GET(
     params: { path: appPath, query: { path: definition.hostingDefaults.filename, definitionDigest: definition.definitionDigest } },
   }).catch(() => null))?.data : undefined;
 const sourceCommit = definition.compose?.commit;
-const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
-  ? loadedEnvironment.data.applied : undefined;
 const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
 const activePin = loadedEnvironment?.data?.applied;
 let buildTag = definition.compose?.tag ?? '';
 let workflowRef = 'build.yaml';
 const hostingOptions = connections?.flatMap(result => result?.data?.items ?? [])
   .filter(connection => connection.status === 'verified' || connection.integrationId === 'server' && connection.status === 'pending') ?? [];
+const savedHosting = hostingOptions.find(({ id }) => id === read.data.mappings.connectionId);
+const previousStagingPin = environment === 'staging' &&
+  (sourceCommit && activePin?.kind === 'source' ||
+    definition.sourceKind === 'compose_document' && savedHosting?.integrationId === 'server' && activePin?.kind === 'release')
+  ? activePin : undefined;
 const setupConnections = verifiedHosting ?? [];
 let setupRevision = read.data.revision;
 let setupConnectionId = read.data.mappings.connectionId;
@@ -90,6 +94,7 @@ const setupLocation = (step: 'target' | 'services') => setupAddress + '?setup=' 
 if (setup === 'services' && verifiedHosting && !setupConnections.some(({ id }) => id === setupConnectionId)) {
   return redirect(setupLocation('target'));
 }
+if (setup && Astro.request.method === 'GET') clearDeploymentSetup(Astro, teamPath);
 const requirements = setup === 'services' && verifiedHosting
   ? await marketplaceRequirements(client, path, definition, read.data.mappings)
   : undefined;
@@ -382,7 +387,8 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
     / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">{setup === 'target' ? 'App and target' : setup === 'services' ? 'Workspace services' : showAppAccess ? 'App access' : 'Configuration'}</span></nav>
   {setup ? <MarketplaceSetup step={setup} name={app.displayName} environment={environmentName(environment)}
     version={recipe?.data?.version} address={setupAddress} connections={setupConnections} connectionId={setupConnectionId}
-    connectionsHref={teamPath + '/connections'} marketplaceHref={teamPath + '/marketplace'} releaseHref={pinnedRelease}
+    connectionsHref={teamPath + '/connections?' + new URLSearchParams({ from: setupLocation('target') })}
+    marketplaceHref={teamPath + '/marketplace?' + new URLSearchParams({ from: setupLocation(setup) })} releaseHref={pinnedRelease}
     dependenciesHref={environmentPath + '/dependencies'}
     revision={setupRevision} {requestKey} {requirements} teamId={team.id} {firstAdministrator} {fromPlan} {error} /> : <>
   <WorkspaceHeading title="Configuration" description={app.displayName + ' · ' + environmentName(environment)}>
@@ -439,7 +445,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
       <input type="hidden" name="requestKey" value={requestKey} />
-      {previousSource && <input type="hidden" name="expectedAppliedDigest" value={previousSource.digest} />}
+      {previousStagingPin && <input type="hidden" name="expectedAppliedDigest" value={previousStagingPin.digest} />}
       <label>Hosting connection <select name="connectionId">
         <option value="">Choose later</option>
         {proposed.connectionId && !hostingOptions.some(({ id }) => id === proposed.connectionId) &&
@@ -479,7 +485,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         {!acquired && !starterProduction && !imagesReady && <button type="submit" class="button primary"
           name="intent" value="prepare-images">Prepare images</button>}
         <button type="submit" class:list={['button', (imagesReady || acquired || starterProduction) && 'primary']}
-          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
+          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>

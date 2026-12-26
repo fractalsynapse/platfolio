@@ -3,6 +3,8 @@ import ListingLayout from '../../../../features/public/ListingLayout.astro';
 import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
 import InboxReturn from '../../../../features/notifications/InboxReturn.astro';
 import { readMarketplaceRelease } from '../../../../server/marketplace-deployment.ts';
+import { readWorkspaceTeams } from '../../../../server/team.ts';
+import PaidOffers from '../../../../features/commerce/PaidOffers.astro';
 import { productClient } from '../../../../server/product.ts';
 import { kindLabel, listingHref, releaseHref } from '../../../../features/public/catalog.ts';
 
@@ -15,11 +17,22 @@ if (selection.state !== 'ready') {
   return Astro.rewrite('/404');
 }
 const { listing, release } = selection;
+const [directory, teams] = await Promise.all([
+  Astro.locals.gateway.role === 'hub' ? sdk.GET('/platforms/{listingId}/offers', { params: { path: { listingId } } }).catch(() => undefined) : undefined,
+  Astro.locals.identity.state === 'authenticated'
+    ? readWorkspaceTeams(productClient(Astro.request, Astro.locals.identity.access)) : undefined,
+]);
+const offers = directory?.data?.items.filter(offer => offer.releaseId === release.id) ?? [];
+const owners = teams?.filter(team => team.role === 'owner') ?? [];
+
 ---
 <ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
   <InboxReturn />
   <div class="listing-columns">
-    <div class="listing-primary"><ReleaseEntry {listing} {release} detail releaseHeading /></div>
+    <div class="listing-primary">
+      <ReleaseEntry {listing} {release} detail releaseHeading />
+      <PaidOffers {offers} {owners} />
+    </div>
     <aside class="listing-aside">
       <section>
         <h2>About this release</h2>

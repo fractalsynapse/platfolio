@@ -1,0 +1,26 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+
+interface Props {
+  page: components['schemas']['PublicProposalEditionPage'];
+  active?: string | undefined;
+  editionHref: (id: string) => string;
+  nextHref: (cursor: string) => string;
+}
+const { page, active, editionHref, nextHref } = Astro.props;
+---
+{page.items.length > 0 && <section class="panel panel-body editions" aria-label="Proposal revisions">
+  <h2>Proposal revisions</h2>
+  <ol>
+    {page.items.map(edition => <li>
+      <a href={editionHref(edition.id)} aria-current={edition.id === active ? 'page' : undefined}>Revision {edition.revision}</a>
+      <time datetime={edition.publishedAt}>{edition.publishedAt.slice(0, 10)}</time>
+      <p>{edition.changeNote}</p>
+    </li>)}
+  </ol>
+  {page.nextCursor && <a class="button secondary" href={nextHref(page.nextCursor)}>Older revisions</a>}
+</section>}
+<style>
+  .editions { margin-top: 1rem; }
+  time { margin-inline-start: .5rem; }
+</style>

@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["page/feedback-list"] = {
+  "embed-support-platfolio-feedback-4ef6cd44": {"desktop-light":[[0,0,430,920,"regions/page/feedback-list/embed-support-platfolio-feedback-4ef6cd44/desktop-light.avif"]],"desktop-dark":[[0,0,430,920,"regions/page/feedback-list/embed-support-platfolio-feedback-4ef6cd44/desktop-dark.avif"]]},
+  "embed-support-platfolio-feedback-team-credits-draft-8dbed454": {"compact-dark":[[0,57,360,430,"regions/page/all/platfolio-feedback-host/compact-dark-3b24b4712eb035b90720.avif"]],"compact-light":[[0,57,360,430,"regions/page/all/platfolio-feedback-host/compact-light-248bfbf65483f74fa399.avif"]],"desktop-dark":[[0,57,1000,368,"regions/page/all/platfolio-feedback-host/desktop-dark-36d0d1549eb414e6796b.webp"],[0,425,1000,475,"regions/page/all/platfolio-feedback-host/desktop-dark-475b2d45217d423369f4.webp"]],"desktop-light":[[0,57,1000,368,"regions/page/all/platfolio-feedback-host/desktop-light-a8e58122ee2179f2996f.avif"],[0,425,1000,475,"regions/page/all/platfolio-feedback-host/desktop-light-759b2a6e75c74ef9a796.webp"]]}
+};

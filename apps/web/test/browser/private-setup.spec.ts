@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { makeVaultOwnerKey } from '@platfolio/workspaces/recovery-crypto';
-import { githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureCreatedRepo, githubFixtureTag, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { verifyColdRedeployFromEvidence } from './cold-redeploy.ts';
 import { verifyAcquiredStaging } from './acquired-staging.ts';
 import { verifyDailyOperations } from './app-overview-history.ts';
@@ -458,9 +458,23 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   const setup = new URL(page.url());
   setup.search = '?setup=target';
   await page.goto(setup.href);
+  await page.getByRole('link', { name: 'Manage hosting connections' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Connections' })).toBeVisible();
+  const repair = new URL(page.url());
+  const settings = new URL(repair.pathname.replace(/\/connections$/, '/settings'), repair);
+  expect((await page.goto(settings.href))?.status()).toBe(200);
+  await expect(page.getByRole('link', { name: 'Return to app and target' })).toHaveCount(0);
+  await page.goBack();
+  await page.getByRole('link', { name: 'Return to app and target' }).click();
+  await expect(page).toHaveURL(setup.href);
   await page.getByLabel('Hosting connection').selectOption('railway');
   await page.getByRole('button', { name: 'Continue to workspace services' }).click();
   await expect(page.getByRole('heading', { level: 1, name: 'Workspace services' })).toBeVisible();
+  const workspaceServices = page.url();
+  await page.getByRole('link', { name: 'Back to Platforms' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Marketplace' })).toBeVisible();
+  await page.getByRole('link', { name: 'Return to workspace services' }).click();
+  await expect(page).toHaveURL(workspaceServices);
   await expect(page.getByLabel('HTTP readiness path')).toHaveCount(0);
   await expect(page.getByLabel('Runtime', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Review deployment', exact: true }).click();
@@ -506,6 +520,8 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Select release 0.1.0', exact: true }).click();
   await page.getByRole('button', { name: 'Acquire release' }).click();
   await page.getByRole('link', { name: 'Start from this release' }).click();
+  const starterSetupUrl = page.url();
+  await page.getByRole('link', { name: 'Use an existing repository' }).click();
   await page.getByLabel('App name', { exact: true }).fill('Reviewed Starter Web');
   await page.getByLabel('App URL name').fill('reviewed-starter-web');
   await page.getByRole('combobox', { name: 'Destination repository', exact: true }).selectOption(githubFixtureRepo);
@@ -520,6 +536,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByRole('link', { name: 'Inspect Compose' }).click();
   await page.getByText('View supplied Compose', { exact: true }).click();
   await expect(page.locator('pre')).toContainText('# Source file is shown unchanged.');
+
+  await page.goto(starterSetupUrl);
+  await expect(page.getByText('GitHub organization', { exact: false }).filter({ hasText: 'platfolio-fixtures' })).toBeVisible();
+  await page.getByLabel('App name', { exact: true }).fill('Organization Starter');
+  await page.getByLabel('Repository name', { exact: true }).fill('organization-starter');
+  await expect(page.getByRole('combobox', { name: 'Visibility', exact: true })).toHaveValue('private');
+  await page.getByRole('button', { name: 'Review repository creation' }).click();
+  await expect(page.getByText('Create ' + githubFixtureCreatedRepo + ' as a private repository and seed the GitHub default branch.',
+    { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Approve and create project' }).click();
+  await expect(page.getByRole('heading', { name: 'Starter repository ready' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open GitHub Actions' })).toHaveAttribute('href', 'https://github.com/' + githubFixtureCreatedRepo + '/actions');
 
   await page.goto(github);
   await page.getByRole('button', { name: 'Review disconnection' }).click();

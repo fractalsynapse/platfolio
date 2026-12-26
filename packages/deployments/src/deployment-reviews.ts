@@ -2,6 +2,7 @@ import { appBucketInputs, isR2Input, type AppIntegrationEvidence } from '../../c
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { HostingTarget } from '../../contracts/src/customer-hosting-commands.ts';
 import type { GeneratedDomainNamer } from '../../contracts/src/infra.ts';
+import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, type Issue, type RailwayRetainedPlacement, type ReviewedImageRollback, type Store } from '@platfolio/contracts';
@@ -433,10 +434,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       !input.previousDeploymentId && !input.restorePointId) {
       return redeploy(address, input, hash(key), settings.revision, app.slug, settings);
     }
+    const pinnedFleetUpdate = Boolean(input.expectedAppliedDigest && app.compose && !app.compose.repositorySource && !app.acquisition);
     if (input.action !== 'deploy' || input.candidateReleaseId || input.stagingDeploymentId ||
       input.previousDeploymentId || input.restorePointId || input.service ||
-      input.expectedAppliedDigest && (environment !== 'staging' || app.acquisition || !app.compose?.repositorySource)) {
-      return { status: 422, reason: 'Choose a first deployment or a source build for an existing staging environment.' } as const;
+      input.expectedAppliedDigest && (environment !== 'staging' || app.acquisition || !app.compose?.repositorySource && !pinnedFleetUpdate)) {
+      return { status: 422, reason: 'Choose a first deployment or a reviewed image update for staging.' } as const;
     }
     const connection = input.hostingConnectionId ?? settings.mappings.connectionId;
     const source = appSourcePin(app.compose);
@@ -476,8 +478,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const previousEvidence = prior && await store.readAppDeploymentEvidence({ ...address, id: prior.id });
     const applied = previousEvidence?.review as DeploymentReview | undefined;
     if (input.expectedAppliedDigest && (!prior?.observed?.length || !applied?.providerPlan ||
-      applied.plan.proposed?.kind !== 'source' || applied.plan.proposed.digest !== input.expectedAppliedDigest)) {
-      return { status: 412, reason: 'The staging deployment changed. Reopen Configuration before reviewing the new build.' } as const;
+      applied.plan.proposed?.kind !== (pinnedFleetUpdate ? 'release' : 'source') ||
+      applied.plan.proposed.digest !== input.expectedAppliedDigest)) {
+      return { status: 412, reason: 'The staging deployment changed. Reopen Configuration before reviewing the new images.' } as const;
     }
     if (prior && verified?.digest === input.expectedAppliedDigest) {
       return { status: 422, reason: 'Staging already runs this verified build.' } as const;
@@ -492,6 +495,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     const images = new Map(verified?.images.map((image) => [image.service, buildImageName(image) + '@' + image.digest]));
     const provider = observed?.integrationId;
+    if (pinnedFleetUpdate && provider !== 'server') {
+      return { status: 422, reason: 'Choose the approved Server fleet for this pinned staging update.' } as const;
+    }
     const compiled = app.acquisition ? compileAcquiredPlan(app, settings, release, provider, dependencyCapabilities) :
       compileHostingPlan(app, settings, (name) => images?.get(name), Boolean(build?.preparation && verified), provider, dependencyCapabilities);
     const team = await store.getTeam(teamId);
@@ -576,10 +582,10 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       blockers.unshift({ code: 'provider_authorization_required', message: 'Verify the selected hosting connection and save it in the environment settings.' });
     }
     if (prior) {
-      if (!verified) blockers.push({ code: 'artifact_verification_failed', message: 'Build and verify the source images for staging first.' });
+      if (!verified && !pinnedFleetUpdate) blockers.push({ code: 'artifact_verification_failed', message: 'Build and verify the source images for staging first.' });
       if (target !== applied?.providerTarget || provider !== applied?.providerPlan?.provider) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the hosting provider used by staging.' });
       if (compiled.plan && !sameDeploymentRecipe(applied?.providerPlan?.environments[0], named?.environments[0])) {
-        blockers.push({ code: 'unsupported_capability', message: 'This build changes the staging recipe. Review its configuration and storage before upgrading.' });
+        blockers.push({ code: 'unsupported_capability', message: 'The candidate changes the staging recipe. Review its configuration and storage before upgrading.' });
       }
     }
     if (app.starterReviewId && !await store.workspaceReviewCompleted(teamId, app.starterReviewId)) {
@@ -589,7 +595,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
     const href = new URL('/dashboard/changes/' + id, siteOrigin).href;
     const changes = prior
-      ? ['Switch staging to the reviewed source images. Keep its configuration and storage.', 'Production keeps its current pin.']
+      ? ['Switch staging to the reviewed images. Keep its configuration and storage.', 'Production keeps its current pin.']
       : [`Review the exact saved definition ${settings.mappings.definitionDigest} for ${environment}.`];
     if (app.compose?.hostingDefaults) {
       const { filename, digest } = app.compose.hostingDefaults;
@@ -634,6 +640,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
     const appIntegrations = integrations?.evidence;
     const serverFabricPlacement = integrations?.placement;
+    if (pinnedFleetUpdate && !blockers.length &&
+      (serverFabricPlacement?.appExecutionProfile !== fleetRegistryProfile ||
+        serverFabricPlacement.fabricId !== applied?.plan.serverFabricPlacement?.fabricId)) {
+      blockers.push({ code: 'precondition_failed', message: 'Review the pinned private images on the fleet that runs this staging app.' });
+    }
     const proposed: Plan['proposed'] = release?.source ?? verified ?? source ??
       (serverFabricPlacement?.subject.kind === 'app_environment' && providerPlan ? {
         kind: 'release', releaseId: serverFabricPlacement.subject.releaseId, digest: serverFabricPlacement.servicePlanDigest,
@@ -666,7 +677,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       ...(appIntegrations ? { appIntegrations } : {}),
       ...(dependencyPlacements.length ? { dependencyPlacements } : {}),
       ...(providerPlan ? { providerPlan } : {}), ...(target ? { providerTarget: target } : {}) };
-    if (prior && !plan.blockers.length) {
+    if (prior && !pinnedFleetUpdate && !plan.blockers.length) {
       const blocker = await checkImageChange?.(review, personId);
       if (blocker) plan.blockers.push(blocker);
       if (!checkImageChange) plan.blockers.push({ code: 'provider_unavailable', message: 'Reconnect the spoke worker to check staging.' });

@@ -32,7 +32,8 @@
     "runner:rehearse:native": "sh scripts/runner-rehearsal/native.sh",
     "runner:rehearse:three": "tsx scripts/runner-rehearsal/three-runners.ts",
     "contracts:check": "tsx scripts/check-contracts.ts",
-    "verify": "pnpm --silent run platfolio -- plugin check --digest && pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run product:check && pnpm run product:types:check && pnpm run action:check && pnpm run typecheck && pnpm --filter @platfolio/web exec astro check && pnpm run test && pnpm run contracts:check",
+    "mockups:verify": "node docs/design/mockups/assets/mockup-viewer/migrate.mjs --check && node docs/design/mockups/assets/mockup-viewer/verify-reviewed.mjs && node docs/design/mockups/assets/mockup-viewer/verify-shared.mjs",
+    "verify": "pnpm run mockups:verify && pnpm --silent run platfolio -- plugin check --digest && pnpm run lock:check && pnpm run install:check && pnpm run check && pnpm run graphql:check && pnpm run api:check && pnpm run spec:check && pnpm run api:types:check && pnpm run product:check && pnpm run product:types:check && pnpm run action:check && pnpm run typecheck && pnpm --filter @platfolio/web exec astro check && pnpm run test && pnpm run contracts:check",
     "graphql:snapshot": "tsx scripts/refresh-railway-schema.ts",
     "app:local": "tsx scripts/github-app-local.ts",
     "app:local:check": "tsx scripts/github-app-local.ts --check",
@@ -56,6 +57,7 @@
     "@types/node": "^22.10.2",
     "esbuild": "0.25.8",
     "openapi-typescript": "7.13.0",
+    "sharp": "0.35.6",
     "tsx": "^4.19.2",
     "typescript": "^5.7.2",
     "yaml": "^2.7.0"

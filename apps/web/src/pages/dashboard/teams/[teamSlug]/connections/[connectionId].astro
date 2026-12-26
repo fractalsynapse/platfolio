@@ -1,4 +1,5 @@
 ---
+import { deploymentSetupReturn, readDeploymentSetup } from '../../../../../server/deployment-setup-return.ts';
 import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -54,12 +55,15 @@ const workerKey = showTokenForm
 const reauthorize = github || railway && (!localConnections || item.railwayAccess?.method === 'oauth');
 
 function railwayReturn(value: string) {
+  const setup = deploymentSetupReturn(value, base);
+  if (setup?.step === 'target') return setup.href;
   const appBase = base + '/apps/';
   if (!value.startsWith(appBase)) return;
   const path = value.slice(appBase.length);
   if (/^[a-z0-9][a-z0-9-]*\/environments\/[a-z0-9][a-z0-9-]*\/configuration(?:\?hosting=edit)?$/.test(path)) return value;
 }
-const returnToRailwayTask = privateRailway ? railwayReturn(Astro.url.searchParams.get('from') ?? '') : undefined;
+const returnToRailwayTask = privateRailway
+  ? railwayReturn(Astro.url.searchParams.get('from') ?? readDeploymentSetup(Astro, base, 'target')?.href ?? '') : undefined;
 const tokenSaved = privateRailway && Astro.url.searchParams.get('railway') === 'token-saved';
 const marketplace = item.integrationId === 'marketplace';
 const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
@@ -203,6 +207,15 @@ if ((reauthorize || marketplace || privateRailway) && Astro.request.method === '
     ? 'Choose the repositories in GitHub, then return to this tab to continue importing your app.'
     : 'GitHub opens in a new tab. After saving the repository selection, return here to check access.'}</p>}
   {returnToImport && <p><a href={returnToImport}>Back to app import</a></p>}
+  {github && item.githubOrganization && <section class="workspace-block">
+    <h2>GitHub organization</h2>
+    <p><strong>{item.githubOrganization.login}</strong></p>
+    {item.githubOrganization.repositoryCreation ? <p>Repository creation approved</p> : <p>
+      An organization owner must approve Repository creation before Platfolio can create starter repositories.
+      {item.evidence?.reference && <a href={'https://github.com/organizations/' + encodeURIComponent(item.githubOrganization.login) +
+        '/settings/apps/' + encodeURIComponent(item.evidence.reference)} target="_blank" rel="noreferrer">Open GitHub App settings</a>}
+    </p>}
+  </section>}
   {!privateRailway && item.allowedResources?.length && <section class="workspace-block">
     <h2>{item.railwayProject ? 'Authorized Railway project' : 'Authorized resources'}</h2>
     <ul class="panel workspace-list">{item.allowedResources.map((resource) => <li>{resource}</li>)}</ul>

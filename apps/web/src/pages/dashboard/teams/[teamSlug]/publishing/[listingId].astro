@@ -19,6 +19,7 @@ const { listingId } = Astro.params;
 if (!listingId) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
 const deploymentId = Astro.url.searchParams.get('deployment');
+const pinnedDeployment = Astro.url.searchParams.get('pinned') === '1';
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const releaseId = Astro.url.searchParams.get('release');
 const path = { teamId: team.id, listingId };
@@ -31,6 +32,7 @@ if (!listing?.data || !releases?.data) return sessionUnavailable();
 const listingPage = base + '/' + encodeURIComponent(listingId);
 const releaseQuery = new URLSearchParams();
 if (deploymentId) releaseQuery.set('deployment', deploymentId);
+if (pinnedDeployment) releaseQuery.set('pinned', '1');
 if (cursor) releaseQuery.set('cursor', cursor);
 function listingHref(changes: Record<string, string> = {}) {
   const query = new URLSearchParams(releaseQuery);
@@ -87,11 +89,14 @@ if (!selectedRelease && Astro.request.method === 'POST') {
   }
   if (!error && !release && deploymentId && listing.data.kind !== 'starter_template') {
     const requested = form?.get('delivery');
+    const version = String(form?.get('version') ?? '').trim();
     const delivery = requested === 'hub_registry' || requested === 'mixed' ? requested : 'public_upstream';
     const changes = String(form?.get('changes') ?? '').trim();
     const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
     const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
       params, body: { listingId, deploymentId, delivery, visibility: form?.get('visibility') === 'unlisted' ? 'unlisted' : 'published',
+        ...(version ? { version } : {}),
+        ...(form?.get('offer') === 'maintenance' ? { offer: 'maintenance' } : {}),
         ...(changes ? { changes } : {}) },
     }).catch(() => null);
     release = drafted?.data;
@@ -150,15 +155,23 @@ if (!selectedRelease && Astro.request.method === 'POST') {
   </section>}
   {!edit && deploymentId && listing.data.kind !== 'starter_template' && <section class="workspace-block panel">
     <h2>New release</h2>
-    <p>The version, images, and install recipe come from the verified deployment you selected.</p>
+    <p>{pinnedDeployment ? 'Choose a release version for the verified images and install recipe.' :
+      'The version, images, and install recipe come from the verified deployment you selected.'}</p>
     <form class="workspace-form" method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
+      {pinnedDeployment && <label>Version<input name="version" required maxlength={80} /></label>}
       <label>Image delivery<select name="delivery">
-        <option value="public_upstream">Public upstream registry</option>
-        <option value="mixed">Use public images and retain other images at the hub</option>
+        {!pinnedDeployment && <>
+          <option value="public_upstream">Public upstream registry</option>
+          <option value="mixed">Use public images and retain other images at the hub</option>
+        </>}
         <option value="hub_registry">Retain all images at the hub</option>
       </select></label>
       <label>Marketplace visibility<select name="visibility"><option value="published">Public listing</option><option value="unlisted">Unlisted</option></select></label>
+      <label>Release access<select name="offer">
+        <option value="free">Free</option>
+        <option value="maintenance">Maintenance offer required</option>
+      </select></label>
       <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
       <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
     </form>

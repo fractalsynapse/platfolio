@@ -5,6 +5,31 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Use the designated sandbox buyer’s verified test clock for monthly maintenance coverage.
+
+- Review and apply pinned private image updates to existing staging apps on the same Server fleet and publish their verified image digests using an approved version.
+
+- Publish first-party maintenance releases from verified deployments through the same approval and catalog flow as free releases.
+
+- Publish a digest-pinned staging support worker and use the verified sandbox billing period for that team's feedback credits.
+- Rehearse a private Starter Web purchase and a team's $0.50 monthly priority credits in the staging Stripe sandbox.
+- Resolve purchased staging images from the buyer’s exact receipt on the approved spoke.
+
+- Create a starter repository in the team's verified GitHub organization after owner review.
+- Add the public and team proposal trackers and immutable reviewed proposal editions.
+- Add reviewed enrollment for a 100-credit monthly team ballot and persistent proposal shortlists.
+- Show buyer-scoped order history and receipts, and bind exact release and development credit checkout to Stripe sandbox.
+- Add project-scoped feedback intake, publisher replies, and team credit reservations with refund reversal.
+- Show sandbox seller onboarding, status, and settlement observations for the approved seller team.
+- Require an owner review for next-month credit quantities and renewal changes.
+- Add scoped feedback file uploads, host-side screenshot redaction, private technical reviews, and verified proposal delivery tracking.
+- Use the designated sandbox team's verified Stripe test clock for its ballot and funded credit views.
+- Resume external feedback consent after sign-in so approved Starter Web reporters can submit a redacted screenshot.
+- Show opt-in contributor tiers using confirmed net paid development credits.
+- Review connected offers, seller disconnection, and refunds through the owner approval flow. Reconcile automatic payouts against the verified seller ledger transaction.
+- Renew first-party release coverage from verified monthly sandbox invoices, with reviewed cancellation and retained release receipts.
+
+- Reuse the verified Railway workspace connection when reviewing and applying an update to an existing spoke.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
 - Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.
 

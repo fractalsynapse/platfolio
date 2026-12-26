@@ -51,6 +51,51 @@ const projection: components['schemas']['ReleasePublicationProjection'] = {
 };
 const database = process.env.PLATFOLIO_DB_URL;
 
+test('maintenance access requires an exact approval from the configured publisher', async (t) => {
+  const store = new MemoryStore();
+  t.after(() => store.close());
+  const teamId = 'maintenance-publisher';
+  const person = await store.resolvePerson({ issuer: origin, subject: teamId });
+  assert.ok(person.ok);
+  const actorId = person.value.person.id;
+  assert.ok((await store.seedInstallationTeam({ id: teamId, name: teamId, personId: actorId })).ok);
+  const spokeId = randomUUID();
+  const publisher = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, {
+    spokeId, intentId: randomUUID(), hubTeamId: teamId, hub: origin, actorId,
+  }), origin);
+  assert.ok(await store.issueMarketplaceEnrollment(teamId, spokeId, 'fixture-code', new Date(Date.now() + 60_000).toISOString()));
+  assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'fixture-code', marketplaceCredentialDigest(publisher.credential), new Date().toISOString()));
+  const paid: typeof projection = { ...projection, offer: 'maintenance', visibility: 'published' };
+  const draftReleaseId = randomUUID();
+  const initial = { draftReleaseId, planId: randomUUID(), projection: paid, phase: 'begin' as const,
+    digest: digest([spokeId, draftReleaseId, paid]) };
+  type Body = Omit<components['schemas']['PublishEvidence'], 'approvalProof'>;
+  const send = (bridge: ReturnType<typeof bindMarketplacePublicationBridge>, body: Body, approved = body) => {
+    const key = body.planId + '-' + body.phase;
+    const proof = publisher.releaseSubmissionProof(approved, key);
+    return bridge.request(new Request(origin + bridge.path, { method: 'POST', headers: {
+      'Content-Type': 'application/json', 'Idempotency-Key': key, authorization: 'Bearer ' + proof.grant,
+    }, body: JSON.stringify({ ...body, approvalProof: proof.approval }) }));
+  };
+  const denied = bindMarketplacePublicationBridge(contract, store, secret, origin, async () => assert.fail('No image intake before publisher authorization'));
+  assert.equal((await send(denied, initial)).status, 403);
+  assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
+  const allowed = bindMarketplacePublicationBridge(contract, store, secret, origin, async () => true,
+    Date.now, undefined, undefined, teamId);
+  assert.equal((await send(allowed, { ...initial, projection: { ...paid, offer: 'free' } }, initial)).status, 401);
+  const begin = await send(allowed, initial);
+  assert.equal(begin.status, 200);
+  const { id: intakeId } = await begin.json() as components['schemas']['PublicationIntake'];
+  const finalize = { ...initial, phase: 'finalize' as const, intakeId };
+  const result = await send(allowed, finalize);
+  assert.equal(result.status, 200, result.ok ? undefined : await result.text());
+  assert.deepEqual(await (await send(allowed, finalize)).json(), await result.json());
+  const [record] = await store.readMarketplaceCatalogPublications();
+  assert.equal(record?.visibility, 'published');
+  assert.equal(record?.descriptor.bundle?.offer, 'maintenance');
+  assert.deepEqual(record?.descriptor.images, [repository + '@' + image]);
+});
+
 test('a retained upload survives its begin proof and expires at the exact intake deadline', async (t) => {
   const store = new MemoryStore();
   t.after(() => store.close());
@@ -176,6 +221,7 @@ for (const backend of ['memory', 'postgres'] as const) {
     const [record] = await store.readMarketplaceCatalogPublications();
     assert.equal(record?.platform.publisherTeamId, teamId);
     assert.equal(record?.visibility, 'unlisted');
+    assert.equal(record?.descriptor.bundle?.offer, 'free');
     assert.equal(record?.descriptor.bundle?.compose, compose);
     assert.deepEqual(record?.descriptor.images, [repository + '@' + image]);
     assert.ok(record?.descriptor.bundle);

@@ -78,11 +78,17 @@ export function supportTools(reports: readonly SupportReportRecord[], existing: 
     number: issue.number, open: issue.open, title: modelText(issue.title, 180), summary: modelText(issue.body, 500),
   });
   const tools = [
-    agentTool('read_support_feedback', 'Read the current batch of minimized feedback and its submitter replies.', noArguments,
-      () => reports.map(report => ({ id: report.id, type: report.type, message: modelText(report.message, 2200),
-        replies: report.history.filter(entry => entry.message).slice(-4).map(entry => ({
-          by: entry.by, text: modelText(entry.message!, 800),
-        })) }))),
+    agentTool('read_support_feedback', 'Read the current batch in support queue order with minimized feedback and its submitter replies.', noArguments,
+      () => {
+        const observedAt = new Date().toISOString();
+        return reports.map(report => ({ id: report.id, type: report.type, message: modelText(report.message, 2200),
+          priority: { severity: report.severity ?? 'normal',
+            reason: report.verifiedPriority && report.verifiedPriority.validUntil > observedAt && report.verifiedPriority.credits > 0
+              ? 'team_boost' : report.priorityIntentId ? 'priority_unavailable' : 'age' },
+          replies: report.history.filter(entry => entry.message).slice(-4).map(entry => ({
+            by: entry.by, text: modelText(entry.message!, 800),
+          })) }));
+      }),
     agentTool('read_support_issues', 'Read candidate open GitHub issues from the publisher repository.', noArguments,
       () => issues.filter(issue => issue.open).slice(0, 40).map(issueView)),
     agentTool('read_repository_changes', 'Read GitHub issues that changed since the last triage pass.', noArguments,
@@ -157,6 +163,7 @@ const publicationProblems = {
 
 export function supportWorkflow(deps: { store: SupportAgentStore; projectId: string;
   issues: SupportIssueRepository; publish: (record: SupportCase) => Promise<SupportProposal | undefined>;
+  publishEdition?: (proposalId: string, edition: NonNullable<SupportWork['publishEdition']>) => Promise<boolean>;
   answers?: Readonly<Record<string, string>> }) {
   const { store, projectId } = deps;
   async function deliver(work: SupportWork) {
@@ -193,11 +200,18 @@ export function supportWorkflow(deps: { store: SupportAgentStore; projectId: str
       work = { ...work, revision: work.revision + 1 };
     }
     try {
+      const selectedRef = root.proposalRef;
       const result = await approveSupportCase(store, deps.issues, root, {
         title: draft.title, summary: draft.summary, issueTitle: draft.issueTitle, issueBody: draft.issueBody,
         ...(draft.issueNumber ? { issueNumber: draft.issueNumber } : {}),
         ...(work.distinct ? { distinct: true } : {}),
-      }, deps.publish);
+      }, async record => {
+        const published = await deps.publish(record);
+        if (published && work.publishEdition && record.id === selectedRef) {
+          if (!await deps.publishEdition?.(record.id, work.publishEdition)) return;
+        }
+        return published;
+      });
       if ('reason' in result) {
         await next(result.reason === 'issue-pending' ? 'publishing' : 'blocked', publicationProblems[result.reason]);
         return;
@@ -216,7 +230,10 @@ export function supportWorkflow(deps: { store: SupportAgentStore; projectId: str
           return;
         }
       }
-      await next('published');
+      if (work.decision) {
+        await store.saveSupportWork({ ...work, revision: work.revision + 1, draft: { ...draft, state: 'published' },
+          decision: { ...work.decision, state: 'published' } }, work.revision);
+      } else await next('published');
     } catch {
       await next('publishing', 'Waiting to confirm GitHub or hub publication. The worker will retry.');
     }

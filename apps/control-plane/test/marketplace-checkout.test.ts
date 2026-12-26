@@ -124,6 +124,8 @@ test('checkout recovers a lost session response and signed events retry paid ful
 
   observation = { status: 'paid', orderId: order.id, sessionRef, paymentRef: `payment-${order.id}`,
     amountMinor: 1200, currency: 'USD', paidAt: new Date().toISOString() };
+  assert.equal((await call(buyer, orderPath + '/reconcile', 'POST')).status, 200);
+  assert.equal((await readOrder()).payment, 'awaiting-payment');
   const fulfill = hub.store.fulfillMarketplaceOrder.bind(hub.store);
   hub.store.fulfillMarketplaceOrder = async () => { throw new Error('local fulfillment interruption'); };
   const paidNotice = JSON.stringify({ eventId: 'paid', sessionRef });
@@ -134,7 +136,7 @@ test('checkout recovers a lost session response and signed events retry paid ful
   hub.store.fulfillMarketplaceOrder = fulfill;
   const delivered = await until(readOrder, ({ fulfillment }) => fulfillment.state === 'fulfilled');
   assert.equal(delivered.fulfillment.state, 'fulfilled');
-  assert.equal(observations, 3);
+  assert.equal(observations, 4);
   assert.equal((await hub.store.recentAuditForTargets([order.id], 15)).filter(({ action }) => action === 'marketplace.order.fulfilled').length, 1);
   assert.equal((await call(buyer, orderPath + '/reconcile', 'POST')).status, 200);
   policy.paused = false;

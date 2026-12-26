@@ -1,9 +1,9 @@
-import { createHash, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto';
+import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 import { validateRequestBody, validateResponse } from '@platfolio/api-contract';
 import type { ApiRequestBodies, RequestBodyOf, SupportAttachment, SupportMaintainerReport, SupportProposal, SuccessOf } from '@platfolio/api-contract/generated/types';
 import type { SupportCase, SupportGrant, SupportReportRecord, SupportWork } from '@platfolio/contracts';
-import { publicMilestone, supportInputId } from '@platfolio/contracts';
+import { publicMilestone, reviewedProposalSections, supportInputId } from '@platfolio/contracts';
 import type { ExtensionDescriptor, KernelContext, Request, RouteDefinition } from '@platfolio/kernel';
 import type { scoped } from './capabilities.ts';
 import { badRequest, bearerToken, notFound, send, spec, unauthorized, type HttpResponse } from './respond.ts';
@@ -12,7 +12,8 @@ import type { SupportConfig } from '@platfolio/workspaces/support-config';
 import type { supportWorkerClient } from './support-worker-client.ts';
 
 import { proposalVoting } from './support-voting.ts';
-import { hubContactAlias, supportDelivery } from './support-delivery.ts';
+import { supportDelivery } from './support-delivery.ts';
+import { issueReporterGrant, registerSupportReporter, supportHostOrigins, supportProofDigest } from './support-handoffs.ts';
 import type { NotificationDirectory } from './notification-directory.ts';
 
 type Admission = (
@@ -70,13 +71,12 @@ function validAttachment({ type, data }: SupportAttachment): boolean {
 export function supportFeedback(
   owner: typeof scoped, config: SupportConfig | undefined, admit: Admission, fetchImpl: typeof fetch = fetch,
   now: () => Date = () => new Date(),
-  supportWorker?: ReturnType<typeof supportWorkerClient>,
+  supportWorker?: Pick<ReturnType<typeof supportWorkerClient>, 'connect' | 'configuration' | 'saveConfiguration' | 'status'>,
   directory?: NotificationDirectory,
   hubIssuer?: string,
   development?: StripeDevelopment,
 ): ExtensionDescriptor {
   const timestamp = () => now().toISOString();
-  const role = config?.role;
   const intake = config && 'publisherDigest' in config ? config : undefined;
   const publisher = config && 'publisherKey' in config ? config : undefined;
   const worker = publisher ? supportWorker : undefined;
@@ -85,15 +85,10 @@ export function supportFeedback(
   const plain = (method: string, path: string, operationId: string, handle: RouteDefinition['handle']): RouteDefinition =>
     ({ method, path, operationId, handle });
 
-  async function grant(context: KernelContext, purpose: SupportGrant['purpose'], reporter: string, origin: string, ttl: number) {
-    const code = randomBytes(32).toString('base64url');
-    const expiresAt = new Date(now().getTime() + ttl).toISOString();
-    await context.store.saveSupportGrant({ digest: digest(code), purpose, projectId: config!.id, reporter, origin, expiresAt }, timestamp());
-    return { code, expiresAt };
-  }
-
-  const handoff = async (context: KernelContext, code: string, origin: string) =>
-    context.store.readSupportGrant({ digest: digest(code), projectId: config!.id, purpose: 'handoff' }, timestamp(), origin);
+  const grant = (context: KernelContext, purpose: SupportGrant['purpose'], reporter: string, origin: string, ttl: number, nonce?: string) =>
+    issueReporterGrant(context, config!.id, purpose, reporter, origin, now(), ttl, nonce);
+  const handoff = async (context: KernelContext, code: string, origin: string, nonce?: string) =>
+    context.store.readSupportGrant({ digest: supportProofDigest(code, origin, nonce), projectId: config!.id, purpose: 'handoff' }, timestamp(), origin);
 
   function matchesPublisher(request: Request) {
     if (!intake) return false;
@@ -102,12 +97,12 @@ export function supportFeedback(
       timingSafeEqual(Buffer.from(digest(key), 'hex'), Buffer.from(intake.publisherDigest, 'hex')));
   }
 
-  async function toHub(path: string, method: string, data?: unknown, code?: string): Promise<Response | undefined> {
+  async function toHub(path: string, method: string, data?: unknown, code?: string, key?: string): Promise<Response | undefined> {
     if (!publisher) return;
     try {
       return await fetchImpl(new URL(path, publisher.hubApiOrigin), { method, redirect: 'error',
         headers: { authorization: 'Bearer ' + publisher.publisherKey, 'content-type': 'application/json',
-          ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }) },
+          ...(code === undefined ? {} : { 'x-platfolio-support-handoff': code }), ...(key ? { 'Idempotency-Key': key } : {}) },
         ...(data === undefined ? {} : { body: JSON.stringify(data) }), signal: AbortSignal.timeout(8000) });
     } catch {
       return;
@@ -118,20 +113,13 @@ export function supportFeedback(
     const current = reportView(record, agent);
     if (!record.published) return current;
     const last = (await context.store.listProposalDelivery(record.projectId, record.proposalRef)).findLast(event =>
-      event.action === 'start' || event.action === 'publish');
+      ['start', 'stage', 'request-changes', 'publish'].includes(event.action));
     const milestone = last && publicMilestone(last);
     return { ...current, ...(milestone ? { milestone } : {}) };
   }
 
-  async function registerContact(context: KernelContext, personId: string, issuer: string) {
-    const project = config!.id;
-    const reporter = digest(JSON.stringify([project, role, personId]));
-    const identity = (await context.store.listIdentities(personId)).find(proof => proof.issuer === (intake ? issuer : hubIssuer));
-    const hubAlias = identity && hubContactAlias(project, identity);
-    await context.store.putSupportContact(project, reporter, { personId, ...(hubAlias ? { hubAlias } : {}) });
-    if (intake && hubAlias) await context.store.putSupportContact(project, hubAlias, { personId });
-    return reporter;
-  }
+  const registerContact = (context: KernelContext, personId: string, issuer: string) =>
+    registerSupportReporter(context, config!, personId, intake ? issuer : hubIssuer);
 
   async function teamView(context: KernelContext, records: SupportReportRecord[]) {
     const agent = worker ? { cases: await context.store.listSupportCases(config!.id), work: await context.store.listSupportWork(config!.id) } : undefined;
@@ -167,7 +155,7 @@ export function supportFeedback(
   }
 
   const delivery = supportDelivery({ config, scoped: owner, now, maintainer: isMaintainer,
-    publisher: matchesPublisher, session, report, toHub, ...(directory ? { directory } : {}) });
+    publisher: matchesPublisher, session, report, toHub: (path, method, body, key) => toHub(path, method, body, undefined, key), ...(directory ? { directory } : {}) });
   return { id: 'project-feedback', requires: ['store', 'identity', 'email'],
     onBoot: delivery.onBoot, routes: [
     ...proposalVoting({ config, scoped: owner, now, ...(development ? { development } : {}), async admit(context, request) {
@@ -176,17 +164,17 @@ export function supportFeedback(
       return auth;
     }, maintainer: isMaintainer, publisher: matchesPublisher, toHub }),
     ...delivery.routes,
-    plain('GET', projectPath, 'getSupportProject', async () =>
-      visible ? privateResponse('getSupportProject', visible) : missing()),
+    plain('GET', projectPath, 'getSupportProject', async (_request, _params, context) =>
+      visible ? privateResponse('getSupportProject', { ...visible, allowedOrigins: (await supportHostOrigins(context, config!)).origins }) : missing()),
     plain('POST', handoffPath, 'issueSupportHandoff', async (request, _params, context) => {
       if (!config) return missing();
       const input = body('issueSupportHandoff', request);
       if (!input) return badRequest('Choose an approved feedback origin.');
-      if (!config.allowedOrigins.includes(input.origin) || (publisher && input.origin !== config.intakeOrigin)) return missing();
+      if (!(await supportHostOrigins(context, config)).origins.includes(input.origin) || (publisher && input.origin !== config.intakeOrigin)) return missing();
       const auth = await admit(context, request);
       if (!auth.ok) return auth.response;
       const reporter = await registerContact(context, auth.personId, auth.issuer);
-      const { code } = await grant(context, 'handoff', reporter, input.origin, 120_000);
+      const { code } = await grant(context, 'handoff', reporter, input.origin, 120_000, input.frameNonce);
       return privateResponse('issueSupportHandoff', { code });
     }),
     plain('POST', handoffPath + '/redeem', 'redeemSupportHandoff', async (request, _params, context) => {
@@ -197,7 +185,7 @@ export function supportFeedback(
       const input = body('redeemSupportHandoff', request);
       if (!input) return badRequest('Provide a valid feedback handoff.');
       if (input.projectId !== config!.id || !config!.allowedOrigins.includes(input.origin)) return missing();
-      const redeemed = await handoff(context, code, input.origin);
+      const redeemed = await handoff(context, code, input.origin, input.frameNonce);
       return redeemed ? privateResponse('redeemSupportHandoff', { reporter: redeemed.reporter }) : missing();
     }),
     plain('POST', '/api/v1/support/session', 'exchangeSupportHandoff', async (request, _params, context) => {
@@ -206,12 +194,12 @@ export function supportFeedback(
       if (!code || !codePattern.test(code)) return unauthorized('feedback-handoff');
       const input = body('exchangeSupportHandoff', request);
       if (!input) return badRequest('Provide a valid feedback handoff.');
-      if (!config!.allowedOrigins.includes(input.origin)) return missing();
+      if (!(await supportHostOrigins(context, config!)).origins.includes(input.origin)) return missing();
       let reporter: string | undefined;
-      if (input.issuer === 'private') reporter = (await handoff(context, code, input.origin))?.reporter;
+      if (input.issuer === 'private') reporter = (await handoff(context, code, input.origin, input.frameNonce))?.reporter;
       else {
         const response = await toHub(handoffPath + '/redeem', 'POST',
-          { origin: input.origin, projectId: config!.id }, code);
+          { origin: input.origin, projectId: config!.id, ...(input.frameNonce ? { frameNonce: input.frameNonce } : {}) }, code);
         if (!response || response.status >= 500) return unavailable();
         if (response.ok) {
           const result: unknown = await response.json().catch(() => undefined);
@@ -376,6 +364,42 @@ export function supportFeedback(
         history: [...prior.history, { id: randomUUID(), by: 'maintainer', at: published.publishedAt, status: 'proposed' }] };
       return await context.store.saveSupportReport(next, prior.revision) ? privateResponse('publishSupportProposal', reportView(next)) : conflict();
     }, true),
+    owner('PUT', '/api/v1/teams/{teamId}/support/proposals/{proposalId}/editions', 'publishSupportProposalEdition', 'support.manage',
+      async ({ context, teamId }, request, params) => {
+        if (!await isMaintainer(context, teamId)) return missing();
+        const operation = 'publishSupportProposalEdition';
+        const proposalId = params.proposalId;
+        const draft = body(operation, request);
+        if (!proposalId || !reportPattern.test(proposalId) || !draft || !reviewedProposalSections(draft.document)) {
+          return badRequest('Review the proposal document and include Problem, Proposed outcome, and Acceptance criteria.');
+        }
+        const response = await toHub(proposalsPath + '/' + proposalId.toLowerCase() + '/editions', 'PUT', draft);
+        if (response?.status === 409) return conflict();
+        if (response?.status === 404) return missing();
+        const receipt = response?.ok ? await response.json().catch(() => undefined) : undefined;
+        if (!validateResponse(spec(), operation, 200, receipt).ok) return unavailable();
+        const confirmed = receipt as SuccessOf<typeof operation>;
+        if (confirmed.id !== draft.id.toLowerCase() || confirmed.revision !== draft.expectedRevision + 1 ||
+            confirmed.changeNote !== draft.changeNote.trim()) return unavailable();
+        return privateResponse(operation, confirmed);
+      }, true),
+    plain('PUT', proposalsPath + '/{proposalId}/editions', 'receiveSupportProposalEdition', async (request, params, context) => {
+      if (!intake) return missing();
+      if (!matchesPublisher(request)) return unauthorized('publisher-credential');
+      const operation = 'receiveSupportProposalEdition';
+      const draft = body(operation, request);
+      const proposalId = params.proposalId;
+      if (!proposalId || !reportPattern.test(proposalId) || !draft?.title.trim() || !draft.summary.trim() ||
+          !draft.changeNote.trim() || !reviewedProposalSections(draft.document)) return badRequest('Supply the exact reviewed public edition.');
+      const edition = await context.store.publishPublicProposalEdition(config!.id, proposalId.toLowerCase(), {
+        ...draft, id: draft.id.toLowerCase(), title: draft.title.trim(), summary: draft.summary.trim(),
+        document: draft.document.trim(), changeNote: draft.changeNote.trim(),
+      }, timestamp());
+      if (edition === 'missing') return missing();
+      if (edition === 'conflict') return conflict();
+      const { id, revision, publishedAt, changeNote } = edition;
+      return privateResponse(operation, { id, revision, publishedAt, changeNote });
+    }),
     plain('GET', proposalsPath, 'listSupportProposals', async (_request, _params, context) =>
       intake ? privateResponse('listSupportProposals', await context.store.listSupportProposals(config!.id)) : missing()),
     plain('PUT', proposalsPath + '/{proposalId}', 'receiveSupportProposal', async (request, params, context) => {

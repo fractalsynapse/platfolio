@@ -81,7 +81,7 @@ const needsSelection = requirements?.some(({ dependency }) => !automatic(depende
             </select>
           </label>
           {choices.length === 0 && modes.length === 1 && modes[0] === 'shared' && !signIn &&
-            <p>Deploy a compatible shared service from <a href={marketplaceHref}>Platforms</a> and enable it for this workspace.</p>}
+            <p>Deploy a compatible service from <a href={marketplaceHref + '&kind=shared_service'}>Shared services</a> and enable it for this workspace.</p>}
           {signIn && <p>Platfolio registers the app with the selected identity service. People use their existing team accounts.</p>}
           {pending.map(({ service, binding }) => binding && (binding.state === 'requested' && service.workspaceProvider?.teamId === teamId
             ? <p>Approve access to {service.name} in the deployment review.</p>

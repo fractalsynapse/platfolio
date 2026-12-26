@@ -59,7 +59,17 @@ const starter = receipt?.pin.kind === 'source';
 const github = !appId && (githubSource || starter)
   ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
   : undefined;
-const repos = github?.data?.items.find((connection) => connection.status === 'verified')?.allowedResources ?? [];
+const githubConnection = github?.data?.items.find((connection) => connection.status === 'verified');
+const repos = githubConnection?.allowedResources ?? [];
+const starterOrganization = starter && githubConnection?.githubOrganization?.repositoryCreation
+  ? githubConnection.githubOrganization : undefined;
+const createStarterRepository = Boolean(starterOrganization && Astro.url.searchParams.get('destination') !== 'existing');
+const starterDestination = (value: 'new' | 'existing') => {
+  const url = new URL(Astro.url);
+  if (value === 'existing') url.searchParams.set('destination', value);
+  else url.searchParams.delete('destination');
+  return url.pathname + url.search;
+};
 const sourceConnection = teamPath + '/connections/github?' + new URLSearchParams(
   starter && receiptId ? { import: 'starter', receipt: receiptId } : { import: 'compose' }).toString();
 let error: string | undefined;
@@ -69,6 +79,8 @@ let inspection: components['schemas']['AppDeploymentDefinition'] | undefined;
 let slug = '';
 let displayName = '';
 let repository = githubSource ? repos[0] ?? '' : '';
+let repositoryName = '';
+let repositoryVisibility = 'private';
 let tag = '';
 let composePath = 'compose.yaml';
 let overrideText = '';
@@ -97,7 +109,15 @@ if (Astro.request.method === 'POST' && !appId && !chooseSource) {
     selected = { kind: 'acquisition', receiptId: receipt.id, releaseId: receipt.releaseId };
   } else if (receipt && starter) {
     repository = String(form?.get('repository') ?? '');
-    if (repos.includes(repository)) selected = { kind: 'starter', connectionId: 'github', repository, releaseId: receipt.releaseId };
+    if (createStarterRepository && starterOrganization) {
+      repositoryName = String(form?.get('repositoryName') ?? '').trim() || slug;
+      repositoryVisibility = String(form?.get('repositoryVisibility') ?? 'private');
+      if (/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(repositoryName) && !repositoryName.toLowerCase().endsWith('.git') &&
+        (repositoryVisibility === 'private' || repositoryVisibility === 'public')) {
+        selected = { kind: 'starter', connectionId: 'github', releaseId: receipt.releaseId,
+          repository: starterOrganization.login + '/' + repositoryName, createRepository: { visibility: repositoryVisibility } };
+      } else error = 'Enter a valid GitHub repository name and visibility.';
+    } else if (repos.includes(repository)) selected = { kind: 'starter', connectionId: 'github', repository, releaseId: receipt.releaseId };
     else error = 'Choose an approved destination repository.';
   } else if (githubSource) {
     repository = String(form?.get('repository') ?? '');
@@ -284,7 +304,7 @@ const choices = [
           <a href={sourceHref('file')} aria-current={!githubSource ? 'page' : undefined}>Upload a file</a>
         </nav>
       </>}
-      {(githubSource || starter) && !repos.length ? <div>
+      {(githubSource || starter) && !repos.length && !createStarterRepository ? <div>
         <p>{starter ? 'Connect GitHub and grant access to the repository where you want to start your project.'
           : 'Connect GitHub and grant access to the repository that contains your Compose file.'}</p>
         <a class="button primary" href={sourceConnection}>Connect GitHub</a>
@@ -295,14 +315,30 @@ const choices = [
         {editing ? <p><strong>{editing.displayName}</strong></p> : <>
         <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
         </>}
-        {!editing && (!githubSource || !composeImport) && <>
+        {!editing && (!githubSource || !composeImport) && !createStarterRepository && <>
         <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}"
           aria-describedby="app-path-help" /></label>
         <p id="app-path-help" class="muted">Optional. This is the final part of the app’s address in Platfolio. Leave it blank to use a URL-friendly version of the app name.</p>
         </>}
-        {starter ? <>
+        {createStarterRepository && starterOrganization ? <>
+          <p>GitHub organization <strong>{starterOrganization.login}</strong></p>
+          <label>Repository name <input name="repositoryName" value={repositoryName} maxlength="100"
+            pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,99}" aria-describedby="starter-repository-name-help" /></label>
+          <p id="starter-repository-name-help" class="muted">Leave blank to use the app name as a GitHub repository name.</p>
+          <label>Visibility <select name="repositoryVisibility">
+            <option value="private" selected={repositoryVisibility === 'private'}>Private</option>
+            <option value="public" selected={repositoryVisibility === 'public'}>Public</option>
+          </select></label>
+          <details>
+            <summary>App URL options</summary>
+            <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" />
+              <small>Optional. Defaults to a URL-friendly version of the app name.</small></label>
+          </details>
+          {repos.length > 0 && <a href={starterDestination('existing')}>Use an existing repository</a>}
+        </> : starter ? <>
           <RepositorySelect repositories={repos} selected={repository} label="Destination repository" />
           <p>Use a repository with an empty default branch. Platfolio will show the files and workflows before making any changes.</p>
+          {starterOrganization && <a href={starterDestination('new')}>Create a repository instead</a>}
         </> : receipt ? null : githubSource ? <>
           <RepositorySelect repositories={repos} selected={repository} />
           <GithubTagSelect endpoint={tagsEndpoint} {repository} page={tags?.data} selected={tag} unavailable={Boolean(repository && !tags?.data)} />
@@ -323,7 +359,8 @@ const choices = [
           <label>Hosting defaults <input name="hostingDefaults" type="file" accept=".yaml,.yml" />
             <small>Optional. Attach the matching .platfolio/hosting.yaml file.</small></label></>}
         <div class="workspace-actions">
-          <button type="submit" class="button primary">{starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
+          <button type="submit" class="button primary">{createStarterRepository ? 'Review repository creation'
+            : starter ? 'Review starter import' : receipt ? 'Verify release images' : 'Inspect Compose'}</button>
           {composeImport && <a href={editingHref || base + '/new'}>{editingHref ? 'Back to Configuration' : 'Back to Add app'}</a>}
         </div>
         </form>

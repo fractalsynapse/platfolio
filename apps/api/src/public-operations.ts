@@ -74,7 +74,9 @@ export function validateParameters(api: SpecDocument, parameters: SpecDocument[]
     const name = String(parameter.name);
     const raw = input[group][name];
     if (raw === undefined && !parameter.required) continue;
-    const value = typeof raw === 'string' && parameter.schema.type === 'integer' && /^\d+$/.test(raw) ? Number(raw) : raw;
+    let value = raw;
+    if (typeof raw === 'string' && parameter.schema.type === 'integer' && /^\d+$/.test(raw)) value = Number(raw);
+    if (parameter.schema.type === 'boolean' && (raw === 'true' || raw === 'false')) value = raw === 'true';
     if (!validateAgainst(api, parameter.schema, value).ok) return { valid: false as const, name };
     typed[group][name] = value;
   }
