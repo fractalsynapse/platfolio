@@ -36,8 +36,16 @@ export function sourcePromotionProvider() {
     },
     reply(command: CustomerHostingCommand) {
       if (command.action === 'hosting-apply' && command.body.target.build) {
-        const { plan, target } = command.body;
-        assert.equal(plan.environments[0]?.name, target.build!.environment);
+        const { plan } = command.body;
+        const buildEnvironment = command.body.target.build.environment;
+        const environment = plan.environments[0]?.name;
+        if (environment === 'production' && buildEnvironment === 'staging') {
+          assert.equal(plan.environments[0]?.services.find(({ name }) => name === 'web')?.digest,
+            snapshot?.services.find(({ environment, name }) =>
+              environment === 'staging' && name === physicalServiceName('web', 'staging'))?.deployedDigest);
+        } else {
+          assert.equal(environment, buildEnvironment);
+        }
         const started = update(plan);
         return Response.json({ instanceId: started.instanceId, services: started.services, domains: started.domains,
           planHash: plan.planHash, verified: true, failures: [], noop: false });
@@ -168,10 +176,12 @@ export async function verifySourcePromotion({ client, mcp, stage, headers, commi
     return verified.observed!;
   }
 
-  assert.equal(stage.proposed?.sourceCommit, commit);
-  const old = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
-  const previous = await proveBuildReview(client, mcp, headers, production, old);
-  await apply(previous);
+  assert.ok(stage.proposed);
+  assert.equal(stage.proposed.sourceCommit, commit);
+  const unplacedBuild = await verifiedRun(build.data!.id, 3, 'sha256:' + 'e4'.repeat(32), commit);
+  assert.notEqual(unplacedBuild.digest, stage.proposed.digest);
+  const previous = await proveBuildReview(client, mcp, headers, production, stage.proposed);
+  assert.deepEqual((await apply(previous)).observed, stage.proposed);
   const stageScope = { ...app, environment: 'staging' };
   const next = await requestBuild(newerSourceTag, header(), stageScope);
   assert.equal(next.response.status, 202, JSON.stringify(next.error));
