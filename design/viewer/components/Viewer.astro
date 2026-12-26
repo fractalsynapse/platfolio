@@ -7,7 +7,7 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
 }));
 ---
 <!doctype html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme={Astro.cookies.get('platfolio.mockup-viewer.theme')?.value === 'dark' ? 'dark' : 'light'}>
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -23,7 +23,6 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
       <strong>Platfolio mockup viewer</strong>
       <span id="reference-details" hidden></span>
       <span id="reference-state" hidden></span>
-      <a id="trace" hidden target="_blank" rel="noopener">Trace ↗</a>
       <div class="review-actions">
         <nav class="review-steps" id="review-steps" aria-label="Workflow navigation">
           <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>

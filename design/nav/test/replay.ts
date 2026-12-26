@@ -36,11 +36,30 @@ try {
     const controls = page.locator('#review-controls');
     await expect(controls).toBeVisible();
     await expect(controls.locator('#open, #reset, [href="/reference"]')).toHaveCount(0);
+    await expect(page.locator('#review a[href$="/trace"], #trace')).toHaveCount(0);
+    await expect(page.locator('#reference-state')).not.toContainText('Fixture');
+    await page.locator('#theme').selectOption('dark');
+    await page.locator('#viewport').selectOption('tablet');
+    const cookies = await context.cookies(origin+'/viewer');
+    for (const [name,value] of [['theme','dark'],['viewport','tablet']]) {
+      const cookie = cookies.find(c=>c.name==='platfolio.mockup-viewer.'+name);
+      expect(cookie?.value).toBe(value);
+      expect(cookie?.path).toBe('/viewer');
+      expect(cookie!.expires).toBeGreaterThan(Date.now()/1000);
+    }
+    await page.evaluate(()=>localStorage.clear());
     await page.getByRole('link',{name:'Public home'}).click();
     await expect(controls).toBeHidden();
     await page.reload();
     await expect(product.locator('h1')).toContainText('Bring your apps');
     await expect(controls).toBeHidden();
+    await expect(page.locator('#theme')).toHaveValue('dark');
+    await expect(page.locator('#viewport')).toHaveValue('tablet');
+    await expect(product.locator('html')).toHaveAttribute('data-theme','dark');
+    await page.getByRole('button',{name:'Expand'}).click();
+    await page.locator('#theme').selectOption('light');
+    await page.locator('#viewport').selectOption('auto');
+    runs.push({clicked:'viewer cookie preferences survive reload without local storage'});
     await expect(page.locator('#journey option')).toHaveCount(Object.keys(catalog.workflows).length+1);
     await product.getByRole('link',{name:'Explore platforms'}).first().click();
     await expect(product.locator('h1')).toContainText('Find your next platform');
@@ -327,7 +346,7 @@ try {
           if (screen.scenario?.startsWith('search')) await expect(product.locator('dialog.workspace-search')).toBeVisible();
           if (screen.scenario?.startsWith('feedback')) await expect(product.locator('[data-feedback-dock]')).toBeVisible();
           if (screen.url !== '/404') await expect(product.locator('h1').first()).not.toHaveText('Page unavailable');
-          await expect(product.getByText('Fixture unavailable.',{exact:false})).toHaveCount(0);
+          await expect(product.locator('[data-preview-error]')).toHaveCount(0);
           if (shots && (!process.argv.some(v=>v.startsWith('--screen=')) || process.argv.includes('--screen='+id))) {
             await mkdir(output,{recursive:true});
             const preview = (await page.locator('#product').getAttribute('src'))!;

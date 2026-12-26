@@ -6,7 +6,6 @@ const {catalog, labels, order}: {catalog:Catalog; labels:Record<string,{title:st
 const { workflows, screens, aliases, landings } = catalog;
 const frame = el<HTMLIFrameElement>('product');
 const area = el('preview-area');
-const trace = el<HTMLAnchorElement>('trace');
 const toggle = el('review-toggle');
 const controls = el('review-controls');
 const notice = el('notice');
@@ -35,8 +34,16 @@ if (params.has('capture')) document.documentElement.dataset.capture = '';
 for (const key of order) workflow.add(new Option(key + ' ' + workflows[key]!.title,key));
 if (extra.length) workflow.add(new Option('Additional references', 'other'));
 for (const control of [theme,viewport]) {
-  const saved = localStorage.getItem(preference(control));
+  const key = preference(control);
+  const cookie = document.cookie.split(/;\s*/).find(pair => pair.startsWith(key + '='));
+  // Import the previous viewer setting once. The product theme still uses its own storage.
+  const saved = cookie?.slice(key.length + 1) ?? localStorage.getItem(key);
   if (saved && [...control.options].some(o => o.value === saved)) control.value = saved;
+  if (!cookie) remember(control);
+}
+function remember(control: HTMLSelectElement) {
+  document.cookie = preference(control) + '=' + control.value + '; Path=/viewer; Max-Age=31536000; SameSite=Lax'
+    + (location.protocol === 'https:' ? '; Secure' : '');
 }
 function choices() {
   const terms = filter.value.trim().toLowerCase().split(/\s+/);
@@ -86,7 +93,7 @@ function details(id:string,key:string) {
   document.title = item.title + ' · Platfolio mockup viewer';
   el('reference-details').hidden = el('reference-state').hidden = false;
   el('reference-details').textContent = route;
-  el('reference-state').textContent = item.title + ' · ' + (item.scenario ? 'Fixture · ' + item.scenario : 'Historical reference')
+  el('reference-state').textContent = item.title + (item.scenario ? '' : ' · Historical reference')
     + (item.review === 'draft' ? ' · Draft' : '');
 }
 function hash(id:string,key:string) {
@@ -170,7 +177,6 @@ function navigate(initial = false) {
   appearance();
   const item = screens[id]!;
   base = '';
-  trace.hidden = !item.scenario;
   if (!item.scenario) return;
   const storage = 'design.run.' + id;
   const run = sessionStorage.getItem(storage) ?? crypto.randomUUID();
@@ -178,7 +184,6 @@ function navigate(initial = false) {
   base = '/preview/' + run + '/' + id;
   currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
   if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
-  trace.href = base+'/trace';
   pendingSelection = currentUrl;
   frame.src = currentUrl;
 }
@@ -224,7 +229,7 @@ frame.addEventListener('load', () => {
     details(found,journey);
   } else if (!found) {
     el('reference-details').textContent = product;
-    el('reference-state').textContent = win.document.title + ' · Fixture';
+    el('reference-state').textContent = win.document.title;
   }
   if (url !== currentUrl) {
     currentUrl = url;
@@ -238,15 +243,22 @@ picker.onchange = () => go(picker.value,workflow.value);
 prev.onclick = () => go(ids(journey)[ids(journey).indexOf(active)-1]!,journey);
 next.onclick = () => go(ids(journey)[ids(journey).indexOf(active)+1]!,journey);
 toggle.onclick = () => expanded(controls.hidden);
-for (const control of [theme,viewport]) control.onchange = () => {
-  localStorage.setItem(preference(control),control.value);
+function changePreference(control: HTMLSelectElement) {
+  remember(control);
+  // Once a reviewer changes an explicit capture variant, reload their new selection.
+  if (/\/(desktop|tablet|compact|mobile)-(light|dark)$/.test(location.hash) || location.hash.startsWith('#capture/')) {
+    remember(theme);
+    remember(viewport);
+    history.replaceState(history.state,'',hash(active,journey));
+    selectedHash = location.hash;
+  }
   appearance();
-};
+}
+for (const control of [theme,viewport]) control.onchange = () => changePreference(control);
 window.addEventListener('storage', event=>{
   if (event.key!=='platfolio.theme' || !['dark','light'].includes(event.newValue ?? '')) return;
   theme.value=event.newValue!;
-  localStorage.setItem(preference(theme),theme.value);
-  appearance();
+  changePreference(theme);
 });
 window.addEventListener('hashchange',()=>navigate());
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });

@@ -86,7 +86,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return start + origin + base + dest.pathname + dest.search + '"';
     });
     const issues = w.traces.slice(start).filter(t=>t.issue);
-    const notice = issues.length ? '<aside role="alert">Fixture unavailable. <a href="' + base + '/trace">Inspect operations</a></aside>' : '';
+    const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);
     headers.delete('content-length');
     headers.delete('set-cookie');

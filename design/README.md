@@ -16,7 +16,7 @@ Only the [initial gateway](http://127.0.0.1:4328/viewer) opens with the controls
 Use **Expand** to choose a screen, change theme or set the preview width. Browser width is fluid.
 Desktop, Tablet and Mobile use 1440, 768 and 360 CSS pixels. Narrower windows scale the preview
 to fit while keeping its layout and form edits. Historical screens without tablet artwork
-identify which original capture is displayed. The mobile preset retains the `compact` bookmark key.
+identify which original capture is displayed. The viewer remembers theme and viewport in host-only cookies scoped to `/viewer` for one year. The mobile preset retains the `compact` bookmark key.
 Each directly selected fixture gets an independent world. Navigation within that world preserves linked edits.
 Reopening its starting screen restores that world in the same browser tab. Open the viewer in a fresh independent tab for a clean session.
 Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
@@ -54,7 +54,7 @@ The Starlight article layout is a draft. Production still serves the existing ar
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
 Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
-Use **Trace** to inspect the HTTP and MCP logs for the current session. For a simulated tool call,
+The local session keeps HTTP and MCP audit records separately at its `trace` path. For a simulated tool call,
 POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
 The local adapter supports `platfolio_list_teams`, `platfolio_get_team`, `platfolio_list_spokes`,
 `platfolio_list_deployments`, `platfolio_list_activity`, `platfolio_get_plan` and `platfolio_get_operation`. Approval stays in the web form.

@@ -92,7 +92,7 @@ try {
     const pages = await Promise.all([live.goto(web+screen.url),preview.goto(design+'/preview/'+crypto.randomUUID()+'/'+id+screen.url)]);
     assert.deepEqual(pages.map(page=>page?.status()),[200,200],id);
     await expect(live.locator('main h1')).toBeVisible();
-    await expect(preview.locator('body')).not.toContainText('Fixture unavailable.');
+    await expect(preview.locator('[data-preview-error]')).toHaveCount(0);
     for (const width of [1440,768,360]) {
       await Promise.all([live,preview].map(page=>page.setViewportSize({width,height:950})));
       const [actual,expected] = await Promise.all([presentation(preview),presentation(live)]);
