@@ -266,12 +266,14 @@ rehearsal rule paused. The Staging Integration run records the exact commit and 
 [Hosted acceptance checklist](checklist.md#hosted-feedback-and-commerce-evidence) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/51862934646)
 
 The hosted report reached Implementing after public approval, ranking and technical review.
-P9.3 still needs the matching Platfolio-managed staging deployment, public release and delivery
-notifications. Hosted development billing passed failed-invoice recovery and partial and full
-refunds. The Connect seller reached Ready in sandbox mode and was disconnected after the check.
-P10.4 still needs an eligible published maintenance release for hosted coverage and a published
-listing owned by the Connect seller for hosted checkout and settlement. P11 still needs the
-integrated coverage and recovery record for the release candidate.
+Platfolio deployed Starter Web on Fleet and published the matching `0.1.1-staging.4` maintenance
+release. P9.3 still needs candidate evidence in the Railway rehearsal spoke that owns the
+original private report, followed by the Delivered projection and notification checks. Hosted
+development billing passed failed-invoice recovery and partial and full refunds. The Connect
+seller reached Ready in sandbox mode and was disconnected after the check. P10.4 still needs
+completed one-time and monthly purchases against the published maintenance release and a
+published listing owned by an approved Connect seller for checkout and settlement. P11 still
+needs the integrated coverage and recovery record for the release candidate.
 [Staging checks](checklist.md#hosted-feedback-and-commerce-evidence) · [Promotion checklist](checklist.md#feedback-and-commerce-production-promotion)
 
 For a release with payments off, select the exact candidate and reconcile its scope against the
