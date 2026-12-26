@@ -67,7 +67,10 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   const store = { serviceRequests, serviceDrafts, async latestAppDeployment() { return deployment; },
     async hasAppRemovalFence() { return false; } };
   const grant = () => approvedDependencyRequest(store, consumer, outgoing.id, 'storage@1');
-  assert.deepEqual((await grant())?.local, {
+  const installed = await grant();
+  assert.ok(installed);
+  const retain = () => approvedDependencyRequest(store, consumer, outgoing.id, 'storage@1', installed);
+  assert.deepEqual(installed.local, {
     publicationId: 'publication', deploymentId: 'deployment', origin: 'https://fixture.up.railway.app',
   });
   assert.equal(await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'), undefined);
@@ -80,11 +83,16 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   service = { ...original, publication: { planId: 'replacement', publishedAt: startedAt } };
   assert.equal(await grant(), undefined);
   service = original;
-  deployment = { ...deployment, revision: 2 };
+  const beforeUpdate = deployment;
+  deployment = { ...deployment, id: 'replacement-deployment', revision: 2 };
   assert.equal(await grant(), undefined);
-  deployment = { ...deployment, revision: 1 };
+  assert.deepEqual(await retain(), installed);
+  deployment = { ...deployment, providerHostname: 'changed.up.railway.app' };
+  assert.equal(await retain(), undefined);
+  deployment = beforeUpdate;
   incoming = { ...incoming, placement: 'revoked' };
   assert.equal(await grant(), undefined);
+  assert.equal(await retain(), undefined);
 
   delete outgoing.decision;
   incoming = { ...outgoing, direction: 'incoming', scope: provider, id: incoming.id };

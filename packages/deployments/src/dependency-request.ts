@@ -37,7 +37,7 @@ export async function localDependencyService(store: LocalServices, scope: Servic
 }
 
 export async function approvedDependencyRequest(store: Partial<DependencyRequests>, scope: ServiceEnvironment,
-  requestId: string, capability: string): Promise<ApprovedDependency | undefined> {
+  requestId: string, capability: string, retained?: ApprovedDependency): Promise<ApprovedDependency | undefined> {
   const requests = store.serviceRequests;
   const record = await requests?.get({ installationId: scope.installationId, id: requestId });
   if (!record || record.id !== requestId || record.direction !== 'outgoing' ||
@@ -60,12 +60,20 @@ export async function approvedDependencyRequest(store: Partial<DependencyRequest
       providerRequest.serviceId !== serviceId || providerRequest.contractVersion !== contractVersion ||
       providerRequest.decision?.choice !== 'approve' || providerRequest.decision.messageId !== approvalId ||
       providerRequest.placement === 'revoking' || providerRequest.placement === 'revoked' ||
-      providerRequest.decision.providerPublicationId !== provider.publicationId ||
-      providerRequest.decision.providerDeployment?.id !== provider.deployment.id ||
-      providerRequest.decision.providerDeployment.revision !== provider.deployment.revision) return;
+      providerRequest.deliveryFailedAt || providerRequest.consumerWork?.revoke ||
+      providerRequest.decision.providerPublicationId !== provider.publicationId) return;
 
   if (!serviceMatchesDependency(provider.service.input.capability, contractVersion, capability)) return;
-  return withLocalProvider(approval, provider, capability);
+  const current = withLocalProvider(approval, provider, capability);
+  const reviewed = providerRequest.decision.providerDeployment;
+  if (retained?.local && current.local && reviewed?.id === retained.local.deploymentId) {
+    // Reuse installed credentials when the approved publication and endpoint are
+    // still running. A fresh provisioning request still requires the current deployment.
+    const observed = { ...current, local: { ...current.local, deploymentId: reviewed.id } };
+    return isDeepStrictEqual(observed, retained) ? retained : undefined;
+  }
+  if (reviewed?.id !== provider.deployment.id || reviewed.revision !== provider.deployment.revision) return;
+  return current;
 }
 
 function withLocalProvider(approval: SharedDependencyApproval, provider: NonNullable<Awaited<ReturnType<typeof localDependencyService>>>,
