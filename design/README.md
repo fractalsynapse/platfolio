@@ -55,6 +55,9 @@ The shared Apps list shows environment counts where the historical version showe
 health badges. The shared deployment list includes older revisions and uses abbreviated release
 digests. A failed Studio Web upload and its retry are separate selectable scenarios. A successful
 retry leaves the running image unchanged until the deployment is applied.
+In owner setup, use the prefilled example relay password. Start at **Prepare secret storage** to
+download the matching example owner key before the recovery file. Both files are local stand-ins.
+The offline client rejects other files and skips real mail delivery and vault operations.
 The Starlight article layout is a draft. Production still serves the existing article layout.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.

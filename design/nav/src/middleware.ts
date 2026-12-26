@@ -64,6 +64,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       tick(w.change,path.slice('/dashboard/operations/'.length));
     }
     const start = w.traces.length;
+    if (path==='/dashboard/setup' && w.owner) {
+      const {data} = await productClient().GET('/setup');
+      if (data) ctx.locals.privateSetup=data;
+    }
     const linking = path==='/identity/link' && w.account.linkPending;
     if (path==='/identity/link/complete' && ctx.request.method==='POST' && w.account.linkPending) {
       const result = await productClient().POST('/account/hub-link/confirmation', {

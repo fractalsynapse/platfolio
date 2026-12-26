@@ -1,3 +1,4 @@
+import { setupOperation } from './setup.ts';
 import { accountOperation } from './account.ts';
 import { ok, problem, missing, denied, empty } from './response.ts';
 import { activity } from '../entities/activity.ts';
@@ -19,10 +20,12 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
   const job = change?.operation;
   if (operation==='getOperation' && path.operationId) {
+    const setupJob = w.owner?.jobs.get(path.operationId);
+    if (setupJob) return ok(setupJob,202);
     const record = w.deployments.operations.get(path.operationId);
     if (record && w.teams.some(team=>team.id===record.scope.teamId)) return ok(record,202);
   }
-  if (path.planId || path.operationId) {
+  if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
     if (operation==='getPlan') return ok(plan);
     if (operation==='getOperation') return ok(job,202);
@@ -56,6 +59,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
   const role = body.role === 'owner' ? 'owner' : 'member';
   if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
+  const setup = setupOperation(w,operation,path,body);
+  if (setup) return setup;
   const account = accountOperation(w, operation, path, body, request, page);
   if (account) return account;
   switch (operation) {
@@ -69,7 +74,6 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
         if (person.id === w.session.subjectId) person.displayName = w.profile.displayName;
       }
       return ok(w.profile);
-    case 'getMail': return denied;
     case 'listTeams': return page(w.teams);
     case 'getPublicTeam': return ok(w.directory.find(team=>team.slug===path.teamSlug && team.profile.public)?.profile);
     case 'getPublicPerson': return ok(w.profile.public && w.profile.handle===path.handle ? w.profile : undefined);

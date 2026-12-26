@@ -16,7 +16,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     };
     document.addEventListener('click', e => {
       const link = e.target instanceof Element && e.target.closest('a');
-      if (link && !link.download && link.getAttribute('href') && !link.getAttribute('href')!.startsWith('#')) {
+      if (link && (!link.download || link.pathname==='/dashboard/setup') && link.getAttribute('href') && !link.getAttribute('href')!.startsWith('#')) {
         link.href = local(link.href);
         link.target = '_self';
       }
@@ -25,6 +25,8 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (e.target instanceof HTMLFormElement) e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
     },true);
     document.addEventListener('DOMContentLoaded', () => {
+      const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
+      if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
       if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
         history.replaceState(null,'',location.pathname);

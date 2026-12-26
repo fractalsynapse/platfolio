@@ -1,0 +1,87 @@
+import type { Scenario } from '../scenarios/index.ts';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import type { World } from '../entities/world.ts';
+import { denied, missing, ok, problem } from './response.ts';
+
+export const setupScenarios = {
+  'setup-mail': {world:'spoke'}, 'setup-vault': {world:'spoke'}, 'setup-recovery': {world:'spoke'},
+  'setup-services': {world:'spoke'}, 'setup-retry': {world:'spoke'}, 'setup-connected': {world:'spoke'},
+  'setup-ready': {world:'spoke'},
+} as const;
+
+export function ownerSetup(scenario:Scenario, installation:Model['Installation']) {
+  if (!Object.hasOwn(setupScenarios,scenario)) return;
+  const currentStep = scenario==='setup-mail' ? 'verify_mail' :
+    scenario==='setup-vault' || scenario==='setup-recovery' ? 'prepare_vault' :
+    scenario==='setup-services' || scenario==='setup-retry' ? 'connect_services' : 'ready';
+  const setup: Model['Setup'] = {required:currentStep!=='ready',currentStep,
+    mail:currentStep==='verify_mail'?'unconfigured':'ready',
+    vault:scenario==='setup-recovery'?'sealed':currentStep==='prepare_vault'||currentStep==='verify_mail'?'uninitialized':'ready',
+    registry:'ready',marketplace:scenario==='setup-connected'?'connected':scenario==='setup-retry'?'failed':'unconnected'};
+  const relay:Model['MailStatus'] = {state:setup.mail,host:'smtp.studio.example',port:465,transport:'tls',
+    username:'notifications',from:'notifications@studio.example'};
+  const jobs = new Map<string,Model['Operation']>();
+  function finish(action:string) {
+    const id = action.replaceAll('_','-')+'-'+(jobs.size+1);
+    const createdAt='2026-12-26T15:24:00Z';
+    const job:Model['Operation']={id,scope:{installationId:installation.id},state:'succeeded',action,createdAt,
+      evidence:[{source:'provider',observedAt:createdAt,freshness:'current',result:'verified'}],
+      blockers:[],link:{rel:'operation',href:installation.origin+'/dashboard/operations/'+id}};
+    jobs.set(id,job);
+    return job;
+  }
+  return {setup,relay,jobs,finish};
+}
+
+export function setupOperation(w:World, operation:string, path:Record<string,string>, body:Record<string,string>) {
+  const owner=w.owner;
+  if (!owner) return operation==='getMail' ? denied : undefined;
+  const {setup,relay,finish}=owner;
+  const recoveryId = 'studio-recovery';
+  const invalid = problem(409,'Return to setup and check the current step.');
+  switch (operation) {
+    case 'getSetup':
+      if (setup.currentStep==='connect_services' || setup.currentStep==='ready') {
+        setup.next={rel:'marketplace-connection',href:w.installation.origin+'/api/v2/teams/product-engineering/marketplace-connection'};
+      }
+      return ok(setup);
+    case 'getMail': return ok(relay);
+    case 'verifyMail':
+      if (setup.currentStep!=='verify_mail') return invalid;
+      Object.assign(relay,{host:body.host,username:body.username,from:body.from,port:body.port,transport:body.transport,state:'ready'});
+      setup.mail='ready';
+      setup.currentStep='prepare_vault';
+      return ok(finish('verify_mail'),202);
+    case 'getVault':
+      return ok({state:setup.vault,autoUnseal:true,workerPublicKey:'example-only'.repeat(45),
+        ...(setup.vault==='sealed' && {recovery:{rel:'recovery',href:w.installation.origin+'/api/v2/setup/vault/recovery/'+recoveryId}})});
+    case 'runVaultRecovery':
+      if (body.encryptedHandoff!=='example-'+body.action || setup.currentStep!=='prepare_vault') return invalid;
+      if (body.action==='initialize' && setup.vault==='uninitialized') {
+        setup.vault='sealed';
+        return ok(finish('initialize_vault'),202);
+      }
+      if (body.action!=='unlock' || setup.vault!=='sealed') return invalid;
+      setup.vault='ready';
+      setup.currentStep='connect_services';
+      return ok(finish('unlock_vault'),202);
+    case 'downloadVaultRecovery':
+      return path.operationId===recoveryId && setup.vault==='sealed' ? ok({encryptedRecovery:'example-recovery'}) : missing;
+    case 'getRegistry': return ok({mode:'included',status:'verified'});
+    case 'getMarketplaceConnection':
+      return ok({state:setup.marketplace,hubTeamId:'fractalsynapse'});
+    case 'setSetupChoice':
+      if (setup.vault!=='ready') return invalid;
+      if (!body.marketplace) {
+        setup.currentStep='ready';
+        setup.required=false;
+      }
+      return ok(setup);
+    case 'enrollMarketplace':
+      if (setup.vault!=='ready' || path.teamId!=='product-engineering' || body.hubTeamId!=='fractalsynapse') return invalid;
+      setup.marketplace='connected';
+      setup.currentStep='ready';
+      setup.required=false;
+      return ok(finish('enroll_marketplace'),202);
+  }
+}

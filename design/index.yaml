@@ -8523,7 +8523,9 @@ screens:
     page: owner-setup
     title: Verify and save SMTP
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-mail
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/compact-dark.webp
       compact-light: dashboard/setup/compact-light.webp
@@ -8533,7 +8535,9 @@ screens:
     page: owner-setup
     title: Resume marketplace enrollment from setup
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-retry
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/marketplace-blocked/compact-dark.webp
       compact-light: dashboard/setup/marketplace-blocked/compact-light.webp
@@ -8543,7 +8547,9 @@ screens:
     page: owner-setup
     title: Return to completed setup after marketplace enrollment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-connected
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/marketplace-connected/compact-dark.webp
       compact-light: dashboard/setup/marketplace-connected/compact-light.webp
@@ -8553,7 +8559,9 @@ screens:
     page: owner-setup
     title: Setup complete
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-ready
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/ready/compact-dark.webp
       compact-light: dashboard/setup/ready/compact-light.webp
@@ -8563,7 +8571,9 @@ screens:
     page: owner-setup
     title: Save the vault recovery file
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-recovery
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/recovery-file/compact-dark.webp
       compact-light: dashboard/setup/recovery-file/compact-light.webp
@@ -8573,7 +8583,9 @@ screens:
     page: owner-setup
     title: Prepare secret storage
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-vault
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/secret-storage/compact-dark.webp
       compact-light: dashboard/setup/secret-storage/compact-light.webp
@@ -8583,7 +8595,9 @@ screens:
     page: owner-setup
     title: Choose marketplace and registry services
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: setup-services
+    url: /dashboard/setup
     references:
       compact-dark: dashboard/setup/workspace-services/compact-dark.webp
       compact-light: dashboard/setup/workspace-services/compact-light.webp

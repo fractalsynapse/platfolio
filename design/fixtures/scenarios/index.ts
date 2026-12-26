@@ -1,7 +1,9 @@
+import { setupScenarios } from '../operations/setup.ts';
 // Context is stable through navigation. Only direct selection applies the initial control state.
 import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
+  ...setupScenarios,
   'email-verified': {world:'hub'}, unverified: {world:'hub'}, 'relay-unavailable': {world:'spoke'},
   'hub-linked': {world:'spoke'}, 'hub-disabled': {world:'spoke'},
   managed: {world:'spoke'},

@@ -51,6 +51,7 @@ export default defineConfig({
         server.watcher.add(['index','sitemap','openapi','mcp'].map(name=>path('../'+name+'.yaml')));
       },
       resolveId(id, importer) {
+        if (importer && resolve(dirname(importer),id) === resolve(web,'features/setup/vault-client.ts')) return path('../fixtures/runtime/vault-client.ts');
         if (importer && localOrigins.has(importer) && ['oidc','hub-sign-in'].some(name=>resolve(dirname(importer),id) === resolve(web,'server/'+name+'.ts'))) {
           return path('src/server/session.ts');
         }
