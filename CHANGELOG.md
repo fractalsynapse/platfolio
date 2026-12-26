@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Fit the Feedback icon alongside the other header utilities on narrow screens.
+
 - Honor Account Notification preferences for proposal delivery email, including turning off notices that are still queued.
 
 - Scope the connected service checkout rehearsal to its approved sandbox buyer and offer.

@@ -77,7 +77,7 @@ const teamLinks = [
   <Fragment slot="workspace-tools">
     {!setup && client && <SearchControl client:load installation={installation} teams={searchableTeams}
       {...(searchTeam ? { team: searchTeam } : {})} />}
-    {!setup && client && gateway.has('notifications') && <a class="header-inbox" href={inboxHref} aria-label="Notifications" title="Notifications"
+    {!setup && client && gateway.has('notifications') && <a class="header-utility" href={inboxHref} aria-label="Notifications" title="Notifications"
       aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">

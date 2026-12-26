@@ -1,6 +1,7 @@
 ---
 import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
 import { feedbackProject } from '../server/feedback.ts';
 import SignInControl from '../features/account/SignInControl.astro';
@@ -73,8 +74,8 @@ const active = (href: string) => current === href || (href === '/integrations' |
         </nav>}
         <div class="header-end">
           <slot name="workspace-tools" />
-          {dockSource && <button type="button" class="button secondary compact" data-feedback-toggle
-            aria-expanded="false" aria-controls="feedback-dock">Feedback</button>}
+          {dockSource && <button type="button" class="header-utility" data-feedback-toggle aria-label="Feedback" title="Feedback"
+            aria-expanded="false" aria-controls="feedback-dock"><LineIcon name="feedback" /></button>}
           <ThemeControl client:load />
           <SignInControl {account} {setup} {administration} />
         </div>
