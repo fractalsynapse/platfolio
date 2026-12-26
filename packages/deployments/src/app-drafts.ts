@@ -17,7 +17,8 @@ type AppCreate = components['schemas']['AppCreate'];
 type Definition = components['schemas']['AppDeploymentDefinition'];
 type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
-type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' |
+type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'listAppWork' |
+  'withAppDeploymentExecution' |
   'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition' | 'workspaceReviewCompleted' | 'reviseAppDraft' | 'findAppDefinition'>;
 export type ReadCompose = (scope: AppDraftScope & { appId?: string }, source: GithubComposeRead) => Promise<GithubComposeFile | undefined>;
 
@@ -120,9 +121,13 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
   }
 
   async function prepareAcquisition(scope: AppDraftScope, input: AppCreate, selected: components['schemas']['AcquiredInput'], key: string) {
-    if (!input.slug || !input.displayName || input.appId) return { status: 422, reason: 'Choose a name for the new acquired app.' } as const;
+    const current = input.appId ? await store.findAppDraft(scope.teamId, { id: input.appId }) : undefined;
+    if (input.appId && !current?.acquisition) return { status: 404 } as const;
+    const slug = current?.slug ?? input.slug;
+    const displayName = current?.displayName ?? input.displayName;
+    if (!slug || !displayName) return { status: 422, reason: 'Choose a name for the new acquired app.' } as const;
     const requestDigest = sha256(key);
-    const inputDigest = sha256(JSON.stringify([input.slug, input.displayName, selected.receiptId, selected.releaseId]));
+    const inputDigest = sha256(JSON.stringify([slug, displayName, selected.receiptId, selected.releaseId, ...(current ? [current.id] : [])]));
     const prior = await store.findAppDraftByRequest(scope.teamId, scope.personId, requestDigest);
     if (prior) return prior.inputDigest === inputDigest ? accepted(prior) : conflict();
     const record = await store.readSpokeAcquisition(scope.teamId, selected.receiptId);
@@ -131,13 +136,27 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     try { release = acquiredDeployment(record); }
     catch { return { status: 422, reason: 'The saved release recipe could not be verified.' } as const; }
     if (!release) return { status: 422, reason: 'Start a source project to use this starter template.' } as const;
-    const id = randomUUID();
-    if (!await inputs.verifyAcquisition?.(scope, { id, name: input.slug }, record.acquisition)) {
+    if (current && (release.kind !== current.kind ||
+        (await receiptDefinition(current))?.definition.listingId !== release.definition.listingId)) {
+      return { status: 422, reason: 'Choose an acquired release from this app’s existing Platforms listing.' } as const;
+    }
+    const id = current?.id ?? randomUUID();
+    if (!await inputs.verifyAcquisition?.(scope, { id, name: slug }, record.acquisition)) {
       return { status: 503, reason: 'Platfolio couldn’t verify the acquired images. Check registry access and retry.' } as const;
     }
-    const saved = await store.reserveAppDraft({ id, teamId: scope.teamId, authorId: scope.personId, operationId: randomUUID(),
-      slug: input.slug, displayName: input.displayName, kind: release.kind, requestDigest, inputDigest, createdAt: new Date().toISOString(),
-      acquisition: { receiptId: selected.receiptId, releaseId: selected.releaseId, recipeDigest: release.definition.definitionDigest } });
+    const draft = { id, teamId: scope.teamId, authorId: scope.personId, operationId: randomUUID(),
+      slug, displayName, kind: release.kind, requestDigest, inputDigest, createdAt: new Date().toISOString(),
+      acquisition: { receiptId: selected.receiptId, releaseId: selected.releaseId, recipeDigest: release.definition.definitionDigest } };
+    if (current) {
+      const revised = await store.withAppDeploymentExecution(id, async () => {
+        const work = await store.listAppWork({ ...scope, appId: id, limit: 1 });
+        if (work.length) return { status: 409, reason: 'Use a reviewed release update for an app with deployment history.' } as const;
+        const saved = await store.reviseAppDraft(draft, current.operationId);
+        return saved ? accepted(saved) : conflict();
+      });
+      return revised ?? conflict();
+    }
+    const saved = await store.reserveAppDraft(draft);
     return saved ? accepted(saved) : conflict();
   }
 

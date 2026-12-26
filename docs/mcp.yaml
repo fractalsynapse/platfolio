@@ -3263,7 +3263,8 @@ tools:
   platfolio_prepare_app_draft:
     description: Prepare a Compose import with optional hosting defaults from the selected Git tag or a separate
       file-only attachment, a source starter, or an exact acquired release. A source starter can request a new
-      repository in the team's verified GitHub organization.
+      repository in the team's verified GitHub organization. To revise an undeployed acquisition, pass the saved
+      app ID and a verified release from its listing.
     audience: product
     operationId: prepareApp
     installation: spoke

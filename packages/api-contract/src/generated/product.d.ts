@@ -2051,7 +2051,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a Compose import, source starter, or exact acquired release
-         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs.
+         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs. An acquired app with no deployment history can select another verified release from the same listing.
          */
         post: operations["prepareApp"];
         delete?: never;
@@ -8423,7 +8423,7 @@ export interface components {
             slug?: components["schemas"]["Slug"];
             displayName?: string;
             source: components["schemas"]["AppSource"];
-            /** @description For a new Compose definition on an existing app. Reuse the existing team, name, URL and environments. */
+            /** @description For a revised Compose definition or a same-listing acquisition on an undeployed app. Reuse the existing team, name, URL and environments. */
             appId?: components["schemas"]["Id"];
         } & unknown;
         Artifact: {
