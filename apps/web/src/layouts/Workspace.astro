@@ -7,7 +7,9 @@ import { readWorkspaceTeams } from '../server/team.ts';
 import LinkDisclosure from '@platfolio/ui/regions/LinkDisclosure.astro';
 import MenuLinks from '@platfolio/ui/regions/MenuLinks.astro';
 import ScopeHeader from '@platfolio/ui/regions/ScopeHeader.astro';
-import TeamNavigation from '../features/account/TeamNavigation.astro';
+import { teamNavigation } from '@platfolio/ui/regions/team-navigation.ts';
+import SectionNavigation from '@platfolio/ui/regions/SectionNavigation.astro';
+import { feedbackProject } from '../server/feedback.ts';
 import SearchControl from '@platfolio/ui/regions/SearchControl.tsx';
 import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import { inboxHref } from '@platfolio/ui/regions/options.ts';
@@ -44,6 +46,8 @@ const runnerMessage = runnerOutcome && Object.hasOwn(runnerMessages, runnerOutco
 const client = identity.state === 'authenticated' ? productClient(Astro.request, identity.access) : undefined;
 const gateway = Astro.locals.gateway;
 const teamPath = team ? '/dashboard/teams/' + encodeURIComponent(team.slug) : undefined;
+const support = team?.role === 'owner' && !setup && gateway.role === 'spoke'
+  ? await feedbackProject(Astro.request).catch(() => undefined) : undefined;
 const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
 const deploymentSetup = !setup && gateway.role === 'spoke' && team?.role === 'owner' && teamPath &&
   Astro.url.pathname.startsWith(teamPath + '/') && /^(apps|connections|marketplace|publishing)(\/|$)/.test(section)
@@ -54,6 +58,12 @@ const [teams, profile, system] = await Promise.all([
   client && gateway.has('workspace-recovery') && team?.role === 'owner' && !setup ? client.GET('/system').catch(() => undefined) : undefined,
 ]);
 const backups = Boolean(system?.data?.capabilities.includes('continuous_backups'));
+const destinations = teamPath && !setup ? teamNavigation({
+  base: teamPath, pathname: Astro.props.navigationPath ?? Astro.url.pathname, project: Astro.params.projectId ?? 'platfolio',
+  owner: team?.role === 'owner', backups, hosting: gateway.has('app-hosting'),
+  marketplace: gateway.has('marketplace-spoke') || gateway.runtimeIntegrations, hub: gateway.role === 'hub',
+  supportId: support?.role === 'private' ? support.id : undefined,
+}) : [];
 const installation = gateway.name;
 const searchableTeams = teams.map(({ id, slug, displayName }) => ({ id, slug, displayName }));
 const searchTeam = searchableTeams.find(({ id }) => id === team?.id);
@@ -81,7 +91,7 @@ const teamLinks = [
       aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
   </Fragment>
   <Fragment slot="workspace-menu">
-    {!setup && team && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} menu />}
+    {!setup && team && <MenuLinks label={team.displayName} links={destinations} />}
     {!setup && client && <div class="compact-team-picker">
       <MenuLinks label="Switch team" links={teamLinks} />
     </div>}
@@ -98,7 +108,7 @@ const teamLinks = [
     avatar={team.profile.avatarUrl} description={gateway.teamScope + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={gateway.has('public-team-profile') && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
   <Body withRail={Boolean(team && !setup)} accountLayout={Astro.props.accountLayout}>
-    {team && !setup && <TeamNavigation slot="sidebar" slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
+    {team && !setup && <SectionNavigation slot="sidebar" label="Team navigation" selector="Team section" {destinations} />}
       {runnerDownloadHref && <div class="workspace-notice" role="status">
         Your installer download has started. <a href={runnerDownloadHref}>Download installer</a>
         <iframe src={runnerDownloadHref} title="Runner installer download" hidden></iframe>

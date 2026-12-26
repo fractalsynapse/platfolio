@@ -1,0 +1,33 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import RemovalConfirmation from '../regions/RemovalConfirmation.astro';
+
+interface Props {
+  plan: components['schemas']['Plan'];
+  title: string;
+  description?: string | undefined;
+  submit: string;
+  cancel: string;
+  requestKey: string;
+  error?: string | undefined;
+  confirmation?: string | undefined;
+  readOnly?: string | undefined;
+}
+const { plan, title, description, error, requestKey, confirmation, submit, readOnly, cancel } = Astro.props;
+---
+<WorkspaceHeading {title} {...(description && {description})} />
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<slot />
+<section class="workspace-block panel">
+  <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+  {plan.blockers.map(blocker => <p role="status">{blocker.message}</p>)}
+  {readOnly && <p role="status">{readOnly}</p>}
+  <form method="post" class="workspace-form">
+    <input type="hidden" name="digest" value={plan.digest} />
+    <input type="hidden" name="requestKey" value={requestKey} />
+    {confirmation && !readOnly && !plan.blockers.length && <RemovalConfirmation target={confirmation} />}
+    {!readOnly && <button class="button primary" type="submit" disabled={Boolean(plan.blockers.length)}>{submit}</button>}
+    <a href={cancel}>{readOnly ? 'Back' : 'Cancel'}</a>
+  </form>
+</section>

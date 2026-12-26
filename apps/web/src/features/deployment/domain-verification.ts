@@ -1,4 +1,4 @@
-import { readOperationStatus } from './operation-status.ts';
+import { readOperationStatus } from '@platfolio/ui/regions/operation-status.ts';
 
 const interval = 10_000;
 const pendingSelector = '[data-domain-pending="true"]';

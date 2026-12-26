@@ -1,4 +1,5 @@
 ---
+import ReviewDecision from '@platfolio/ui/views/ReviewDecision.astro';
 import Markdown from '@platfolio/ui/components/Markdown.astro';
 import { confirmRunnerAction } from '../../../../../../integrations/server/web/runner-sign-in.ts';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ import StagingReleaseReview from '../../../features/deployment/StagingReleaseRev
 import ImageRollbackReview from '../../../features/deployment/ImageRollbackReview.astro';
 import ConfigurationReview from '../../../features/deployment/ConfigurationReview.astro';
 import AppRemovalReview from '../../../features/deployment/AppRemovalReview.astro';
-import RemovalConfirmation from '../../../features/deployment/RemovalConfirmation.astro';
+import RemovalConfirmation from '@platfolio/ui/regions/RemovalConfirmation.astro';
 import WorkspaceRemovalReview from '../../../features/setup/WorkspaceRemovalReview.astro';
 import { appRoutes, environmentName } from '@platfolio/ui/regions/app-overview.ts';
 import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
@@ -322,18 +323,7 @@ if (Astro.request.method === 'POST') {
     <a class="button secondary" href={back}>Back to Publishing</a>
   </form>
 </Workspace> : (developmentRenewal || coverageRenewal) ? <Workspace title={title} {team} teams={teams ?? [team]} navigationPath={renewalPath}>
-  <WorkspaceHeading title={title} />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <section class="workspace-block panel">
-    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
-    {plan.blockers.map(blocker => <p role="status">{blocker.message}</p>)}
-    <form method="post" class="workspace-form">
-      <input type="hidden" name="digest" value={plan.digest} />
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button class="button primary" type="submit" disabled={Boolean(plan.blockers.length)}>Approve renewal change</button>
-      <a href={renewalPath}>Cancel</a>
-    </form>
-  </section>
+  <ReviewDecision {title} {plan} {error} requestKey={randomUUID()} cancel={renewalPath} submit="Approve renewal change" />
 </Workspace> : (supportDecision || connectedSellerDecision) ? <Workspace title={reviewedTitle} {team} teams={teams ?? [team]} navigationPath={reviewPath}>
   <WorkspaceHeading title={reviewedTitle} />
   {error && <p class="workspace-error" role="alert">{error}</p>}
