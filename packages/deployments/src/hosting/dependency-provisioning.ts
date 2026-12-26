@@ -1,4 +1,5 @@
 import { physicalServiceName, type HostingTarget, type InfraPlan } from '@platfolio/contracts';
+import { appAccessKeyOutput } from '../../../contracts/src/app-access-authority.ts';
 import type { DependencyPlacement } from '../../../contracts/src/deployment-dependency-placement.ts';
 import type { DeploymentDependencyService } from '../../../kernel/src/deployment-dependencies.ts';
 import { teamIdentityIssuer, teamIdentityManager } from '../../../contracts/src/team-identity.ts';
@@ -99,7 +100,9 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
         const callback = dependency.callback;
         if (!manager || !callback || !options.operatorIssuer ||
             applicationRealm(manager.issuer, options.operatorIssuer)?.origin !== localIdentity.origin) return;
-        if (manager.recovery?.issuer === manager.issuer) recovery = manager.recovery;
+        if (manager.recovery?.issuer === manager.issuer && inputs.some(({ output }) => output === appAccessKeyOutput)) {
+          recovery = manager.recovery;
+        }
         return { issuer: manager.issuer, clientId: manager.clientId, clientSecret: manager.clientSecret,
           definitionDigest: callback.definitionDigest, consumerOrigin: callback.consumerOrigin, callbackPaths: callback.paths };
       } } : receipt;

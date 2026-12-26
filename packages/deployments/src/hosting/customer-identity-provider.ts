@@ -35,8 +35,14 @@ export function customerIdentityProvider(team: string, vault: Pick<OpenBao, 'sta
         ? await vault.appSecrets?.read({ appId, environment, name: identityBootstrapSetting }, 'keycloak') : undefined;
       const placement = { ...summary, workerPublicKey: vault.publicKey, ...(password ? { canProvision: true } : {}),
         ...(manager?.recovery ? { managed: true } : {}) };
+      const journalSlot = 'managed-realm-' + appId;
       if (input.action === 'read') {
-        if (!manager) return { status: 200, body: { ...placement, state: 'unconfigured' as const } } as const;
+        if (!manager) {
+          const pending = password ? (await vault.identity.read<ManagedRealmIntent>('state', journalSlot, environment)).grant : undefined;
+          const pendingRealm = pending && applicationRealm(pending.issuer, controlPlaneIssuer);
+          return { status: 200, body: { ...placement, state: 'unconfigured' as const,
+            ...(pendingRealm?.origin === origin ? { issuer: pendingRealm.issuer } : {}) } } as const;
+        }
         const realm = applicationRealm(manager.issuer, controlPlaneIssuer);
         const available = realm?.origin === origin && await verifyRealmManager(manager, controlPlaneIssuer, request).catch(() => false);
         return { status: 200, body: { ...placement, state: available ? 'ready' as const : 'unavailable' as const, issuer: manager.issuer,
@@ -59,7 +65,6 @@ export function customerIdentityProvider(team: string, vault: Pick<OpenBao, 'sta
           try { mail = serviceRealmMail.parse(JSON.parse(vault.decryptHandoff(purpose, input.smtpHandoff))); }
           catch { return { status: 422 } as const; }
         }
-        const journalSlot = 'managed-realm-' + appId;
         const prior = await vault.identity.read<ManagedRealmIntent>('state', journalSlot, environment);
         if (prior.grant && prior.grant.issuer !== realm.issuer) return { status: 409 } as const;
         const intent = prior.grant ?? managedRealmIntent(realm.issuer);
