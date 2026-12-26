@@ -4,9 +4,6 @@ inputs:
   comprehensive:
     description: Run the extended identity, support worker and assembled spoke checks
     default: 'false'
-  publish-support-worker:
-    description: Publish the verified optional support worker for a private staging spoke
-    default: 'false'
 outputs:
   artifact-id:
     description: Artifact ID of the verified image inventory
@@ -44,7 +41,7 @@ runs:
         echo "image=$SITE_IMAGE" >> "$GITHUB_OUTPUT"
 
     - name: Build and smoke-test the spoke support worker
-      if: inputs.comprehensive == 'true' || inputs.publish-support-worker == 'true'
+      if: inputs.comprehensive == 'true'
       shell: bash
       run: |
         docker build --file apps/control-plane/Dockerfile --target support-worker \
@@ -329,14 +326,13 @@ runs:
         CR_PAT: ${{ github.token }}
         SITE_IMAGE: ${{ steps.site.outputs.image }}
         IDENTITY_IMAGE: ${{ steps.identity.outputs.image }}
-        PUBLISH_SUPPORT_WORKER: ${{ inputs.publish-support-worker }}
       shell: bash
       run: |
         echo "$CR_PAT" | docker login "$REGISTRY" -u "$GITHUB_ACTOR" --password-stdin >/dev/null
         COMMIT_TAG="sha-$GITHUB_SHA"
         publish() {
           local service="$1" source="$2" repository="$3" pushed digest
-          local image="$repository:${4:-$COMMIT_TAG}"
+          local image="$repository:$COMMIT_TAG"
           docker tag "$source" "$image"
           pushed=$(docker push "$image")
           digest=$(printf '%s\n' "$pushed" | sed -n 's/.*digest: \(sha256:[0-9a-f]*\).*/\1/p' | head -1)
@@ -352,9 +348,6 @@ runs:
         publish api platfolio-control-plane:build "$namespace-control-plane"
         publish site "$SITE_IMAGE" "$namespace-site"
         publish identity "$IDENTITY_IMAGE" "$namespace-identity"
-        if [[ "$PUBLISH_SUPPORT_WORKER" == true ]]; then
-          publish support_worker platfolio-support-worker:build "$namespace-control-plane" "support-$COMMIT_TAG"
-        fi
 
     - name: Record the release candidate
       if: steps.publish.outcome == 'success'

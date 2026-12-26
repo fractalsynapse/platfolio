@@ -16,15 +16,10 @@ runs:
         corepack enable
         pnpm install --frozen-lockfile
 
-    - name: Install Chromium for visual verification
-      shell: bash
-      run: pnpm exec playwright install --with-deps chromium
-
     - name: Check repository and contracts
       if: inputs.suite == 'light'
       shell: bash
       run: |
-        pnpm run mockups:verify
         pnpm run check
         pnpm run product:check
         pnpm run contracts:check
@@ -52,6 +47,12 @@ runs:
         pnpm run verify
         pnpm run email:smoke
 
+    - name: Install Chromium
+      if: inputs.suite == 'full'
+      shell: bash
+      run: |
+        pnpm exec playwright install --with-deps chromium
+
     # The host-side Astro process needs to write its generated files before the catalog container uses the checkout.
     - name: Verify spoke setup, hub sign-in, shared services, and offline recovery
       if: inputs.suite == 'full'
@@ -74,14 +75,6 @@ runs:
         pnpm exec tsx scripts/check-local-gateways.ts
         pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
         pnpm run test:browser
-
-    - name: Retain mockup comparison reports
-      if: always()
-      uses: actions/upload-artifact@v7
-      with:
-        name: mockup-visual-${{ inputs.suite }}
-        path: test-results/mockup-viewer/*.html
-        if-no-files-found: ignore
 
     - name: Remove the catalog rehearsal stack
       if: always() && steps.full.outputs.project != ''
