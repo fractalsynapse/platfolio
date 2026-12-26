@@ -265,15 +265,21 @@ and single settlement of 12 invoice-funded credits. The worker remains connected
 rehearsal rule paused. The Staging Integration run records the exact commit and image pins.
 [Hosted acceptance checklist](checklist.md#hosted-feedback-and-commerce-evidence) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/51862934646)
 
-The hosted report reached Implementing after public approval, ranking and technical review.
-Platfolio deployed Starter Web on Fleet and published the matching `0.1.1-staging.4` maintenance
-release. P9.3 still needs candidate evidence in the Railway rehearsal spoke that owns the
-original private report, followed by the Delivered projection and notification checks. Hosted
-development billing passed failed-invoice recovery and partial and full refunds. The Connect
-seller reached Ready in sandbox mode and was disconnected after the check. P10.4 still needs
-completed one-time and monthly purchases against the published maintenance release and a
-published listing owned by an approved Connect seller for checkout and settlement. P11 still
-needs the integrated coverage and recovery record for the release candidate.
+The approved report reached Delivered after Platfolio verified Starter Web’s Railway
+deployment in the report’s workspace and matched the published release’s image. P9.3 still
+requires hosted notification evidence for an eligible reporter and voter. The account email
+preference and the preference used by the proposal notice worker are stored separately.
+[Public proposal](https://preview.platfolio.dev/proposals/8abec1e1-0a12-4cb5-9756-d23d107c0fa6)
+
+Both first-party coverage orders passed hosted sandbox Checkout. The one-time refund revoked
+coverage and retained its receipt. The monthly test clock verified renewal, failed payment,
+recovery of the same invoice, period-end cancellation, and refund reconciliation. Hosted
+development billing passed failed-invoice recovery and partial and full refunds. The scoped
+Fractal Synapse sandbox offer passed connected checkout, service fulfillment, seller and buyer
+separation, fee reconciliation, partial and full refunds, and dispute observation. Staging
+checkout is paused. P10.4 still needs the settled automatic payout and its association with
+the original sale. P11 still needs integrated acceptance and recovery evidence for the exact
+release candidate.
 [Staging checks](checklist.md#hosted-feedback-and-commerce-evidence) · [Promotion checklist](checklist.md#feedback-and-commerce-production-promotion)
 
 For a release with payments off, select the exact candidate and reconcile its scope against the
