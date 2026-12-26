@@ -22,6 +22,9 @@ if (integrations?.created) return redirect(base + '?view=integrations&submission
 if (integrations?.selected?.response.status === 404) return Astro.rewrite('/404');
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const deploymentId = Astro.url.searchParams.get('deployment') ?? '';
+const deploymentQuery = deploymentId ? '?' + new URLSearchParams({
+  deployment: deploymentId, ...(Astro.url.searchParams.get('pinned') === '1' ? { pinned: '1' } : {}),
+}) : '';
 const appId = Astro.url.searchParams.get('app') ?? '';
 const create = team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
 const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
@@ -37,11 +40,11 @@ if (!integrations && Astro.request.method === 'POST' && create) {
     params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } }, body: input,
   }).catch(() => null);
   if (saved?.data) return redirect(base + '/' + encodeURIComponent(saved.data.id) +
-    (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : ''));
+    deploymentQuery);
   if (saved?.response.status === 409 && deploymentId) {
     const listings = await client.GET('/teams/{teamId}/listings', { params: { path: { teamId: team.id }, query: { limit: 100 } } }).catch(() => null);
     const existing = listings?.data?.items.find(({ slug }) => slug === input.slug);
-    if (existing) return redirect(base + '/' + encodeURIComponent(existing.id) + '?' + new URLSearchParams({ deployment: deploymentId }));
+    if (existing) return redirect(base + '/' + encodeURIComponent(existing.id) + deploymentQuery);
   }
   error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
 }
@@ -78,7 +81,7 @@ const nextCursor = result?.data?.nextCursor;
     {items.map((item) => <li><div><strong>{item.title}</strong><span>{kinds[item.kind]}</span></div>
       <StatusChip tone={item.status === 'published' ? 'success' : 'neutral'}>{item.status === 'published' ? 'Published' : item.status === 'unlisted' ? 'Unlisted' : 'Draft'}</StatusChip>
       {team.role === 'owner' && <a class="button secondary" href={base + '/' + encodeURIComponent(item.id) +
-        (deploymentId ? '?' + new URLSearchParams({ deployment: deploymentId }) : '')}>Manage listing</a>}
+        deploymentQuery}>Manage listing</a>}
     </li>)}
   </ul> : <p>This workspace has no listings yet.</p>}
   {nextCursor && <a href={base + '?' + new URLSearchParams({ cursor: nextCursor })}>Next page</a>}

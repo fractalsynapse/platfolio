@@ -3,12 +3,13 @@ import { MarketplaceReleasePinSchema, existingVolumeSelections, type ApplyResult
   type CustomerHostingCommand, type MarketplaceReleasePin, type StateSnapshot, type Store } from '@platfolio/contracts';
 import type { components } from '@platfolio/api-contract/product-types';
 import { AppDeploymentRecordSchema, type AppDeploymentAddress, type AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition.ts';
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
-import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains } from './hosting-plan.ts';
+import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
 import { approvedDependencyRequest } from './dependency-request.ts';
@@ -18,7 +19,7 @@ import { scopedBuildPin, verifiedBuildPin } from './verified-build.ts';
 import { restoreSelection } from './app-restore.ts';
 import { stagingSchemaRecovery, type StagingRecovery } from './staging-schema-recovery.ts';
 import { executeReleaseSwitch } from './release-switch.ts';
-import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
+import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, privateFleetReleasePin, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
 import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { canCancelBeforeDispatch, canCancelPrepared, deploymentOperation } from './deployment-operation.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
@@ -253,13 +254,18 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!promotion) return 'settings_changed';
     }
     if (action === 'deploy' && prior) {
-      if (!target.build || scope.environment !== 'staging' || app.acquisition) return 'settings_changed';
+      if (scope.environment !== 'staging' || app.acquisition) return 'settings_changed';
       const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
       const applied = found?.review as DeploymentReview | undefined;
       const previous = applied?.providerPlan && switchEvidence(prior, applied.providerPlan);
-      if (!previous || applied?.providerTarget !== workspace || applied.plan.proposed?.kind !== 'source' ||
+      const placement = review.plan.serverFabricPlacement;
+      const pinnedFleetUpdate = target.provider === 'server' && !target.build && app.compose && !app.compose.repositorySource &&
+        placement?.appExecutionProfile === fleetRegistryProfile && placement.fabricId === applied?.plan.serverFabricPlacement?.fabricId &&
+        review.plan.proposed?.kind === 'release' && sameDeploymentRecipe(applied?.providerPlan?.environments[0], plan.environments[0]);
+      if (!target.build && !pinnedFleetUpdate) return 'settings_changed';
+      if (!previous || applied?.providerTarget !== workspace || applied.plan.proposed?.kind !== (pinnedFleetUpdate ? 'release' : 'source') ||
         applied.plan.proposed.digest !== review.plan.expected?.digest) return 'pin_changed';
-      change = { origin: 'build-stage', previous };
+      if (!pinnedFleetUpdate) change = { origin: 'build-stage', previous };
     }
     if (action === 'stage_release') {
       if (!previousRelease) return 'settings_changed';
@@ -547,6 +553,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (placement && evidence.length < 100) evidence.push(placement);
       return deploymentRead({ id: record.id, scope, state: record.state, evidence,
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
+        ...(record.state === 'succeeded' && privateFleetReleasePin(review) ? { publicationVersionRequired: true } : {}),
         ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
       record, record.action, record.reason && deploymentProblems[record.reason].label);
     },
