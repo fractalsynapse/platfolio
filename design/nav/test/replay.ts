@@ -1,3 +1,4 @@
+import { priorities } from './priorities.ts';
 import { identity } from './identity.ts';
 import { commerce } from './commerce.ts';
 import { decisions } from './decisions.ts';
@@ -156,6 +157,8 @@ try {
     await product.getByRole('button',{name:/Accept/}).click();
     await expect(product.locator('h1')).toContainText('Workbench');
     runs.push({ clicked:'accept invitation and continue to Workbench', direct:'expired invitation' });
+    await priorities(page,go);
+    runs.push({clicked:'stale ballot, reviewed reallocation, separate personal vote, independent team allowance'});
     await commerce(page,go);
     runs.push({clicked:'payment, fulfillment, recovery, cancellation and refund'});
     await decisions(page,go);

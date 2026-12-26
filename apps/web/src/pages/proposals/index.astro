@@ -1,7 +1,7 @@
 ---
 import Public from '../../layouts/Public.astro';
-import Tracker from '../../features/proposals/Tracker.astro';
-import { trackerQuery } from '../../features/proposals/tracker.ts';
+import Tracker from '@platfolio/ui/views/proposals/Tracker.astro';
+import { trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
 import { productClient } from '../../server/product.ts';
 
 if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');

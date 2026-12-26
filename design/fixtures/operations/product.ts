@@ -1,3 +1,4 @@
+import { priorityOperation } from './priorities.ts';
 import { createHash } from 'node:crypto';
 import { commerceOperation } from './commerce.ts';
 import { recoveryOperation } from './recovery.ts';
@@ -210,13 +211,9 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       && (!query.has('category') || query.get('category')===v.category)));
     case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
     case 'listIntegrationPackageReleases': return page([]);
-    case 'listProposals': return page(w.proposals.filter(v=>matches(v.title+' '+v.summary)
-      && (v.state==='delivered')===(query.get('delivery')==='delivered')
-      && (!query.has('state') || v.state===query.get('state'))
-      && (!query.has('topic') || v.topic===query.get('topic'))
-      && (!query.has('projectId') || v.projectId===query.get('projectId'))));
-    case 'getProposal': return ok(w.proposals.find(v=>v.id===path.proposalId));
-    case 'listProposalRevisions': return page([]);
+    case 'listProposals': case 'getProposal': case 'listProposalRevisions':
+    case 'getTeamBallot': case 'setTeamBallot': case 'listTeamPriorityProposals':
+      return priorityOperation(w,operation,path,query,body,request);
     case 'getPlatform': return ok(w.listings.find(v => v.id === path.listingId));
     case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
     case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));

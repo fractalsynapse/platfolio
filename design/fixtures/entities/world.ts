@@ -1,3 +1,4 @@
+import { priorities } from './priorities.ts';
 import { commerce } from './commerce.ts';
 import { checkpoints } from '../operations/recovery.ts';
 import { fleet } from '../operations/fleet.ts';
@@ -29,6 +30,7 @@ export function world(scenario: Scenario, origin: string) {
     team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
     team('open-tools', 'Open Tools', 'member')];
   const book = commerce(scenario,origin);
+  if (book.teamId==='northstar-studio') directory.push(team('northstar-studio','Northstar Studio'));
   if (book.teamId==='harbor-studio') directory.push(team('harbor-studio','Harbor Studio'));
   const joining = base.endsWith('invitee');
   const teams = scenario === 'newcomer' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
@@ -96,13 +98,7 @@ export function world(scenario: Scenario, origin: string) {
       capabilities:['Read selected repositories','Build and publish releases']},
     {id:'cloudflare',name:'Cloudflare',category:'dns_domains',readiness:'pilot',capabilities:['Manage DNS records']},
   ];
-  const proposals: Model['Proposal'][] = [
-    {id:'guided-custom-domains',projectId:'platfolio',title:'Guided custom domains',
-      summary:'Connect a domain, check the DNS records and verify HTTPS in one place.',
-      document:'## Problem\n\nIt is difficult to see which DNS records still need attention.\n\n## Proposed outcome\n\nShow progress as the domain becomes available.\n\n## Acceptance criteria\n\n- Identify missing records.\n- Verify HTTPS before presenting a link.',
-      state:scenario==='delivered'?'delivered':'voting',topic:'domains',topicLabel:'Domains',
-      publishedAt:timestamp,updatedAt:timestamp},
-  ];
+  const votes=priorities(scenario,book.budget);
   if (spoke) {
     const teamId = 'product-engineering';
     apps.find(app=>app.teamId===teamId && app.slug==='studio-workbench')!.environments = ['staging'];
@@ -120,7 +116,7 @@ export function world(scenario: Scenario, origin: string) {
       kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
   }
   const deployments = journal(installation,apps,timestamp,scenario);
-  return { commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],

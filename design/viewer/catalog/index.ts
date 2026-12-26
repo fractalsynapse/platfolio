@@ -12,6 +12,7 @@ export interface Screen {
   url?: string;
   evidence?: string[];
   state: string;
+  proposed?: boolean;
   scenario?: Scenario;
   actions?: {label: string; destination: string; kind?: 'open' | 'submit' | 'recovery'}[];
 }

@@ -9,6 +9,7 @@ const { proposal } = Astro.props;
 <div class="panel panel-body">
   <p>{states[proposal.state]}</p>
   <p>{proposal.summary}</p>
+  {proposal.canonicalProposalId && <a href={'/proposals/'+encodeURIComponent(proposal.canonicalProposalId)}>Open merged proposal</a>}
   {proposal.document && <Markdown document={proposal.document} />}
   {proposal.releaseLink && <a href={proposal.releaseLink.href}>Release {proposal.releasedVersion}</a>}
 </div>

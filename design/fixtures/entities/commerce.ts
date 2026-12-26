@@ -10,7 +10,8 @@ export const creditQuote = (quantity:number):Model['DevelopmentCreditQuote'] => 
 
 export function commerce(scenario:string,origin:string) {
   const context = commerceScenarios[scenario as keyof typeof commerceScenarios];
-  const teamId = context?.team ?? 'fractalsynapse';
+  const teamId:string = scenario==='priorities-northstar'?'northstar-studio':
+    scenario.startsWith('priorities-')?'harbor-studio':context?.team ?? 'fractalsynapse';
   const mode = context ? scenario.slice('commerce-'.length) : '';
   const due = mode.endsWith('payment-due');
   const ending = mode.endsWith('-ending');

@@ -9,6 +9,22 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (url.pathname.startsWith('/preview/')) return url.href;
       return base + url.pathname + url.search + url.hash;
     };
+    if (state.startsWith('priorities-') && location.pathname+location.search===base+start) {
+      const observer=new MutationObserver(()=>{
+        const ballot=document.querySelector<HTMLElement>('[data-priority-workspace]');
+        if (!ballot) return;
+        observer.disconnect();
+        const key='platfolio.priority-draft.'+ballot.dataset.scope;
+        if (sessionStorage.getItem(key)) return;
+        const entries=state==='priorities-remove'?{'guided-custom-domains':{shortlisted:false}}:
+          ['priorities-redistribute','priorities-changed'].includes(state)?{'guided-custom-domains':{credits:7},'dns-alert':{credits:2}}:null;
+        if (entries) sessionStorage.setItem(key,JSON.stringify({
+          revision:state==='priorities-changed'?'previous':ballot.dataset.revision,entries,
+        }));
+      });
+      observer.observe(document.documentElement,{subtree:true,childList:true});
+      document.addEventListener('DOMContentLoaded',()=>observer.disconnect());
+    }
     const fetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
       if (typeof input === 'string' && /^\/(dashboard\/search|feedback-handoff|embed\/support)/.test(input)) input = local(input);
@@ -28,6 +44,11 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state.startsWith('priorities-')) {
+        const ballot=document.querySelector<HTMLElement>('[data-priority-workspace]');
+        const details=ballot?.querySelector('details');
+        if (details && state==='priorities-collapsed') details.open=false;
+      }
       if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
         history.replaceState(null,'',location.pathname);
         document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();

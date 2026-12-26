@@ -100,7 +100,7 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
         ()=>{subscription.nextCapacity=count;subscription.status=stop?'ending':'active';subscription.revision=(subscription.revision??0)+1;
           if (stop) delete subscription.nextCreditTerms;else subscription.nextCreditTerms=creditQuote(count);});
     }
-    case 'getTeamCredits':return owner?ok(book.budget):denied;
+    case 'getTeamCredits':return owner && path.projectId===book.budget.projectId?ok(book.budget):denied;
     case 'getContributorPreference':return owner?ok(book.contributor):denied;
     case 'setContributor':
       if (!owner) return denied;

@@ -9433,8 +9433,16 @@ screens:
     page: new-team
     title: Create a team to continue
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: newcomer
+    url: "/dashboard/create-team?next=/proposals/guided-custom-domains"
+    state: continuation
+    evidence:
+      - "A new owner returns to the proposal after choosing a team address."
+    actions:
+      - label: "Create team"
+        destination: proposals-guided-custom-domains-team-credits-draft-3cc8784e
+        kind: submit
     references:
       compact-dark: dashboard/create-team/team-credits-draft/compact-dark.webp
       compact-light: dashboard/create-team/team-credits-draft/compact-light.webp
@@ -15622,8 +15630,16 @@ screens:
     page: team-proposal-priorities
     title: Browse delivered proposals
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-complete
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?state=delivered"
+    state: complete
+    evidence:
+      - "The directory contains only delivered records."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/archive/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/archive/compact-light.webp
@@ -15633,8 +15649,16 @@ screens:
     page: team-proposal-priorities
     title: Team priorities and shortlist
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-compare
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
+    state: compare
+    evidence:
+      - "The selected team’s budget and shortlist reconcile."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp
@@ -15644,8 +15668,16 @@ screens:
     page: team-proposal-priorities
     title: Read an earlier proposal revision
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-earlier
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains&revisionId=original"
+    state: earlier
+    evidence:
+      - "The original revision omits the later HTTPS criterion."
+    actions:
+      - label: "Current revision"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/earlier-revision/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/earlier-revision/compact-light.webp
@@ -15655,8 +15687,16 @@ screens:
     page: team-proposal-priorities
     title: Find proposals in a mature project
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-search
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?q=DNS"
+    state: search
+    evidence:
+      - "Search narrows the project to DNS proposals."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/find/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/find/compact-light.webp
@@ -15666,8 +15706,16 @@ screens:
     page: team-proposal-priorities
     title: New team with an empty shortlist
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: priorities-empty
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
     state: empty
+    evidence:
+      - "No credits are allocated and the team can add proposals."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/first-use/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/first-use/compact-light.webp
@@ -15677,8 +15725,16 @@ screens:
     page: team-proposal-priorities
     title: View public proposal revisions
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-revisions
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains&revisionId=current"
+    state: revisions
+    evidence:
+      - "The current edition remains distinguishable from its predecessor."
+    actions:
+      - label: "Earlier revision"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/history/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/history/compact-light.webp
@@ -15688,8 +15744,16 @@ screens:
     page: team-proposal-priorities
     title: No matching proposals
     review: draft
-    implementation: reference
-    state: empty
+    implementation: interactive
+    scenario: priorities-no-match
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?q=zebra"
+    state: no-match
+    evidence:
+      - "The project count remains visible with zero matching proposals."
+    actions:
+      - label: "Back to proposal search"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/no-results/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/no-results/compact-light.webp
@@ -15699,8 +15763,16 @@ screens:
     page: team-proposal-priorities
     title: Compare a proposal and its current priority
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-detail
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains"
+    state: detail
+    evidence:
+      - "Opening a detail retains the team budget and shortlist."
+    actions:
+      - label: "Back to proposal search"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/proposal/compact-light.webp
@@ -15710,8 +15782,16 @@ screens:
     page: team-proposal-priorities
     title: Review removing a funded proposal
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: priorities-remove
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
+    state: remove
+    evidence:
+      - "Removing a funded proposal releases its credits in the draft."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/remove/compact-light.webp
@@ -15721,8 +15801,16 @@ screens:
     page: team-proposal-priorities
     title: Review reallocated team credits
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: priorities-redistribute
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
+    state: redistribute
+    evidence:
+      - "The new allocations preserve the original total of nine credits."
+    actions:
+      - label: "Save team ballot"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/review/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/review/compact-light.webp
@@ -15732,8 +15820,16 @@ screens:
     page: team-proposal-priorities
     title: Team priorities saved
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-ballot-saved
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?saved=1"
+    state: ballot-saved
+    evidence:
+      - "The new ballot survives refresh."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/saved/compact-light.webp
@@ -15743,8 +15839,16 @@ screens:
     page: team-proposal-priorities
     title: Team priorities with the shortlist collapsed
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-collapsed
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
+    state: collapsed
+    evidence:
+      - "The count remains visible when the shortlist is closed."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/shortlist-collapsed/compact-light.webp
@@ -15754,8 +15858,16 @@ screens:
     page: team-proposal-priorities
     title: Team ballot changed elsewhere
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-changed
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
+    state: changed
+    evidence:
+      - "A concurrent update prevents stale submission."
+    actions:
+      - label: "Discard draft"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+        kind: recovery
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/stale/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/priorities/team-credits-draft/stale/compact-light.webp
@@ -15765,8 +15877,16 @@ screens:
     page: team-proposals
     title: Read an active proposal inside the team
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-team-detail
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?proposalId=dns-alert"
+    state: team-detail
+    evidence:
+      - "The team context persists while reading the DNS alert."
+    actions:
+      - label: "Back to proposals"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/active-proposal/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/active-proposal/compact-light.webp
@@ -15776,8 +15896,19 @@ screens:
     page: team-proposals
     title: Team Proposals · Active
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-team
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals"
+    state: team
+    evidence:
+      - "Active results link to the team’s own proposal priorities."
+    actions:
+      - label: "Proposal priorities"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
+        kind: open
+      - label: "Delivered"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-d8da4a0b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/compact-light.webp
@@ -15787,8 +15918,16 @@ screens:
     page: team-proposals
     title: Read a delivered proposal inside the team
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-team-finished
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?delivery=delivered&proposalId=restore-diff"
+    state: team-finished
+    evidence:
+      - "Back to proposals restores the delivered tab."
+    actions:
+      - label: "Back to proposals"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-d8da4a0b
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/delivered-proposal/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/delivered-proposal/compact-light.webp
@@ -15798,8 +15937,16 @@ screens:
     page: team-proposals
     title: Team Proposals · Delivered
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-team-delivered
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?delivery=delivered"
+    state: team-delivered
+    evidence:
+      - "Only delivered proposals are shown."
+    actions:
+      - label: "Compare restore points"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-proposal-698e65c7
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/delivered/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/delivered/compact-light.webp
@@ -15809,8 +15956,16 @@ screens:
     page: team-proposals
     title: Filter active proposals in a team
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-team-active
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?state=accepted"
+    state: team-active
+    evidence:
+      - "The accepted filter survives a detail round trip."
+    actions:
+      - label: "Back to proposals"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/filtered/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/filtered/compact-light.webp
@@ -15820,8 +15975,16 @@ screens:
     page: team-proposals
     title: No matching team proposals
     review: draft
-    implementation: reference
-    state: empty
+    implementation: interactive
+    scenario: priorities-team-empty
+    url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?q=zebra"
+    state: team-empty
+    evidence:
+      - "The team remains selected when nothing matches."
+    actions:
+      - label: "Back to proposals"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/no-results/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/projects/platfolio/proposals/team-credits-draft/no-results/compact-light.webp
@@ -15919,8 +16082,16 @@ screens:
     page: team-proposal-priorities
     title: Compare a different team’s budget
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-northstar
+    url: "/dashboard/teams/northstar-studio/projects/platfolio/priorities"
+    state: northstar
+    evidence:
+      - "Northstar has a separate free allowance and no paid credits."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+        kind: open
     references:
       compact-dark: dashboard/teams/northstar-studio/projects/platfolio/priorities/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/northstar-studio/projects/platfolio/priorities/team-credits-draft/compact-light.webp
@@ -20167,8 +20338,16 @@ screens:
     page: proposal
     title: Read an active proposal
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-alert
+    url: "/proposals/dns-alert"
+    state: alert
+    evidence:
+      - "DNS alerts are open for voting."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/dns-alert/team-credits-draft/compact-dark.webp
       compact-light: proposals/dns-alert/team-credits-draft/compact-light.webp
@@ -20197,8 +20376,17 @@ screens:
     page: proposal
     title: Proposal total and separate personal and team balances
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-converted
+    url: "/proposals/guided-custom-domains?ballot=converted"
+    state: converted
+    evidence:
+      - "Personal support remains separate from the team’s available credits."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/converted/compact-dark.webp
       compact-light: proposals/guided-custom-domains/converted/compact-light.webp
@@ -20227,8 +20415,16 @@ screens:
     page: proposal
     title: Original link opens the surviving proposal with merged allocations
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-merge-result
+    url: "/proposals/keep-dns-verification-status"
+    state: merge-result
+    evidence:
+      - "The old address identifies the surviving proposal."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: proposals-guided-custom-domains-merged-public-afe949a4
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/merge-result/compact-dark.webp
       compact-light: proposals/guided-custom-domains/merge-result/compact-light.webp
@@ -20238,8 +20434,16 @@ screens:
     page: proposal
     title: Public merge result shows the combined totals
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-combined
+    url: "/proposals/guided-custom-domains"
+    state: combined
+    evidence:
+      - "Combined allocations are counted once in the surviving total."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/merged-public/compact-dark.webp
       compact-light: proposals/guided-custom-domains/merged-public/compact-light.webp
@@ -20249,8 +20453,17 @@ screens:
     page: proposal
     title: Review one free personal credit
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: priorities-personal-review
+    url: "/proposals/guided-custom-domains?ballot=personal-review"
+    state: personal-review
+    evidence:
+      - "The personal allocation requires review before it is counted."
+    actions:
+      - label: "Save vote"
+        destination: proposals-guided-custom-domains-personal-saved-c6751067
+        kind: submit
     references:
       compact-dark: proposals/guided-custom-domains/personal-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/personal-review/compact-light.webp
@@ -20260,8 +20473,17 @@ screens:
     page: proposal
     title: Personal vote is counted and the team budget is separate
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-personal-saved
+    url: "/proposals/guided-custom-domains?ballot=personal-saved"
+    state: personal-saved
+    evidence:
+      - "The personal vote changes the aggregate without changing the team budget."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/personal-saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/personal-saved/compact-light.webp
@@ -20271,8 +20493,17 @@ screens:
     page: proposal
     title: Reallocate credits from another proposal
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: priorities-reallocate
+    url: "/proposals/guided-custom-domains?ballot=reallocate"
+    state: reallocate
+    evidence:
+      - "Both affected proposals are editable."
+    actions:
+      - label: "Review ballot"
+        destination: proposals-guided-custom-domains-reallocation-review-846ef0b5
+        kind: submit
     references:
       compact-dark: proposals/guided-custom-domains/reallocate/compact-dark.webp
       compact-light: proposals/guided-custom-domains/reallocate/compact-light.webp
@@ -20282,8 +20513,17 @@ screens:
     page: proposal
     title: Review the two changes and remaining balance together
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: priorities-reallocation-review
+    url: "/proposals/guided-custom-domains?ballot=reallocation-review"
+    state: reallocation-review
+    evidence:
+      - "The review shows the transfer and its net cost."
+    actions:
+      - label: "Save vote"
+        destination: proposals-guided-custom-domains-saved-7cffe476
+        kind: submit
     references:
       compact-dark: proposals/guided-custom-domains/reallocation-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/reallocation-review/compact-light.webp
@@ -20293,8 +20533,17 @@ screens:
     page: proposal
     title: Read back the reallocated team ballot
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-reallocated
+    url: "/proposals/guided-custom-domains?ballot=reallocated"
+    state: reallocated
+    evidence:
+      - "The team sees seven domain credits and two alert credits."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/saved/compact-light.webp
@@ -20304,8 +20553,17 @@ screens:
     page: proposal
     title: Refresh an allocation after the ballot changed elsewhere
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-stale
+    url: "/proposals/guided-custom-domains?ballot=stale"
+    state: stale
+    evidence:
+      - "A stale draft cannot be applied until it is refreshed."
+    actions:
+      - label: "Refresh ballot"
+        destination: proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+        kind: recovery
     references:
       compact-dark: proposals/guided-custom-domains/stale/compact-dark.webp
       compact-light: proposals/guided-custom-domains/stale/compact-light.webp
@@ -20315,8 +20573,17 @@ screens:
     page: proposal
     title: Edit ballot
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: priorities-edit
+    url: "/proposals/guided-custom-domains?ballot=edit"
+    state: edit
+    evidence:
+      - "The editable ballot starts from the two current allocations."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/ballot/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/ballot/compact-light.webp
@@ -20326,8 +20593,16 @@ screens:
     page: proposal
     title: Guide custom domain setup
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-current
+    url: "/proposals/guided-custom-domains"
+    state: current
+    evidence:
+      - "The domain guide shows its current public revision."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/compact-light.webp
@@ -20337,8 +20612,16 @@ screens:
     page: proposal
     title: Open a merged proposal
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-merged
+    url: "/proposals/keep-dns-verification-status"
+    state: merged
+    evidence:
+      - "The merged proposal points to its successor."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: proposals-guided-custom-domains-merged-public-afe949a4
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/merged/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/merged/compact-light.webp
@@ -20348,8 +20631,17 @@ screens:
     page: proposal
     title: Saved ballot
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-saved
+    url: "/proposals/guided-custom-domains?ballot=saved"
+    state: saved
+    evidence:
+      - "The saved team allocations match the public totals."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/saved/compact-light.webp
@@ -20359,8 +20651,17 @@ screens:
     page: proposal
     title: Stale ballot
     review: draft
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: priorities-outdated
+    url: "/proposals/guided-custom-domains?ballot=outdated"
+    state: outdated
+    evidence:
+      - "A changed revision requires reloading the current ballot."
+    actions:
+      - label: "Refresh ballot"
+        destination: proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+        kind: recovery
     references:
       compact-dark: proposals/guided-custom-domains/team-credits-draft/stale/compact-dark.webp
       compact-light: proposals/guided-custom-domains/team-credits-draft/stale/compact-light.webp
@@ -20370,8 +20671,17 @@ screens:
     page: proposal
     title: Review the hub vote
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: priorities-vote-review
+    url: "/proposals/guided-custom-domains?ballot=vote-review"
+    state: vote-review
+    evidence:
+      - "The team owner can inspect both totals before saving."
+    actions:
+      - label: "Save vote"
+        destination: proposals-guided-custom-domains-vote-saved-3f846b1e
+        kind: submit
     references:
       compact-dark: proposals/guided-custom-domains/vote-review/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote-review/compact-light.webp
@@ -20381,8 +20691,17 @@ screens:
     page: proposal
     title: Hub vote and updated total
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: priorities-vote-saved
+    url: "/proposals/guided-custom-domains?ballot=vote-saved"
+    state: vote-saved
+    evidence:
+      - "A confirmed ballot updates the proposal and available balance."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/guided-custom-domains/vote-saved/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote-saved/compact-light.webp
@@ -20392,8 +20711,17 @@ screens:
     page: proposal
     title: Allocate personal or team priority credits
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: priorities-vote
+    url: "/proposals/guided-custom-domains?ballot=vote"
+    state: vote
+    evidence:
+      - "The vote editor keeps personal support separate from team credits."
+    actions:
+      - label: "Review ballot"
+        destination: proposals-guided-custom-domains-vote-review-8bed9457
+        kind: submit
     references:
       compact-dark: proposals/guided-custom-domains/vote/compact-dark.webp
       compact-light: proposals/guided-custom-domains/vote/compact-light.webp
@@ -20403,8 +20731,17 @@ screens:
     page: proposal
     title: Original proposal with an active vote before merge
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: priorities-before-merge
+    url: "/proposals/keep-dns-verification-status?ballot=before-merge"
+    state: before-merge
+    evidence:
+      - "The original proposal still holds four credits before the merge."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/keep-dns-verification-status/duplicate-vote/compact-dark.webp
       compact-light: proposals/keep-dns-verification-status/duplicate-vote/compact-light.webp
@@ -20414,8 +20751,16 @@ screens:
     page: proposal
     title: Read a delivered proposal
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-delivered
+    url: "/proposals/restore-diff"
+    state: delivered
+    evidence:
+      - "The restore comparison is delivered and voting is closed."
+    actions:
+      - label: "Back to proposals"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/restore-diff/team-credits-draft/compact-dark.webp
       compact-light: proposals/restore-diff/team-credits-draft/compact-light.webp
@@ -20425,8 +20770,16 @@ screens:
     page: proposals
     title: Public proposals
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-directory
+    url: "/proposals"
+    state: directory
+    evidence:
+      - "Active results link to public proposal details."
+    actions:
+      - label: "Delivered"
+        destination: proposals-team-credits-draft-delivered-1523d549
+        kind: open
     references:
       compact-dark: proposals/team-credits-draft/compact-dark.webp
       compact-light: proposals/team-credits-draft/compact-light.webp
@@ -20436,8 +20789,16 @@ screens:
     page: proposals
     title: Find delivered public proposals
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: priorities-archive
+    url: "/proposals?delivery=delivered"
+    state: archive
+    evidence:
+      - "The delivered tab includes the released restore comparison."
+    actions:
+      - label: "Compare restore points"
+        destination: proposals-restore-diff-team-credits-draft-c5dbd1c3
+        kind: open
     references:
       compact-dark: proposals/team-credits-draft/delivered/compact-dark.webp
       compact-light: proposals/team-credits-draft/delivered/compact-light.webp
@@ -20447,8 +20808,16 @@ screens:
     page: proposals
     title: Filter active public proposals
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: priorities-active
+    url: "/proposals?state=accepted"
+    state: active
+    evidence:
+      - "Only accepted proposals are shown."
+    actions:
+      - label: "Active"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/team-credits-draft/filtered/compact-dark.webp
       compact-light: proposals/team-credits-draft/filtered/compact-light.webp
@@ -20458,8 +20827,16 @@ screens:
     page: proposals
     title: No matching public proposals
     review: draft
-    implementation: reference
-    state: empty
+    implementation: interactive
+    scenario: priorities-none
+    url: "/proposals?q=zebra"
+    state: none
+    evidence:
+      - "The unmatched query does not replace the active filters."
+    actions:
+      - label: "Active"
+        destination: proposals-team-credits-draft-8eec0ae3
+        kind: open
     references:
       compact-dark: proposals/team-credits-draft/no-results/compact-dark.webp
       compact-light: proposals/team-credits-draft/no-results/compact-light.webp

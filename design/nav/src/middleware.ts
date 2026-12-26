@@ -130,6 +130,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';
     });
+    const isolated=html.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);
@@ -137,7 +138,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
-    return new Response(html.replace('<head>', () => '<head>' + (path.startsWith(route) ? controls(base) : '') + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
+    return new Response(isolated.replace('<head>', () => '<head>' + (path.startsWith(route) ? controls(base) : '') + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });
 });
