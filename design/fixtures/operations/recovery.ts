@@ -1,0 +1,87 @@
+import type { World } from '../entities/world.ts';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import { changeFor } from './lifecycle.ts';
+import { denied, missing, ok, problem } from './response.ts';
+
+const time='2026-12-26T15:24:00Z';
+const teamId='product-engineering';
+const appId=teamId+'-workbench';
+export function checkpoints(installation:Model['Installation'],scenario:string) {
+  const scope={installationId:installation.id,teamId,appId,environment:'staging'};
+  const jobs=new Map<string,Model['Operation']>();
+  const points:Model['RestorePoint'][]=[];
+  function save(id:string,pin:Model['Pin'],capturedAt:string,pending=false) {
+    const evidence:Model['Observation'][]=[{observedAt:capturedAt,source:'provider',freshness:'current',
+      result:pending?'pending':'verified',reference:'PostgreSQL · workbench-staging'}];
+    const job:Model['Operation']={id,action:'create_checkpoint',scope,state:pending?'verifying':'succeeded',createdAt:capturedAt,
+      evidence,blockers:[],link:{rel:'operation',href:installation.origin+'/dashboard/operations/'+id}};
+    jobs.set(id,job);
+    points.unshift({id,scope,status:pending?'pending':'verified',capturedAt,pin,evidence,schemaVersion:'4'});
+    return job;
+  }
+  const pin=(version:string,char:string):Model['Pin']=>({kind:'release',releaseId:version,digest:'sha256:'+char.repeat(64),
+    recipeDigest:'sha256:'+'f'.repeat(64)});
+  save('previous',pin('0.3.8','8'),'2026-12-23T14:41:00Z');
+  save('latest',pin('0.3.9','9'),'2026-12-25T14:41:00Z');
+  if (scenario.startsWith('checkpoint-')) save('checkpoint-workbench-staging',pin('0.3.9','9'),time,scenario==='checkpoint-verifying');
+  return {jobs,points,save};
+}
+
+export function advanceCheckpoint(w:World,id:string) {
+  const job=w.backups.jobs.get(id);
+  if (job?.state!=='verifying') return;
+  job.state='succeeded';
+  job.evidence[0]!.result='verified';
+  w.backups.points.find(p=>p.id===id)!.status='verified';
+}
+
+export function recoveryOperation(w:World,operation:string,path:Record<string,string>,body:Record<string,string>,
+  current:Model['Environment']|undefined) {
+  const {points,save}=w.backups;
+  const owner=w.teams.find(t=>t.id===teamId)?.role==='owner';
+  if (operation==='getBackupStatus') {
+    if (path.teamId!==teamId || !owner) return denied;
+    return ok({policy:{enabled:true,cadenceMinutes:1440,retentionDays:14,coverage:[appId]},coverage:[appId],gaps:[],
+      lastVerifiedAt:points.find(p=>p.status==='verified')!.capturedAt});
+  }
+  const workbench=path.appId===appId && path.environment==='staging';
+  if (operation==='listRestorePoints') return ok({items:workbench && owner ? points : []});
+  if (!current || path.teamId!==teamId) return;
+  if (operation==='getHostingMappings') return ok({revision:'current',mappings:{definitionDigest:'sha256:'+'f'.repeat(64),services:[]},issues:[]});
+  const previous=points.find(p=>p.id===(path.restorePointId??body.restorePointId));
+  if (operation==='getRestorePoint') return workbench && owner ? ok(previous) : missing;
+  if (!['planEnvironmentChange','requestCheckpoint','planAppHandover'].includes(operation)) return;
+  if (!owner) return denied;
+  const pin=current.applied;
+  if (!pin) return missing;
+  if (operation==='requestCheckpoint') {
+    if (!workbench || current.state==='stopped') return missing;
+    return ok(save('checkpoint-'+w.revision,pin,time,true),202);
+  }
+  if (body.expectedAppliedDigest!==pin.digest) return problem(409,'The applied release changed. Review the current environment.');
+  const action=operation==='planAppHandover'?'handover_app':body.action;
+  const key=action==='rollback_images'?'rollback':action==='stop_keep_data'?'stop-workloads':action==='resume'?'resume-workloads':
+    action==='restore'?'restore':action==='handover_app'?'handover':action==='promote_release'?'promotion':action==='redeploy'?'cold-redeploy':undefined;
+  if (!key) return;
+  const change=changeFor(key,w.installation,time)!;
+  const plan=change.plan;
+  if (plan.scope.appId!==path.appId || plan.scope.environment!==path.environment) return missing;
+  plan.expected=pin;
+  if (action==='rollback_images') {
+    const row=w.deployments.entries.find(d=>d.scope.appId===path.appId && d.scope.environment===path.environment && d.id===body.previousDeploymentId);
+    if (!row?.applied || row.applied.digest===pin.digest) return missing;
+    plan.proposed=row.applied;
+  } else if (action==='restore') {
+    if (!previous?.pin || previous.status!=='verified') return missing;
+    plan.proposed=previous.pin;
+    plan.evidence![0]!.link!.href=plan.evidence![0]!.link!.href.replace('point=previous','point='+previous.id);
+  } else if (action==='handover_app') {
+    if (!w.members.get(teamId)?.some(m=>m.id===body.recipientId) || (body.restorePointId && previous?.status!=='verified')) return missing;
+    plan.handover={recipientId:body.recipientId!,destination:body.destination!,
+      source:{kind:'release',platformId:'workbench',releaseId:pin.releaseId!,version:pin.releaseId!},
+      images:[{service:'web',digest:pin.digest}],...(previous && {restorePointId:previous.id,cutoff:previous.capturedAt})};
+  } else if (action!=='promote_release') plan.proposed=pin;
+  change.environment=structuredClone(current);
+  w.change=change;
+  return ok(plan,201);
+}

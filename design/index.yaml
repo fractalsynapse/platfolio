@@ -6777,7 +6777,9 @@ screens:
     page: review-plan
     title: Review which data and release will return
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: restore
+    url: /dashboard/changes/restore-previous-workbench-staging
     references:
       compact-dark: dashboard/changes/restore-previous-workbench-staging/compact-dark.webp
       compact-light: dashboard/changes/restore-previous-workbench-staging/compact-light.webp
@@ -6911,7 +6913,9 @@ screens:
     page: review-plan
     title: Image rollback blocked by schema compatibility
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: rollback-blocked
+    url: /dashboard/changes/rollback-field-notes-021
     references:
       compact-dark: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-dark.webp
       compact-light: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-light.webp
@@ -6921,7 +6925,9 @@ screens:
     page: review-plan
     title: Review the image-only rollback
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: rollback
+    url: /dashboard/changes/rollback-field-notes-021
     references:
       compact-dark: dashboard/changes/rollback-field-notes-021/compact-dark.webp
       compact-light: dashboard/changes/rollback-field-notes-021/compact-light.webp
@@ -7386,7 +7392,9 @@ screens:
     page: operation
     title: Verify backup and artifact coverage
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: checkpoint-verifying
+    url: /dashboard/operations/checkpoint-workbench-staging
     references:
       compact-dark: dashboard/operations/checkpoint-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/checkpoint-workbench-staging/compact-light.webp
@@ -8156,7 +8164,9 @@ screens:
     page: operation
     title: Approve the volume swap in Railway
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: restore-waiting
+    url: /dashboard/operations/restore-previous-workbench-staging
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/compact-light.webp
@@ -8166,7 +8176,9 @@ screens:
     page: operation
     title: Confirm the restored environment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: restore-verified
+    url: /dashboard/operations/restore-previous-workbench-staging
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/verified/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/verified/compact-light.webp
@@ -8176,7 +8188,9 @@ screens:
     page: operation
     title: Verify restored data and application health
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: restore-verifying
+    url: /dashboard/operations/restore-previous-workbench-staging
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/verifying/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/verifying/compact-light.webp
@@ -8342,7 +8356,9 @@ screens:
     page: operation
     title: Verify rollback health and digest
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: rollback-verifying
+    url: /dashboard/operations/rollback-field-notes-021
     references:
       compact-dark: dashboard/operations/rollback-field-notes-021/compact-dark.webp
       compact-light: dashboard/operations/rollback-field-notes-021/compact-light.webp
@@ -11564,7 +11580,9 @@ screens:
     page: environment
     title: Production outage with an eligible previous release
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: outage
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/production
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/degraded/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/degraded/compact-light.webp
@@ -11574,7 +11592,9 @@ screens:
     page: deployments
     title: Find the previous release in deployment history
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: outage
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/compact-light.webp
@@ -11584,7 +11604,9 @@ screens:
     page: deployment
     title: Previous production release restored
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: outage
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments/field-notes-021-production
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/field-notes-021-rollback/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/field-notes-021-rollback/compact-light.webp
@@ -12536,7 +12558,9 @@ screens:
     page: lifecycle
     title: New checkpoint in restore points
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: checkpoint-saved
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint-saved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint-saved/compact-light.webp
@@ -12546,7 +12570,9 @@ screens:
     page: lifecycle
     title: Create a checkpoint
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: recovery
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle?checkpoint=1
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/checkpoint/compact-light.webp
@@ -12556,7 +12582,9 @@ screens:
     page: lifecycle
     title: Lifecycle and backup coverage
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: recovery
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/compact-light.webp
@@ -12566,7 +12594,9 @@ screens:
     page: lifecycle
     title: Select the next operator, target, and verified backup
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: recovery
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle?handover=1
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/prepare-handover/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/prepare-handover/compact-light.webp
@@ -12576,7 +12606,9 @@ screens:
     page: lifecycle
     title: Lifecycle after resume with handover available
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: resume-verified
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/retained-and-resumed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/retained-and-resumed/compact-light.webp
@@ -12586,7 +12618,9 @@ screens:
     page: lifecycle
     title: Open the stopped environment with storage retained
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: stop-verified
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/retained-and-stopped/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/retained-and-stopped/compact-light.webp
@@ -12596,7 +12630,9 @@ screens:
     page: lifecycle
     title: Reopen a stopped environment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: resume-workloads
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/stopped/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle/stopped/compact-light.webp

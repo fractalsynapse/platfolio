@@ -1,12 +1,23 @@
 import type { Model } from '../../nav/src/server/contracts.ts';
 
-type Action = 'promote_release' | 'redeploy' | 'stop_keep_data' | 'resume';
+type Action = 'rollback_images' | 'restore' | 'handover_app' | 'promote_release' | 'redeploy' | 'stop_keep_data' | 'resume';
 type Stage = Model['OperationState'];
 interface Seed { world:'spoke'; action:Action; id:string; state?:Stage; blocker?:string }
 const promote = {world:'spoke', action:'promote_release', id:'promote-field-notes-022'} as const;
 const resume = {world:'spoke', action:'resume', id:'resume-workbench-staging'} as const;
 const redeploy = {world:'spoke', action:'redeploy', id:'redeploy-studio-web-staging'} as const;
+const rollback = {world:'spoke',action:'rollback_images',id:'rollback-field-notes-021'} as const;
+const restore = {world:'spoke',action:'restore',id:'restore-previous-workbench-staging'} as const;
 export const lifecycle = {
+  rollback,
+  'rollback-blocked':{...rollback,blocker:'The previous release cannot use the current database schema. Restore a compatible checkpoint instead.'},
+  'rollback-verifying':{...rollback,state:'verifying'},
+  restore,
+  'restore-waiting':{...restore,state:'waiting'},
+  'restore-verifying':{...restore,state:'verifying'},
+  'restore-verified':{...restore,state:'succeeded'},
+  'stop-verified':{world:'spoke',action:'stop_keep_data',id:'stop-workbench-staging',state:'succeeded'},
+  handover:{world:'spoke',action:'handover_app',id:'handover-workbench-staging'},
   'promotion': promote,
   'promotion-stale': {...promote,blocker:'The production release changed from 0.2.1 to 0.2.3. Review the new production state.'},
   'promotion-queued': {...promote,state:'queued'},
@@ -40,13 +51,20 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
   const seed:Seed = lifecycle[key as keyof typeof lifecycle];
   const {action,id,state,blocker} = seed;
   const promotion = action==='promote_release';
-  const slug = promotion?'field-notes':action==='redeploy'?'studio-web':'workbench';
+  const fieldNotes = promotion || action==='rollback_images';
+  const slug = fieldNotes?'field-notes':action==='redeploy'?'studio-web':'workbench';
   const teamId = 'product-engineering';
-  const scope = {installationId:installation.id,teamId,appId:teamId+'-'+slug,environment:promotion?'production':'staging'};
+  const scope = {installationId:installation.id,teamId,appId:teamId+'-'+slug,environment:fieldNotes?'production':'staging'};
   const expected:Model['Pin'] = action==='redeploy' ? {kind:'source',composeDigest:digest('f'),sourceCommit:'9c1f4c2',sourceTag:'9c1f4c2',digest:digest('a')} :
     {kind:'release',recipeDigest:digest('e'),releaseId:promotion ? 'field-notes-0.2.1':'workbench-0.3.0',digest:digest('b')};
   const proposed:Model['Pin'] = promotion ? {kind:'release',recipeDigest:digest('e'),releaseId:'field-notes-0.2.2',digest:digest('c')} : expected;
+  if (action==='rollback_images') {
+    Object.assign(expected,{releaseId:'0.2.2',digest:digest('c')});
+  }
   const changes = {
+    rollback_images:['Restore the verified Field Notes 0.2.1 images.','Keep current configuration, bindings and storage.'],
+    restore:['Restore the verified Workbench staging data and image.','Check the saved data and application health.'],
+    handover_app:['Prepare the release and verified data for the next operator.'],
     promote_release:['Promote the exact Field Notes 0.2.2 image verified in staging.','Keep production configuration, bindings and storage.'],
     redeploy:['Pull the exact retained image again and restart Studio Web staging.','Keep the current variables, domains and storage.'],
     resume:['Start Workbench staging on the saved release.','Reconnect the original volume and verify shared sign-in.','PostgreSQL · workbench-staging'],
@@ -54,8 +72,23 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
   };
   const plan:Model['Plan'] = {id,digest:digest('d'),scope,action,expected,proposed,approval:'human',
     expiresAt:'2099-01-01T00:00:00Z',blockers:blocker?[{code:'precondition_failed',message:blocker}]:[],changes:changes[action]};
+  const base=installation.origin+'/dashboard/teams/'+teamId+'/apps/'+slug+'/environments/'+scope.environment;
+  const observation = (rel:string,label:string,href:string): Model['Observation'] => ({
+    source:'provider',observedAt:time,result:'verified',freshness:'current',link:{rel,label,href:base+href},
+  });
+  if (action==='rollback_images') {
+    plan.proposed={...expected,releaseId:'0.2.1',digest:digest('b')};
+    plan.evidence=[observation('current-deployment','0.2.2','/deployments/field-notes-022-production'),
+      observation('rollback-target','0.2.1','/deployments/field-notes-021-production'),
+      {source:'registry',observedAt:time,result:'verified',freshness:'current',reference:digest('b')}];
+  }
+  if (action==='restore') {
+    plan.proposed={...expected,releaseId:'0.3.8',digest:digest('8')};
+    plan.evidence=[observation('restore-point','Workbench staging','/lifecycle?point=previous'),
+      observation('safety-checkpoint','Current release','/lifecycle?point=latest')];
+  }
   const change:Change = {plan, origin:installation.origin,time,environment:{name:scope.environment,
-    state:action==='resume'?'stopped':'healthy',applied:expected,evidence:[]}};
+    state:action==='resume'?'stopped':action==='rollback_images'?'degraded':'healthy',applied:expected,evidence:[]}};
   if (state) {
     approve(change);
     transition(change,state);
@@ -79,6 +112,12 @@ export function transition(change:Change,state:Stage) {
     {source:'application',freshness:'current',observedAt:time,result:verified?'verified':state==='failed'?'failed':'pending',
       reference:action==='stop_keep_data'?'Storage retained':action==='resume'?'Shared sign-in and storage access':'Image digest and readiness checks'},
   ];
+  if (verified && (action==='resume' || action==='stop_keep_data')) {
+    evidence.push({source:'provider',observedAt:time,freshness:'current',result:'verified',
+      reference:'87f6a3fc-e332-4dd4-a094-128482dcf067',link:{rel:'retained-lifecycle',href:origin+'/dashboard/operations/'+id}},
+      {source:'provider',observedAt:time,freshness:'current',result:'verified',reference:'PostgreSQL · workbench-staging',
+        link:{rel:'retained-volume',href:origin+'/dashboard/operations/'+id}});
+  }
   if(state==='cancelled') evidence.splice(1);
   environment.state = verified ? action==='stop_keep_data'?'stopped':'healthy'
     : state==='cancelled'?'healthy':message?'degraded':'applying';
@@ -88,13 +127,14 @@ export function transition(change:Change,state:Stage) {
     ...(expected && {before:expected}),...(verified && proposed && {observed:proposed}),
     blockers:message?[{code:'precondition_failed',message}]:[],cancellable:state==='queued',retryable:!!message,
     link:{rel:'operation',href:origin+'/dashboard/operations/'+id}};
+  if (action==='restore' && state==='waiting') operation.blockers.push({code:'provider_authorization_required',message:'Approve the volume swap in Railway.'});
   change.operation = operation;
   return operation;
 }
 // Advance on a progress poll, never on an ordinary reload or a trace read.
 export function tick(change:Change|undefined,id:string) {
   if(!change?.operation || change.operation.id!==id) return;
-  const next:Partial<Record<Stage,Stage>> = {queued:'applying',applying:'verifying',verifying:'succeeded'};
+  const next:Partial<Record<Stage,Stage>> = {waiting:'verifying',queued:'applying',applying:'verifying',verifying:'succeeded'};
   const state = next[change.operation.state];
   if (state) transition(change,state);
 }

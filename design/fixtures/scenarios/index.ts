@@ -3,6 +3,7 @@ import { setupScenarios } from '../operations/setup.ts';
 import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
+  recovery:{world:'spoke'}, outage:{world:'spoke'}, 'checkpoint-saved':{world:'spoke'}, 'checkpoint-verifying':{world:'spoke'},
   ...setupScenarios,
   fleet: {world:'hub'}, 'runner-inventory':{world:'hub'}, 'runner-checking':{world:'hub'},
   'runner-ready':{world:'hub'}, 'runner-offline':{world:'hub'}, 'connect-feedback':{world:'hub'},

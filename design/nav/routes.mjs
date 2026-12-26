@@ -19,5 +19,5 @@ export const adapters = [
   'dashboard/account/emails', 'dashboard/account/password', 'dashboard/account/sign-in-methods', 'dashboard/account/notifications',
   team + '/index', team + '/members/index', team + '/members/invitations', team + '/spokes/[spokeId]',
   team + '/activity', team + '/apps/index', team + '/deployments',
-  app + '/index', env + '/index', env + '/deployments/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
+  app + '/index', env + '/index', env + '/lifecycle', env + '/deployments/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
 ];

@@ -1,3 +1,4 @@
+import { checkpoints } from '../operations/recovery.ts';
 import { fleet } from '../operations/fleet.ts';
 import { support } from '../operations/support.ts';
 import { ownerSetup } from '../operations/setup.ts';
@@ -102,11 +103,11 @@ export function world(scenario: Scenario, origin: string) {
       kind:'shared_service',state:'running',environments:['production']},
       {id:teamId+'-studio-web',slug:'studio-web',teamId,displayName:'Studio Web',
         kind:'starter_template',state:'running',environments:['staging']});
-    if (scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
+    if (scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
   const deployments = journal(installation,apps,timestamp,scenario);
-  return { fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],

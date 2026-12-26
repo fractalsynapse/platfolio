@@ -75,11 +75,18 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
             }
           }
         } else if (app.slug==='field-notes') {
+          if (!staging && (scenario==='outage' || scenario.startsWith('rollback'))) {
+            add('field-notes-021-production',release('0.2.1','b'),180);
+          }
           if (scenario==='field-source') {
             if (staging) add('field-notes-staging',source('381f7ac','d'),56);
           } else {
             add('field-notes-022-'+name,{...release('0.2.2','c'),recipeDigest:digest('e')},staging?120:37,
               staging?'deploy':'promote_release');
+            if (scenario==='outage' && !staging) {
+              environment.state='degraded';
+              environment.evidence.find(e=>e.source==='application')!.result='failed';
+            }
           }
         } else if (app.slug==='studio-web') {
           if (step>=0) add('build-88db17a',source('88db17a','b'),2900,'build_source');
@@ -107,7 +114,7 @@ export function history(entries:Deployment[],change:Change,teamId:string) {
     rows.unshift({id:plan.id,scope:plan.scope,state:operation?.state ?? 'waiting',evidence:operation?.evidence ?? [],
       ...(plan.proposed && {desired:plan.proposed}),...(environment.applied && {applied:environment.applied}),
       ...(operation ? {operationId:operation.id} : {review:{status:blocker?'blocked':approval?'approved':'awaiting_approval'}}),
-      summary:{change:plan.action==='redeploy'?'redeploy':plan.action==='resume'?'resume':
+      summary:{change:plan.action==='rollback_images'?'rollback_images':plan.action==='restore'?'restore':plan.action==='redeploy'?'redeploy':plan.action==='resume'?'resume':
         plan.action==='stop_keep_data'?'stop_keep_data':'promote_release',updatedAt:time,
         actorName:plan.action==='redeploy'?'Deployment assistant':'Adrian Webb',...(blocker && {blocker})}});
   }

@@ -184,3 +184,36 @@ test('account settings enforce verification, preserve linked recipients and reje
   assert.equal((await fixture('relay-unavailable').client.POST('/account/password-reset',{params})).response.status,503);
   assert.equal((await fixture('unverified').client.POST('/account/password-reset',{params})).response.status,422);
 });
+
+test('only the scoped owner can request a checkpoint and pending points cannot be restored', async () => {
+  const {client,state} = fixture('recovery');
+  const path={teamId:'product-engineering',appId:'product-engineering-workbench',environment:'staging'};
+  const request = () => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points',
+    {params:{path,...params},body:{dataScopes:[]}});
+  const owner=state.teams.find(t=>t.id===path.teamId)!;
+  owner.role='member';
+  assert.equal((await request()).response.status,403);
+  owner.role='owner';
+  const pending=await request();
+  assert.equal(pending.data?.state,'verifying');
+  const id=pending.data!.id;
+  assert.equal(state.backups.points[0]?.id,id);
+  const pin=state.backups.points[0]!.pin!;
+  const plan=await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans',{
+    params:{path,...params},body:{action:'restore',restorePointId:id,expectedAppliedDigest:pin.digest},
+  });
+  assert.equal(plan.response.status,404);
+  assert.equal(state.backups.points[0]?.status,'pending');
+});
+
+test('a runner cannot be approved with a different fingerprint',async()=>{
+  const {client,state}=fixture('runner-inventory');
+  const row=state.fleet.registration;
+  const result=await client.POST('/teams/{teamId}/server-runner-registrations/{runnerId}/decision',{
+    params:{...params,path:{teamId:row.scope.teamId,runnerId:row.runnerId}},
+    body:{action:'approve',expectedDigest:row.reviewDigest,keyFingerprint:'SHA256:'+'c'.repeat(43)},
+  });
+  assert.equal(result.response.status,422);
+  assert.equal(row.state,'pending');
+  assert.equal(state.fleet.runners.length,1);
+});

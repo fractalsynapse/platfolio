@@ -1,3 +1,4 @@
+import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
@@ -70,6 +71,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return feedback(new Request(url,ctx.request),w);
     }
     if (path.startsWith('/dashboard/operations/') && ctx.request.method==='GET' && ctx.request.headers.get('accept')==='application/json') {
+      advanceCheckpoint(w,path.slice('/dashboard/operations/'.length));
       tick(w.change,path.slice('/dashboard/operations/'.length));
     }
     const start = w.traces.length;

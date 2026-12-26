@@ -1,3 +1,4 @@
+import { recoveryOperation } from './recovery.ts';
 import { fleetOperation } from './fleet.ts';
 import { supportOperation } from './support.ts';
 import { setupOperation } from './setup.ts';
@@ -26,6 +27,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
   const job = change?.operation;
   if (operation==='getOperation' && path.operationId) {
+    const backup=w.backups.jobs.get(path.operationId);
+    if (backup && w.teams.some(t=>t.id===backup.scope.teamId && t.role==='owner')) return ok(backup,202);
     const setupJob = w.owner?.jobs.get(path.operationId);
     if (setupJob) return ok(setupJob,202);
     const record = w.deployments.operations.get(path.operationId);
@@ -67,6 +70,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
   const setup = setupOperation(w,operation,path,body);
   if (setup) return setup;
+  const recovery=recoveryOperation(w,operation,path,body,app && path.environment ? environment(path.environment) : undefined);
+  if (recovery) return recovery;
   const account = accountOperation(w, operation, path, body, request, page);
   if (account) return account;
   switch (operation) {
@@ -159,7 +164,6 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'getCoverage': return missing;
     case 'listOffers':
     case 'listReceipts':
-    case 'listRestorePoints':
     case 'listSpokePackages': return page([]);
     case 'listDeployments':
     case 'listEnvironmentDeployments': {
