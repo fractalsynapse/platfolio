@@ -12,8 +12,11 @@ Search by a route ID, HTTP operation, MCP tool, screen or workflow. Choose **Wor
 [workflow 1.4](workflows.md#create-join-and-switch-teams). Create a team, change its settings and search for its new name.
 Try **Feedback**, switch to the simulated Chat tab, then return to the same draft.
 
-Only the initial viewer gateway opens with its controls visible. Use **Expand** to choose a screen, change theme or set the iframe width. Browser width is fluid.
-Desktop, Tablet and Mobile use 1440, 768 and 360 CSS pixels. Narrower windows scale the preview to fit while keeping its layout and form edits.
+Only the [initial gateway](http://127.0.0.1:4328/viewer) opens with the controls visible.
+Use **Expand** to choose a screen, change theme or set the preview width. Browser width is fluid.
+Desktop, Tablet and Mobile use 1440, 768 and 360 CSS pixels. Narrower windows scale the preview
+to fit while keeping its layout and form edits. Historical screens without tablet artwork
+identify which original capture is displayed. The mobile preset retains the `compact` bookmark key.
 Each directly selected fixture gets an independent world. Navigation within that world preserves linked edits.
 Reopening its starting screen restores that world in the same browser tab. Open the viewer in a fresh independent tab for a clean session.
 Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
@@ -39,6 +42,14 @@ readable index before approving visual changes. The historical invitation review
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
 The shared contributor view currently displays the application heading, tier lists and team links.
 The project selector and recognition explanation in the historical design remain pending review.
+In [workflow 4.2](workflows.md#inspect-or-retry-a-build-or-deployment), open
+[staging work needing attention](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383).
+Open the Workbench blocker and use **Deployments** in the breadcrumb to return with both filters.
+Use **View deployment activity** to inspect verification events. Select **Approvals** to see who authorized a change. The historical Activity table combined both event types.
+The shared Apps list shows environment counts where the historical version showed individual
+health badges. The shared deployment list includes older revisions and uses abbreviated release
+digests. A failed Studio Web upload and its retry are separate selectable scenarios. A successful
+retry leaves the running image unchanged until the deployment is applied.
 The Starlight article layout is a draft. Production still serves the existing article layout.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
@@ -46,7 +57,7 @@ Fields show read-only synthetic values. Submissions simulate local transitions w
 Use **Trace** to inspect the HTTP and MCP logs for the current session. For a simulated tool call,
 POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
 The local adapter supports `platfolio_list_teams`, `platfolio_get_team`, `platfolio_list_spokes`,
-`platfolio_get_plan` and `platfolio_get_operation`. Approval stays in the web form.
+`platfolio_list_deployments`, `platfolio_list_activity`, `platfolio_get_plan` and `platfolio_get_operation`. Approval stays in the web form.
 
 For a queued change, try **Review exact-image production promotion**. The production page polls
 the local operation, advancing from queued to applying, verifying and succeeded. Cancel before

@@ -55,6 +55,7 @@
     "design:check": "tsx design/viewer/catalog/check.ts && tsc -p design/nav/tsconfig.test.json",
     "design:test": "tsx --test design/nav/test/*.test.ts",
     "design:replay": "tsx design/nav/test/replay.ts",
+    "design:parity": "pnpm --filter @platfolio/web run build && pnpm --filter @platfolio/design run build && tsx design/nav/test/parity.ts",
     "design:capture": "tsx design/nav/test/replay.ts --capture",
     "design:verify": "pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay"
   },

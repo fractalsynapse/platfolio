@@ -1,7 +1,9 @@
+import { activity } from '../entities/activity.ts';
+import { history } from '../entities/deployments.ts';
 import { approve, transition } from './lifecycle.ts';
 import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
 import { contract } from '../../viewer/catalog/index.ts';
-import { team, type World } from '../entities/world.ts';
+import { team, timestamp, type World } from '../entities/world.ts';
 import { current } from '../runtime/session.ts';
 
 export const hostingReadTimeout = 18000;
@@ -23,6 +25,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const plan = change?.plan;
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
   const job = change?.operation;
+  if (operation==='getOperation' && path.operationId) {
+    const record = w.deployments.operations.get(path.operationId);
+    if (record && w.teams.some(team=>team.id===record.scope.teamId)) return ok(record,202);
+  }
   if (path.planId || path.operationId) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
     if (operation==='getPlan') return ok(plan);
@@ -46,7 +52,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const app = w.apps.find(v => v.id === path.appId && v.teamId === t?.id);
   if (path.appId && !app) return missing;
   const environment = (name:string) => plan && plan.scope.appId===app?.id && plan.scope.environment===name ?
-    change!.environment : w.environments.find(v=>v.name===name);
+    change!.environment : w.deployments.environments.get(app!.id)?.find(v=>v.name===name);
+  if (path.environment && app && !app.environments.includes(path.environment)) return missing;
   const matches = (name: string) => name.toLowerCase().includes((query.get('q') ?? '').toLowerCase());
   const page = (items: unknown[]) => {
     const offset = Number(query.get('cursor') || 0);
@@ -119,6 +126,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       if (!invite) return missing;
       invite.status = 'revoked';
       return empty;
+    case 'listActivity': return page(activity(w,t!,query.get('type')));
     case 'listMembers': return page(members);
     case 'getMember': return ok(member);
     case 'removeMember':
@@ -145,20 +153,44 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'getSpokePackage': return missing;
     case 'listPlatformFollows':
     case 'listOffers':
-    case 'listSpokePackages':
-    case 'listDeployments': return page([]);
+    case 'listReceipts':
+    case 'listRestorePoints':
+    case 'listSpokePackages': return page([]);
+    case 'listDeployments':
+    case 'listEnvironmentDeployments': {
+      const appId = path.appId ?? query.get('appId');
+      const name = path.environment ?? query.get('environment');
+      const state = query.get('state');
+      const rows = history(w.deployments.entries,change,t!.id);
+      return page(rows.filter(row=>(!appId || row.scope.appId===appId) && (!name || row.scope.environment===name)
+        && (!state || (state==='needs_attention' ? ['waiting','failed','uncertain'].includes(row.state) : row.state===state))));
+    }
     case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id));
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
-    case 'listEnvironments': return page(w.environments.map(v=>environment(v.name)));
+    case 'listEnvironments': return page(app!.environments.map(environment));
+    case 'getAppDeploymentDefinition': return missing;
+    case 'checkEnvironment': {
+      if (t!.role!=='owner') return denied;
+      const target = environment(path.environment!);
+      if (!target?.applied || body.kind!=='health') return missing;
+      const scope = {installationId:w.installation.id,teamId:t!.id,appId:app!.id,environment:target.name};
+      const id = 'health-'+(w.revision+1);
+      const evidence:Model['Observation'][] = [
+        {source:'provider',observedAt:timestamp,freshness:'current',result:'verified'},
+        {source:'application',observedAt:timestamp,freshness:'current',result:'verified'},
+      ];
+      target.state = 'healthy';
+      target.evidence = [...target.evidence.filter(item=>item.reference),...evidence];
+      const check:Model['Operation'] = {id,scope,action:'check_app_health',state:'succeeded',createdAt:timestamp,
+        evidence,blockers:[],link:{rel:'operation',href:w.installation.origin+'/dashboard/operations/'+id}};
+      w.deployments.operations.set(id,check);
+      return ok(check,202);
+    }
     case 'getEnvironment': return ok(environment(path.environment!));
     case 'getDeployment':
-      if (job && job.id===path.deploymentId && job.scope.appId===app?.id && job.scope.environment===path.environment) {
-        return ok({id:job.id,scope:job.scope,state:job.state,evidence:job.evidence,operationId:job.id,
-          applied:change!.environment.applied,desired:plan!.proposed});
-      }
-      return ok({ id: path.deploymentId, state: 'succeeded', scope: {
-      installationId: w.installation.id, teamId: t!.id, appId: app!.id, environment: path.environment }, evidence: [] });
+      return ok(history(w.deployments.entries,change,t!.id).find(row=>!row.review && row.id===path.deploymentId
+        && row.scope.appId===app!.id && row.scope.environment===path.environment));
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
     case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))

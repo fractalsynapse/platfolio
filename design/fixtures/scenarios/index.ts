@@ -3,6 +3,9 @@ import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
   managed: {world:'spoke'},
+  'endpoint-down': {world:'spoke'}, 'health-overdue': {world:'spoke'},
+  'source-built': {world:'spoke'}, 'source-running': {world:'spoke'},
+  'upload-failed': {world:'spoke'}, 'upload-retried': {world:'spoke'}, 'source-applied': {world:'spoke'},
   identity: {world:'public'},
   delivered: {world:'public'},
   contributors: {world:'public'}, 'credit-tiers': {world:'public'},

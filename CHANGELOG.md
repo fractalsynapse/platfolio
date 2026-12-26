@@ -5,7 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-- Review shared Platfolio pages in a local Astro viewer with resettable team fixtures, desktop, tablet and mobile previews that fit the window, linked search and dock tabs. Browse the full workflow catalog and historical screens from the same viewer.
+- Review shared Platfolio pages in a local Astro viewer with linked team and deployment records, search and dock tabs. Desktop, tablet and mobile previews fit the window. Only the initial gateway opens with the viewer controls expanded.
 
 - Centralize the design contracts, decision records and historical mockups under `design/`.
 

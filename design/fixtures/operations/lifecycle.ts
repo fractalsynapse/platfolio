@@ -15,6 +15,7 @@ export const lifecycle = {
   'promotion-cancelled': {...promote,state:'cancelled'},
   'promotion-verifying': {...promote,state:'verifying'},
   'cold-redeploy': redeploy,
+  'redeploy-verified': {...redeploy,state:'succeeded'},
   'cold-redeploy-blocked': {...redeploy,blocker:'The exact retained image is unavailable. Restore a verified copy before redeploying.'},
   'cold-redeploy-verifying': {...redeploy,state:'verifying'},
   'stop-workloads': {world:'spoke',action:'stop_keep_data',id:'stop-workbench-staging'},
@@ -42,7 +43,7 @@ export function changeFor(key:string, installation:Model['Installation'], time:s
   const slug = promotion?'field-notes':action==='redeploy'?'studio-web':'workbench';
   const teamId = 'product-engineering';
   const scope = {installationId:installation.id,teamId,appId:teamId+'-'+slug,environment:promotion?'production':'staging'};
-  const expected:Model['Pin'] = action==='redeploy' ? {kind:'source',composeDigest:digest('f'),sourceCommit:'8c732d1',digest:digest('a')} :
+  const expected:Model['Pin'] = action==='redeploy' ? {kind:'source',composeDigest:digest('f'),sourceCommit:'9c1f4c2',sourceTag:'9c1f4c2',digest:digest('a')} :
     {kind:'release',recipeDigest:digest('e'),releaseId:promotion ? 'field-notes-0.2.1':'workbench-0.3.0',digest:digest('b')};
   const proposed:Model['Pin'] = promotion ? {kind:'release',recipeDigest:digest('e'),releaseId:'field-notes-0.2.2',digest:digest('c')} : expected;
   const changes = {

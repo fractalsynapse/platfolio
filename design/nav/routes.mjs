@@ -10,5 +10,6 @@ export const adapters = [
   'marketplace/[listingId]/releases/[releaseId]', 'dashboard/index', 'dashboard/create-team',
   'dashboard/invitations', 'dashboard/account/index', 'dashboard/notifications',
   team + '/index', team + '/members/index', team + '/members/invitations', team + '/spokes/[spokeId]',
-  app + '/index', env + '/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
+  team + '/activity', team + '/apps/index', team + '/deployments',
+  app + '/index', env + '/index', env + '/deployments/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
 ];

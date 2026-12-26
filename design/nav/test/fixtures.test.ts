@@ -100,3 +100,66 @@ test('blocked plans cannot be approved and a failed sign-in check resumes the sa
   const read=await client.GET('/operations/{operationId}',{params:{path:{operationId}}});
   assert.equal(read.data?.state,'succeeded',JSON.stringify(state.traces));
 });
+
+test('team filters, environment history and MCP share scoped evidence before and after approval', async()=>{
+  const {client,state}=fixture('spoke');
+  const teamId='product-engineering';
+  const environment='staging';
+  const path={teamId,appId:teamId+'-studio-web',environment};
+  const attention = async()=>client.GET('/teams/{teamId}/deployments',{
+    params:{path:{teamId},query:{environment,state:'needs_attention'}},
+  });
+  const list = async()=>invokeTool(state,'platfolio_list_deployments',{...path,limit:1});
+  const results = await attention();
+  assert.deepEqual(results.data?.items.map(row=>row.id),['redeploy-studio-web-staging','example-build'],JSON.stringify(state.traces));
+  const initial = (await (await list()).json()).result;
+  assert.equal(initial.items[0].review.status,'awaiting_approval');
+  assert.ok(initial.nextCursor);
+  const second = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments',
+    {params:{path,query:{cursor:initial.nextCursor,limit:1}}});
+  assert.equal(second.data?.items[0]?.state,'succeeded');
+  const mismatch = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}',
+    {params:{path:{...path,deploymentId:'example-build'}}});
+  assert.equal(mismatch.response.status,404);
+  const {id:planId,digest}=state.change!.plan;
+  const approval = await client.POST('/plans/{planId}/approvals',{params:{...params,path:{planId}},body:{digest}});
+  const applied = await client.POST('/plans/{planId}/applications',{
+    params:{...params,path:{planId}},body:{digest,approvalId:approval.data!.id}});
+  assert.equal(applied.data?.state,'queued');
+  for (let i=0;i<3;i++) tick(state.change,planId);
+  assert.equal((await (await list()).json()).result.items[0].state,'succeeded');
+  assert.deepEqual((await attention()).data?.items.map(row=>row.id),['example-build']);
+  assert.equal((await invokeTool(state,'platfolio_list_deployments',{...path,teamId:'design-studio'})).status,404);
+});
+
+test('failed upload and verified retry both leave the previous deployment running until apply', async()=>{
+  const path={teamId:'product-engineering',appId:'product-engineering-studio-web',environment:'staging'};
+  for (const scenario of ['upload-failed','upload-retried','source-applied'] as const) {
+    const {client,state}=fixture(scenario);
+    const env=await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}',{params:{path}});
+    assert.equal(env.data?.applied?.sourceCommit,scenario==='source-applied'?'9c1f4c2':'88db17a',JSON.stringify(state.traces));
+    const build=await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}',
+      {params:{path:{...path,deploymentId:'build-9c1f4c2'}}});
+    assert.equal(build.data?.state,'failed');
+    assert.equal(build.data?.desired?.images,undefined);
+    assert.equal(build.data?.evidence.find(e=>e.source==='registry')?.result,'failed');
+  }
+});
+
+test('activity uses the same approved operation and exposes only the requested team and category', async()=>{
+  const {state,client}=fixture('redeploy-verified');
+  const teamId='product-engineering';
+  const tool = (type:string)=>invokeTool(state,'platfolio_list_activity',{teamId,type});
+  const approvals = await (await tool('approval')).json();
+  assert.equal(approvals.result.items.length,1);
+  const [approval] = approvals.result.items;
+  assert.equal(approval.actor,state.session.subjectId);
+  assert.equal(approval.target.appId,state.change!.plan.scope.appId);
+  const read = await client.GET('/teams/{teamId}/activity',{params:{path:{teamId},query:{type:'deployment'}}});
+  assert.ok(read.data?.items.every(event=>event.type.startsWith('deployment_') && event.target.teamId===teamId));
+  const [verified] = read.data!.items;
+  assert.equal(verified!.summary,'Redeploy verified');
+  assert.ok(verified!.link!.href.endsWith('/deployments/'+state.change!.operation!.id));
+  const unavailable = await invokeTool(state,'platfolio_list_activity',{teamId:'open-tools'});
+  assert.equal(unavailable.status,404);
+});

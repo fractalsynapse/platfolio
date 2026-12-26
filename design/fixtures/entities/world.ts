@@ -1,3 +1,4 @@
+import { journal } from './deployments.ts';
 import { contributors } from './contributors.ts';
 import { changeFor } from '../operations/lifecycle.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
@@ -57,9 +58,6 @@ export function world(scenario: Scenario, origin: string) {
     id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
     kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
   })));
-  const environments: Model['Environment'][] = ['production','staging'].map(name => ({
-    name, state: 'healthy', evidence: [{ source: 'provider', observedAt: timestamp, freshness: 'current', reference: 'first-deploy' }],
-  }));
   const publisher = directory[0]!.profile;
   const listings: Model['Listing'][] = [
     { id: 'field-notes', slug: 'field-notes', title: 'Field Notes', publisher, kind: 'hosted_application',
@@ -89,15 +87,20 @@ export function world(scenario: Scenario, origin: string) {
       state:scenario==='delivered'?'delivered':'voting',topic:'domains',topicLabel:'Domains',
       publishedAt:timestamp,updatedAt:timestamp},
   ];
-  const change = changeFor(scenario, installation, timestamp);
-  if (change) {
-    for (const [slug,displayName] of [['field-notes','Field Notes'],['studio-web','Studio Web']] as const) {
-      apps.push({id:'product-engineering-'+slug,slug,teamId:'product-engineering',displayName,
-        kind:'hosted_application',state:'running',environments:['production','staging']});
-    }
+  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
+  if (spoke) {
+    const teamId = 'product-engineering';
+    apps.find(app=>app.teamId===teamId && app.slug==='studio-workbench')!.environments = ['staging'];
+    apps.push({id:teamId+'-api-gateway',slug:'api-gateway',teamId,displayName:'API Gateway',
+      kind:'shared_service',state:'running',environments:['production']},
+      {id:teamId+'-studio-web',slug:'studio-web',teamId,displayName:'Studio Web',
+        kind:'starter_template',state:'running',environments:['staging']});
+    if (change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
+      displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
+  const deployments = journal(installation,apps,timestamp,scenario);
   return { change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
-    apps, environments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
+    apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],

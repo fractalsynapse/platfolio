@@ -8556,7 +8556,9 @@ screens:
     page: team-activity
     title: Activity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: hub
+    url: /dashboard/teams/fractalsynapse/activity
     references:
       compact-dark: dashboard/teams/fractalsynapse/activity/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/activity/compact-light.webp
@@ -11271,7 +11273,9 @@ screens:
     page: team-activity
     title: Activity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/activity
     references:
       compact-dark: dashboard/teams/product-engineering/activity/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/activity/compact-light.webp
@@ -11281,7 +11285,9 @@ screens:
     page: team-activity
     title: Trace requests and approvals through filtered Activity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/activity?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3Dproduct-engineering-studio-web%26environment%3Dstaging%26state%3D&appId=product-engineering-studio-web&environment=staging&type=deployment
     references:
       compact-dark: dashboard/teams/product-engineering/activity/studio-web-staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/activity/studio-web-staging/compact-light.webp
@@ -11291,7 +11297,9 @@ screens:
     page: apps
     title: Apps
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps
     references:
       compact-dark: dashboard/teams/product-engineering/apps/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/compact-light.webp
@@ -11651,7 +11659,9 @@ screens:
     page: deployment
     title: Staging verified on the retried source and image
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: source-applied
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/786bb67b-d5fd-4cce-ab06-129924ff26dd
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/applied-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/applied-9c1f4c2/compact-light.webp
@@ -11661,7 +11671,9 @@ screens:
     page: deployment
     title: Verify the first source build and retained image
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: source-built
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/compact-light.webp
@@ -11671,7 +11683,9 @@ screens:
     page: deployment
     title: Diagnose a failed image upload
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: upload-failed
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-light.webp
@@ -11681,7 +11695,9 @@ screens:
     page: deployment
     title: Cold redeploy verified on the same image
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/cold-redeploy-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/cold-redeploy-9c1f4c2/compact-light.webp
@@ -11691,7 +11707,9 @@ screens:
     page: deployment
     title: Studio Web is running in staging
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: source-running
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/ee34d84a-5a6e-45aa-bf16-a14e5f587727
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/first-deployment/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/first-deployment/compact-light.webp
@@ -11701,7 +11719,9 @@ screens:
     page: deployment
     title: Applied deployment evidence and links back to the operation
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3Dproduct-engineering-studio-web%26environment%3Dstaging%26state%3D
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/mcp-redeploy-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/mcp-redeploy-9c1f4c2/compact-light.webp
@@ -11711,7 +11731,9 @@ screens:
     page: deployment
     title: Retry verified, staging stays on the existing release
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: upload-retried
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2/compact-light.webp
@@ -11721,7 +11743,9 @@ screens:
     page: deployment
     title: Deployment history with the failed attempt and recovery
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: source-applied
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/source-history/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/source-history/compact-light.webp
@@ -11741,7 +11765,9 @@ screens:
     page: app
     title: Studio Workbench after its first deployment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/studio-workbench
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/compact-light.webp
@@ -11751,7 +11777,9 @@ screens:
     page: environment
     title: Studio Workbench staging after a successful deploy
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/compact-light.webp
@@ -11763,7 +11791,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: spoke
-    url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/first-deploy
+    url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/bf778a64-e230-4b3e-bca7-38f56d145642
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/first-deploy/compact-light.webp
@@ -11851,7 +11879,9 @@ screens:
     page: environment
     title: Production outage with the applied release still visible
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: endpoint-down
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/production
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/compact-light.webp
@@ -11861,7 +11891,9 @@ screens:
     page: deployments
     title: Production history
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/production/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/deployments/compact-light.webp
@@ -11871,7 +11903,9 @@ screens:
     page: environment
     title: Production health check is overdue
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: health-overdue
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/production
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/production/health-unconfirmed/compact-light.webp
@@ -11961,7 +11995,9 @@ screens:
     page: environment
     title: Healthy staging with a newer build blocked
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/compact-light.webp
@@ -12201,7 +12237,9 @@ screens:
     page: deployments
     title: Staging history
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/compact-light.webp
@@ -12211,7 +12249,9 @@ screens:
     page: deployment
     title: Blocked staging deployment details
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/compact-light.webp
@@ -12221,7 +12261,9 @@ screens:
     page: deployment
     title: Open the exact blocking step on Workbench staging
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3D%26environment%3Dstaging%26state%3Dneeds_attention
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/from-team-deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build/from-team-deployments/compact-light.webp
@@ -12396,7 +12438,9 @@ screens:
     page: team-deployments
     title: Team Deployments shows both completed and blocked work
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/across-environments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/across-environments/compact-light.webp
@@ -12406,7 +12450,9 @@ screens:
     page: team-deployments
     title: Deployments
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/deployments
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/compact-light.webp
@@ -12416,7 +12462,9 @@ screens:
     page: team-deployments
     title: Keep the filters visible when a combination has no results
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-workbench&environment=production&state=failed
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/no-matching-deployments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/no-matching-deployments/compact-light.webp
@@ -12426,7 +12474,9 @@ screens:
     page: team-deployments
     title: Show only staging work needing attention
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/deployments?appId=&environment=staging&state=needs_attention
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/staging-needs-attention/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/staging-needs-attention/compact-light.webp
@@ -12436,7 +12486,9 @@ screens:
     page: team-deployments
     title: Open the pending agent redeploy in Deployments
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-studio-web&environment=staging&state=
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/studio-web-staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/studio-web-staging/compact-light.webp
@@ -12446,7 +12498,9 @@ screens:
     page: team-deployments
     title: Return to the exact Studio Web filters after verification
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-studio-web&environment=staging&state=
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/studio-web-staging/verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/studio-web-staging/verified/compact-light.webp
@@ -12456,7 +12510,9 @@ screens:
     page: team-deployments
     title: Watch Workbench Production and Staging together
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: spoke
+    url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-workbench&environment=&state=
     references:
       compact-dark: dashboard/teams/product-engineering/deployments/workbench-across-environments/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/deployments/workbench-across-environments/compact-light.webp

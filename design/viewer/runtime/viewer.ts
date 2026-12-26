@@ -159,6 +159,7 @@ function navigate(initial = false) {
   }
   id = aliases[id] ?? id;
   if (!Object.hasOwn(screens,id)) id = landings.public.screen;
+  variant = variant?.replace(/^mobile-/, 'compact-');
   if (variant && /^(desktop|tablet|compact)-(light|dark)$/.test(variant)) {
     viewport.value = variant.split('-')[0]!;
     theme.value = variant.split('-')[1]!;
@@ -214,7 +215,11 @@ frame.addEventListener('load', () => {
   pendingSelection = '';
   const product = url.slice(base.length);
   const candidates = all.filter(k=>screens[k]!.url===product);
-  const found = candidates.find(k=>k===active) ?? candidates.find(k=>['hub','public','spoke','identity'].includes(screens[k]!.scenario!)) ?? candidates[0];
+  // The same URL may represent a pending approval or a verified operation.
+  // Returning from a detail page keeps the world that initiated the review.
+  const scenario = screens[base.split('/')[3]!]?.scenario;
+  const found = candidates.find(k=>k===active) ?? candidates.find(k=>screens[k]!.scenario===scenario)
+    ?? candidates.find(k=>['hub','public','spoke','identity'].includes(screens[k]!.scenario!)) ?? candidates[0];
   if (found && found !== active) {
     details(found,journey);
   } else if (!found) {
