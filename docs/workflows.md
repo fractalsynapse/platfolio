@@ -406,7 +406,8 @@ after a worker restart. Check separately that a denied or stale target cannot be
 the original draft resumes after an authorized repair, and rotation affects only the reviewed
 binding. TreeSeed book creation and readback are app-owned acceptance for the example.
 [Design and interface mapping](design-index.md#install-with-saved-workspace-access) ·
-[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates)
+[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates) ·
+[Mockup regions](design/mockups/README.md#install-with-saved-workspace-access-draft) · [Open the walkthrough](design/mockups/viewer.html#reviewed-workflow/35-install-a-platform-with-saved-workspace-access)
 
 ## 4. Operate a portfolio day to day
 

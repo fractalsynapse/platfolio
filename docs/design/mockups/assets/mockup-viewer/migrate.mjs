@@ -15,11 +15,13 @@ const pin = resolve(here, "reviewed-baselines.json");
 const image = /\.(?:avif|gif|jpe?g|png|svg|webp)$/i;
 const links = /\[([^\]]*)\]\(([^)]+)\)/g;
 const documents = [resolve(docs, "design-index.md"), resolve(root, "README.md")];
-const routes = Object.fromEntries(Object.entries(parse(await readFile(resolve(docs, "sitemap.yaml"), "utf8")).routes)
-  .map(([id, route]) => [id, route.path]));
+const sitemapRoutes = Object.entries(parse(await readFile(resolve(docs, "sitemap.yaml"), "utf8")).routes);
+const routes = Object.fromEntries(sitemapRoutes.map(([id, route]) => [id, route.path]));
+const routeLabels = Object.fromEntries(sitemapRoutes.map(([id, route]) => [id, route.label]));
 const sharedRoutes = new Set(["feedback-dock", "app-user-identity", "page-unavailable", "global-search"]);
 const handoffs = JSON.parse(await readFile(resolve(here, "workflow-handoffs.json"), "utf8"));
 const contexts = JSON.parse(await readFile(resolve(here, "workflow-context.json"), "utf8"));
+const screenGroups = JSON.parse(await readFile(resolve(here, "workflow-screen-groups.json"), "utf8"));
 const authored = JSON.parse(await readFile(resolve(root, "regions/states.json"), "utf8"));
 const digest = bytes => createHash("sha256").update(bytes).digest("hex");
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
@@ -348,8 +350,82 @@ async function migration({ check, record, extract, groups, workflows, journeys, 
     if (!workflowStates.has(id)) throw new Error("Team credit state is missing from the workflow display: " + name);
     return [name, id];
   }));
+  function pageContains(id, variant, rect) {
+    if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isInteger)) return false;
+    const [route, , , variants] = screens[id];
+    if (!variants[variant]) return false;
+    const page = recipes.get("page/" + route)?.[id]?.[variant] ?? [];
+    const [x, y, w, h] = rect;
+    return w > 0 && h > 0 && page.some(([left, top, width, height]) =>
+      x >= left && y >= top && x + w <= left + width && y + h <= top + height);
+  }
+  const actions = Object.fromEntries(Object.entries(authored).filter(([, state]) => state.actions).map(([id, state]) => {
+    const [, , , variants] = screens[id];
+    for (const [variant, targets] of Object.entries(state.actions)) {
+      if (!variants[variant] || !Array.isArray(targets)) throw new Error("Invalid action variant: " + id + "/" + variant);
+      for (const { label, target, rect, validate } of targets) {
+        if (typeof label !== "string" || !label.trim() || !Object.hasOwn(screens, target) ||
+          (validate && !["draft", "section"].includes(validate))) {
+          throw new Error("Invalid mockup action: " + id + "/" + variant);
+        }
+        if (!pageContains(id, variant, rect)) {
+          throw new Error("Mockup action outside the page region: " + id + "/" + variant + "/" + label);
+        }
+      }
+    }
+    return [id, state.actions];
+  }));
+  const editors = Object.fromEntries(Object.entries(authored).filter(([, state]) => state.editors).map(([id, state]) => {
+    for (const [variant, editor] of Object.entries(state.editors)) {
+      if (!/^[a-z0-9-]+$/.test(editor.draft) || !Array.isArray(editor.fields) || !Array.isArray(editor.values)) {
+        throw new Error("Invalid mockup editor: " + id + "/" + variant);
+      }
+      for (const { key, label, rect } of [...editor.fields, ...editor.values]) {
+        if (!/^[a-z0-9-]+$/.test(key) || !label || !pageContains(id, variant, rect)) {
+          throw new Error("Mockup editor control outside the page region: " + id + "/" + variant + "/" + key);
+        }
+      }
+      for (const field of editor.fields) {
+        if (field.options ? !Array.isArray(field.options) || !field.options.some(option => option.value === field.value)
+          : !["text", "email"].includes(field.type)) throw new Error("Unsupported draft control: " + id + "/" + field.key);
+      }
+    }
+    return [id, state.editors];
+  }));
+  // Follow the design index for workflows and the picker's route groups for screen navigation.
+  const orderedWorkflows = Object.fromEntries(Object.keys(journeys).filter(anchor => Object.hasOwn(workflowIndex, anchor))
+    .map(anchor => {
+      const [title, ids] = workflowIndex[anchor];
+      return [anchor, [title, Array.from(Map.groupBy(ids, id => screens[id][0]).values()).flat()]];
+    }));
+  for (const [anchor, groups] of Object.entries(screenGroups)) {
+    const remaining = new Set(orderedWorkflows[anchor]?.[1]);
+    if (!remaining.size) throw new Error("Screen groups need a known workflow: " + anchor);
+    for (const [group, entries] of Object.entries(groups)) {
+      if (!group.trim() || !Object.keys(entries).length) throw new Error("Empty screen group: " + anchor);
+      for (const [id, title] of Object.entries(entries)) {
+        if (!remaining.delete(id) || typeof title !== "string" || !title.trim()) {
+          throw new Error("Invalid grouped screen: " + anchor + "/" + id);
+        }
+      }
+    }
+    if (remaining.size) throw new Error("Missing grouped screens in " + anchor + ": " + [...remaining].join(", "));
+    orderedWorkflows[anchor][1] = Object.values(groups).flatMap(entries => Object.keys(entries));
+  }
+  const aliases = {};
+  for (const [id, state] of Object.entries(authored)) {
+    const retired = state.aliases ?? [];
+    if (!Array.isArray(retired)) throw new Error("Invalid screen aliases: " + id);
+    for (const alias of retired) {
+      if (typeof alias !== "string" || !/^[a-z0-9-]+$/.test(alias) || Object.hasOwn(screens, alias) || Object.hasOwn(aliases, alias)) {
+        throw new Error("Invalid screen alias: " + alias);
+      }
+      aliases[alias] = id;
+    }
+  }
   const index = { screens, routes: Object.fromEntries(usedRoutes.map(route => [route, routes[route] ?? null])),
-    journeys: workflowIndex, bookmarks: bookmarkIndex };
+    routeLabels: Object.fromEntries(usedRoutes.map(route => [route, routeLabels[route] ?? formatName(route)])),
+    journeys: orderedWorkflows, screenGroups, bookmarks: bookmarkIndex, aliases, actions, editors };
   await save(resolve(here, "reviewed-index.js"), "globalThis.reviewedMockupIndex = " + JSON.stringify(index) + ";\n", check);
   const rows = usedRoutes.map(route => {
     const count = Object.values(screens).filter(([screenRoute]) => screenRoute === route).length;

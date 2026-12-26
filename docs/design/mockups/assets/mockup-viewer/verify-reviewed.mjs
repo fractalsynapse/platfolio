@@ -121,16 +121,25 @@ try {
   const url = new URL("../../viewer.html", import.meta.url);
   url.hash = "capture/dashboard/teams/fractalsynapse/feedback/spoke/screenshot/light.webp";
   await page.goto(url.href);
-  const review = page.getByRole("navigation", { name: "Review controls" });
+  const review = page.locator("#review-controls");
   const scope = review.getByLabel("Workflow", { exact: true });
+  const expand = page.getByRole("button", { name: "Expand", exact: true });
+  const expandReview = async () => {
+    if (await expand.isVisible()) await expand.click();
+  };
   await page.locator(".reviewed-frame").waitFor();
   assert.equal(await scope.inputValue(), "reviewed-workflow/91-submit-clarify-and-follow-feedback");
-  const region = review.getByLabel("Region", { exact: true });
-  assert.ok(await region.isVisible());
-  await region.selectOption("dock");
-  const canvas = page.locator('.reviewed-frame[data-region="dock"]');
+  assert.ok(await expand.isVisible(), "Direct screen links should open collapsed");
+  await expandReview();
+  assert.equal(await review.getByLabel("Region", { exact: true }).count(), 0);
+  const auditPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  const auditUrl = new URL(url);
+  auditUrl.searchParams.set("capture", "1");
+  auditUrl.searchParams.set("region", "dock");
+  await auditPage.goto(auditUrl.href);
+  const canvas = auditPage.locator('.reviewed-frame[data-region="dock"]');
   const isolated = await pixels(await canvas.screenshot({ scale: "css" }));
-  const chrome = await page.locator("body").evaluate(node => getComputedStyle(node).backgroundColor.match(/\d+/g).map(Number));
+  const chrome = await auditPage.locator("body").evaluate(node => getComputedStyle(node).backgroundColor.match(/\d+/g).map(Number));
   const interior = (isolated.width * 20 + 8) * 4;
   assert.deepEqual([...isolated.data.subarray(interior, interior + 3)], chrome);
   await review.getByLabel("Theme", { exact: true }).selectOption("dark");
@@ -138,17 +147,23 @@ try {
   await page.locator("#product[data-capture-variant=compact-dark]").waitFor();
   assert.deepEqual(await scope.locator("option").evaluateAll(options =>
     options.map(option => option.value)), Object.keys(journeys).map(anchor => "reviewed-workflow/" + anchor));
+  const workflowNumbers = (await scope.locator("option").allTextContents()).map(title =>
+    title.split(" ")[0].split(".").map(Number));
+  assert.deepEqual(workflowNumbers, workflowNumbers.toSorted(([major, minor], [nextMajor, nextMinor]) =>
+    major - nextMajor || minor - nextMinor));
   const picker = review.getByLabel("Screen", { exact: true });
-  for (const [anchor, expectedRegions] of [
-    ["submit", ["", "page", "header", "dock"]],
-    ["capture/embed/support/platfolio/submit/compact-light.webp", ["", "dock"]],
+  auditUrl.searchParams.set("region", "header");
+  for (const [source, expectedRegion] of [
+    ["embed/support/platfolio/submit/team-credits-draft/compact-dark.webp", "header"],
+    ["embed/support/platfolio/submit/compact-light.webp", ""],
   ]) {
-    await page.evaluate(hash => { location.hash = hash; }, anchor);
-    const source = anchor === "submit" ? "embed/support/platfolio/submit/team-credits-draft/compact-dark.webp"
-      : "embed/support/platfolio/submit/compact-light.webp";
-    await page.locator('#product[data-capture-source="' + source + '"]').waitFor();
-    assert.deepEqual(await region.locator("option").evaluateAll(options => options.map(option => option.value)), expectedRegions);
+    auditUrl.hash = "capture/" + source;
+    await auditPage.goto(auditUrl.href);
+    const auditFrame = auditPage.locator('#product[data-capture-source="' + source + '"] canvas');
+    assert.equal(await auditFrame.getAttribute("data-region"), expectedRegion);
   }
+  await auditPage.close();
+  await expandReview();
   await review.getByLabel("Theme", { exact: true }).selectOption("dark");
   const promotion = "reviewed-workflow/65-promote-the-verified-candidate-to-production";
   await scope.selectOption(promotion);
@@ -161,11 +176,15 @@ try {
   await page.locator('#product[data-capture-source="dashboard/compact-dark.webp"]').waitFor();
   assert.equal(await scope.inputValue(), "reviewed-workflow/14-create-join-and-switch-teams");
   assert.equal(await picker.locator('option:checked').textContent(), "Returning to the hub");
+  await expandReview();
   await picker.selectOption({ label: "First sign-in with a pending invitation" });
   await page.locator('#product[data-capture-source="dashboard/invited/compact-dark.webp"]').waitFor();
   await page.reload();
-  await page.locator('#product[data-capture-source="dashboard/invited/light.webp"]').waitFor();
+  await page.locator('#product[data-capture-source="dashboard/invited/compact-dark.webp"]').waitFor();
   assert.equal(await scope.inputValue(), "reviewed-workflow/14-create-join-and-switch-teams");
+  await expandReview();
+  await review.getByLabel("Theme", { exact: true }).selectOption("light");
+  await review.getByLabel("Viewport", { exact: true }).selectOption("auto");
   await review.getByRole("link", { name: "Public home", exact: true }).click();
   await page.locator('#product[data-capture-source="light.webp"]').waitFor();
   url.hash = "reviewed/assets-marketplace-identity-ffc46265";
@@ -182,19 +201,23 @@ try {
   assert.equal(await review.getByLabel("Theme", { exact: true }).inputValue(), "dark");
   assert.equal(await review.getByLabel("Viewport", { exact: true }).inputValue(), "compact");
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expandReview();
   await review.getByLabel("Viewport", { exact: true }).selectOption("auto");
   await review.getByLabel("Theme", { exact: true }).selectOption("light");
   await review.getByRole("link", { name: "Workspace home", exact: true }).click();
   const workspace = page.locator('#product[data-capture-source="dashboard/light.webp"] .reviewed-frame');
   assert.ok(Math.abs((await workspace.boundingBox()).width - 1280) < 1);
+  await expandReview();
   await compareFrame(workspace, new URL("dashboard/light.webp", url).href, "Workspace home · 1280px viewer");
+  const workspaceLink = page.url();
   for (const [anchor, [, ids]] of Object.entries(journeys)) {
     const path = "reviewed-workflow/" + anchor;
     await scope.selectOption(path);
     await picker.locator('option[value="' + path + "/" + ids[0] + '"]').waitFor({ state: "attached" });
-    assert.deepEqual(await picker.locator("option").evaluateAll(options => options.map(option => option.value)),
+    assert.deepEqual(await picker.locator("option:not([disabled])").evaluateAll(options => options.map(option => option.value)),
       Array.from(ids, id => path + "/" + id), anchor);
-    await page.locator('#product[data-state="reviewed/' + ids[0] + '"]').waitFor();
+    assert.equal(page.url(), workspaceLink, anchor);
+    assert.ok(await workspace.isVisible(), anchor);
   }
   for (const [name, journey] of [
     ["submit", "91-submit-clarify-and-follow-feedback"],
@@ -202,6 +225,7 @@ try {
     ["billing-due", "93-subscribe-to-development-allocate-credits-and-publish-contributor-recognition"],
   ]) {
     const path = "reviewed-workflow/" + journey;
+    await expandReview();
     await scope.selectOption(path);
     await picker.selectOption(path + "/" + bookmarks[name]);
     await page.locator('#product[data-state="reviewed/' + bookmarks[name] + '"] canvas').waitFor();

@@ -68,7 +68,8 @@
     "3.1": "/connections/github/",
     "3.2": "/connections/github/",
     "4.2": "/connections/github/",
-    "6.1": "/connections/github/"
+    "6.1": "/connections/github/",
+    "3.5": "(?!)"
   },
   "order": {
     "9.3": "/orders/development-"
@@ -79,5 +80,29 @@
     "2.2": "/spokes/studio-sandbox/(?:access/|first-sign-in/|[^/]+$)",
     "2.6": "/(?:integration-update-review|integration-update-verified|server-runner-update|updated)/",
     "7.6": "/(?:active|removal-pending|retired)/"
+  },
+  "team-marketplace": {
+    "3.5": "(?!)"
+  },
+  "app-new": {
+    "3.5": "(?!)"
+  },
+  "configuration": {
+    "3.5": "(?!)"
+  },
+  "dependencies": {
+    "3.5": "(?!)"
+  },
+  "app-user-identity": {
+    "3.5": "(?!)"
+  },
+  "marketplace-listing": {
+    "3.5": "(?!)"
+  },
+  "marketplace-releases": {
+    "3.5": "(?!)"
+  },
+  "marketplace-release": {
+    "3.5": "(?!)"
   }
 }
