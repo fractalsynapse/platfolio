@@ -1058,6 +1058,8 @@ The maintainer approved exact revision `312bcb359536c8d113542e8c46247e3a68bc5ce0
 
 ##### Proposed Compose-to-release contract
 
+Hosted release drafts and their browser approval show the access terms alongside the verified images. The spoke binds maintenance access to the approved projection. The hub uses the enrolled first-party publisher identity and writes the public catalog record required by checkout and proposal delivery. Existing drafts without terms retain free access. MCP keeps the same draft operation and browser approval boundary. [Publishing workflow](workflows.md#create-a-listing-and-publish-a-release) · [Draft release](openapi.yaml#/paths/~1teams~1%7BteamId%7D~1release-drafts/post)
+
 **Review status.** The maintainer approved exact contract revision `7a23b0fc627996e0f24e05da6d180317c167c788` on December 11, 2026. It supersedes the TreeDX hosting inputs and publication handoff draft at `921bb6cc`. The approval covers implementation and staging verification. The exact TreeDX release needs its own review before publication.
 
 | Step | One place to do it | Source of truth |

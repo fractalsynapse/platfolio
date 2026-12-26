@@ -4105,7 +4105,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare the exact reviewed source revision or OCI digest set
-         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
          */
         post: operations["draftRelease"];
         delete?: never;
@@ -4273,7 +4273,7 @@ export interface paths {
         put?: never;
         /**
          * Verify and accept specifically approved publication artifacts
-         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged. Only the configured first-party publisher can publish an approved maintenance release.
          */
         post: operations["acceptPublication"];
         delete?: never;
@@ -9010,6 +9010,7 @@ export interface components {
             delivery: "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             /** @enum {string} */
             visibility: "published" | "unlisted";
+            offer?: components["schemas"]["ReleaseAccess"];
             /** @description Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub. */
             upstreamConnectionId?: components["schemas"]["Id"];
             changes?: string;
@@ -9024,6 +9025,11 @@ export interface components {
             /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
             publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
         };
+        /**
+         * @description Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
+         * @enum {string}
+         */
+        ReleaseAccess: "free" | "maintenance";
         PublicationPlan: {
             draftReleaseId: components["schemas"]["Id"];
             expectedPinDigest: components["schemas"]["Digest"];
@@ -9342,6 +9348,8 @@ export interface components {
              * @enum {string}
              */
             delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
+            /** @description Included in the approval digest. The receiving hub checks the enrolled first-party publisher for maintenance. */
+            offer?: components["schemas"]["ReleaseAccess"];
             /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
             sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
             /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */

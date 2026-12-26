@@ -2180,7 +2180,9 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 
 - [ ] **P8.1** Exercise OAuth and API key fallback, tool discovery, human approval and MCP apply on an exact plan. Verify the same operation in UI/API/MCP and reject wrong scope, audience, revoked authority, stale approval and browser-only actions.
 - [ ] **P8.2** Verify the iframe in Platfolio, then Starter Web. Test dock reflow, frozen host state, redacted capture and preview, attachment failure, origin checks, private status tracker and replies.
+  - [x] Verify exact-state capture, private attachment downloads, upload retry and local resolution on approved Starter Web staging. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
 - [ ] **P8.3** Verify the opted-in spoke worker through device authorization, scoped private tools, concurrent durable runs, restart, clustering, clarification, and human review. Record local prioritization and excluded private data.
+  - [x] Authorize the private hosted worker through Codex and verify its substantive reply and single settlement of 12 invoice-funded credits. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
 
 ## P9 · Proposals, voting, and delivery
 
@@ -2189,6 +2191,9 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 - [ ] **P9.1** Verify public proposal projections, discoverable and paged proposal history, persistent team shortlists, one team ballot per project and cycle, free team credits, feedback use and conversion, return and expiry, merge and conflict, and ranked results on the spoke.
 - [ ] **P9.2** Verify technical review, issue/PR and release evidence, visibility rules, status and notifications to eligible participants.
 - [ ] **P9.3 · Staging** Verify P7–P9 with the approved publisher, spoke worker and Starter Web. Trace a released artifact and a report to verified delivery. Record privacy/access checks and the state of payment gates.
+  - [x] Trace approved Starter Web feedback to private status, a maintainer reply and local resolution. Verify scoped free artifact acquisition and the paid-priority worker case on the designated spoke. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
+  - [x] Trace a second hosted Starter Web report through approval, public projection, ranking, technical acceptance and a linked issue and PR. Verify that an anonymous request for the private report is redirected to sign-in. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
+  - [ ] Link the exact Platfolio-managed staging deployment and matching published release, verify Delivered and participant notifications, and finish the applicable worker restart, fallback, retry and conversion checks. [Priority and delivery criteria](#team-priority-credits-acceptance)
 
 ## P10 · Commerce and paid credits
 
@@ -2198,6 +2203,10 @@ The approved staging R2 cleanup deleted the two completed intake prefixes, `df91
 - [ ] **P10.2** Verify one-time and recurring coverage, paid-through cancellation and invoice recovery. Prove the real paid invoice creates one budget, the team can spend those credits, and four opt-in tiers expose no exact totals. Use provider test-clock evidence for simulated dates.
 - [ ] **P10.3** Verify Connect sandbox seller eligibility, connected checkout and service handoff, fees, payout/refund/dispute reconciliation and event retry. Confirm seller and buyer separation.
 - [ ] **P10.4 · Staging** Verify P10 on the dedicated sandbox through the staging UI and provider evidence. Capture mode and account scope, actual payments and resulting access, recorded credit use, retries, and live payment gating.
+  - [x] Verify first-party paid Starter Web checkout and offline redemption, pay the development test-clock invoice, use its credits for support, and stop renewal through the funded period. Verify signed replay, buyer scope and the checkout pause. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
+  - [x] Verify a development quantity change, failed renewal, recovery of the same invoice, partial and full refunds, signed replay and period-end stop in the hosted Stripe sandbox. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
+  - [x] Verify the restricted Connect seller's onboarding handoff, ready state and reviewed disconnection against the approved sandbox account. [Hosted evidence](#hosted-feedback-and-commerce-evidence)
+  - [ ] Verify hosted one-time and renewing coverage with an eligible paid maintenance release. Verify connected checkout, seller and buyer separation, service fulfillment, fees, payouts, refunds and disputes with a published listing owned by the sandbox seller. [Local Stripe sandbox evidence](#team-priority-credits-acceptance)
 
 ### Team priority credits acceptance
 
@@ -2210,8 +2219,7 @@ order history and cursor paging. The 286-proposal fixture verified delivery filt
 and exclusion of rehearsal releases and private rationale. With Stripe off, the isolated Compose
 browser suite passed 89 cases with 51 gated skips. A 286-proposal browser rehearsal restored the draft
 after opening a proposal, hid save when the shortlist collapsed, and spent 25 free credits in both
-viewport sizes and themes. Seven retained checkout and Connect fixture tests passed. Sandbox and
-hosted acceptance stay open.
+viewport sizes and themes. Seven retained checkout and Connect fixture tests passed.
 A separate PostgreSQL run on the migration 088 implementation verified reserve, use and convert,
 a $25 fixture invoice funding 50 paid credits, a funded ballot save, and reservation and ballot
 reversal on partial and full refunds. The retained checkout and Connect provider fixtures also
@@ -2241,7 +2249,7 @@ Mandatory masks and user-drawn masks were opaque in the preview. The maximum obs
 difference in sampled unmasked RGB channels was one. The iframe received the flattened PNG
 after approval and connection. The private report returned the same PNG bytes and the
 additional file. Unsupported capture preserved the draft, and the spoke rejected an
-unapproved host. Hosted acceptance and real sandbox payments remain pending.
+unapproved host.
 [Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7)
 
 The configured staging Stripe account returned `livemode: false`. Local Checkout created
@@ -2262,7 +2270,8 @@ Checkout used a test-clock customer in the local fixture. Its failed renewal pre
 paid-through date. Recovered payment extended that date, reviewed cancellation preserved it, and
 refund retained the exact receipt. A real connected-account dispute appeared in seller
 settlements. Payout lookup uses the verified ledger timestamp because Stripe accepts a payout or
-source filter independently. Hosted acceptance remains pending.
+source filter independently.
+[Local application with real Stripe sandbox](https://github.com/fractalsynapse/platfolio/pull/693#real-stripe-sandbox-rehearsal)
 
 [Migration steps](plan.md#team-priority-credits-migration) · [Staging decisions](design-index.md#proposed-team-priority-credits-and-support)
 
@@ -2276,6 +2285,21 @@ source filter independently. Hosted acceptance remains pending.
 - [ ] **TC.4** Use Stripe sandbox evidence and its test clock for 50 credits at $25, next-cycle quantity changes, stop/resume, failed-invoice recovery, late payment and partial/full refund. Show exactly one grant and an actual UI spend. Check duplicate and out-of-order events, wrong mode/account, free-funding isolation and contributor recognition from net paid units.
 - [ ] **TC.5** Verify the exact candidate in isolated Compose and on existing approved staging targets. Record review reference, build, ledger and provider read-back, report-to-release evidence, and production payments off. Keep prototype results separate from local and hosted acceptance.
 
+#### Hosted feedback and commerce evidence
+
+- [x] **Exact staged candidate.** Staging Integration passed on `4e524ab2b87bc1794d1b039dfc5a40aeb72d0c19` and the hub API and site reported that commit. Both Development runs passed on the reviewed tree. Full local verification with a fresh migrated PostgreSQL instance passed 1,056 tests with two gated skips. The CI artifact records the pinned hub API, site and identity images. The private worker uses image digest `sha256:2ed32ecfc9630609570acd45b14c16fd93801d27befff17fa499b618a77b6a51` and has no public domain. [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/51862934646) · [Pinned candidate artifact](https://github.com/fractalsynapse/platfolio/actions/runs/51862934646/artifacts/17879171206) · [Worker verification](https://github.com/fractalsynapse/platfolio/pull/698#hosted-staging-acceptance)
+- [x] **Starter Web intake and upload.** The approved HTTPS deployment at source `ab838b27` preserved the open dialog, nested disclosure and input selection at 1,280 × 900 and 390 × 800. Chromium verified opaque mandatory and user masks and exact sampled unmasked pixels. An interrupted screenshot upload preserved the draft and reused the completed text attachment. My feedback returned both files byte-for-byte and the PNG matched the approved redacted pixels. The reporter saw the maintainer's reply and local resolution in the private thread. [Feedback and origins](https://github.com/fractalsynapse/platfolio/pull/693#staging-acceptance) · [Upload verification](https://github.com/fractalsynapse/platfolio/pull/695#staging-verification)
+- [x] **Scoped Starter Web orders.** The private rehearsal spoke acquired the free release `0.1.695`. A separate $0.50 first-party offer used the same reviewed image digest. A changed quote was denied, a concurrent approval retry reused the Stripe Checkout session, and signed event delivery and provider read-back produced one fulfilled order. An unrelated team could not open it. The paid receipt retained image `sha256:5cda1db0614fdbc151cbe86ee6ec0b44293031accf3a2f66772832e3fe8697a1` offline after restoration of the free listing. [Staging checkout and cleanup](https://github.com/fractalsynapse/platfolio/pull/696#hosted-acceptance) · [Paid receipt and exact pin](https://github.com/fractalsynapse/platfolio/pull/697#verification)
+- [x] **Invoice funding and queue order.** Stripe confirmed a single $25 sandbox test-clock invoice for 50 credits. The enrolled team saw 100 free plus 50 invoice-funded credits. Holding the 100 free credits established the funding source of the 12-credit test reservation. The newer report moved ahead of an older report at the same severity with the Team credit boost reason. A separate one-credit control stayed reserved after clarification and settled once after a substantive maintainer reply. The free hold was returned. A reviewed change to zero stopped renewal at the end of the funded period. [Invoice and renewal](https://github.com/fractalsynapse/platfolio/pull/696#hosted-acceptance) · [Queue evidence](https://github.com/fractalsynapse/platfolio/pull/698#hosted-staging-acceptance)
+- [x] **Worker reply and settlement.** The device-authorized worker posted exactly one substantive reply on the 12-credit report. The reporter API identified the author as `support_agent`. Reconciliation advanced the reservation from revision 0 to `support_used` at revision 1. Two explicit replays returned the same revision and settlement time. The team retained 137 available credits with zero reserved and 13 support-used, including the one-credit control. The closed report still returned the worker reply and settlement. The rehearsal reports were closed and the rule paused. The worker remains connected. Staging checkout returned the paused response while signed event replay remained available. Production Stripe is off with checkout paused. [Verified private report](https://platfolio-fractalsynapse-ts-hub-rehearsal-production.up.railway.app/dashboard/teams/workspace/support/platfolio/feedback/635c7303-669d-5310-846f-3e0509173bdf) · [Settlement and rollout evidence](https://github.com/fractalsynapse/platfolio/pull/698#hosted-staging-acceptance)
+- [x] **Report through implementation.** A maintainer approved the Starter Web report's public title, summary and first revision and linked issue #288. The anonymous proposal API returned the approved text and no private report or attachment fields. The private report redirected an anonymous request to sign-in. Technical review recorded rank 1 and accepted the proposal. Linking PR #693 advanced the public state to Implementing. [Public proposal](https://preview.platfolio.dev/proposals/8abec1e1-0a12-4cb5-9756-d23d107c0fa6) · [Issue #288](https://github.com/fractalsynapse/platfolio/issues/288) · [Implementation PR](https://github.com/fractalsynapse/platfolio/pull/693)
+- [ ] **Verified delivery.** The staging spoke imported Starter Web tag `0.1.1-staging.4` after the repository grant. GitHub built the reviewed feedback commit `ab838b27d5bda625f076979b07161bd5656a9a20` and reported the OCI digest `sha256:6d6d06274dc3ced6c703b216251e160ebb11e90627f39911c4c1af0d11e2777d`. Platfolio verified preparation and submitted the approved staging deployment for that digest. The staged listing is saved as a draft. Record Candidate still requires the provider's observed image and readiness evidence. Delivered requires the published release with matching pins and a notification check. [GitHub build](https://github.com/fractalsynapse/platfolio-starter-web/actions/runs/51871419952) · [Managed deployment](https://platfolio-fractalsynapse-ts-hub-rehearsal-production.up.railway.app/dashboard/operations/dda42665-b2fe-47ac-9320-12bf6d15df33) · [Draft listing](https://platfolio-fractalsynapse-ts-hub-rehearsal-production.up.railway.app/dashboard/teams/workspace/publishing/listing-846fb63cc2fadcf4d8e2d0504e469e6ea)
+- [x] **Development renewal and refunds.** A reviewed change set the next quantity to 75 at $0.50. At the sandbox clock's February 2027 renewal, Stripe reported the $37.50 invoice open after a failed attempt and the hosted budget showed zero paid credits. Paying that same invoice produced 75 paid credits and a total of 175. Refunds of $12.50 and $25 reduced the paid count to 50 and then zero. The 100 free credits and earlier $25 invoice were preserved. Stripe resent the signed full-refund event followed by the older paid event, with no pending webhook deliveries. The hosted budget still showed 100 free and zero paid credits. A reviewed change back to zero set provider cancellation for March 1, 2027 at 00:00 UTC on the sandbox clock. [Quantity review](https://preview.platfolio.dev/dashboard/changes/09587ef4-5968-4d57-a4e3-b5b96727f2bb) · [Stop renewal](https://preview.platfolio.dev/dashboard/operations/81e2cfef-1fb9-4a8c-b022-c8804d903f53)
+- [x] **Connect onboarding.** The scoped seller opened Stripe onboarding and returned to Platfolio. The existing sandbox connected account reported charges and payouts enabled. The seller page showed Ready in sandbox mode. Reviewed disconnection returned it to Disconnected. The temporary Connect webhook destination was removed and the staging Stripe configuration restored. [Sandbox seller](https://preview.platfolio.dev/dashboard/teams/platfolio-staging-commerce/seller)
+- [x] **First-party publisher.** Staging CI and the staging API are configured for the existing `fractalsynapse` publisher team, which owns the rehearsal spoke's published TreeDX listing. The staging Stripe account is in sandbox mode and checkout remains paused during Starter Web preparation. [Publisher configuration](../environment.yaml) · [Staging publisher listing](https://staging-api.platfolio.dev/api/v2/platforms/platform-24c3016c3995cf3976388c01c5bd4da50)
+- [ ] **Coverage and connected settlement.** The scoped Starter Web release pilot supports exact release access. Hosted coverage still requires a published Starter Web maintenance release. The maintenance publication regression tests verify the spoke review, hub publisher authorization, tamper rejection, and catalog read-back. The seller's service draft using the private paid Starter Web listing was rejected because the offer requires a published listing owned by that seller. Hosted coverage, connected checkout, fulfillment and settlement remain open. [Publication verification](../apps/api/test/marketplace-publication-bridge.test.ts) · [Seller offer eligibility](../apps/api/src/commerce-seller-reviews.ts)
+- [x] **Payment gates after rehearsal.** The restored staging API deployment reported ready and rejected an authenticated checkout with HTTP 503 and the checkout-paused response. The production hub environment reported Stripe mode `off` and checkout `paused`.
+
 ## P11 · Integrated release rehearsal
 
 [Phase plan](plan.md#p11-integrated-release-rehearsal)
@@ -2284,6 +2308,17 @@ source filter independently. Hosted acceptance remains pending.
 - [ ] **P11.2** Verify accessibility, responsive/theme behavior, scopes, retry and restart, old data and pins, and retained callers. Run the final product contract checks, Compose builds and `pnpm run verify` on the exact candidate.
 - [ ] **P11.3 · Staging** Reconcile Integration build and deploy checks, committed and deployed versions, migration/readiness, representative staging UI journeys, protected pins and rollback/recovery. Verify the staging commerce boundary remains sandbox-only.
 - [ ] **P11.4** Consolidate local and hosted evidence, residual limitations, rollback reference, and clean target inventory. Reconcile every phase and record the finished local and staging baseline and any separate production work.
+
+### Feedback and commerce production promotion
+
+- [ ] Reconcile the exact promotion scope against the remaining P9.3, P10.4 and P11 checks. Pin the candidate and immutable hub, installer and worker artifacts applicable to the rollout. Confirm production hub and spoke inventory and approved scope. The staging evidence above is for `4e524ab2b87bc1794d1b039dfc5a40aeb72d0c19`.
+- [ ] Back up the production hub database and verify restore. Rehearse forward migration and recovery on a production-shaped copy with existing reports, invoices, receipts and release pins. Record the recovery procedure and confirm the payment-off settings before deployment. [Production rollout](design/24-production-commerce-rollout.md#3-release-with-payments-off-and-build-the-production-spoke)
+- [ ] Obtain approval for the exact promotion PR. After the authorized merge, pass Production CI on the exact `main` commit before creating the stable tag. Run Release and verify the deployed build, HTTPS, issuer, readiness, core owner flows and payment-off settings. [Release policy](MAINTAINING.md#release-policy)
+- [ ] For a rollout that includes production spoke launch and app deployment, close the applicable hosting extensibility gates, verify the pinned spoke installer and registry, and verify the free publish and recovery journey before routing app traffic. [Hosting and spoke checklist](#hosting-extensibility-before-production) · [Production rollout](design/24-production-commerce-rollout.md#3-release-with-payments-off-and-build-the-production-spoke)
+
+Keep live payments off under this release checklist. The attended first-party sale, public checkout,
+subscriptions and Connect require separate approval and acceptance.
+[Live pilot gate](design/24-production-commerce-rollout.md#4-one-attended-live-purchase)
 
 ## Shared installation CI
 

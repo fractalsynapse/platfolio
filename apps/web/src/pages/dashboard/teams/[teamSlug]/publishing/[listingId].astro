@@ -92,6 +92,7 @@ if (!selectedRelease && Astro.request.method === 'POST') {
     const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
     const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
       params, body: { listingId, deploymentId, delivery, visibility: form?.get('visibility') === 'unlisted' ? 'unlisted' : 'published',
+        ...(form?.get('offer') === 'maintenance' ? { offer: 'maintenance' } : {}),
         ...(changes ? { changes } : {}) },
     }).catch(() => null);
     release = drafted?.data;
@@ -159,6 +160,10 @@ if (!selectedRelease && Astro.request.method === 'POST') {
         <option value="hub_registry">Retain all images at the hub</option>
       </select></label>
       <label>Marketplace visibility<select name="visibility"><option value="published">Public listing</option><option value="unlisted">Unlisted</option></select></label>
+      <label>Release access<select name="offer">
+        <option value="free">Free</option>
+        <option value="maintenance">Maintenance offer required</option>
+      </select></label>
       <label>Release notes<textarea name="changes" rows="4" maxlength="6000"></textarea></label>
       <div class="workspace-actions"><button class="button primary" type="submit">Review exact release</button></div>
     </form>

@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.53
+version: 0.1.54
 governanceRef: sitemap.yaml#/governance
 sources: [ design.md, workflows.md ]
 specification:
@@ -3026,7 +3026,7 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: dependencies
   platfolio_draft_release:
-    description: Draft a release privately from a verified deployment or tagged starter source
+    description: Draft a release privately from a verified deployment or tagged starter source. Hosted drafts may request maintenance access, subject to the hub's publisher authorization and browser approval.
     audience: product
     operationId: draftRelease
     installation: spoke

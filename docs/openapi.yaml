@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.68
+  version: 0.1.69
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -9368,7 +9368,7 @@ paths:
       operationId: draftRelease
       summary: Prepare the exact reviewed source revision or OCI digest set
       description: For a hosted Compose release, derive the version, pin and portable recipe from the named
-        verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft
+        verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft
         entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
       tags: [ Publishing ]
       x-installation: spoke
@@ -9706,6 +9706,7 @@ paths:
         the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically
         registers the release. Reject altered, expired, cross-team or unapproved submissions before intake.
         Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+        Only the configured first-party publisher can publish an approved maintenance release.
       tags: [ Installation bridge ]
       x-installation: hub
       security:
@@ -19234,6 +19235,7 @@ components:
               enum: [ hub_registry, public_upstream, private_proxy, mixed ]
               description: Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
             visibility: { type: string, enum: [ published, unlisted ] }
+            offer: { $ref: "#/components/schemas/ReleaseAccess" }
             upstreamConnectionId:
               $ref: "#/components/schemas/Id"
               description: Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub.
@@ -19251,6 +19253,10 @@ components:
             publicationWorkflow:
               $ref: "#/components/schemas/SourceWorkflowPath"
               description: Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow.
+    ReleaseAccess:
+      type: string
+      enum: [ free, maintenance ]
+      description: Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
     PublicationPlan:
       type: object
       additionalProperties: false
@@ -19766,6 +19772,9 @@ components:
           type: string
           enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
           description: Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
+        offer:
+          $ref: "#/components/schemas/ReleaseAccess"
+          description: Included in the approval digest. The receiving hub checks the enrolled first-party publisher for maintenance.
         sourceMaterials:
           $ref: "#/components/schemas/SourceReleaseMaterials"
           description: Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag.
@@ -19787,6 +19796,7 @@ components:
               anyOf:
                 - required: [ recipe ]
                 - required: [ images ]
+                - required: [ offer ]
           else:
             required: [ recipe, images ]
             not: { required: [ sourceMaterials ] }
