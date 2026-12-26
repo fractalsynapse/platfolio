@@ -451,8 +451,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     for (const { placement, callbackPaths, ...declaration } of proposedDependencies) {
       const existing = dependencies.find(({ id }) => id === declaration.id);
       const { placement: saved, callback, ...declared } = existing ?? {};
+      const { mode: _mode, omittedImage: _image, ...retained } = saved?.mode === 'shared' ? saved : {};
       const approval = placement.mode === 'shared'
-        ? await approvedDependencyRequest(store, scope, placement.requestId, declaration.capability) : undefined;
+        ? await approvedDependencyRequest(store, scope, placement.requestId, declaration.capability, 'approvalId' in retained ? retained : undefined) : undefined;
       const proposed = placement.mode === 'shared' && approval ? { ...placement, ...approval } : placement;
       if (!isDeepStrictEqual(declaration, declared) || !isDeepStrictEqual(proposed, saved) ||
           !isDeepStrictEqual(callbackPaths, callback?.paths)) compatible = false;

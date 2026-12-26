@@ -286,9 +286,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       for (const dependency of review.dependencyPlacements ?? []) {
         const { placement, capability, inputs } = dependency;
         if (placement.mode === 'shared') {
-          const latest = await approvedDependencyRequest(store, { installationId: scope.installationId, teamId,
-            appId: scope.appId, environment: scope.environment }, placement.requestId, capability);
           const { mode: _mode, omittedImage: _image, ...saved } = placement;
+          const latest = await approvedDependencyRequest(store, { installationId: scope.installationId, teamId,
+            appId: scope.appId, environment: scope.environment }, placement.requestId, capability, saved);
           if (!isDeepStrictEqual(latest, saved)) return 'settings_changed';
         }
         for (const { service, input } of inputs) (bindingVariables[service] ??= []).push(input);
