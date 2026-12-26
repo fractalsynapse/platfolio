@@ -25,30 +25,29 @@ const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) 
       <span id="reference-state" hidden></span>
       <a id="trace" hidden target="_blank" rel="noopener">Trace ↗</a>
       <div class="review-actions">
-        <nav class="review-steps" id="review-steps" aria-label="Workflow navigation" hidden>
+        <nav class="review-steps" id="review-steps" aria-label="Workflow navigation">
           <button class="button" id="previous-screen" type="button" aria-label="Previous" disabled></button>
           <button class="button" id="next-screen" type="button" aria-label="Next" disabled></button>
         </nav>
         <button class="button review-toggle" id="review-toggle" type="button"
-          aria-expanded="true" aria-controls="review-controls">Collapse</button>
+          aria-expanded="false" aria-controls="review-controls">Expand</button>
       </div>
     </div>
-    <nav class="review-controls" id="review-controls" aria-label="Review controls">
+    <nav class="review-controls" id="review-controls" aria-label="Review controls" hidden>
       <a href="#public-home" class="button">Public home</a>
       <a href="#workspace-home" class="button">Workspace home</a>
       <label>Workflow<select id="journey" aria-label="Workflow"></select></label>
       <label>Filter screens<input id="screen-filter" type="search" autocomplete="off"></label>
       <label>Screen<select id="screen" aria-label="Screen"></select></label>
       <label>Theme<select id="theme" aria-label="Theme"><option value="light">Light</option><option value="dark">Dark</option></select></label>
-      <label>Viewport<select id="viewport" aria-label="Viewport"><option value="auto">Browser width</option><option value="desktop">Desktop · 1440 px</option><option value="tablet">Tablet · 768 px</option><option value="compact">Compact · 360 px</option></select></label>
-      <button id="reset" class="button" type="button">Reset</button>
-      <a id="open" class="button" target="_blank" rel="noopener">Open preview ↗</a>
-      <a href="/reference" class="button" target="_blank" rel="noopener">Index ↗</a>
+      <label>Viewport<select id="viewport" aria-label="Viewport"><option value="auto">Browser width</option><option value="desktop">Desktop · 1440 px</option><option value="tablet">Tablet · 768 px</option><option value="compact">Mobile · 360 px</option></select></label>
     </nav>
   </header>
   <div class="mockup-stage">
     <p id="notice" role="status" hidden></p>
-    <iframe id="product" title="Platfolio preview" sandbox="allow-same-origin allow-forms allow-scripts allow-downloads"></iframe>
+    <div id="preview-area">
+      <iframe id="product" title="Platfolio preview" sandbox="allow-same-origin allow-forms allow-scripts allow-downloads"></iframe>
+    </div>
   </div>
 </body>
 </html>

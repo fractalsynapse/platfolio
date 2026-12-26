@@ -33,6 +33,14 @@ try {
     };
     await page.goto(origin + '/viewer');
     await expect(product.getByRole('heading',{level:1})).toContainText('Bring your apps',{timeout:20000});
+    const controls = page.locator('#review-controls');
+    await expect(controls).toBeVisible();
+    await expect(controls.locator('#open, #reset, [href="/reference"]')).toHaveCount(0);
+    await page.getByRole('link',{name:'Public home'}).click();
+    await expect(controls).toBeHidden();
+    await page.reload();
+    await expect(product.locator('h1')).toContainText('Bring your apps');
+    await expect(controls).toBeHidden();
     await expect(page.locator('#journey option')).toHaveCount(Object.keys(catalog.workflows).length+1);
     await product.getByRole('link',{name:'Explore platforms'}).first().click();
     await expect(product.locator('h1')).toContainText('Find your next platform');
@@ -46,12 +54,24 @@ try {
     await product.getByLabel('Team name').fill('Fractal Synapse');
     await expect(product.getByLabel('Team address')).toHaveValue('fractal-synapse');
     await page.getByRole('button',{name:'Expand'}).click();
-    await page.locator('#viewport').selectOption('tablet');
-    await expect(product.getByLabel('Team name')).toHaveValue('Fractal Synapse');
+    for (const [mode,width] of [['desktop',1440],['tablet',768],['compact',360]] as const) {
+      await page.locator('#viewport').selectOption(mode);
+      for (const outer of [540,320,1600]) {
+        await page.setViewportSize({width:outer,height:960});
+        await expect.poll(() => page.locator('#product').evaluate(frame => {
+          const rect = frame.getBoundingClientRect();
+          return [(frame as HTMLIFrameElement).contentWindow!.innerWidth, Math.round(rect.width),
+            Math.round(rect.left + rect.right), Math.round(Math.abs(rect.height - frame.parentElement!.clientHeight))];
+        })).toEqual([width,Math.min(width,outer),outer,0]);
+        await expect(product.getByLabel('Team name')).toHaveValue('Fractal Synapse');
+      }
+    }
+    runs.push({clicked:'gateway, collapsed public deep link and reload, resize with draft',widths:[540,320,1600]});
     await page.locator('#viewport').selectOption('auto');
     await product.getByLabel('Team address').fill('fractalsynapse');
     await product.getByRole('button',{name:'Create team'}).click();
     await expect(product.getByRole('alert')).toContainText('taken');
+    await expect(controls).toBeHidden();
     await product.getByLabel('Team address').fill('ink-lab');
     await product.getByLabel('Team name').fill('Ink Lab');
     await product.getByRole('button',{name:'Create team'}).click();
@@ -96,8 +116,9 @@ try {
     await expect(product.locator('.scope-band')).toContainText('Fractal Workshop');
     await page.reload();
     await expect(product.locator('.scope-band')).toContainText('Fractal Workshop');
-    await page.getByRole('button',{name:'Expand'}).click();
-    await page.getByRole('button',{name:'Reset',exact:true}).click();
+    const base = new URL(page.frames()[1]!.url()).pathname.split('/').slice(0,4).join('/');
+    expect(await page.evaluate(async base => (await fetch(base + '/reset',{method:'POST'})).status,base)).toBe(204);
+    await page.reload();
     await expect(product.locator('.scope-band')).toContainText('Fractal Synapse');
     await go('dashboard-first-sign-in-6b2cc83d');
     await expect(product.locator('main')).toContainText('Create your first team');
@@ -234,6 +255,7 @@ try {
       for (const theme of ['light','dark']) {
         await page.goto(origin+'/viewer?size='+mode+'&theme='+theme+'#public-home');
         await expect(product.locator('h1')).toContainText('Bring your apps');
+        await page.getByRole('button',{name:'Expand'}).click();
         await page.locator('#viewport').selectOption(mode);
         await page.locator('#theme').selectOption(theme);
         for (const [id,screen] of Object.entries(catalog.screens)) {

@@ -12,10 +12,10 @@ Search by a route ID, HTTP operation, MCP tool, screen or workflow. Choose **Wor
 [workflow 1.4](workflows.md#create-join-and-switch-teams). Create a team, change its settings and search for its new name.
 Try **Feedback**, switch to the simulated Chat tab, then return to the same draft.
 
-Use **Expand** to choose a screen, change theme or set the iframe width. Browser width is fluid.
-Desktop, Tablet and Compact use 1440, 768 and 360 CSS pixels. **Open preview** keeps the same session.
+Only the initial viewer gateway opens with its controls visible. Use **Expand** to choose a screen, change theme or set the iframe width. Browser width is fluid.
+Desktop, Tablet and Mobile use 1440, 768 and 360 CSS pixels. Narrower windows scale the preview to fit while keeping its layout and form edits.
 Each directly selected fixture gets an independent world. Navigation within that world preserves linked edits.
-Reopening its starting screen restores that world in the same browser tab. **Reset** discards its edits.
+Reopening its starting screen restores that world in the same browser tab. Open the viewer in a fresh independent tab for a clean session.
 Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
 
 ### How to change a screen

@@ -5,7 +5,7 @@ const {catalog, labels, order}: {catalog:Catalog; labels:Record<string,{title:st
   JSON.parse(el('catalog').textContent!);
 const { workflows, screens, aliases, landings } = catalog;
 const frame = el<HTMLIFrameElement>('product');
-const open = el<HTMLAnchorElement>('open');
+const area = el('preview-area');
 const trace = el<HTMLAnchorElement>('trace');
 const toggle = el('review-toggle');
 const controls = el('review-controls');
@@ -23,13 +23,14 @@ const members = new Set(order.flatMap(k => workflows[k]!.screens));
 const extra = all.filter(id => !members.has(id));
 const ids = (key: string) => workflows[key]?.screens ?? extra;
 const owner = (id: string, key = '') => [key, ...order].find(k => workflows[k]?.screens.includes(id)) ?? 'other';
-const sizes: Record<string,string> = {auto:'100%',desktop:'1440px',tablet:'768px',compact:'360px'};
+const sizes: Record<string,number> = {desktop:1440,tablet:768,compact:360};
 let active = '';
 let journey = '';
 let base = '';
 let currentUrl = '';
 let lastScroll = 0;
 const params = new URLSearchParams(location.search);
+let pendingSelection = '';
 if (params.has('capture')) document.documentElement.dataset.capture = '';
 for (const key of order) workflow.add(new Option(key + ' ' + workflows[key]!.title,key));
 if (extra.length) workflow.add(new Option('Additional references', 'other'));
@@ -97,6 +98,15 @@ function go(id:string,key:string) {
   if (target === location.hash) navigate();
   else location.hash = target;
 }
+// Scale the painted frame only. Its document must still lay out at the chosen CSS width.
+function fitPreview() {
+  const width = sizes[viewport.value];
+  const scale = width && area.clientWidth ? Math.min(1, area.clientWidth / width) : 1;
+  frame.style.width = width ? width + 'px' : '100%';
+  frame.style.setProperty('--fit', String(scale));
+}
+new ResizeObserver(fitPreview).observe(area);
+
 function appearance() {
   const item = screens[active]!;
   document.documentElement.dataset.theme = theme.value;
@@ -104,7 +114,7 @@ function appearance() {
   localStorage.setItem('starlight-theme',theme.value);
   notice.hidden = true;
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
-  frame.style.width = sizes[viewport.value]!;
+  fitPreview();
   if (item.scenario) {
     if (frame.contentDocument) frame.contentDocument.documentElement.dataset.theme = theme.value;
   } else {
@@ -119,11 +129,10 @@ function appearance() {
     if (params.has('region')) query.set('region',params.get('region')!);
     const src = '/history/viewer.html?' + query + '#reviewed/' + active + '/' + variant;
     if (frame.getAttribute('src') !== src) frame.src = src;
-    open.href = src;
   }
 }
 let selectedHash = location.hash;
-function navigate() {
+function navigate(initial = false) {
   selectedHash = location.hash;
   let fragment = location.hash.slice(1) || 'public-home';
   let [kind, a, b, c] = fragment.split('/');
@@ -155,8 +164,8 @@ function navigate() {
     theme.value = variant.split('-')[1]!;
   }
   details(id,key);
-  expanded(fragment === 'public-home');
   lastScroll = 0;
+  expanded(initial && !location.hash && !params.has('capture'));
   appearance();
   const item = screens[id]!;
   base = '';
@@ -169,7 +178,8 @@ function navigate() {
   currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
   if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
   trace.href = base+'/trace';
-  frame.src = open.href = currentUrl;
+  pendingSelection = currentUrl;
+  frame.src = currentUrl;
 }
 frame.addEventListener('load', () => {
   // A late iframe load must never replace a newer selection before hashchange runs.
@@ -195,14 +205,18 @@ frame.addEventListener('load', () => {
     return;
   }
   win.document.documentElement.dataset.theme = theme.value;
-  open.href = win.location.href;
   const url = win.location.pathname + win.location.search;
+  // Selecting a screen already set the controls. Respect manual expansion while it loaded.
+  if (url !== pendingSelection) {
+    lastScroll = 0;
+    expanded(false);
+  }
+  pendingSelection = '';
   const product = url.slice(base.length);
   const candidates = all.filter(k=>screens[k]!.url===product);
   const found = candidates.find(k=>k===active) ?? candidates.find(k=>['hub','public','spoke','identity'].includes(screens[k]!.scenario!)) ?? candidates[0];
   if (found && found !== active) {
     details(found,journey);
-    expanded(false);
   } else if (!found) {
     el('reference-details').textContent = product;
     el('reference-state').textContent = win.document.title + ' · Fixture';
@@ -219,11 +233,6 @@ picker.onchange = () => go(picker.value,workflow.value);
 prev.onclick = () => go(ids(journey)[ids(journey).indexOf(active)-1]!,journey);
 next.onclick = () => go(ids(journey)[ids(journey).indexOf(active)+1]!,journey);
 toggle.onclick = () => expanded(controls.hidden);
-el('reset').onclick = async () => {
-  if (base) await fetch(base + '/reset',{method:'POST'});
-  history.replaceState(null,'');
-  navigate();
-};
 for (const control of [theme,viewport]) control.onchange = () => {
   localStorage.setItem(preference(control),control.value);
   appearance();
@@ -234,6 +243,6 @@ window.addEventListener('storage', event=>{
   localStorage.setItem(preference(theme),theme.value);
   appearance();
 });
-window.addEventListener('hashchange',navigate);
+window.addEventListener('hashchange',()=>navigate());
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
-navigate();
+navigate(true);
