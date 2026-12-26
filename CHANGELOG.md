@@ -33,6 +33,10 @@ change; entries describe merged intent, not aspirations.
 - Remove the built-in storage provisioner and its companion image. External Platform releases own their storage provisioning.
 - Let the designated staging workspace acquire an exact private Platform candidate through the normal install flow.
 
+- Guide exact marketplace releases through hosting and workspace service setup, with a return to the same deployment draft after prerequisite work.
+- Review workspace service access with deployment, invite the first administrator after verification, and offer delegated sign-in recovery and scoped credential renewal.
+- Add workflow 3.5 mockups and make the viewer's Previous and Next buttons follow the grouped screen picker.
+
 ## [0.13.18]
 
 - Use the same temporary-password flow for workspace owners and Keycloak administrators on Server and Railway. Open workspace and app destinations in new tabs.
