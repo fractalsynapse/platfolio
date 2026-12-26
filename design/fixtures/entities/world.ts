@@ -1,4 +1,5 @@
 import { priorities } from './priorities.ts';
+import { domains } from '../operations/domains.ts';
 import { commerce } from './commerce.ts';
 import { checkpoints } from '../operations/recovery.ts';
 import { fleet } from '../operations/fleet.ts';
@@ -115,8 +116,11 @@ export function world(scenario: Scenario, origin: string) {
       displayName:slug==='shared-identity'?'Shared Identity':'Field Notes',
       kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
   }
+  const dns=domains(scenario);
+  if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
+  if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
   const deployments = journal(installation,apps,timestamp,scenario);
-  return { commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],

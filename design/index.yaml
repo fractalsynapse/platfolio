@@ -12431,8 +12431,12 @@ screens:
     page: app-domains
     title: Platfolio Domains before opening Feedback
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: domains-before
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: before
+    evidence:
+      - "Opening Feedback leaves the domain details mounted."
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-light.webp
@@ -14317,8 +14321,12 @@ screens:
     page: spoke-domains
     title: Hub Workspace domains · Manual DNS
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: domains-workspace-manual
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains"
+    state: workspace-manual
+    evidence:
+      - "The workspace has a manual ownership record and retains its original address."
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-light.webp
@@ -14443,8 +14451,16 @@ screens:
     page: spoke-domains
     title: Add a custom domain
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: domains-workspace-add
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains"
+    state: workspace-add
+    evidence:
+      - "The site hostname can be edited before review."
+    actions:
+      - label: "Review domain"
+        destination: dashboard-changes-domain-studio-sandbox-40857021
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/add/compact-light.webp
@@ -14454,8 +14470,16 @@ screens:
     page: spoke-domains
     title: Copy the provider’s DNS records
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: domains-workspace-records
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains"
+    state: workspace-records
+    evidence:
+      - "The operator can copy the CNAME and TXT separately."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/compact-light.webp
@@ -14465,8 +14489,16 @@ screens:
     page: spoke-domains
     title: DNS verified and HTTPS issuing
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: domains-workspace-issuing
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains"
+    state: workspace-issuing
+    evidence:
+      - "The site still uses its provider address while HTTPS is pending."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/https-issuing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/https-issuing/compact-light.webp
@@ -14476,8 +14508,12 @@ screens:
     page: spoke-domains
     title: Site and sign-in verified on the custom address
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: domains-workspace-verified
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains"
+    state: workspace-verified
+    evidence:
+      - "The site and sign-in checks both resolve to the verified domain."
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-light.webp
@@ -16479,8 +16515,13 @@ screens:
     page: app-domains
     title: Review DNS zone permissions · Wrong zone selected
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: domains-wrong-zone
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: wrong-zone
+    evidence:
+      - "An unrelated zone cannot manage this address."
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-light.webp
@@ -16490,8 +16531,13 @@ screens:
     page: app-domains
     title: First blocker · App needs a DNS zone connection
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: domains-missing
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: missing
+    evidence:
+      - "Manual DNS remains available without provider authorization."
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-light.webp
@@ -16501,8 +16547,12 @@ screens:
     page: app-domains
     title: Verified DNS and HTTPS on Starter Web production
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: domains-starter
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: starter
+    evidence:
+      - "The application address has verified DNS, HTTPS and endpoint checks."
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-light.webp
@@ -16733,8 +16783,16 @@ screens:
     page: app-domains
     title: Enter a hostname
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: domains-add
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains?add=1"
+    state: add
+    evidence:
+      - "The address can be edited before reviewing the change."
+    actions:
+      - label: "Review domain"
+        destination: dashboard-changes-domain-studio-workbench-staging-b5ba7e14
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/add/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/add/compact-light.webp
@@ -16744,8 +16802,16 @@ screens:
     page: app-domains
     title: Custom domains and the existing Railway address
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: domains-railway
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: railway
+    evidence:
+      - "The current Railway address remains active until a custom address is verified."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/compact-light.webp
@@ -16755,8 +16821,16 @@ screens:
     page: app-domains
     title: Copy provider-issued DNS records
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: domains-records
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: records
+    evidence:
+      - "The operator can copy both ownership and routing records."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/dns-pending/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/dns-pending/compact-light.webp
@@ -16766,8 +16840,16 @@ screens:
     page: app-domains
     title: DNS verified and HTTPS issuing
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: domains-issuing
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: issuing
+    evidence:
+      - "Traffic stays on the provider until HTTPS is ready."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-verified-ff0e257a
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/https-issuing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/https-issuing/compact-light.webp
@@ -16777,8 +16859,12 @@ screens:
     page: app-domains
     title: Custom domain reachable
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: domains-reachable
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: reachable
+    evidence:
+      - "The endpoint and certificate have been checked."
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/verified/compact-light.webp
@@ -18605,8 +18691,13 @@ screens:
     page: app-domains
     title: App Domains · DNS, HTTPS and endpoint verified
     review: historical
-    implementation: reference
+    implementation: interactive
+    proposed: true
+    scenario: domains-verified
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
     state: verified
+    evidence:
+      - "The verified hostname serves this application."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-light.webp
@@ -18616,8 +18707,13 @@ screens:
     page: app-domains
     title: App Domains · Cloudflare zone needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: domains-needed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: needed
+    evidence:
+      - "Only the matching zone can authorize changes."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-light.webp
@@ -18627,8 +18723,13 @@ screens:
     page: app-domains
     title: Cloudflare managed app DNS · Verification failed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: domains-failed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: failed
+    evidence:
+      - "A failed check allows another attempt or manual entry."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-light.webp
@@ -18638,8 +18739,13 @@ screens:
     page: app-domains
     title: Cloudflare managed app DNS · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    proposed: true
+    scenario: domains-review
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
     state: review
+    evidence:
+      - "The owner can inspect the records before confirmation."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-light.webp
@@ -18649,8 +18755,13 @@ screens:
     page: app-domains
     title: Cloudflare managed app DNS · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: domains-managed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: managed
+    evidence:
+      - "The selected provider and certificate are verified."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-light.webp
@@ -18660,8 +18771,13 @@ screens:
     page: app-domains
     title: Cloudflare DNS · Manual entry and verification fallback
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: domains-manual
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: manual
+    evidence:
+      - "The operator can enter the required records manually."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-light.webp
@@ -18671,8 +18787,17 @@ screens:
     page: app-domains
     title: App Domains · Candidate records ready while delegation is pending
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    proposed: true
+    scenario: domains-delegation
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: delegation
+    evidence:
+      - "Pending delegation does not replace the existing address."
+    actions:
+      - label: "Verify delegation"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-delegation-pending/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-delegation-pending/compact-light.webp
@@ -18682,8 +18807,17 @@ screens:
     page: app-domains
     title: App Domains · Review return to manual DNS
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: domains-return
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: return
+    evidence:
+      - "Returning to manual DNS preserves the current records."
+    actions:
+      - label: "Confirm changes"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-manual-dns-5bec1f77
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-manual-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-manual-review/compact-light.webp
@@ -18693,8 +18827,17 @@ screens:
     page: app-domains
     title: App Domains · Review Railway records to provision in Cloudflare
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: domains-provider-review
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: provider-review
+    evidence:
+      - "The review identifies the routing and ownership records."
+    actions:
+      - label: "Confirm changes"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-delegation-pending-93358507
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-provision-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-provision-review/compact-light.webp
@@ -18704,8 +18847,13 @@ screens:
     page: app-domains
     title: App Domains · Choose manual DNS or an eligible provider
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: domains-choose
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: choose
+    evidence:
+      - "A provider or manual entry can be selected."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-selection/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-selection/compact-light.webp
@@ -18715,8 +18863,13 @@ screens:
     page: app-domains
     title: App Domains · New DNS provider and HTTPS verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: domains-changed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: changed
+    evidence:
+      - "The new provider has verified the service."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-light.webp
@@ -18726,8 +18879,17 @@ screens:
     page: app-domains
     title: App Domains · Switch from Cloudflare to another DNS provider
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: domains-switch
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: switch
+    evidence:
+      - "The new provider is selected before a change is confirmed."
+    actions:
+      - label: "Review managed DNS"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch/compact-light.webp
@@ -18737,8 +18899,13 @@ screens:
     page: app-domains
     title: App Domains · Authorize the matching DNS zone
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: domains-authorize
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: authorize
+    evidence:
+      - "The grant applies to the requested zone only."
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-light.webp

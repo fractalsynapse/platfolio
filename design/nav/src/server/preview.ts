@@ -27,7 +27,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     }
     const fetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
-      if (typeof input === 'string' && /^\/(dashboard\/search|feedback-handoff|embed\/support)/.test(input)) input = local(input);
+      if (typeof input === 'string' && /^\/(dashboard\/search|dashboard\/operations\/|feedback-handoff|embed\/support)/.test(input)) input = local(input);
       return fetch(input,init);
     };
     document.addEventListener('click', e => {
@@ -48,6 +48,10 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
         const ballot=document.querySelector<HTMLElement>('[data-priority-workspace]');
         const details=ballot?.querySelector('details');
         if (details && state==='priorities-collapsed') details.open=false;
+      }
+      if (state==='domains-add' || state==='domains-workspace-add') {
+        const field=document.querySelector<HTMLInputElement>('input[name=hostname]');
+        if (field && !field.value) field.value=state==='domains-add'?'preview.studio.example':'studio.example.test';
       }
       if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
         history.replaceState(null,'',location.pathname);

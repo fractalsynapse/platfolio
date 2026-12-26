@@ -6,6 +6,7 @@ const runner = team + '/connections/server-runners/';
 const support = team + '/support/[projectId]/';
 export const adapters = [
   team + '/projects/[projectId]/priorities', team + '/projects/[projectId]/proposals',
+  env + '/domains',team + '/spokes/[spokeId]/domains',
   team + '/development', team + '/seller', team + '/orders/index', team + '/orders/[orderId]',
   'setup/server-owner', 'feedback-connect', support+'embed', support+'drafts/index', support+'drafts/[draftId]',
   ...['index','[runnerId]','access','certificates','reviews/[planId]','updates/[rolloutId]','tls-settings',

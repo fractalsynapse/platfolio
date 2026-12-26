@@ -1,5 +1,6 @@
 import { priorityOperation } from './priorities.ts';
 import { createHash } from 'node:crypto';
+import { domainOperation } from './domains.ts';
 import { commerceOperation } from './commerce.ts';
 import { recoveryOperation } from './recovery.ts';
 import { fleetOperation } from './fleet.ts';
@@ -163,6 +164,9 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       if (n) n.read = Boolean(body.read);
       return ok(n);
     }
+    case 'listDomains': case 'listSpokeDomains': case 'getHostingMappings':
+    case 'planDomain': case 'planSpokeDomain': case 'probeDomain': case 'probeSpokeDomain':
+      return domainOperation(w,operation,path,body);
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
     case 'getSpokePackage': return missing;

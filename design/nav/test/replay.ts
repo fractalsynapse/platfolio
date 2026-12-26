@@ -157,6 +157,17 @@ try {
     await product.getByRole('button',{name:/Accept/}).click();
     await expect(product.locator('h1')).toContainText('Workbench');
     runs.push({ clicked:'accept invitation and continue to Workbench', direct:'expired invitation' });
+    await go('dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63');
+    await product.getByRole('button',{name:'Review domain'}).click();
+    await expect(product.locator('main')).toContainText('Attach preview.studio.example');
+    await product.getByRole('button',{name:'Attach domain'}).click();
+    await expect(product.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:15000});
+    await go('dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-dns-pending-e6dd2f30');
+    await product.getByRole('button',{name:'Check DNS now'}).click();
+    await expect(product.locator('main')).toContainText('issuing the HTTPS certificate');
+    await product.getByRole('button',{name:'Check DNS now'}).click();
+    await expect(product.locator('main')).toContainText('serves this app over HTTPS');
+    runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
     await priorities(page,go);
     runs.push({clicked:'stale ballot, reviewed reallocation, separate personal vote, independent team allowance'});
     await commerce(page,go);

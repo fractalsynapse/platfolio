@@ -1,8 +1,8 @@
 ---
 import { randomUUID } from 'node:crypto';
-import DomainVerification from '../../../../../../features/deployment/DomainVerification.astro';
+import DomainVerification from '@platfolio/ui/views/domains/DomainVerification.astro';
 import ServiceAddresses from '../../../../../../features/deployment/ServiceAddresses.astro';
-import WorkspaceDomainCard from '../../../../../../features/deployment/WorkspaceDomainCard.astro';
+import WorkspaceDomainCard from '@platfolio/ui/views/domains/WorkspaceDomainCard.astro';
 import Workspace from '../../../../../../layouts/Workspace.astro';
 import { openProviderFlow } from '../../../../../../server/provider-flow.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';

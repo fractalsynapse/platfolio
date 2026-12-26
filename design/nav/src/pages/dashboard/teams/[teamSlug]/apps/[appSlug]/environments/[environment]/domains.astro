@@ -1,0 +1,34 @@
+---
+import Workspace from '../../../../../../../../../../../apps/web/src/layouts/Workspace.astro';
+import AppDomains from '@platfolio/ui/views/AppDomains.astro';
+import { appDomains } from '../../../../../../../../../../../apps/web/src/server/app-domains.ts';
+import ProviderChoice from '@platfolio/ui/views/domains/ProviderChoice.astro';
+import { current } from '../../../../../../../../../../fixtures/runtime/session.ts';
+const {state}=current();
+const dns=state.domains;
+const enabled=state.scenario.startsWith('domains-') && ['wrong-zone','missing','managed','needed','failed','review','verified',
+  'manual','delegation','return','provider-review','choose','changed','switch','authorize'].includes(dns.mode);
+if (enabled && Astro.request.method==='POST') {
+  const form=await Astro.request.clone().formData();
+  const next=String(form.get('dns'));
+  if (['review','manual','delegation','verified','switch','return'].includes(next)) {
+    if (form.has('provider')) dns.provider=form.get('provider')==='Secondary DNS'?'Secondary DNS':'Cloudflare';
+    dns.mode=next;
+    if (next==='verified') for (const row of dns.items) {
+      row.dns='verified';
+      row.https='ready';
+      row.endpoint='verified';
+      Object.assign(row,{records:row.records.map(record=>({...record,status:'verified'}))});
+    }
+    return Astro.redirect(Astro.url.pathname,303);
+  }
+}
+const view = await appDomains(Astro);
+if (view instanceof Response) return view;
+const { team, teams, props }=view;
+---
+<Workspace title="Domains" {team} {teams}>
+  <AppDomains {...props}>
+    {enabled && <ProviderChoice slot="provider" mode={dns.mode} hostname={dns.hostname} provider={dns.provider} />}
+  </AppDomains>
+</Workspace>

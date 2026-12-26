@@ -1,3 +1,4 @@
+import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world } from '../../fixtures/entities/world.ts';
@@ -75,6 +76,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       advanceCheckpoint(w,path.slice('/dashboard/operations/'.length));
       tick(w.change,path.slice('/dashboard/operations/'.length));
       settle(w);
+      settleDomain(w);
+    }
+    if (path.endsWith('/domains') && !w.domains.workspace && ctx.request.method==='GET' && ctx.request.headers.get('sec-fetch-dest')==='empty') {
+      w.domains.items.forEach(advance);
     }
     const start = w.traces.length;
     if (path==='/dashboard/setup' && w.owner) {
