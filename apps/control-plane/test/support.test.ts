@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { test, type TestContext } from 'node:test';
 import { setTimeout as pause } from 'node:timers/promises';
-import { createIdentityFixture, defaultIdentityConfig, dropSchema, signToken, type SupportIssue,
+import { createIdentityFixture, defaultIdentityConfig, dropSchema, notificationRequest, notificationRevision, signToken, type SupportIssue,
   type SupportIssueRepository, SupportProposalSchema } from '@platfolio/contracts';
 import type { ProposalBallot, ProposalRanking, ProposalReviewQueue, SupportMaintainerReport, SupportReport, SupportProposal } from '@platfolio/api-contract/generated/types';
 import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { capabilitiesForRole } from '../src/routes.ts';
+import { deliverProposalNotices } from '../src/support-delivery.ts';
 import { supportWorkflow } from '../../support-worker/src/workflow.ts';
 import type { supportWorkerClient } from '../src/support-worker-client.ts';
 import { supportConfigFromEnv, supportIssuesFromEnv, type SupportConfig } from '../../../packages/workspaces/src/support-config.ts';
@@ -478,11 +479,25 @@ for (const driver of ['memory', 'postgres'] as const) {
         return { id, session, credits: supportApi + '/reports/' + id + '/credits' };
       }
 
-      assert.equal((await hub.call('/api/v1/me/notification-email', hubReader, { enabled: true }, 'PUT')).status, 200);
+      const setAccountEmail = async (subject: string, email: boolean) => {
+        const person = await hub.ctx.store.resolvePerson({ issuer: hub.identity.issuer, subject });
+        assert.ok(person.ok);
+        const personId = person.value.person.id;
+        const { revision } = await hub.ctx.store.personalNotifications.read(personId);
+        const saved = await hub.ctx.store.personalNotifications.change(notificationRequest(
+          personId, randomUUID(), { action: 'preference', email, revision: notificationRevision(revision) }, randomUUID(), at));
+        assert.equal(saved.kind, 'preference');
+        return personId;
+      };
+      const readerId = await setAccountEmail('reader', true);
       assert.equal((await spoke.call('/api/v1/me/notification-email', spokeOwner, { enabled: true }, 'PUT')).status, 200);
       const source = await feedback(hub, hubReader, site.hub, 'Private details from the hub reporter');
       const retired = await feedback(hub, hub.user('other'), site.hub, 'A locally resolved report');
       const local = await feedback(spoke, spokeOwner, site.private, 'Separate spoke account with its own mailbox');
+      const optedOutReporter = hub.user('opted-out-reporter');
+      assert.equal((await hub.call('/api/v1/me/notification-email', optedOutReporter, { enabled: true }, 'PUT')).status, 200);
+      await setAccountEmail('opted-out-reporter', false);
+      const optedOut = await feedback(hub, optedOutReporter, site.hub, 'Account email is explicitly off');
       assert.equal((await spoke.call(source.credits, retired.session)).status, 404);
       assert.equal((await spoke.call(retired.credits, retired.session, { credits: 1 }, 'PUT')).status, 200);
       assert.equal((await spoke.call(reportRoot + '/' + retired.id + '/review', spokeOwner, {
@@ -498,9 +513,11 @@ for (const driver of ['memory', 'postgres'] as const) {
         { title: 'Synthetic delivery proposal', summary: 'A public summary.' }, 'PUT');
       assert.equal(published.status, 200);
       const id = published.value.proposalId!;
-      const localRecord = await spoke.ctx.store.getSupportReport(config.id, local.id);
-      assert.ok(localRecord);
-      assert.equal(await spoke.ctx.store.saveSupportReport({ ...localRecord, revision: 1, published: true, status: 'proposed', proposalRef: id }, 0), true);
+      for (const report of [local, optedOut]) {
+        const record = await spoke.ctx.store.getSupportReport(config.id, report.id);
+        assert.ok(record);
+        assert.equal(await spoke.ctx.store.saveSupportReport({ ...record, revision: 1, published: true, status: 'proposed', proposalRef: id }, 0), true);
+      }
       await until(async () => {
         const result = await spoke.call<{ state: string }>(source.credits, source.session);
         const returned = await spoke.call<{ state: string }>(retired.credits, retired.session);
@@ -536,7 +553,7 @@ for (const driver of ['memory', 'postgres'] as const) {
       await until(async () => (await hub.ctx.email.listMessages('reader@example.test')).some(message => message.subject.includes('Work started')));
       assert.equal((await hub.ctx.email.listMessages()).filter(message => message.subject.includes('delivered')).length, 0);
       at = '2027-02-05T12:00:00.000Z';
-      const release = { kind: 'rehearsal', version: '0.9.0-rc.1', notesUrl: 'https://releases.example.test/0.9.0-rc.1',
+      const release = { kind: 'rehearsal' as const, version: '0.9.0-rc.1', notesUrl: 'https://releases.example.test/0.9.0-rc.1',
         commit: fixed.commit, digest: fixed.digest, evidenceUrl: 'https://ci.example.test/run/3' };
       assert.equal((await put({ id: randomUUID(), revision: 5, action: 'publish', release: { ...release, digest: 'sha256:' + 'e'.repeat(64) } })).status, 409);
       const publication = { id: randomUUID(), revision: 5, action: 'publish', release };
@@ -546,9 +563,24 @@ for (const driver of ['memory', 'postgres'] as const) {
         (await spoke.ctx.email.listMessages('owner@example.test')).some(message => message.subject.includes('Proposal delivered')));
       assert.equal((await hub.ctx.email.listMessages()).filter(message => message.subject.includes('Proposal delivered')).length, 1);
       assert.equal((await spoke.ctx.email.listMessages()).filter(message => message.subject.includes('Proposal delivered')).length, 1);
+      assert.deepEqual(await hub.ctx.email.listMessages('opted-out-reporter@example.test'), []);
       const publicNow = await hub.call<ProposalRanking>(supportApi + '/ranking');
       assert.equal(publicNow.value.proposals[0]?.milestone?.release?.version, release.version);
       assert.equal(publicNow.value.proposals[0]?.credits, 0);
       assert.doesNotMatch(JSON.stringify(publicNow.value), /Private candidate|Private feasibility|evidenceUrl|pullRequest|private-feedback-source/);
+
+      const noticeId = randomUUID();
+      await hub.ctx.store.queueProposalNotice({ id: noticeId, personId: readerId, proposalId: id,
+        milestone: { id: noticeId, at, state: 'delivered', release: { kind: release.kind, version: release.version, notesUrl: release.notesUrl } },
+        link: site.hub + '/proposals/' + id });
+      let lookups = 0;
+      await deliverProposalNotices(hub.ctx, { issuer: hub.identity.issuer, async verifiedPrimary(subject) {
+        assert.equal(subject, 'reader');
+        lookups++;
+        await setAccountEmail('reader', false);
+        return 'reader@example.test';
+      } }, clock());
+      assert.equal(lookups, 1);
+      assert.equal((await hub.ctx.email.listMessages('reader@example.test')).filter(message => message.subject.includes('Proposal delivered')).length, 1);
     });
 }

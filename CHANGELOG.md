@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Honor Account Notification preferences for proposal delivery email, including turning off notices that are still queued.
+
 - Scope the connected service checkout rehearsal to its approved sandbox buyer and offer.
 
 - Restrict each sandbox coverage offer to its reviewed buyer and create a test-clock customer for the approved monthly checkout when needed.
