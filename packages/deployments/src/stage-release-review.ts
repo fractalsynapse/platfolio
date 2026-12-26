@@ -14,11 +14,28 @@ type StoreReads = Pick<Store, 'readSpokeAcquisition' | 'listSpokeAcquisitions'>;
 type Applied = NonNullable<Awaited<ReturnType<Store['latestAppDeployment']>>>;
 export type CheckRetainedRelease = (scope: Scope, receiptId: string) => Promise<boolean>;
 
-function isNewer(candidate: string, installed: string): boolean {
-  const numbers = candidate.split('.').map(BigInt);
-  const baseline = installed.split('.').map(BigInt);
-  const first = numbers.findIndex((part, index) => part !== baseline[index]);
-  return first >= 0 && numbers[first]! > baseline[first]!;
+const platformVersion = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/;
+
+export function isNewerPlatformVersion(candidate: string, installed: string): boolean {
+  const next = platformVersion.exec(candidate);
+  const previous = platformVersion.exec(installed);
+  if (!next || !previous) return false;
+  for (const index of [1, 2, 3]) {
+    if (next[index] !== previous[index]) return BigInt(next[index]!) > BigInt(previous[index]!);
+  }
+  if (!next[4] || !previous[4]) return Boolean(!next[4] && previous[4]);
+  const left = next[4].split('.');
+  const right = previous[4].split('.');
+  for (const [index, part] of left.entries()) {
+    const other = right[index];
+    if (other === undefined) return true;
+    if (part === other) continue;
+    const number = /^\d+$/.test(part);
+    const otherNumber = /^\d+$/.test(other);
+    if (number !== otherNumber) return !number;
+    return number ? BigInt(part) > BigInt(other) : part > other;
+  }
+  return false;
 }
 
 export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
@@ -34,7 +51,7 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
     : (await store.listSpokeAcquisitions(address.teamId)).find(({ receipt }) => receipt.releaseId === releaseId);
   if (!candidate || candidate.receipt.releaseId !== releaseId || candidate.acquisition.release.platformId !== original.acquisition.release.platformId ||
     candidate.acquisition.variant !== original.acquisition.variant) return { status: 404 } as const;
-  if (!isNewer(candidate.acquisition.release.version, original.acquisition.release.version)) {
+  if (!isNewerPlatformVersion(candidate.acquisition.release.version, original.acquisition.release.version)) {
     return { status: 422, reason: 'Choose a newer acquired release. Use Lifecycle to review a rollback.' } as const;
   }
 

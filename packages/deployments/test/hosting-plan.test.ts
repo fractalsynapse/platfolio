@@ -7,6 +7,7 @@ import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import { compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { isNewerPlatformVersion } from '../src/stage-release-review.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
 import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
@@ -597,4 +598,13 @@ test('a reviewed image update can add just the managed provisioner credential to
   const changedConfiguration = structuredClone(candidate);
   changedConfiguration.services[0]!.secrets.push({ name: 'UNREVIEWED_VALUE', source: 'customer-held' });
   assert.equal(credentialProviderUpgrade(before, changedConfiguration), undefined);
+});
+
+test('an acquired stable update can replace a retained prerelease through the normal release review', () => {
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.0.0-rehearsal.6f4f644.oci'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.1.0-rc.12'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0-rc.2'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0+rebuilt', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0', 'custom-version'), false);
 });
