@@ -1,6 +1,6 @@
 import { appBucketInputs, isR2Input, type AppIntegrationEvidence } from '../../contracts/src/app-provider-integrations.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import type { HostingTarget } from '../../contracts/src/customer-hosting-commands.ts';
+import type { HostingTarget, ReviewedMemoryResize } from '../../contracts/src/customer-hosting-commands.ts';
 import type { GeneratedDomainNamer } from '../../contracts/src/infra.ts';
 import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import { isDeepStrictEqual } from 'node:util';
@@ -69,6 +69,7 @@ export type DeploymentReview = {
   redeployService?: string;
   renewDependencyId?: string;
   configurationWrite?: { projectId: string; name: string; value: string };
+  memoryResize?: ReviewedMemoryResize;
   mappingRevision: string;
 };
 
@@ -133,6 +134,75 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
   };
   const retained = retainedLifecycleReviews(store, siteOrigin, readConnection, reserve, inspectRetainedLifecycle);
+  async function resizeMemory(address: Address, input: Intent, requestKey: string, settings: AppEnvironmentDraft,
+    current: Awaited<ReturnType<Store['latestAppDeployment']>>) {
+    const { service, memoryMiB } = input;
+    if (input.action !== 'redeploy' || !service || !memoryMiB || !Number.isSafeInteger(memoryMiB) || memoryMiB < 1 ||
+        !input.previousDeploymentId || input.renewDependencyId || input.candidateReleaseId || input.stagingDeploymentId ||
+        input.restorePointId || input.firstAdministrator || input.approveWorkspaceRequests?.length) {
+      return { status: 422, reason: 'Choose one deployed Railway service and its new memory limit.' } as const;
+    }
+    const { teamId, personId, appId, environment } = address;
+    const scope = { installationId, teamId, appId, environment };
+    const intentDigest = hash(['resize memory', scope, service, memoryMiB, input.previousDeploymentId, input.expectedAppliedDigest, input.hostingConnectionId]);
+    const previous = await store.findWorkspaceReviewByRequest(teamId, personId, requestKey);
+    if (previous) return previous.intentDigest === intentDigest ? response(previous.document as DeploymentReview)
+      : { status: 409, reason: 'The memory change differs from the saved review.' } as const;
+    const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
+    const applied = found?.review as DeploymentReview | undefined;
+    const original = applied?.providerPlan;
+    const placement = original?.environments[0];
+    const deployed = placement?.services.find(({ name }) => name === service);
+    if (!current || current.state !== 'succeeded' || current.id !== input.previousDeploymentId ||
+        !current.projectId || !applied || original?.provider !== 'railway' ||
+        !placement || !deployed || !switchEvidence(current, original) ||
+        current.observed?.length !== placement.services.length ||
+        placement.services.some(({ name, digest }) => !current.observed?.some((item) => item.service === name && item.digest === digest)) ||
+        input.expectedAppliedDigest && input.expectedAppliedDigest !== applied.plan.proposed?.digest) {
+      return { status: 412, reason: 'Open the current verified Railway deployment before reviewing its memory limit.' } as const;
+    }
+    if (deployed.limits.memoryMB === memoryMiB) return { status: 422, reason: 'The service already has the requested memory limit.' } as const;
+    const target = applied.providerTarget;
+    const connection = await readConnection(address, applied.plan.targetConnection);
+    if (!target || !connection || connection.id !== applied.plan.targetConnection ||
+        connection.id !== settings.mappings.connectionId || input.hostingConnectionId && input.hostingConnectionId !== connection.id ||
+        connection.integrationId !== 'railway' || connection.status !== 'verified' || !connection.allowedResources?.includes(target)) {
+      return { status: 412, reason: 'Verify the original Railway connection before resizing this service.' } as const;
+    }
+    const memoryResize = { projectId: current.projectId, cpu: deployed.limits.cpu, previousMemoryMiB: deployed.limits.memoryMB, memoryMiB };
+    const environments = [{ ...placement, services: placement.services.map((container) => container.name === service
+      ? { ...container, limits: { ...container.limits, memoryMB: memoryMiB } } : container) }];
+    const { template: platform, version } = original.manifestRef;
+    const providerPlan = { ...original, environments, planHash: hash({ platform, version, environments }) };
+    const id = randomUUID();
+    const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+    const pin = applied.plan.proposed;
+    const review: DeploymentReview = {
+      kind: 'deployment', mappingRevision: settings.revision, previousDeploymentId: current.id,
+      providerPlan, providerTarget: target, redeployService: service, memoryResize,
+      ...(applied.appIntegrations ? { appIntegrations: applied.appIntegrations } : {}),
+      ...(applied.dependencyPlacements ? { dependencyPlacements: applied.dependencyPlacements } : {}),
+      ...(applied.buildId ? { buildId: applied.buildId } : {}),
+      ...(applied.artifactReceiptId ? { artifactReceiptId: applied.artifactReceiptId } : {}),
+      plan: {
+        id, scope, expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, memoryResize, providerPlan.planHash]),
+        action: 'redeploy', approval: 'human', blockers: [], targetConnection: connection.id,
+        ...(pin ? { expected: pin, proposed: pin } : {}),
+        services: projection(providerPlan, 'update').filter((entry) => entry.service === service),
+        serviceMemoryChange: { service, previousMemoryMiB: memoryResize.previousMemoryMiB, memoryMiB },
+        changes: [
+          `Change ${service} from ${memoryResize.previousMemoryMiB} MiB to ${memoryMiB} MiB per replica.`,
+          'Redeploy the selected container with its current image and CPU limit.',
+        ],
+        review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
+      },
+    };
+    const blocker = checkRedeploy ? await checkRedeploy(review, personId)
+      : { code: 'provider_unavailable' as const, message: 'Connect the workspace worker to check the current limits.' };
+    if (blocker) review.plan.blockers.push(blocker);
+    return reserve(review, address, requestKey, intentDigest);
+  }
+
   async function redeploy(address: Address, input: Intent, requestKey: string, mappingRevision: string, appSlug: string, settings: AppEnvironmentDraft) {
     const current = await store.latestAppDeployment(address);
     const found = current && await store.readAppDeploymentEvidence({ ...address, id: current.id });
@@ -177,8 +247,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const target = applied.providerTarget;
     const sameConnection = target && connection && connection.id === applied.plan.targetConnection && connection.status === 'verified' &&
       connection.allowedResources?.includes(target) && (!input.hostingConnectionId || input.hostingConnectionId === connection.id);
-    const { redeployService: _previousService, renewDependencyId: _previousRenewal, configurationWrite: _configurationWrite, ...appliedReview } = applied;
-    const { configurationChange: _configurationChange, ...appliedPlan } = applied.plan;
+    const { redeployService: _previousService, renewDependencyId: _previousRenewal,
+      configurationWrite: _configurationWrite, memoryResize: _memoryResize, ...appliedReview } = applied;
+    const { configurationChange: _configurationChange, serviceMemoryChange: _serviceMemoryChange, ...appliedPlan } = applied.plan;
     const review: DeploymentReview = { ...appliedReview, providerPlan: plan, mappingRevision, previousDeploymentId: current.id,
       ...(input.service ? { redeployService: input.service } : {}), ...(renewal ? { renewDependencyId: renewal.id } : {}),
       plan: { ...appliedPlan, id, action: 'redeploy', expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, pin.digest, plan.planHash]),
@@ -517,6 +588,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     if (currentAction === 'stop_keep_data') {
       return { status: 422, reason: 'Resume the stopped environment before changing its deployment.' } as const;
     }
+    if (input.memoryMiB !== undefined) return resizeMemory(address, input, hash(key), settings, currentDeployment);
     if (input.action === 'restore') return reviewAppRestore(store, siteOrigin, installationId, address, app, input, hash(key), settings.revision, checkRestore);
     if (input.action === 'apply_configuration') {
       return reviewAppConfiguration(store, siteOrigin, installationId, readConnection, address, input, settings, hash(key), checkRedeploy);

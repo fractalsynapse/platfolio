@@ -77,6 +77,15 @@ function screen(key: string, route: Screen['route'], title: string, subject: str
 }
 
 export const screens: Screen[] = [
+  screen('resize-service', 'configuration', 'Configuration', 'Shared Identity Smoke · Production', [],
+    [], { label: 'Configure service memory' }),
+  screen('resize-review', 'review-plan', 'Review memory change', 'Shared Identity Smoke · Production', [
+    contents('Hosting plan', prose('Change keycloak from 512 MiB to 1536 MiB per replica.'),
+      prose('Redeploy the selected container with its current image and CPU limit.'))
+  ], [action('Approve memory change', 'resize-verified'), back('Back to configuration', 'resize-service')]),
+  screen('resize-verified', 'operation', 'Cold redeploy verified', 'Shared Identity Smoke · Production', [
+    contents('Service checks', facts(['keycloak', '1536 MiB per replica']))
+  ], [back('Back to configuration', 'resize-service')]),
   screen('catalog', 'team-marketplace', 'Marketplace', team, [], []),
   ...Object.entries(platforms).flatMap(([key, platform]) => ([
     { page: 'overview', suffix: 'listing', route: 'marketplace-listing', title: platform.title, label: 'Overview' },

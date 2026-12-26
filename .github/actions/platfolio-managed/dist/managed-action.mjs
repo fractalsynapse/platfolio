@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.4.0";
+var CONTRACT_VERSION = "60.5.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -20599,6 +20599,18 @@ async function writeRailwayServiceVariables({ transport, credential }, placement
     variables: { input: { ...placement, variables, replace: false, skipDeploys: true } }
   });
   if (result.variableCollectionUpsert !== true) throw new Error("Railway refused the service configuration");
+}
+async function readRailwayServiceLimits({ transport, credential }, placement) {
+  const { serviceInstanceLimits } = await transport.graphql({
+    operation: "serviceInstanceLimits",
+    credential,
+    query: "query ($environmentId: String!, $serviceId: String!) { serviceInstanceLimits(environmentId: $environmentId, serviceId: $serviceId) }",
+    variables: placement
+  });
+  if (!serviceInstanceLimits || typeof serviceInstanceLimits !== "object" || !("memoryGB" in serviceInstanceLimits) || typeof serviceInstanceLimits.memoryGB !== "number" || !("vCPUs" in serviceInstanceLimits) || typeof serviceInstanceLimits.vCPUs !== "number") {
+    throw new Error("Railway did not report the service limits");
+  }
+  return { cpu: serviceInstanceLimits.vCPUs, memoryMB: Math.round(serviceInstanceLimits.memoryGB * 1024) };
 }
 async function configureRailwayServiceLimits({ transport, credential }, placement, limits) {
   await transport.graphql({
@@ -23214,6 +23226,17 @@ var RailwayInfraProvider = class {
       status: services.some((service) => names.get(service) === void 0) ? "unverifiable" : services.every((service) => names.get(service)?.includes(name)) ? "set" : "missing"
     }));
   }
+  async reviewedServiceMemory(input2) {
+    const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
+    if (project?.id !== input2.projectId) return;
+    const workspace = await this.credentials.workspace();
+    const environment2 = (await this.environments(project.id, workspace)).find(({ name: name2 }) => name2 === input2.environment);
+    const name = physicalServiceName(input2.service, input2.environment);
+    const service = (await this.listServices(project.id, workspace)).find((entry) => entry.name === name);
+    if (!environment2 || !service) return;
+    const credential = await this.credentials.forEnvironment(project.id, environment2.name);
+    return readRailwayServiceLimits({ transport: this.transport, credential }, { environmentId: environment2.id, serviceId: service.id });
+  }
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -23234,7 +23257,7 @@ var RailwayInfraProvider = class {
    * decision to make, which is why it is an operation with an audit row rather than an automatic consequence of
    * a write.
    */
-  async redeploy(input2, expectedImage, expectedDeploymentId, configuration, attachedInputs) {
+  async redeploy(input2, expectedImage, expectedDeploymentId, configuration, attachedInputs, resize) {
     const project = await this.findProject(this.projectName({ instanceId: input2.instanceId }));
     if (!project) {
       return {
@@ -23249,7 +23272,8 @@ var RailwayInfraProvider = class {
     if (attachedInputs?.length && (!this.project || !input2.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error("The attachment target changed after review");
     }
-    if (configuration && (!this.project || project.id !== configuration.projectId || !input2.service || !expectedImage || !expectedDeploymentId)) {
+    const reviewedProject = configuration?.projectId ?? resize?.projectId;
+    if (reviewedProject && (!this.project || project.id !== reviewedProject || !input2.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error("The configuration target changed after review");
     }
     const workspace = await this.credentials.workspace();
@@ -23326,7 +23350,24 @@ var RailwayInfraProvider = class {
           throw new Error("Railway did not confirm the setting on the reviewed deployment");
         }
       }
-      if (input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+      if (resize) {
+        const access = { transport: this.transport, credential: token };
+        const placement = { environmentId: env.id, serviceId };
+        const limits = await readRailwayServiceLimits(access, placement);
+        if (limits.cpu !== resize.cpu || ![resize.previousMemoryMiB, resize.memoryMiB].includes(limits.memoryMB)) {
+          throw new Error("The service limits changed after review");
+        }
+        if (limits.memoryMB !== resize.memoryMiB) {
+          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB });
+          const applied = await readRailwayServiceLimits(access, placement);
+          if (applied.cpu !== resize.cpu || applied.memoryMB !== resize.memoryMiB) throw new Error("Railway did not confirm the reviewed memory limit");
+        }
+        const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+        if (current?.image !== expectedImage || current?.observedDeployment?.id !== expectedDeploymentId) {
+          throw new Error("The deployed service changed while applying the memory limit");
+        }
+      }
+      if (!resize && input2.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
         await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input2.service, token);
       }
       this.deploymentsUsed += 1;
@@ -23345,7 +23386,7 @@ var RailwayInfraProvider = class {
       }
     }
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
-    const configurationDeploymentId = (configuration || attachedInputs !== void 0) && verified ? after.get(wanted[0]) : void 0;
+    const configurationDeploymentId = (configuration || resize || attachedInputs !== void 0) && verified ? after.get(wanted[0]) : void 0;
     return {
       instanceId: input2.instanceId,
       environment: input2.environment,

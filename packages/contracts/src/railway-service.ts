@@ -71,6 +71,20 @@ export async function writeRailwayServiceVariables({ transport, credential }: Ac
   if (result.variableCollectionUpsert !== true) throw new Error('Railway refused the service configuration');
 }
 
+export async function readRailwayServiceLimits({ transport, credential }: Access, placement: ServicePlacement) {
+  const { serviceInstanceLimits } = await transport.graphql<{ serviceInstanceLimits: unknown }>({
+    operation: 'serviceInstanceLimits', credential,
+    query: 'query ($environmentId: String!, $serviceId: String!) { serviceInstanceLimits(environmentId: $environmentId, serviceId: $serviceId) }',
+    variables: placement,
+  });
+  if (!serviceInstanceLimits || typeof serviceInstanceLimits !== 'object' ||
+      !('memoryGB' in serviceInstanceLimits) || typeof serviceInstanceLimits.memoryGB !== 'number' ||
+      !('vCPUs' in serviceInstanceLimits) || typeof serviceInstanceLimits.vCPUs !== 'number') {
+    throw new Error('Railway did not report the service limits');
+  }
+  return { cpu: serviceInstanceLimits.vCPUs, memoryMB: Math.round(serviceInstanceLimits.memoryGB * 1024) };
+}
+
 export async function configureRailwayServiceLimits({ transport, credential }: Access, placement: ServicePlacement,
   limits: { cpu: number; memoryMB: number }) {
   await transport.graphql({

@@ -300,7 +300,7 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
 
     // The measured authorization split. Getting this wrong is how a provider "works" against a fake and
     // fails on the first real call.
-    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
+    const needsProject = ['serviceCreate', 'serviceInstanceUpdate', 'serviceInstanceLimits', 'serviceInstanceLimitsUpdate', 'variableUpsert', 'variableCollectionUpsert', 'variableDelete', 'serviceInstanceDeploy', 'environment.serviceInstances', 'environment.config', 'serviceDomainCreate', 'serviceDomainUpdate', 'customDomainCreate', 'customDomainIssueCertificate', 'sharedVariableConfigure'];
     const needsWorkspace = ['projects', 'project', 'projectCreate', 'projectUpdate', 'projectDelete', 'project.environments', 'environmentCreate', 'project.services', 'projectTokenCreate', 'projectTokens', 'projectTokenDelete', 'serviceDelete', 'project.buckets', 'bucketCreate', 'project.bucketsList'];
     if (needsProject.includes(operation) && credential.kind !== 'project' && !this.options.allowWorkspaceServiceActions) {
       this.denied.push(operation);
@@ -674,6 +674,11 @@ export class RailwayMock implements RailwayTransport, RailwayCredentialSource {
         if (input.numReplicas !== undefined) instance.numReplicas = input.numReplicas;
         if (input.source?.image) instance.image = input.source.image;
         return { serviceInstanceUpdate: true } as T;
+      }
+      case 'serviceInstanceLimits': {
+        const instance = this.instances.get(`${v.environmentId}:${v.serviceId}`);
+        if (!instance?.limits) throw new Error('railway serviceInstanceLimits: no limits [NOT_FOUND]');
+        return { serviceInstanceLimits: { vCPUs: instance.limits.cpu, memoryGB: instance.limits.memoryMB / 1024 } } as T;
       }
       case 'serviceInstanceLimitsUpdate': {
         const lim = v.input as { environmentId: string; serviceId: string };

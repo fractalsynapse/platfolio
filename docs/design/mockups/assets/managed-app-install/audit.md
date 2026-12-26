@@ -69,3 +69,16 @@ pnpm run product:check
 The focused replay opens each new state in all four variants, checks region loading and
 hotspot targets, and clicks each journey at both viewport widths. The standard mockup gate
 checks approved comparison frames and shared artwork independently.
+
+## Resize service memory
+
+The resize states use the same service-memory form as the application, with Shared Identity Smoke
+on Railway and the workspace owner as the actor. The fixture selects keycloak and 1,536 MiB.
+The review shows the transition from 512 MiB and the same-image redeploy. The verified state
+shows the applied memory per replica. The viewer links these states in workflow 3.5, with separate
+light and dark captures for desktop and compact widths.
+
+```sh
+pnpm exec tsx docs/design/mockups/assets/managed-app-install/render.ts managed-app-resize-service managed-app-resize-review managed-app-resize-verified
+node docs/design/mockups/assets/mockup-viewer/migrate.mjs
+```
