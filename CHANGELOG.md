@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Restrict sandbox coverage checkout to one buyer and two reviewed first-party offers so staging can test one-time and monthly coverage independently of the single-order release pilot.
+
 - Show the seller's public team handle when saving, reopening and reviewing marketplace offers.
 
 - Carry the configured hub artifact registry into signed Server workspace installs so Fleet publishers can retain verified release images.

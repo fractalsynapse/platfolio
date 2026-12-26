@@ -643,7 +643,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Required to open live checkout. JSON with buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100. One lifetime order per Stripe account and mode."
+    note: "Required to open live checkout. The release pilot specifies buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100, and permits one lifetime order per account and mode. Sandbox also accepts kind sandbox_coverage with separate buyer and seller teams and exact oneTime and monthly offer revisions and prices."
   - name: PLATFOLIO_STRIPE_ACCOUNT
     kind: value
     secret: false

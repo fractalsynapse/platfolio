@@ -1,6 +1,6 @@
 import {
   MarketplaceCheckoutInputSchema, MarketplaceOrderSchema, monthlyCoverage, reasonOf,
-  type MarketplaceCheckoutInput, type MarketplaceCheckoutProvider, type MarketplaceOrderRecord, type Store, type StoreError,
+  type MarketplaceCheckoutInput, type MarketplaceCheckoutProvider, type MarketplaceOfferRevision, type MarketplaceOrderRecord, type Store, type StoreError,
 } from '@platfolio/contracts';
 import type { ExtensionDescriptor, Request, Response_ } from '@platfolio/kernel';
 import type { MarketplaceSellerSale } from '@platfolio/api-contract/generated/types';
@@ -32,8 +32,22 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   const providerFor = (scope?: string) => accountProviders.find(entry => entry.scope === scope);
   const pilot = enabled && connect ? { teamId: connect.teamId, scope: connect.provider.scope } : undefined;
   const approval = policy.pilot;
+  const coveragePilot = policy.coveragePilot;
   const limited = (): Response_ => ({ status: 503, body: { error: 'checkout-limited',
     message: 'This purchase is unavailable during the limited checkout pilot.' } });
+
+  function coverageAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose']) {
+    if (!coveragePilot || buyerTeamId !== coveragePilot.buyerTeamId || quote.sellerTeamId !== coveragePilot.sellerTeamId) return false;
+    const { offer } = quote;
+    if (offer.kind !== 'release' || offer.releaseAccessOnly || offer.connectedSeller || offer.price.currency !== 'USD') return false;
+    if (offer.coverageInterval === 'month' && purpose !== 'purchase') return false;
+    const approved = offer.coverageInterval === 'month' ? coveragePilot.monthly : coveragePilot.oneTime;
+    return quote.id === approved.offerId && quote.revision === approved.revision && offer.price.amountMinor === approved.amountMinor;
+  }
+
+  function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+    return !coveragePilot || coverageAllowed(buyerTeamId, quote, 'purchase');
+  }
 
   async function start(store: OrderWriter, record: MarketplaceOrderRecord): Promise<
     { blocked: Response_ } | { saved: Awaited<ReturnType<Store['recordMarketplaceCheckoutSession']>>; url?: string }
@@ -42,6 +56,8 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     const { order, sessionRef, providerScope } = record;
     const processor = providerFor(providerScope);
     if (!processor) throw new Error('The original processor account is unavailable.');
+    if (coveragePilot && (processor !== provider || order.connectFeeMinor !== undefined ||
+        !coverageAllowed(order.buyerTeamId, order.quote, order.purpose))) return { blocked: limited() };
     if (approval) {
       const { quote } = order;
       if (processor !== provider || order.buyerTeamId !== approval.buyerTeamId || quote.sellerTeamId !== approval.sellerTeamId ||
@@ -102,7 +118,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     }) ?? unavailable();
   }
 
-  async function begin(store: Pick<Store, keyof OrderWriter | 'beginMarketplaceCheckoutWithSeller'>, teamId: string,
+  async function begin(store: Pick<Store, keyof OrderWriter | 'beginMarketplaceCheckoutWithSeller' | 'getMarketplaceOffer'>, teamId: string,
     personId: string, input: MarketplaceCheckoutInput): Promise<Response_> {
     if (!enabled || !provider) return unavailable();
     if (policy.paused) return checkoutPaused();
@@ -110,6 +126,11 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         input.revision !== approval.revision || input.purpose !== 'purchase')) return limited();
     const operation = 'beginMarketplaceCheckout';
     try {
+      if (coveragePilot) {
+        if (teamId !== coveragePilot.buyerTeamId) return limited();
+        const quote = await store.getMarketplaceOffer(input.offerId);
+        if (!quote || quote.revision !== input.revision || !coverageAllowed(teamId, quote, input.purpose)) return limited();
+      }
       const selected = await store.beginMarketplaceCheckoutWithSeller(teamId, input, personId, provider.scope, pilot, approval);
       if (!selected.ok) return refuse(operation, selected);
       const checkout = selected.value;
@@ -262,5 +283,5 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     { method: 'POST', path: '/api/v1/marketplace/connect-webhook', operationId: 'receiveMarketplaceConnectEvent', rawBody: true,
       handle: (request, _params, { store }) => receive(request, store, 'receiveMarketplaceConnectEvent', connect?.provider) },
   ] };
-  return { ...extension, begin, reconcile };
+  return { ...extension, begin, reconcile, canStartQuote };
 }

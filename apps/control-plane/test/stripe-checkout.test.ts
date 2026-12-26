@@ -146,4 +146,16 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...approval, amountMinor: 101 }) }, site), /valid Stripe release pilot/);
   assert.deepEqual(stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(approval) }, site)?.checkout,
     { paused: false, pilot: approval });
+
+  const { offerId, revision, amountMinor } = approval;
+  const coveragePilot = { kind: 'sandbox_coverage', buyerTeamId: 'coverage-buyer', sellerTeamId: 'seller',
+    oneTime: { offerId, revision, amountMinor }, monthly: { offerId: '066b3f56-ff3a-4af2-ad79-fc404101d0d4', revision, amountMinor } };
+  const coverageEnvironment = { ...env, PLATFOLIO_STRIPE_MODE: 'sandbox',
+    PLATFOLIO_STRIPE_KEY: config.apiKey, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(coveragePilot) };
+  assert.deepEqual(stripeCheckoutConfig(coverageEnvironment, site)?.checkout, { paused: true, coveragePilot });
+  assert.deepEqual(stripeCheckoutConfig({ ...coverageEnvironment, PLATFOLIO_STRIPE_CHECKOUT: 'open' }, site)?.checkout,
+    { paused: false, coveragePilot });
+  assert.throws(() => stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(coveragePilot) }, site), /valid Stripe release pilot/);
+  assert.throws(() => stripeCheckoutConfig({ ...coverageEnvironment,
+    PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...coveragePilot, monthly: coveragePilot.oneTime }) }, site), /valid Stripe release pilot/);
 });

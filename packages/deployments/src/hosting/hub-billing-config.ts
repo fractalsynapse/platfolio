@@ -21,7 +21,23 @@ export const DevelopmentBillingConfigSchema = z.object({
   (!value.coverageTestClock || value.coverageTestClock.customerId !== value.testClockCustomerId));
 export type DevelopmentBillingConfig = z.infer<typeof DevelopmentBillingConfigSchema>;
 
+const checkoutTeamId = z.string().regex(/^[\w-]{1,128}$/);
+const checkoutOffer = {
+  offerId: z.uuid().transform(id => id.toLowerCase()), revision: z.number().int().positive(),
+  amountMinor: z.number().int().min(50).max(100),
+};
+const checkoutTeams = { buyerTeamId: checkoutTeamId, sellerTeamId: checkoutTeamId };
+const separateCheckoutTeams = ({ buyerTeamId, sellerTeamId }: z.infer<z.ZodObject<typeof checkoutTeams>>) =>
+  buyerTeamId !== sellerTeamId;
+
+export const ReleaseCheckoutPilotSchema = z.strictObject({ ...checkoutTeams, ...checkoutOffer }).refine(separateCheckoutTeams);
+export const CoverageCheckoutPilotSchema = z.strictObject({
+  kind: z.literal('sandbox_coverage'), ...checkoutTeams,
+  oneTime: z.strictObject(checkoutOffer), monthly: z.strictObject(checkoutOffer),
+}).refine(separateCheckoutTeams).refine(({ oneTime, monthly }) => oneTime.offerId !== monthly.offerId);
+
 export interface MarketplaceCheckoutPolicy {
   paused: boolean;
-  pilot?: { buyerTeamId: string; sellerTeamId: string; offerId: string; revision: number; amountMinor: number };
+  pilot?: z.infer<typeof ReleaseCheckoutPilotSchema>;
+  coveragePilot?: z.infer<typeof CoverageCheckoutPilotSchema>;
 }

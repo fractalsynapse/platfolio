@@ -1,7 +1,8 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
-import { DevelopmentBillingConfigSchema, type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
+import { CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema, ReleaseCheckoutPilotSchema,
+  type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
 import { stripeRef } from './stripe-invoice-payment.ts';
@@ -21,9 +22,6 @@ const apiVersion = '2025-09-30.clover';
 const restartWindowMs = 23 * 60 * 60_000;
 
 const team = z.string().regex(/^[\w-]{1,128}$/);
-const releasePilot = z.object({ buyerTeamId: team, sellerTeamId: team, offerId: z.uuid().transform(id => id.toLowerCase()),
-  revision: z.number().int().positive(), amountMinor: z.number().int().min(50).max(100) }).strict()
-  .refine(({ buyerTeamId, sellerTeamId }) => buyerTeamId !== sellerTeamId);
 function developmentConfig(env: NodeJS.ProcessEnv): DevelopmentBillingConfig | undefined {
   const value = env.PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS;
   if (!value) return;
@@ -64,12 +62,22 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
     throw new Error('Set Stripe checkout to open or paused.');
   }
   const approved = checkoutApproval ? (() => {
-    try { return releasePilot.parse(JSON.parse(checkoutApproval)); }
-    catch { throw new Error('Set a valid Stripe release pilot approval for one buyer, seller and offer revision between $0.50 and $1.00 USD.'); }
+    try {
+      const approval: unknown = JSON.parse(checkoutApproval);
+      const release = ReleaseCheckoutPilotSchema.safeParse(approval);
+      if (release.success) return { pilot: release.data };
+      if (mode === 'sandbox') {
+        const coverage = CoverageCheckoutPilotSchema.safeParse(approval);
+        if (coverage.success) return { coveragePilot: coverage.data };
+      }
+    } catch { /* Keep configuration values out of errors. */ }
+    throw new Error('Set a valid Stripe release pilot approval or sandbox coverage approval with exact offers between $0.50 and $1.00 USD.');
   })() : undefined;
-  if (mode === 'live' && checkoutSetting === 'open' && !approved) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
-  const checkout: MarketplaceCheckoutPolicy = { paused: (checkoutSetting ?? (mode === 'live' ? 'paused' : 'open')) === 'paused',
-    ...(approved ? { pilot: approved } : {}) };
+  if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
+  const checkout: MarketplaceCheckoutPolicy = {
+    paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot ? 'paused' : 'open')) === 'paused',
+    ...approved,
+  };
   const origin = new URL(siteOrigin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(origin.hostname);
   if (origin.origin !== siteOrigin || (origin.protocol !== 'https:' && !(mode === 'sandbox' && loopback && origin.protocol === 'http:')) ||
