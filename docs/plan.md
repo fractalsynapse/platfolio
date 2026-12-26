@@ -230,10 +230,10 @@ The candidate includes the free ballot, proposal tracker, immutable editions, pr
 handoff and invoice-backed settlement and reversal. Native Support includes feedback and scoped
 attachments, private drafts, technical review, and the worker account and configuration. The host
 dock prepares a locally redacted capture when the browser verifies the requested tab and viewport.
-The Starter Web companion uses the same iframe and hub consent route. Its local Chromium
-rehearsal verified capture, redaction, and private attachment read-back. Verify the same browser
-journey on the approved staging deployment.
-[Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7) · [Local evidence](checklist.md#team-priority-credits-acceptance)
+The Starter Web companion uses the same iframe and hub consent route. Local Chromium and the
+approved staging deployment verified exact-state capture, redaction, and private attachment
+read-back. The hosted run also verified interrupted upload recovery and local resolution.
+[Starter Web adapter](https://github.com/fractalsynapse/platfolio-starter-web/pull/7) · [Hosted evidence](checklist.md#hosted-feedback-and-commerce-evidence)
 
 Contributor recognition requires team-owner consent and uses net confirmed paid units.
 
@@ -241,10 +241,10 @@ The native hub exposes first-party release access and one-time and monthly cover
 invoices and quantity changes, and verified receipt and credit status. Connected seller offers,
 service fulfillment, refunds and disconnection use scoped owner review. Migrations 089–093 add
 contributor and attachment records, distinguish exact release access from maintenance, and retain
-canonical monthly coverage invoices and receipts. Approved host origins can be narrowed from the spoke. The real Stripe sandbox and approved hosted
-targets remain required for activation. On the designated sandbox clock team, the product budget,
-ballot and invoice-funded subscription views read the same verified simulated UTC period.
-[Local evidence](checklist.md#team-priority-credits-acceptance)
+canonical monthly coverage invoices and receipts. Approved host origins can be narrowed from the
+spoke. The designated staging team's verified Stripe clock selects the funding period for the
+budget, ballot, subscription and support reservations. Report timestamps and approval deadlines
+use wall time. [Local evidence](checklist.md#team-priority-credits-acceptance) · [Staging clock and worker](https://github.com/fractalsynapse/platfolio/pull/698#hosted-staging-acceptance)
 
 | Step | Planned work | Acceptance evidence |
 | --- | --- | --- |
@@ -256,6 +256,36 @@ ballot and invoice-funded subscription views read the same verified simulated UT
 | TC.3 · Priority queue and delivery | Wire the severity-first support scheduler and reservation outcome to the existing spoke queue, worker tools and maintainer review. Record ranking evidence on the decision. Publish only approved progress and verified release evidence. | Replay support off, unauthorized worker, unavailable hub, multiple claimants, worker restart and a response racing refund. Show the boosted case ahead of comparable work, critical and older work still serviceable, and a single report tracing through response, counted vote, issue, PR, exact release and notification. Repeat the embed journey in approved Starter Web at P9.3. |
 | TC.4 · Paid quantity and reversal | Use a reviewed first-party recurring $0.50 USD unit price and next-cycle whole quantity. Reuse signed event intake and rebuild invoice verification for exact quantity and period. Retain original price bindings for historical and still-open fixed bundles until the owner approves conversion. Add refund reversal by invoice source and leave the free grant intact. | In the local sandbox, 50 units at $25 fund 150 total credits. Change quantity, stop and resume renewal, recover the same failed invoice, and test late payment, partial/full refund, repeated and out-of-order events, wrong account and failed response to a provider write. Spend the grant in the UI and verify that the reported balance, votes and boost agree with the invoice evidence. |
 | TC.5 · Integrated staging | Run the repository gate and reviewed browser and gateway checks in fresh and restarted Compose. Stage the free journey with payments gated, then use the existing approved targets and dedicated Stripe sandbox for the paid journey. | Record candidate commit, project/installation scope, used grant, masked invoice and event evidence, and the path through delivery or local resolution. Record the applicable staged inventory and cleanup. Confirm production payment mode remains off pending separate approval. |
+
+#### Hosted acceptance and paths to promotion
+
+Staging accepted the scoped Starter Web feedback and file-upload journey, free and paid release
+acquisition, the $25 development invoice for 50 paid credits, and the worker's private response
+and single settlement of 12 invoice-funded credits. The worker remains connected with the
+rehearsal rule paused. The Staging Integration run records the exact commit and image pins.
+[Hosted acceptance checklist](checklist.md#hosted-feedback-and-commerce-evidence) · [Staging Integration](https://github.com/fractalsynapse/platfolio/actions/runs/51862934646)
+
+The hosted report reached Implementing after public approval, ranking and technical review.
+P9.3 still needs the matching Platfolio-managed staging deployment, public release and delivery
+notifications. Hosted development billing passed failed-invoice recovery and partial and full
+refunds. The Connect seller reached Ready in sandbox mode and was disconnected after the check.
+P10.4 still needs an eligible published maintenance release for hosted coverage and a published
+listing owned by the Connect seller for hosted checkout and settlement. P11 still needs the
+integrated coverage and recovery record for the release candidate.
+[Staging checks](checklist.md#hosted-feedback-and-commerce-evidence) · [Promotion checklist](checklist.md#feedback-and-commerce-production-promotion)
+
+For a release with payments off, select the exact candidate and reconcile its scope against the
+open checks. Record production inventory, backup and restore evidence, and a successful forward
+migration on a production-shaped copy with existing pins and receipts intact. Obtain approval
+for the exact promotion PR. Pass Production CI on `main` before creating the stable tag and
+running Release. Confirm the deployed commit, readiness, issuer, and payment settings. Use the
+hosting extensibility gate if the rollout includes production spoke launch and app deployment.
+[Release policy](MAINTAINING.md#release-policy) · [Hosting extensibility](checklist.md#hosting-extensibility-before-production)
+
+Keep production Stripe off and checkout paused. An attended first-party live purchase needs
+separate approval after provider, seller and operational controls are verified. Public checkout,
+subscriptions and Connect each have their own go-live decision.
+[Production commerce rollout](design/24-production-commerce-rollout.md)
 
 ## P11 · Integrated release rehearsal
 

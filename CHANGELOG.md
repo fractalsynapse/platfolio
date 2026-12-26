@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Publish first-party maintenance releases from verified deployments through the same approval and catalog flow as free releases.
+
 - Publish a digest-pinned staging support worker and use the verified sandbox billing period for that team's feedback credits.
 - Rehearse a private Starter Web purchase and a team's $0.50 monthly priority credits in the staging Stripe sandbox.
 - Resolve purchased staging images from the buyer’s exact receipt on the approved spoke.

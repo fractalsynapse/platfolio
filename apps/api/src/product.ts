@@ -701,7 +701,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const enrollment = marketplaceBridgeKey
         ? [bindMarketplaceEnrollment(contract, context, marketplaceBridgeKey, apiOrigin),
           bindMarketplaceAcquisitionBridge(contract, context, marketplaceBridgeKey, apiOrigin, () => preview ?? Promise.resolve(undefined)),
-          bindMarketplacePublicationBridge(contract, context.store, marketplaceBridgeKey, apiOrigin, undefined, Date.now, config.artifacts),
+          bindMarketplacePublicationBridge(contract, context.store, marketplaceBridgeKey, apiOrigin, undefined, Date.now,
+            config.artifacts, undefined, config.marketplacePublisherTeam),
         ] : [];
       const pairings = marketplaceBridgeKey
         ? bindHubMarketplacePairing(contract, context, marketplaceBridgeKey, apiOrigin) : undefined;

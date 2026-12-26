@@ -199,7 +199,8 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     } catch (error) { return invalid(error instanceof Error ? error.message : 'Check the portable release recipe.'); }
     const delivery = new Set(images.map((image) => image.delivery)).size > 1 ? 'mixed' : images[0]!.delivery;
     const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version: pin.sourceTag, visibility: input.visibility,
-      delivery, recipe, images, ...(input.changes ? { changes: input.changes } : {}) };
+      delivery, recipe, images, ...(input.offer === 'maintenance' ? { offer: input.offer } : {}),
+      ...(input.changes ? { changes: input.changes } : {}) };
     return saveDraft(scope, listing, pin, projection, key, { deploymentId: input.deploymentId, appId, environment });
   }
 

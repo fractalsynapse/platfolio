@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.42
+version: 0.1.43
 governance:
   state: versioned
   initialApproval:
@@ -1088,7 +1088,8 @@ routes:
         planCoverage
       ]
     description: For hosted releases, derive the version and package from the verified deployment. Review the
-      copied or upstream image delivery and the generated Compose before publication. New Git tags can
+      release access, copied or upstream image delivery, and generated Compose before publication. The hub
+      checks the enrolled publisher before it accepts a maintenance release. New Git tags can
       produce private candidates. Each marketplace release requires a separate approval.
   support:
     label: Support
