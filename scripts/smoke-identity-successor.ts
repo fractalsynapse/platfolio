@@ -49,7 +49,7 @@ const unverified = { name: unverifiedInviteeName, subject: randomUUID(), passwor
 
 function realm(name: string, clientId: string, callback: string, password: string, users: Array<typeof previous>, signup = false) {
   return { realm: name, enabled: true, sslRequired: 'none', loginTheme: 'platfolio',
-    ...(signup ? { registrationAllowed: true, verifyEmail: true, loginWithEmailAllowed: true,
+    ...(signup ? { registrationAllowed: true, verifyEmail: true, loginWithEmailAllowed: true, resetPasswordAllowed: true,
       smtpServer: { host: 'starter-mail', port: '1025', from: 'access@example.test' } } : {}),
     roles: { client: { [clientId]: [{ name: 'member' }, { name: 'viewer' }] } },
     clients: [{ clientId, enabled: true, protocol: 'openid-connect', secret: password, publicClient: false,

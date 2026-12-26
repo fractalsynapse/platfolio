@@ -24,21 +24,19 @@ export function verifyEnrollmentRecipe(source: string, digest: string) {
   }
 }
 
-async function verifyEmail(page: Page, mailbox: string, issuer: string, email: string) {
+async function openIdentityEmail(page: Page, mailbox: string, issuer: string, email: string, subject: RegExp) {
   let link: string | undefined;
   await expect.poll(async () => {
     const inbox = await fetch(mailbox + '/api/v1/search?' + new URLSearchParams({ query: 'to:' + email }), { signal: AbortSignal.timeout(3000) });
     const { messages } = await inbox.json() as { messages?: { ID: string; Subject: string }[] };
-    const id = messages?.find(({ Subject }) => /verify email/i.test(Subject))?.ID;
+    const id = messages?.find(({ Subject }) => subject.test(Subject))?.ID;
     if (!id) return false;
     const message = await fetch(mailbox + '/api/v1/message/' + id, { signal: AbortSignal.timeout(3000) });
     const { Text } = await message.json() as { Text: string };
     link = Text.match(/https?:\/\/[^\s<>]+\/login-actions\/action-token\?[^\s<>]+/)?.[0];
     return Boolean(link?.startsWith(issuer + '/login-actions/action-token?'));
-  }, { timeout: 20_000, message: 'Expected verification mail for this app issuer' }).toBe(true);
+  }, { timeout: 20_000, message: 'Expected account mail for this app issuer' }).toBe(true);
   await page.goto(link!);
-  const confirm = page.getByRole('link', { name: /click here to proceed|verify email address/i });
-  if (await confirm.count()) await confirm.click();
 }
 
 export async function verifyFirstTimeAppEnrollment(input: { app: string; binding: FixtureAppBinding; unsupported: FixtureAppBinding;
@@ -74,7 +72,9 @@ export async function verifyFirstTimeAppEnrollment(input: { app: string; binding
       await page.locator('#kc-register-form [type=submit]').click();
       assert.equal((await context.request.get(app + '/api/session')).status(), 401);
       assert.equal((await grants()).filter(({ address, status }) => address === email && status === 'active').length, 0);
-      await verifyEmail(page, mailbox, binding.issuer, email);
+      await openIdentityEmail(page, mailbox, binding.issuer, email, /verify email/i);
+      const confirm = page.getByRole('link', { name: /click here to proceed|verify email address/i });
+      if (await confirm.count()) await confirm.click();
       if (await page.locator('#password-new').count()) {
         await page.locator('#password-new').fill(password);
         await page.locator('#password-confirm').fill(password);
@@ -93,6 +93,34 @@ export async function verifyFirstTimeAppEnrollment(input: { app: string; binding
   }
   await createAccount('/invite/' + grant.id, 'Create invited account', invited, '/invite/' + grant.id);
   assert.equal((await grants()).find(({ id }) => id === grant.id)?.status, 'active');
+  const password = randomBytes(24).toString('base64url') + 'Aa1!';
+  const recovery = await browser.newContext();
+  try {
+    const page = await recovery.newPage();
+    await page.goto(app + '/login');
+    await page.getByRole('link', { name: 'Forgot password?' }).click();
+    await page.locator('body.platfolio-auth #kc-reset-password-form').waitFor();
+    await page.locator('#username').fill(invited);
+    await page.locator('#kc-reset-password-form [type=submit]').click();
+    await openIdentityEmail(page, mailbox, binding.issuer, invited, /reset password/i);
+    const confirm = page.getByRole('link', { name: /click here to proceed/i });
+    if (await confirm.count()) await confirm.click();
+    await page.locator('body.platfolio-auth #kc-passwd-update-form').waitFor();
+    await page.locator('#password-new').fill(password);
+    await page.locator('#password-confirm').fill(password);
+    await page.locator('#kc-passwd-update-form [type=submit]').click();
+  } finally { await recovery.close(); }
+  const returning = await browser.newContext();
+  try {
+    const page = await returning.newPage();
+    await page.goto(app + '/login');
+    await page.locator('#username').fill(invited);
+    await page.locator('#password').fill(password);
+    await page.locator('#kc-login').click();
+    await page.waitForURL(app + '/app');
+    assert.equal((await (await returning.request.get(app + '/api/session')).json()).role, 'app-member');
+  } finally { await returning.close(); }
+  console.log('The branded recovery flow updated the password and retained the invited app role.');
   assert.equal((await policy()).policy.mode, 'invite_only');
   const enable = change((await policy()).revision, 'public');
   assert.deepEqual(await call({ ...enable, defaultRole: 'owner' }), { error: 'invalid' });
