@@ -84,9 +84,12 @@ for (const { paid, existing, name } of rehearsals) test(name,
     }
     const allowed = await enroll();
     const sibling = await enroll();
-    const platformId = existing ? 'platform-' + 'ab'.repeat(16) : 'platform-staging-fixture';
     const version = '0.1.0';
     const slug = 'starter-web';
+    const currentListing = existing ? await store.createMarketplacePlatform(sellerTeamId,
+      { slug, title: 'Starter Web', variant: 'hosted-application' }) : undefined;
+    if (currentListing) assert.ok(currentListing.ok);
+    const platformId = currentListing?.value.id ?? 'platform-staging-fixture';
     const oci = fixtureRegistry(slug, version);
     const { acquisition } = fixtureOciAcquisition({ platformId, version, image: oci.reference });
     const { descriptorDigest: _, ...original } = acquisition.release;
