@@ -23,6 +23,7 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
       access.push(row);
       return row;
     }
+    if (mode.startsWith('store-')) connection('cloudflare','Cloudflare','verified',['studio.example']);
     connection('github','GitHub',mode.startsWith('github')?'expired':'verified',['platfolio-fixtures/workbench']);
     const pending=['enable','consent','new','token','confirm'].includes(mode);
     const railway=connection('railway','Railway',pending?'pending':mode==='wrong'?'failed':'verified',pending?[]:['Internal Platfolio']);

@@ -1,0 +1,23 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+type Model=components['schemas'];
+interface Props {
+  integration:Model['Integration'];
+  teams:Model['Team'][];
+  installation:Model['Installation'];
+}
+const { integration,teams,installation }=Astro.props;
+---
+<section class="wrap integration-head">
+  <h1 class="public-title">Choose where to enable {integration.name}</h1>
+  <p>Select a team or private workspace you own.</p>
+  <h2>Eligible destinations</h2>
+  <ul class="panel workspace-list">
+    {teams.map(team=><li>
+      <div><strong>{team.displayName}</strong><span>{installation.name} · Owner</span></div>
+      <a class="button secondary" href={'/dashboard/teams/'+encodeURIComponent(team.slug)+'/marketplace?view=integrations&integration='+encodeURIComponent(integration.id)}>Review enable</a>
+    </li>)}
+  </ul>
+  {!teams.length && <p role="status">No eligible destinations are available.</p>}
+  <a href="/integrations">Back to integrations</a>
+</section>

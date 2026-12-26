@@ -127,6 +127,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         url.searchParams.set('page',path.startsWith('/dashboard/changes/')?'review-plan':'operation');
       }
     }
+    if (path.startsWith('/integrations/') && url.searchParams.has('choose') && w.scenario.startsWith('store-')) {
+      url.pathname='/integration-destination';
+      url.searchParams.set('id',path.split('/')[2]!);
+    }
     const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
     if (provider && url.searchParams.has('step')) {
       url.pathname='/provider';
@@ -159,7 +163,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';
     });
-    const isolated=html.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
+    const listing=w.scenario.startsWith('store-') && path.startsWith('/integrations/') && !url.searchParams.has('choose')
+      ? html.replace('href="/sign-in?next=%2Fdashboard"','href="'+path+'?choose=1"') : html;
+    const isolated=listing.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);

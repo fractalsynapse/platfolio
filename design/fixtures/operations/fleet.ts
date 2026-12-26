@@ -131,7 +131,6 @@ export function fleetOperation(w:World, operation:string, path:Record<string,str
       f.policy.revision++;
       return ok(f.policy);
     case 'listServerRunnerDiscovery': return ok({defaultFabricId:f.fabric.id,items:[]});
-    case 'listIntegrationActivations': return ok({items:[]});
     case 'listServerFabrics': return ok({items:[f.fabric]});
     case 'getServerFabric': return path.fabricId===f.fabric.id ? ok({fabric:f.fabric,members:[]}) : missing;
     case 'getServerRunnerRollout': return path.rolloutId===f.rollout.id ? ok(f.rollout) : missing;

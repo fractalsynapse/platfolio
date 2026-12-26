@@ -155,6 +155,8 @@ workflows:
       - sign-in
       - auth-callback
       - marketplace-releases
+      - integrations
+      - integration
     entry: marketplace-214020aa
     screens:
       - marketplace-214020aa
@@ -191,6 +193,9 @@ workflows:
       - marketplace-integrations-storefront-public-spoke-5b497c53
       - marketplace-integrations-storefront-public-27cbe4af
     operations:
+      - listIntegrations
+      - getIntegration
+      - listIntegrationPackageReleases
       - listPlatforms
       - getPlatform
       - listPlatformReleases
@@ -198,6 +203,9 @@ workflows:
       - getPublicTeam
       - createContinuation
     tools:
+      - platfolio_list_integrations
+      - platfolio_get_integration
+      - platfolio_list_integration_releases
       - platfolio_list_platforms
       - platfolio_get_platform
       - platfolio_list_platform_releases
@@ -13497,8 +13505,16 @@ screens:
     page: team-marketplace
     title: Cloudflare on the hub · Open a private workspace
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-cloudflare-blocked
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=cloudflare"
+    state: blocked
+    evidence:
+      - "The release remains unavailable on the hub. No approval action is offered."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/cloudflare/open-workspace/compact-light.webp
@@ -13508,8 +13524,16 @@ screens:
     page: team-marketplace
     title: Codex · Unavailable on signed-in hub
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: store-hub-codex-blocked
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=codex"
     state: blocked
+    evidence:
+      - "The release remains unavailable on the hub. No approval action is offered."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/codex/spoke-handoff/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/codex/spoke-handoff/compact-light.webp
@@ -13519,8 +13543,16 @@ screens:
     page: team-marketplace
     title: Community release · Unavailable on signed-in hub
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: store-hub-northline-unavailable
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=northline"
+    state: unavailable
+    evidence:
+      - "Community release · Unavailable on signed-in hub · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/community/store-spoke-only/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/community/store-spoke-only/compact-light.webp
@@ -13530,8 +13562,16 @@ screens:
     page: team-marketplace
     title: GitHub hub · Review approved team capabilities
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: store-hub-github-review
+    url: "/dashboard/changes/integration-enable-github-1.4.0"
     state: review
+    evidence:
+      - "GitHub hub · Review approved team capabilities · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-activation/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-activation/compact-light.webp
@@ -13541,8 +13581,16 @@ screens:
     page: team-marketplace
     title: GitHub hub · Manage the hub team pin
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-github-managed
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-manage/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/github/team-manage/compact-light.webp
@@ -13552,8 +13600,16 @@ screens:
     page: team-marketplace
     title: Railway · Review exact version and activation scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-hub-railway-enable
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=railway"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/activation-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/activation-review/compact-light.webp
@@ -13563,8 +13619,16 @@ screens:
     page: team-marketplace
     title: Railway · Review disabling affected tasks
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-hub-railway-disable
+    url: "/dashboard/changes/integration-disable-railway-1.3.0"
+    state: disable
+    evidence:
+      - "The review names the affected scope and preserves provider credentials."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/disable-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/disable-review/compact-light.webp
@@ -13574,8 +13638,16 @@ screens:
     page: team-marketplace
     title: Railway · Manage active pin and connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-railway-managed
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/manage-pin/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/manage-pin/compact-light.webp
@@ -13585,8 +13657,16 @@ screens:
     page: team-marketplace
     title: Railway · Review rollback to the previous integration release
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-hub-railway-rollback
+    url: "/dashboard/changes/integration-rollback-railway-1.2.0"
+    state: rollback
+    evidence:
+      - "Railway · Review rollback to the previous integration release · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/rollback-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/rollback-review/compact-light.webp
@@ -13596,8 +13676,16 @@ screens:
     page: team-marketplace
     title: Railway update · Candidate unavailable, current version stays active
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: store-hub-railway-incompatible
+    url: "/dashboard/changes/integration-update-railway-1.4.0"
+    state: incompatible
+    evidence:
+      - "Railway update · Candidate unavailable, current version stays active · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-blocked/compact-light.webp
@@ -13607,8 +13695,16 @@ screens:
     page: team-marketplace
     title: Railway · Compare an available update
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-railway-update
+    url: "/dashboard/changes/integration-update-railway-1.4.0"
+    state: update
+    evidence:
+      - "Compare the current version with the candidate before replacing the pin."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-review/compact-light.webp
@@ -13618,8 +13714,16 @@ screens:
     page: team-marketplace
     title: Railway update · New pin verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: store-hub-railway-updated
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: updated
+    evidence:
+      - "Railway update · New pin verified · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/update-verified/compact-light.webp
@@ -13629,8 +13733,16 @@ screens:
     page: team-marketplace
     title: Railway · Active hub release withdrawn
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-railway-withdrawn
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: withdrawn
+    evidence:
+      - "Railway · Active hub release withdrawn · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/railway/withdrawal-blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/railway/withdrawal-blocked/compact-light.webp
@@ -13640,8 +13752,16 @@ screens:
     page: team-marketplace
     title: Server · Unavailable on signed-in hub
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: store-hub-server-blocked
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=server"
     state: blocked
+    evidence:
+      - "The release remains unavailable on the hub. No approval action is offered."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/server/spoke-handoff/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/server/spoke-handoff/compact-light.webp
@@ -13651,8 +13771,16 @@ screens:
     page: team-marketplace
     title: Verified fleet and spoke
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: store-hub-server-verified
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
     state: verified
+    evidence:
+      - "Verified fleet and spoke · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-dark.png
       desktop-light: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/finished-1440-light.png
@@ -13662,8 +13790,16 @@ screens:
     page: team-marketplace
     title: First blocker
     review: draft
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: store-hub-server-paused
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: paused
+    evidence:
+      - "First blocker · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       desktop-dark: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-dark.png
       desktop-light: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/paused-1440-light.png
@@ -13673,8 +13809,16 @@ screens:
     page: team-marketplace
     title: Hub Marketplace · Hub-eligible integrations only
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-all-browse
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations"
+    state: browse
+    evidence:
+      - "Hub Marketplace · Hub-eligible integrations only · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/storefront/hub/compact-light.webp
@@ -13684,8 +13828,16 @@ screens:
     page: team-marketplace
     title: Hub Installed · Team pins
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-hub-all-installed
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
+    state: installed
+    evidence:
+      - "Hub Installed · Team pins · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-hub-3a7ab307
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace/integrations/storefront/installed-hub/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/marketplace/integrations/storefront/installed-hub/compact-light.webp
@@ -18505,8 +18657,16 @@ screens:
     page: team-marketplace
     title: Spoke Marketplace · Browse or add from npm
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: store-spoke-all-browse
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations"
+    state: browse
+    evidence:
+      - "Spoke Marketplace · Browse or add from npm · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/catalog/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/catalog/compact-light.webp
@@ -18516,8 +18676,16 @@ screens:
     page: team-marketplace
     title: Review Cloudflare disable and affected DNS work
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-disable-app
+    url: "/dashboard/changes/integration-disable-cloudflare-1.3.0"
+    state: disable-app
+    evidence:
+      - "Review Cloudflare disable and affected DNS work · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disable/compact-light.webp
@@ -18527,8 +18695,16 @@ screens:
     page: team-marketplace
     title: Disabled · Connection and release evidence retained
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-cloudflare-disabled
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: disabled
+    evidence:
+      - "Disabled · Connection and release evidence retained · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/disabled/compact-light.webp
@@ -18538,8 +18714,16 @@ screens:
     page: team-marketplace
     title: Review Cloudflare enable for Starter Web
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-enable-app
+    url: "/dashboard/changes/integration-enable-cloudflare-1.4.0"
+    state: enable-app
+    evidence:
+      - "Review Cloudflare enable for Starter Web · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enable/compact-light.webp
@@ -18549,8 +18733,16 @@ screens:
     page: team-marketplace
     title: Cloudflare enabled with a scoped next action
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-cloudflare-active
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: active
+    evidence:
+      - "Cloudflare enabled with a scoped next action · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/cloudflare/enabled/compact-light.webp
@@ -18560,8 +18752,16 @@ screens:
     page: team-marketplace
     title: Installed releases with independent platform scopes
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-all-independent
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: independent
+    evidence:
+      - "Installed releases with independent platform scopes · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/installed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/installed/compact-light.webp
@@ -18571,8 +18771,16 @@ screens:
     page: team-marketplace
     title: First blocker · Incompatible npm release
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: store-spoke-npm-blocked-package
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&add=1"
+    state: blocked-package
+    evidence:
+      - "Incompatible packages cannot proceed to activation."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/npm-blocked/compact-light.webp
@@ -18582,8 +18790,16 @@ screens:
     page: team-marketplace
     title: Validated unlisted npm package ready to review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-npm-validated
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&add=1"
+    state: validated
+    evidence:
+      - "Review the validated release digest and capability set."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/integrations/npm-validated/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/integrations/npm-validated/compact-light.webp
@@ -19901,8 +20117,16 @@ screens:
     page: team-marketplace
     title: Cloudflare · Review exact version and activation scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-enable
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&integration=cloudflare"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/activation-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/activation-review/compact-light.webp
@@ -19912,19 +20136,35 @@ screens:
     page: team-marketplace
     title: Cloudflare · Review disabling affected tasks
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-disable
+    url: "/dashboard/changes/integration-disable-cloudflare-1.3.0"
+    state: disable
+    evidence:
+      - "The review names the affected scope and preserves provider credentials."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/disable-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/disable-review/compact-light.webp
       desktop-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/disable-review/dark.webp
       desktop-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/disable-review/light.webp
   dashboard-teams-workspace-marketplace-integrations-cloudflare-disconnect-review-ba20aad8:
-    page: team-marketplace
+    page: connection
     title: Cloudflare · Review provider disconnection separately
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-disconnect
+    url: "/dashboard/changes/disconnect-cloudflare"
+    state: disconnect
+    evidence:
+      - "Cloudflare · Review provider disconnection separately · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/disconnect-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/disconnect-review/compact-light.webp
@@ -19934,8 +20174,16 @@ screens:
     page: team-marketplace
     title: Cloudflare · Manage active pin and connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-cloudflare-managed
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/manage-pin/compact-light.webp
@@ -19945,8 +20193,16 @@ screens:
     page: team-marketplace
     title: Cloudflare · An explicit app disable masks the workspace default
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-cloudflare-masked
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: masked
+    evidence:
+      - "Cloudflare · An explicit app disable masks the workspace default · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/override-disabled/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/override-disabled/compact-light.webp
@@ -19956,8 +20212,16 @@ screens:
     page: team-marketplace
     title: Cloudflare override · Review re-enable at the original scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-cloudflare-restore
+    url: "/dashboard/changes/integration-enable-cloudflare-1.3.0"
+    state: restore
+    evidence:
+      - "Cloudflare override · Review re-enable at the original scope · Check the release and its available actions in this context."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/re-enable-review/compact-light.webp
@@ -19967,8 +20231,16 @@ screens:
     page: team-marketplace
     title: Cloudflare · Compare an available update
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-cloudflare-update
+    url: "/dashboard/changes/integration-update-cloudflare-1.4.0"
+    state: update
+    evidence:
+      - "Compare the current version with the candidate before replacing the pin."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/cloudflare/update-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/cloudflare/update-review/compact-light.webp
@@ -19978,8 +20250,16 @@ screens:
     page: team-marketplace
     title: Codex · Review exact version and activation scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-codex-enable
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&integration=codex"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/activation-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/codex/activation-review/compact-light.webp
@@ -19989,8 +20269,16 @@ screens:
     page: team-marketplace
     title: Codex · Review disabling affected tasks
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-codex-disable
+    url: "/dashboard/changes/integration-disable-codex-1.3.0"
+    state: disable
+    evidence:
+      - "The review names the affected scope and preserves provider credentials."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/disable-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/codex/disable-review/compact-light.webp
@@ -20000,8 +20288,16 @@ screens:
     page: team-marketplace
     title: Codex · Manage active pin and connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-codex-managed
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/manage-pin/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/codex/manage-pin/compact-light.webp
@@ -20011,8 +20307,16 @@ screens:
     page: team-marketplace
     title: Codex · Compare an available update
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-codex-update
+    url: "/dashboard/changes/integration-update-codex-1.4.0"
+    state: update
+    evidence:
+      - "Compare the current version with the candidate before replacing the pin."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/codex/update-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/codex/update-review/compact-light.webp
@@ -20022,8 +20326,16 @@ screens:
     page: team-marketplace
     title: GitHub · Review exact version and activation scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-github-enable
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&integration=github"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/activation-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/github/activation-review/compact-light.webp
@@ -20033,8 +20345,16 @@ screens:
     page: team-marketplace
     title: GitHub · Review disabling affected tasks
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-github-disable
+    url: "/dashboard/changes/integration-disable-github-1.3.0"
+    state: disable
+    evidence:
+      - "The review names the affected scope and preserves provider credentials."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/disable-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/github/disable-review/compact-light.webp
@@ -20044,8 +20364,16 @@ screens:
     page: team-marketplace
     title: GitHub · Manage active pin and connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-github-managed
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/manage-pin/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/github/manage-pin/compact-light.webp
@@ -20055,8 +20383,16 @@ screens:
     page: team-marketplace
     title: GitHub · Compare an available update
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-github-update
+    url: "/dashboard/changes/integration-update-github-1.4.0"
+    state: update
+    evidence:
+      - "Compare the current version with the candidate before replacing the pin."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/github/update-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/github/update-review/compact-light.webp
@@ -20066,8 +20402,16 @@ screens:
     page: team-marketplace
     title: Railway spoke · Review app or workspace approval
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-railway-enable
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&integration=railway"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/railway/spoke-activation/compact-light.webp
@@ -20077,8 +20421,16 @@ screens:
     page: team-marketplace
     title: Railway spoke · Manage the inherited workspace pin
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-railway-inherited
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: inherited
+    evidence:
+      - "Railway spoke · Manage the inherited workspace pin · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/railway/spoke-inherited/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/railway/spoke-inherited/compact-light.webp
@@ -20088,8 +20440,16 @@ screens:
     page: team-marketplace
     title: Server · Review exact version and activation scope
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-server-enable
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&integration=server"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/activation-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/server/activation-review/compact-light.webp
@@ -20099,8 +20459,16 @@ screens:
     page: team-marketplace
     title: Server · Review disabling affected tasks
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-server-disable
+    url: "/dashboard/changes/integration-disable-server-1.3.0"
+    state: disable
+    evidence:
+      - "The review names the affected scope and preserves provider credentials."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/disable-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/server/disable-review/compact-light.webp
@@ -20110,8 +20478,16 @@ screens:
     page: team-marketplace
     title: Server · Manage active pin and connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-server-managed
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: managed
+    evidence:
+      - "Inspect the pinned version, effective scope and available changes."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/manage-pin/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/server/manage-pin/compact-light.webp
@@ -20121,8 +20497,16 @@ screens:
     page: team-marketplace
     title: Server · Compare an available update
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-server-update
+    url: "/dashboard/changes/integration-update-server-1.4.0"
+    state: update
+    evidence:
+      - "Compare the current version with the candidate before replacing the pin."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/server/update-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/server/update-review/compact-light.webp
@@ -20132,8 +20516,16 @@ screens:
     page: team-marketplace
     title: Spoke npm import · Incompatible SDK
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: store-spoke-npm-sdk
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&add=1"
+    state: sdk
+    evidence:
+      - "An unsupported SDK prevents activation."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/storefront/import-incompatible/compact-light.webp
@@ -20143,8 +20535,16 @@ screens:
     page: team-marketplace
     title: Spoke npm import · Validated local release
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: store-spoke-npm-imported
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations&add=1"
+    state: imported
+    evidence:
+      - "Validate the exact package and select a platform before review."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/import-validated/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/storefront/import-validated/compact-light.webp
@@ -20154,8 +20554,16 @@ screens:
     page: team-marketplace
     title: Spoke Installed · Platform and workspace pins
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-spoke-all-defaults
+    url: "/dashboard/teams/product-engineering/marketplace?view=installed"
+    state: defaults
+    evidence:
+      - "Spoke Installed · Platform and workspace pins · Check the release and its available actions in this context."
+    actions:
+      - label: "Browse integrations"
+        destination: dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/installed-spoke/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/storefront/installed-spoke/compact-light.webp
@@ -20165,8 +20573,16 @@ screens:
     page: team-marketplace
     title: Spoke Marketplace · Browse reviewed releases or add from npm
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-spoke-all-marketplace
+    url: "/dashboard/teams/product-engineering/marketplace?view=integrations"
+    state: marketplace
+    evidence:
+      - "Spoke Marketplace · Browse reviewed releases or add from npm · Check the release and its available actions in this context."
+    actions:
+      - label: "Add from npm"
+        destination: dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-dark.webp
       compact-light: dashboard/teams/workspace/marketplace/integrations/storefront/spoke/compact-light.webp
@@ -21033,176 +21449,309 @@ screens:
     evidence:
       - Public listing reached by a direct unlisted link
   marketplace-integrations-catalog-021177a6:
-    page: marketplace-listing
+    page: integrations
     title: Hub Marketplace · Integrations catalog
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-all-catalog
+    url: "/integrations"
+    state: catalog
+    evidence:
+      - "Hub Marketplace · Integrations catalog · Check the release and its available actions in this context."
+    actions:
+      - label: "GitHub"
+        destination: marketplace-integrations-github-store-listing-add17993
+        kind: open
     references:
       compact-dark: marketplace/integrations/catalog/compact-dark.webp
       compact-light: marketplace/integrations/catalog/compact-light.webp
       desktop-dark: marketplace/integrations/catalog/dark.webp
       desktop-light: marketplace/integrations/catalog/light.webp
   marketplace-integrations-cloudflare-choose-scope-f8981141:
-    page: marketplace-listing
+    page: integration
     title: Cloudflare · Choose eligible scope
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: store-spoke-cloudflare-choose
+    url: "/integrations/cloudflare?choose=1"
+    state: choose
+    evidence:
+      - "Only destinations that can host this provider offer a review link."
+    actions:
+      - label: "Review enable"
+        destination: dashboard-teams-workspace-marketplace-integrations-cloudflare-activation-review-5863cb20
+        kind: open
     references:
       compact-dark: marketplace/integrations/cloudflare/choose-scope/compact-dark.webp
       compact-light: marketplace/integrations/cloudflare/choose-scope/compact-light.webp
       desktop-dark: marketplace/integrations/cloudflare/choose-scope/dark.webp
       desktop-light: marketplace/integrations/cloudflare/choose-scope/light.webp
   marketplace-integrations-cloudflare-store-listing-518dd2ba:
-    page: marketplace-listing
+    page: integration
     title: Cloudflare · Store listing and supported capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-cloudflare-public
+    url: "/integrations/cloudflare"
+    state: public
+    evidence:
+      - "The listing identifies the package, version and supported capabilities."
+    actions:
+      - label: "Choose destination"
+        destination: marketplace-integrations-cloudflare-choose-scope-f8981141
+        kind: open
     references:
       compact-dark: marketplace/integrations/cloudflare/store-listing/compact-dark.webp
       compact-light: marketplace/integrations/cloudflare/store-listing/compact-light.webp
       desktop-dark: marketplace/integrations/cloudflare/store-listing/dark.webp
       desktop-light: marketplace/integrations/cloudflare/store-listing/light.webp
   marketplace-integrations-codex-choose-scope-26b04509:
-    page: marketplace-listing
+    page: integration
     title: Codex · Choose eligible scope
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: store-spoke-codex-choose
+    url: "/integrations/codex?choose=1"
+    state: choose
+    evidence:
+      - "Only destinations that can host this provider offer a review link."
+    actions:
+      - label: "Review enable"
+        destination: dashboard-teams-workspace-marketplace-integrations-codex-activation-review-be17c9f1
+        kind: open
     references:
       compact-dark: marketplace/integrations/codex/choose-scope/compact-dark.webp
       compact-light: marketplace/integrations/codex/choose-scope/compact-light.webp
       desktop-dark: marketplace/integrations/codex/choose-scope/dark.webp
       desktop-light: marketplace/integrations/codex/choose-scope/light.webp
   marketplace-integrations-codex-store-listing-9b72fd84:
-    page: marketplace-listing
+    page: integration
     title: Codex · Store listing and supported capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-codex-public
+    url: "/integrations/codex"
+    state: public
+    evidence:
+      - "The listing identifies the package, version and supported capabilities."
+    actions:
+      - label: "Choose destination"
+        destination: marketplace-integrations-codex-choose-scope-26b04509
+        kind: open
     references:
       compact-dark: marketplace/integrations/codex/store-listing/compact-dark.webp
       compact-light: marketplace/integrations/codex/store-listing/compact-light.webp
       desktop-dark: marketplace/integrations/codex/store-listing/dark.webp
       desktop-light: marketplace/integrations/codex/store-listing/light.webp
   marketplace-integrations-github-choose-scope-651c10a2:
-    page: marketplace-listing
+    page: integration
     title: GitHub · Choose eligible scope
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: store-hub-github-choose
+    url: "/integrations/github?choose=1"
+    state: choose
+    evidence:
+      - "Only destinations that can host this provider offer a review link."
+    actions:
+      - label: "Review enable"
+        destination: marketplace-integrations-github-enable-d698d859
+        kind: open
     references:
       compact-dark: marketplace/integrations/github/choose-scope/compact-dark.webp
       compact-light: marketplace/integrations/github/choose-scope/compact-light.webp
       desktop-dark: marketplace/integrations/github/choose-scope/dark.webp
       desktop-light: marketplace/integrations/github/choose-scope/light.webp
   marketplace-integrations-github-enable-d698d859:
-    page: marketplace-listing
+    page: team-marketplace
     title: Review GitHub enable for a hub team
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: store-hub-github-enable
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=github"
+    state: enable
+    evidence:
+      - "Confirm an exact package and scope before activation."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: marketplace/integrations/github/enable/compact-dark.webp
       compact-light: marketplace/integrations/github/enable/compact-light.webp
       desktop-dark: marketplace/integrations/github/enable/dark.webp
       desktop-light: marketplace/integrations/github/enable/light.webp
   marketplace-integrations-github-official-ba831c7a:
-    page: marketplace-listing
+    page: integration
     title: Official GitHub release and capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-github-official
+    url: "/integrations/github"
+    state: official
+    evidence:
+      - "Official GitHub release and capabilities · Check the release and its available actions in this context."
+    actions:
+      - label: "View approved scopes"
+        destination: marketplace-integrations-github-choose-scope-651c10a2
+        kind: open
     references:
       compact-dark: marketplace/integrations/github/official/compact-dark.webp
       compact-light: marketplace/integrations/github/official/compact-light.webp
       desktop-dark: marketplace/integrations/github/official/dark.webp
       desktop-light: marketplace/integrations/github/official/light.webp
   marketplace-integrations-github-store-listing-add17993:
-    page: marketplace-listing
+    page: integration
     title: GitHub · Store listing and supported capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-github-public
+    url: "/integrations/github"
+    state: public
+    evidence:
+      - "The listing identifies the package, version and supported capabilities."
+    actions:
+      - label: "Choose destination"
+        destination: marketplace-integrations-github-choose-scope-651c10a2
+        kind: open
     references:
       compact-dark: marketplace/integrations/github/store-listing/compact-dark.webp
       compact-light: marketplace/integrations/github/store-listing/compact-light.webp
       desktop-dark: marketplace/integrations/github/store-listing/dark.webp
       desktop-light: marketplace/integrations/github/store-listing/light.webp
   marketplace-integrations-northline-dns-hub-blocked-d5402941:
-    page: marketplace-listing
+    page: team-marketplace
     title: First blocker · Community release cannot run on the hub
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: store-hub-northline-blocked
+    url: "/dashboard/teams/fractalsynapse/marketplace?view=integrations&integration=northline"
     state: blocked
+    evidence:
+      - "The release remains unavailable on the hub. No approval action is offered."
+    actions:
+      - label: "Installed"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-storefront-installed-hub-f7a73055
+        kind: open
     references:
       compact-dark: marketplace/integrations/northline-dns/hub-blocked/compact-dark.webp
       compact-light: marketplace/integrations/northline-dns/hub-blocked/compact-light.webp
       desktop-dark: marketplace/integrations/northline-dns/hub-blocked/dark.webp
       desktop-light: marketplace/integrations/northline-dns/hub-blocked/light.webp
   marketplace-integrations-railway-choose-scope-c21968df:
-    page: marketplace-listing
+    page: integration
     title: Railway · Choose eligible scope
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: store-hub-railway-choose
+    url: "/integrations/railway?choose=1"
+    state: choose
+    evidence:
+      - "Only destinations that can host this provider offer a review link."
+    actions:
+      - label: "Review enable"
+        destination: dashboard-teams-fractalsynapse-marketplace-integrations-railway-activation-review-5adf4be8
+        kind: open
     references:
       compact-dark: marketplace/integrations/railway/choose-scope/compact-dark.webp
       compact-light: marketplace/integrations/railway/choose-scope/compact-light.webp
       desktop-dark: marketplace/integrations/railway/choose-scope/dark.webp
       desktop-light: marketplace/integrations/railway/choose-scope/light.webp
   marketplace-integrations-railway-store-listing-40000396:
-    page: marketplace-listing
+    page: integration
     title: Railway · Store listing and supported capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-railway-public
+    url: "/integrations/railway"
+    state: public
+    evidence:
+      - "The listing identifies the package, version and supported capabilities."
+    actions:
+      - label: "Choose destination"
+        destination: marketplace-integrations-railway-choose-scope-c21968df
+        kind: open
     references:
       compact-dark: marketplace/integrations/railway/store-listing/compact-dark.webp
       compact-light: marketplace/integrations/railway/store-listing/compact-light.webp
       desktop-dark: marketplace/integrations/railway/store-listing/dark.webp
       desktop-light: marketplace/integrations/railway/store-listing/light.webp
   marketplace-integrations-server-choose-scope-f34a5397:
-    page: marketplace-listing
+    page: integration
     title: Server · Choose eligible scope
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: store-spoke-server-choose
+    url: "/integrations/server?choose=1"
+    state: choose
+    evidence:
+      - "Only destinations that can host this provider offer a review link."
+    actions:
+      - label: "Review enable"
+        destination: dashboard-teams-workspace-marketplace-integrations-server-activation-review-d2d7dd7a
+        kind: open
     references:
       compact-dark: marketplace/integrations/server/choose-scope/compact-dark.webp
       compact-light: marketplace/integrations/server/choose-scope/compact-light.webp
       desktop-dark: marketplace/integrations/server/choose-scope/dark.webp
       desktop-light: marketplace/integrations/server/choose-scope/light.webp
   marketplace-integrations-server-store-listing-31d3a432:
-    page: marketplace-listing
+    page: integration
     title: Server · Store listing and supported capabilities
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-server-public
+    url: "/integrations/server"
+    state: public
+    evidence:
+      - "The listing identifies the package, version and supported capabilities."
+    actions:
+      - label: "Choose destination"
+        destination: marketplace-integrations-server-choose-scope-f34a5397
+        kind: open
     references:
       compact-dark: marketplace/integrations/server/store-listing/compact-dark.webp
       compact-light: marketplace/integrations/server/store-listing/compact-light.webp
       desktop-dark: marketplace/integrations/server/store-listing/dark.webp
       desktop-light: marketplace/integrations/server/store-listing/light.webp
   marketplace-integrations-storefront-public-spoke-5b497c53:
-    page: marketplace-listing
+    page: integrations
     title: Public marketplace · Private workspace integrations
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-all-private
+    url: "/integrations"
+    state: private
+    evidence:
+      - "Public marketplace · Private workspace integrations · Check the release and its available actions in this context."
+    actions:
+      - label: "GitHub"
+        destination: marketplace-integrations-github-store-listing-add17993
+        kind: open
     references:
       compact-dark: marketplace/integrations/storefront/public-spoke/compact-dark.webp
       compact-light: marketplace/integrations/storefront/public-spoke/compact-light.webp
       desktop-dark: marketplace/integrations/storefront/public-spoke/dark.webp
       desktop-light: marketplace/integrations/storefront/public-spoke/light.webp
   marketplace-integrations-storefront-public-27cbe4af:
-    page: marketplace-listing
+    page: integrations
     title: Public marketplace · Hub integrations
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: store-public-all-hub
+    url: "/integrations"
+    state: hub
+    evidence:
+      - "Public marketplace · Hub integrations · Check the release and its available actions in this context."
+    actions:
+      - label: "GitHub"
+        destination: marketplace-integrations-github-store-listing-add17993
+        kind: open
     references:
       compact-dark: marketplace/integrations/storefront/public/compact-dark.webp
       compact-light: marketplace/integrations/storefront/public/compact-light.webp
@@ -22399,8 +22948,16 @@ screens:
     page: home
     title: Homepage motion study
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: public
+    url: "/"
+    state: walkthrough
+    evidence:
+      - "The homepage walkthrough is playable and respects reduced motion."
+    actions:
+      - label: "Browse integrations"
+        destination: marketplace-integrations-catalog-021177a6
+        kind: open
     references:
       desktop-dark: walkthrough-dark.webp
       desktop-light: walkthrough-light.webp

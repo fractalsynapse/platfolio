@@ -1,14 +1,27 @@
 ---
 import { randomUUID } from 'node:crypto';
-import type { teamIntegrations } from '../../server/integrations.ts';
+import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
 import { integrationCategories } from '@platfolio/ui/components/integrations.ts';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
 
+type Model = components['schemas'];
 interface Props {
-  data: Awaited<ReturnType<typeof teamIntegrations>>;
+  data: {
+    view:'integrations'|'installed';
+    add:boolean;
+    search:string;
+    imported:Model['IntegrationPackageValidation']|undefined;
+    error:string|undefined;
+    installed:Model['IntegrationActivationPage']|undefined;
+    catalog:Model['IntegrationPage']|undefined;
+    releases:Model['IntegrationPackageReleasePage']|undefined;
+    integration:Model['Integration']|undefined;
+    platforms:Model['App'][];
+    candidates:Model['StagingIntegrationCandidateRelease'][];
+  };
   base: string;
   owner: boolean;
   role: 'hub' | 'spoke';

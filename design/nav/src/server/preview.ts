@@ -45,6 +45,24 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state.startsWith('store-')) {
+        const mode=state.split('-').slice(3).join('-');
+        if (['managed','masked','inherited','active','disabled'].includes(mode)) {
+          const controls=document.querySelector<HTMLDetailsElement>('main .workspace-list details');
+          if (controls) controls.open=true;
+        }
+        if (['enable','validated','imported','sdk','blocked-package'].includes(mode)) {
+          const platform=document.querySelector<HTMLSelectElement>('main select[name=platformId]');
+          if (platform) platform.value='product-engineering-workbench';
+          const pkg=document.querySelector<HTMLInputElement>('main input[name=package]:not([type=hidden])');
+          const version=document.querySelector<HTMLInputElement>('main input[name=version]');
+          if (pkg && version && !document.querySelector('.workspace-error,main [role=alert],main input[name=validationId]')) {
+            pkg.value='@northline/dns';
+            version.value=mode==='sdk'||mode==='blocked-package'?'0.8.0':'1.3.0';
+            pkg.form?.requestSubmit();
+          }
+        }
+      }
       if (state.startsWith('priorities-')) {
         const ballot=document.querySelector<HTMLElement>('[data-priority-workspace]');
         const details=ballot?.querySelector('details');

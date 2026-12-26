@@ -1,3 +1,4 @@
+import { storeOperation } from './store.ts';
 import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
@@ -25,6 +26,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const packages=storeOperation(w,operation,path,body);
+  if (packages) return packages;
   const connection = connectionOperation(w,operation,path,body);
   if (connection) return connection;
   const trade = commerceOperation(w,operation,path,body,query);
@@ -222,7 +225,6 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
       && (!query.has('category') || query.get('category')===v.category)));
     case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
-    case 'listIntegrationPackageReleases': return page([]);
     case 'getFeedbackCreditReview': case 'approveFeedbackCredit': return creditOperation(w,operation,path,body);
     case 'listProposals': case 'getProposal': case 'listProposalRevisions':
     case 'getTeamBallot': case 'setTeamBallot': case 'listTeamPriorityProposals':

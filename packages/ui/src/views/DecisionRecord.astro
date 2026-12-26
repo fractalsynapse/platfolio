@@ -29,11 +29,12 @@ const { title, description, plan, operation, requestKey, submit, cancel, error, 
   confirmation, retry, agent, approved, progress } = Astro.props;
 const labels = {waiting:'Waiting for action', queued:'Queued', applying:'Applying', verifying:'Verifying',
   succeeded:'Verified', failed:'Blocked', uncertain:'Confirmation needed', cancelled:'Cancelled'};
+const returnLabel = cancel.includes('/marketplace?') ? 'Installed integrations' : cancel.includes('/drafts/') ? 'Private draft' : undefined;
 const review = '/dashboard/changes/'+encodeURIComponent(plan.id);
 const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
 ---
 <nav class="workspace-actions" aria-label="Breadcrumb">
-  <a href={cancel}>Team overview</a>
+  <a href={cancel}>{returnLabel ?? 'Team overview'}</a>
   {progress && <a href={review}>View plan</a>}
 </nav>
 {progress && operation ? <>
@@ -56,7 +57,7 @@ const result = '/dashboard/operations/'+encodeURIComponent(plan.id);
             {operation.cancellable?'Cancel operation':retry}
           </button>
         </form>}
-        <a href={cancel}>Back to team</a>
+        <a href={cancel}>{returnLabel ?? 'Back to team'}</a>
       </div>
     </section>
     <aside data-region="aside">

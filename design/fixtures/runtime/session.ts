@@ -1,3 +1,4 @@
+import { startStoreReview } from '../operations/store.ts';
 import { draft, type Draft } from '../managed/draft.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { world, type World } from '../entities/world.ts';
@@ -32,6 +33,7 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
     return current;
   }
   const run = { id, screen, managed:draft(screen), state: world(scenario, origin), accessed: now };
+  startStoreReview(run.state);
   initialized.add(run);
   runs.set(id, run);
   return run;
