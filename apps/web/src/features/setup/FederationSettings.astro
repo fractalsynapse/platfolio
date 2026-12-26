@@ -1,7 +1,7 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 
 interface Props { federation: components['schemas']['Federation']; review: boolean }
 const { federation, review } = Astro.props;

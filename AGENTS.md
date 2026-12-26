@@ -11,8 +11,8 @@ A hub launches pinned private workspaces. Their local teams operate applications
 infrastructure connections, artifacts, credentials and recovery. Preserve the working
 Compose development stack, Cordis kernel and provider adapters.
 
-Use the [retained hosting architecture](docs/design/02-architecture.md) and [Cordis seams](docs/design/10-cordis-kernel-and-extension-seams.md)
-when connecting new work to existing capabilities. Follow the [decision register](docs/design/01-product-and-decisions.md)
+Use the [retained hosting architecture](design/reference/02-architecture.md) and [Cordis seams](design/reference/10-cordis-kernel-and-extension-seams.md)
+when connecting new work to existing capabilities. Follow the [decision register](design/reference/01-product-and-decisions.md)
 and [maintenance policy](docs/MAINTAINING.md) for design decisions and delivery.
 
 ## Reference the design for every product change
@@ -25,28 +25,29 @@ together. Use the same references to define acceptance and check the implementat
 
 | Source | What it defines | When to reference it |
 | --- | --- | --- |
-| [Design index](docs/design-index.md) | Cross-reference from workflows to routes, operations, tools, and reviewed screens | Start every feature or review here. Find the intended workflow, route ID, related interfaces, and exact mockups. |
-| [Product design](docs/design.md) | Visual language, navigation, page anatomy, terminology, and interaction conventions | Use when designing or reviewing presentation, component behavior, and account, team, or app context. |
-| [Color palette](docs/design/platfolio-color-palette.png) | Visual reference for the shared light and dark semantic color roles | Check when adding or changing a visual state, token mapping, or theme. Use the design guide for exact color values. |
-| [Workflow guide](docs/workflows.md) | User goals, ordered steps, scope and ownership, blockers, and completion evidence | Use before designing entry, handoff, approval, recovery, or acceptance for a feature. |
-| [Sitemap](docs/sitemap.yaml) | Browser routes, route IDs, roles, navigation, and continuations | Use before changing an entry point, address, scope, navigation item, or return path. |
-| [OpenAPI](docs/openapi.yaml) | HTTP operations, schemas, errors, authorization, and outcomes | Use before adding or calling an HTTP operation, composing data loading, or testing a payload or failure. |
-| [MCP](docs/mcp.yaml) | Tool names, inputs, output, routing and approval boundaries | Use before adding or calling a tool or changing any shared operation that an agent can invoke. |
+| [Design index](design/index.yaml) | Cross-reference from workflows to routes, operations, tools, and reviewed screens | Start every feature or review here. Find the intended workflow, route ID, related interfaces, and exact mockups. |
+| [Product design](design/README.md) | Visual language, navigation, page anatomy, terminology, and interaction conventions | Use when designing or reviewing presentation, component behavior, and account, team, or app context. |
+| [Color palette](design/palette.png) | Visual reference for the shared light and dark semantic color roles | Check when adding or changing a visual state, token mapping, or theme. Use the design guide for exact color values. |
+| [Workflow guide](design/workflows.md) | User goals, ordered steps, scope and ownership, blockers, and completion evidence | Use before designing entry, handoff, approval, recovery, or acceptance for a feature. |
+| [Sitemap](design/sitemap.yaml) | Browser routes, route IDs, roles, navigation, and continuations | Use before changing an entry point, address, scope, navigation item, or return path. |
+| [OpenAPI](design/openapi.yaml) | HTTP operations, schemas, errors, authorization, and outcomes | Use before adding or calling an HTTP operation, composing data loading, or testing a payload or failure. |
+| [MCP](design/mcp.yaml) | Tool names, inputs, output, routing and approval boundaries | Use before adding or calling a tool or changing any shared operation that an agent can invoke. |
 | [Application architecture](docs/architecture.md) | Application and package boundaries, Cordis composition, gateway roles, and delivery sequence | Use before choosing a module, integration seam, state owner, or cross-gateway approach. |
-| [Route-based mockups](docs/design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
+| [Route-based mockups](design/mockups/README.md) | Reviewed screen images and example states in light and dark, with wide and compact variants where available | Open the exact screens linked from the design index before building or reviewing the affected pages. Include the first blocker and verified outcome where applicable. |
 | [UI architecture](docs/ui-architecture.md) | Reusable shells, layouts, components, state patterns, and runtime rules | Use before selecting or adding a UI pattern. Review the relevant mockup family and reuse its existing composition across pages. |
 
-Save every new or revised mockup under `docs/design/mockups` in its route's folder.
-Update the [mockup inventory](docs/design/mockups/README.md) and
-[design index](docs/design-index.md) in the same change. Link each asset from
-the affected workflow and route, with its state, theme, and viewport.
-Identify drafts and superseded designs. UI implementation and acceptance use
-the reviewed assets, including any applicable blocker and verified outcome.
+Use `pnpm run design` to review an indexed workflow. Author screen IDs, ordered
+memberships, transitions, fixture scenarios and acceptance in [the design index](design/index.yaml).
+Edit shared presentation in `packages/ui`. Keep fixture data and simulated operations in
+`design/fixtures`. Add replay evidence for the happy path, first blocker and recovery.
+Check both themes at 1440, 768 and 360 CSS pixels. Keep the [historical inventory](design/mockups/README.md)
+and its original bookmarks available during migration. Mark drafts and proposed behavior.
+Run `pnpm run design:verify` and retain `pnpm run mockups:verify` while references remain.
 
 Treat retained backend schemas and callbacks as implementation evidence. Maintain the
 sitemap, OpenAPI, and MCP specifications as one matched contract. Resolve discrepancies
 and update affected contracts, generated artifacts, implementation, and checks together
-in the staging PR. Follow the [contract review policy](docs/sitemap.yaml#L4).
+in the staging PR. Follow the [contract review policy](design/sitemap.yaml#L4).
 
 ## Testing happens on real projects (D49)
 
@@ -74,7 +75,7 @@ teardown, including an accounting of any retained volumes.
 deployed, provisioned, externally visible things. It does not abolish test doubles, and the project's own
 history says why. `railway-mock`, `MemoryScm`, the fake infra provider, the in-memory `Store`,
 `MemoryEmailTransport` and the parse fixtures under `packages/manifest/test/fixtures/` are the **second
-implementation that proves a seam is not accidentally provider-shaped** ([10 § The seams](docs/design/10-cordis-kernel-and-extension-seams.md)) —
+implementation that proves a seam is not accidentally provider-shaped** ([10 § The seams](design/reference/10-cordis-kernel-and-extension-seams.md)) —
 they run with no credentials and no network, they are what let CI assert a 403 shape at 3am, and deleting them
 would not make anything more real. What is not acceptable is a *real* thing that exists only for tests.
 
@@ -101,8 +102,8 @@ Two consequences that are enforced rather than hoped for:
   `db/` contains forward-only migrations. Keep existing release pins and tenant data usable.
 - `compose.yaml` and `compose.dev.yaml` define the local stack. Keep the environment inventory
   in [environment.yaml](environment.yaml) with one entry per variable.
-- Design HTTP operations in [docs/openapi.yaml](docs/openapi.yaml) and tools in
-  [docs/mcp.yaml](docs/mcp.yaml). Validate implementations against the matched contract and
+- Design HTTP operations in [design/openapi.yaml](design/openapi.yaml) and tools in
+  [design/mcp.yaml](design/mcp.yaml). Validate implementations against the matched contract and
   resolve installation, team scope and permission before invoking a backend operation.
 - Keep browser application code out of the backend type-check target. Follow
   [UI architecture](docs/ui-architecture.md) and keep UI code registered at build time.

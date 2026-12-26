@@ -20,6 +20,6 @@ report it and resolve in the project decision log instead of editing the skill:
 | [vendored-dependencies](vendored-dependencies/SKILL.md) | updating, patching or verifying vendored code if present |
 
 Each project skill is procedure only and links to the canonical documents in
-[../design/README.md](../../docs/design/README.md) rather than restating decisions. Shared policy stays in
+[../design/README.md](../../design/reference/README.md) rather than restating decisions. Shared policy stays in
 [../../AGENTS.md](../../AGENTS.md). Validate after edits by checking that every skill's frontmatter
 `name` matches its directory, its `description` states a trigger, and all relative references resolve.

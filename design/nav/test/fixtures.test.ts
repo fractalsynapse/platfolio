@@ -1,0 +1,219 @@
+import { tick } from '../../fixtures/operations/lifecycle.ts';
+import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { world } from '../../fixtures/entities/world.ts';
+import { dispatch } from '../../fixtures/operations/product.ts';
+import { createProductClient } from '../src/server/contracts.ts';
+
+const origin = 'http://127.0.0.1:4328';
+const params = { header: { 'Idempotency-Key': '12345678-1234-4234-8234-123456789abc' } };
+function fixture(scenario: Parameters<typeof world>[0]) {
+  const state = world(scenario, origin);
+  return { state, client: createProductClient({ baseUrl: origin + '/api/v2', fetch: r => dispatch(state, r) }) };
+}
+test('creation updates only this directory, replays idempotently and rejects a conflicting address', async () => {
+  const { client, state } = fixture('newcomer');
+  const body = { displayName: 'Ink Lab', slug: 'ink-lab' };
+  for (let i=0; i<2; i++) {
+    const response = await client.POST('/teams', {params, body});
+    assert.equal(response.data?.role, 'owner', JSON.stringify(state.traces));
+  }
+  assert.equal((await client.GET('/teams')).data?.items.length, 1);
+  assert.equal((await fixture('newcomer').client.GET('/teams')).data?.items.length, 0);
+  const conflict = await client.POST('/teams', { params: {header:{'Idempotency-Key':crypto.randomUUID()}}, body });
+  assert.equal(conflict.response.status,409);
+});
+test('invitation grants only after acceptance and expired invitations cannot grant membership', async () => {
+  for (const scenario of ['expired','continue-to-app'] as const) {
+    const {client,state}=fixture(scenario);
+    const team = () => client.GET('/team-addresses/{teamSlug}',{params:{path:{teamSlug:'fractalsynapse'}}});
+    assert.equal((await team()).response.status,404);
+    const accepted = await client.POST('/account/invitations/{invitationId}/acceptance', {params:{...params,path:{invitationId:'welcome'}}});
+    assert.equal(accepted.response.status, scenario==='expired'?409:200, JSON.stringify(state.traces));
+    assert.equal((await team()).data?.role, scenario==='expired'?undefined:'member');
+  }
+});
+test('unknown operations have a local diagnostic', async () => {
+  const {state}=fixture('member');
+  assert.equal((await dispatch(state,new Request(origin+'/api/v2/unknown'))).status,501);
+  assert.match(state.traces[0]!.issue!,/Unknown fixture/);
+});
+
+test('the three team tools use the same records and enforce scope and typed parameters', async () => {
+  const {state,client}=fixture('hub');
+  const body={displayName:'Ink Lab',slug:'ink-lab'};
+  await client.POST('/teams',{params,body});
+  const tool = (name:string, input:Record<string,unknown>) => invokeTool(state,'platfolio_'+name,input);
+  const created = await tool('get_team',{teamId:'ink-lab'});
+  assert.equal((await created.json()).result?.displayName,'Ink Lab');
+  assert.equal((await tool('list_teams',{limit:1})).status,200);
+  assert.equal((await tool('list_spokes',{teamId:'fractalsynapse'})).status,200);
+  assert.equal((await tool('get_team',{teamId:'open-tools'})).status,404);
+  assert.equal((await tool('list_teams',{limit:0})).status,400);
+  assert.equal((await tool('create_team',{})).status,501);
+  assert.equal(state.toolTraces.length,6);
+});
+test('members cannot edit a team and stale revisions do not overwrite settings', async()=>{
+  for (const scenario of ['member','hub'] as const) {
+    const {state,client}=fixture(scenario);
+    const settings = {displayName:'Edited',profile:{displayName:'Edited',handle:'fractalsynapse',public:true}};
+    const write = await client.PUT('/teams/{teamId}',{params:{path:{teamId:'fractalsynapse'},header:{
+      ...params.header,'If-Match':'"stale"',
+    }},body:settings});
+    assert.equal(write.response.status,scenario==='member'?403:412,JSON.stringify(state.traces));
+    assert.equal(state.directory[0]?.displayName,'Fractal Synapse');
+  }
+});
+test('approval binds the plan, queued promotion can be cancelled, and read tools see that same operation', async()=>{
+  const {state,client}=fixture('promotion');
+  const {id:planId,digest}=state.change!.plan;
+  const path = {planId};
+  const approval = {params:{...params,path},body:{digest}};
+  const apply = (approvalId:string) => client.POST('/plans/{planId}/applications',{params:approval.params,body:{digest,approvalId}});
+  assert.equal((await apply('unknown')).response.status,403,JSON.stringify(state.traces));
+  const approved=await client.POST('/plans/{planId}/approvals',approval);
+  assert.ok(approved.data,JSON.stringify(state.traces));
+  const {data}=await apply(approved.data.id);
+  assert.equal(data?.state,'queued',JSON.stringify(state.traces));
+  const operationId=data!.id;
+  const cancelled=await client.POST('/operations/{operationId}/cancellation',{params:{...params,path:{operationId}}});
+  assert.equal(cancelled.data?.state,'cancelled',JSON.stringify(state.traces));
+  const read = await invokeTool(state,'platfolio_get_operation',{operationId});
+  assert.equal((await read.json()).result.state,'cancelled');
+  const review = await invokeTool(state,'platfolio_get_plan',{planId});
+  assert.equal((await review.json()).result.digest,digest);
+  assert.equal(state.change!.environment.applied?.releaseId,'field-notes-0.2.1');
+});
+test('blocked plans cannot be approved and a failed sign-in check resumes the same operation', async()=>{
+  const blocked=fixture('promotion-stale');
+  const {id:planId,digest}=blocked.state.change!.plan;
+  const denied=await blocked.client.POST('/plans/{planId}/approvals',{params:{...params,path:{planId}},body:{digest}});
+  assert.equal(denied.response.status,409,JSON.stringify(blocked.state.traces));
+  const {state,client}=fixture('resume-sign-in');
+  const operationId = state.change!.operation!.id;
+  const result=await client.POST('/operations/{operationId}/retries',{params:{...params,path:{operationId}}});
+  assert.equal(result.data?.state,'verifying',JSON.stringify(state.traces));
+  assert.equal(result.data?.id,operationId);
+  tick(state.change,operationId);
+  assert.equal(state.change!.environment.state,'healthy');
+  const read=await client.GET('/operations/{operationId}',{params:{path:{operationId}}});
+  assert.equal(read.data?.state,'succeeded',JSON.stringify(state.traces));
+});
+
+test('team filters, environment history and MCP share scoped evidence before and after approval', async()=>{
+  const {client,state}=fixture('spoke');
+  const teamId='product-engineering';
+  const environment='staging';
+  const path={teamId,appId:teamId+'-studio-web',environment};
+  const attention = async()=>client.GET('/teams/{teamId}/deployments',{
+    params:{path:{teamId},query:{environment,state:'needs_attention'}},
+  });
+  const list = async()=>invokeTool(state,'platfolio_list_deployments',{...path,limit:1});
+  const results = await attention();
+  assert.deepEqual(results.data?.items.map(row=>row.id),['redeploy-studio-web-staging','example-build'],JSON.stringify(state.traces));
+  const initial = (await (await list()).json()).result;
+  assert.equal(initial.items[0].review.status,'awaiting_approval');
+  assert.ok(initial.nextCursor);
+  const second = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments',
+    {params:{path,query:{cursor:initial.nextCursor,limit:1}}});
+  assert.equal(second.data?.items[0]?.state,'succeeded');
+  const mismatch = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}',
+    {params:{path:{...path,deploymentId:'example-build'}}});
+  assert.equal(mismatch.response.status,404);
+  const {id:planId,digest}=state.change!.plan;
+  const approval = await client.POST('/plans/{planId}/approvals',{params:{...params,path:{planId}},body:{digest}});
+  const applied = await client.POST('/plans/{planId}/applications',{
+    params:{...params,path:{planId}},body:{digest,approvalId:approval.data!.id}});
+  assert.equal(applied.data?.state,'queued');
+  for (let i=0;i<3;i++) tick(state.change,planId);
+  assert.equal((await (await list()).json()).result.items[0].state,'succeeded');
+  assert.deepEqual((await attention()).data?.items.map(row=>row.id),['example-build']);
+  assert.equal((await invokeTool(state,'platfolio_list_deployments',{...path,teamId:'design-studio'})).status,404);
+});
+
+test('failed upload and verified retry both leave the previous deployment running until apply', async()=>{
+  const path={teamId:'product-engineering',appId:'product-engineering-studio-web',environment:'staging'};
+  for (const scenario of ['upload-failed','upload-retried','source-applied'] as const) {
+    const {client,state}=fixture(scenario);
+    const env=await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}',{params:{path}});
+    assert.equal(env.data?.applied?.sourceCommit,scenario==='source-applied'?'9c1f4c2':'88db17a',JSON.stringify(state.traces));
+    const build=await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}',
+      {params:{path:{...path,deploymentId:'build-9c1f4c2'}}});
+    assert.equal(build.data?.state,'failed');
+    assert.equal(build.data?.desired?.images,undefined);
+    assert.equal(build.data?.evidence.find(e=>e.source==='registry')?.result,'failed');
+  }
+});
+
+test('activity uses the same approved operation and exposes only the requested team and category', async()=>{
+  const {state,client}=fixture('redeploy-verified');
+  const teamId='product-engineering';
+  const tool = (type:string)=>invokeTool(state,'platfolio_list_activity',{teamId,type});
+  const approvals = await (await tool('approval')).json();
+  assert.equal(approvals.result.items.length,1);
+  const [approval] = approvals.result.items;
+  assert.equal(approval.actor,state.session.subjectId);
+  assert.equal(approval.target.appId,state.change!.plan.scope.appId);
+  const read = await client.GET('/teams/{teamId}/activity',{params:{path:{teamId},query:{type:'deployment'}}});
+  assert.ok(read.data?.items.every(event=>event.type.startsWith('deployment_') && event.target.teamId===teamId));
+  const [verified] = read.data!.items;
+  assert.equal(verified!.summary,'Redeploy verified');
+  assert.ok(verified!.link!.href.endsWith('/deployments/'+state.change!.operation!.id));
+  const unavailable = await invokeTool(state,'platfolio_list_activity',{teamId:'open-tools'});
+  assert.equal(unavailable.status,404);
+});
+
+test('account settings enforce verification, preserve linked recipients and reject stale edits', async () => {
+  const {client,state} = fixture('spoke');
+  const choose = (emailId:string) => client.POST('/account/emails/{emailId}/primary',{params:{...params,path:{emailId}}});
+  assert.equal((await choose('alerts')).response.status,422);
+  assert.equal((await choose('work')).data?.primary,true);
+  assert.equal(state.session.verifiedPrimaryEmail,'adrian@work.example');
+  assert.equal((await client.DELETE('/account/emails/{emailId}',{params:{...params,path:{emailId:'work'}}})).response.status,409);
+  const settings = await client.GET('/account/notification-preferences');
+  const revision = settings.response.headers.get('etag')!;
+  const update = (key:string) => client.PUT('/account/notification-preferences',{body:{email:false},
+    params:{header:{'If-Match':revision,'Idempotency-Key':key}}});
+  assert.equal((await update(crypto.randomUUID())).data?.email,false);
+  assert.equal((await update(crypto.randomUUID())).response.status,412);
+  const rules = await client.GET('/account/notification-rules');
+  assert.equal(rules.data?.items.length,3);
+  assert.ok(rules.data?.items.every(rule=>rule.emailStatus==='disabled'));
+  assert.equal((await fixture('hub').client.GET('/account/notification-preferences')).data?.email,true);
+  assert.equal((await fixture('relay-unavailable').client.POST('/account/password-reset',{params})).response.status,503);
+  assert.equal((await fixture('unverified').client.POST('/account/password-reset',{params})).response.status,422);
+});
+
+test('only the scoped owner can request a checkpoint and pending points cannot be restored', async () => {
+  const {client,state} = fixture('recovery');
+  const path={teamId:'product-engineering',appId:'product-engineering-workbench',environment:'staging'};
+  const request = () => client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points',
+    {params:{path,...params},body:{dataScopes:[]}});
+  const owner=state.teams.find(t=>t.id===path.teamId)!;
+  owner.role='member';
+  assert.equal((await request()).response.status,403);
+  owner.role='owner';
+  const pending=await request();
+  assert.equal(pending.data?.state,'verifying');
+  const id=pending.data!.id;
+  assert.equal(state.backups.points[0]?.id,id);
+  const pin=state.backups.points[0]!.pin!;
+  const plan=await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans',{
+    params:{path,...params},body:{action:'restore',restorePointId:id,expectedAppliedDigest:pin.digest},
+  });
+  assert.equal(plan.response.status,404);
+  assert.equal(state.backups.points[0]?.status,'pending');
+});
+
+test('a runner cannot be approved with a different fingerprint',async()=>{
+  const {client,state}=fixture('runner-inventory');
+  const row=state.fleet.registration;
+  const result=await client.POST('/teams/{teamId}/server-runner-registrations/{runnerId}/decision',{
+    params:{...params,path:{teamId:row.scope.teamId,runnerId:row.runnerId}},
+    body:{action:'approve',expectedDigest:row.reviewDigest,keyFingerprint:'SHA256:'+'c'.repeat(43)},
+  });
+  assert.equal(result.response.status,422);
+  assert.equal(row.state,'pending');
+  assert.equal(state.fleet.runners.length,1);
+});

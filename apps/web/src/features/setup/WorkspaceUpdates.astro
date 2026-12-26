@@ -1,8 +1,8 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import ObservationTime from '../deployment/ObservationTime.astro';
-import StatusChip from '../account/StatusChip.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 
 interface Props {
   availability: components['schemas']['WorkspaceUpdateAvailability'] | undefined;

@@ -2,10 +2,10 @@ name: App environment drafts
 version: 0.7.0
 owner: private workspace
 interfaces:
-  environment: ../../../docs/openapi.yaml#/components/schemas/Environment
-  mappings: ../../../docs/openapi.yaml#/components/schemas/EnvironmentHostingMappings
-  configuration: ../../../docs/openapi.yaml#/components/schemas/Configuration
-  secretWrite: ../../../docs/openapi.yaml#/components/schemas/SecretWrite
+  environment: ../../../design/openapi.yaml#/components/schemas/Environment
+  mappings: ../../../design/openapi.yaml#/components/schemas/EnvironmentHostingMappings
+  configuration: ../../../design/openapi.yaml#/components/schemas/Configuration
+  secretWrite: ../../../design/openapi.yaml#/components/schemas/SecretWrite
 persistence:
   scope: Owning team, app, and environment
   authority: Team owners may create or edit. Members may read the named mappings.

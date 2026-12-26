@@ -1,0 +1,67 @@
+import { scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
+// Adapt destinations in the design document only. The real gateway always owns its own origin.
+export function bridge(prefix: string, scenario: Scenario, start: string) {
+  const config = scenarios[scenario];
+  function install(base: string, state: string, start:string, initial:{query?:string;scope?:string}) {
+    const local = (value: string) => {
+      const url = new URL(value, location.href);
+      if (url.origin !== location.origin) return base + '/handoff';
+      if (url.pathname.startsWith('/preview/')) return url.href;
+      return base + url.pathname + url.search + url.hash;
+    };
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (typeof input === 'string' && /^\/(dashboard\/search|feedback-handoff|embed\/support)/.test(input)) input = local(input);
+      return fetch(input,init);
+    };
+    document.addEventListener('click', e => {
+      const link = e.target instanceof Element && e.target.closest('a');
+      if (link && (!link.download || link.pathname==='/dashboard/setup') && link.getAttribute('href') && !link.getAttribute('href')!.startsWith('#')) {
+        link.href = local(link.href);
+        link.target = '_self';
+      }
+    }, true);
+    document.addEventListener('submit', e => {
+      if (e.target instanceof HTMLFormElement) e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
+    },true);
+    document.addEventListener('DOMContentLoaded', () => {
+      const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
+      if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
+      if (location.pathname+location.search !== base+start) return;
+      if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
+        history.replaceState(null,'',location.pathname);
+        document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();
+      }
+      if (state==='runner-inventory' && start.endsWith('?reject=1')) document.querySelector<HTMLInputElement>('[name=reason]')?.focus();
+      if (state==='support-owner' && start.endsWith('?edit=1')) document.querySelector<HTMLInputElement>('main [name=title]')?.focus();
+      if (state.startsWith('feedback')) document.querySelector<HTMLButtonElement>('[data-feedback-toggle]')?.click();
+      if (initial.query !== undefined) {
+        const trigger = document.querySelector<HTMLButtonElement>('.search-trigger');
+        const island = trigger?.closest('astro-island');
+        const show = () => {
+          trigger?.click();
+          const field = document.querySelector<HTMLInputElement>('.workspace-search input');
+          const select = document.querySelector<HTMLSelectElement>('.workspace-search select');
+          if (select && initial.scope) {
+            select.value=initial.scope;
+            select.dispatchEvent(new Event('change',{bubbles:true}));
+          }
+          if (field && initial.query) {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value')!.set!.call(field,initial.query);
+            field.dispatchEvent(new Event('input',{bubbles:true}));
+          }
+        };
+        if (island?.hasAttribute('ssr')) island.addEventListener('astro:hydrate',show,{once:true});
+        else show();
+      }
+      if (state === 'switcher' && location.pathname.endsWith('/dashboard')) {
+        document.querySelector('details.link-disclosure')?.setAttribute('open','');
+      }
+      if (state === 'review-role') {
+        const field = document.querySelector<HTMLSelectElement>('select[name=role]');
+        if (field) field.value='owner';
+      }
+    });
+  }
+  return '<script>(' + install.toString() + ')(' + JSON.stringify(prefix) + ',' + JSON.stringify(scenario) + ',' + JSON.stringify(start) + ',' + JSON.stringify(config) + ')</script>';
+}

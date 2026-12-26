@@ -1,0 +1,117 @@
+import { checkpoints } from '../operations/recovery.ts';
+import { fleet } from '../operations/fleet.ts';
+import { support } from '../operations/support.ts';
+import { ownerSetup } from '../operations/setup.ts';
+import { account } from './account.ts';
+import { journal } from './deployments.ts';
+import { contributors } from './contributors.ts';
+import { changeFor } from '../operations/lifecycle.ts';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import { scenarios, type Scenario } from '../scenarios/index.ts';
+
+export const timestamp = '2026-12-26T15:24:00Z';
+export function team(slug: string, displayName: string, role: 'owner' | 'member' = 'owner'): Model['Team'] {
+  return { id: slug, slug, displayName, role, profile: { handle: slug, displayName, public: true } };
+}
+
+export function world(scenario: Scenario, origin: string) {
+  const base = scenarios[scenario].world;
+  const spoke = base.startsWith('spoke');
+  const installation: Model['Installation'] = {
+    id: spoke ? 'studio' : 'hub', role: spoke ? 'spoke' : 'hub', origin,
+    name: spoke ? 'Fractal Studio' : 'Platfolio Hub', capabilities: [],
+  };
+  const profile: Model['AccountProfile'] = { displayName: 'Adrian Webb', handle: 'adrianwebb', public: true };
+  const session: Model['Session'] = { installationId: installation.id, subjectId: 'adrian', issuer: origin,
+    verifiedPrimaryEmail: 'adrian@studio.example' };
+  const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
+    team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
+    team('open-tools', 'Open Tools', 'member')];
+  const joining = base.endsWith('invitee');
+  const teams = scenario === 'newcomer' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
+    !(joining && t.slug === 'fractalsynapse') && (spoke || t.slug !== 'product-engineering'));
+  const target = directory[joining ? 0 : 3]!;
+  const invitations: Model['Invitation'][] = ['empty','newcomer','unavailable'].includes(scenario) ? [] : [
+    { id: 'welcome', teamId: target.id, teamDisplayName: target.displayName, address: session.verifiedPrimaryEmail!,
+      role: 'member', status: scenario === 'expired' ? 'expired' : 'pending', delivery: 'sent' },
+  ];
+  const members = new Map<string, Model['Member'][]>();
+  for (const t of teams) members.set(t.id, [
+    { id: session.subjectId, displayName: profile.displayName, role: t.role },
+    { id: 'sam', displayName: 'Sam Rivera', role: t.role === 'owner' ? 'member' : 'owner' },
+  ]);
+  const notifications: Model['Notification'][] = [];
+  if (teams.length && scenario !== 'caught-up') {
+    for (const [id, summary] of [['update','Fractal Studio update needs recovery'],['launch','Studio Sandbox launch stopped partway']] as const) {
+      const t = teams[0]!;
+      notifications.push({ id, read: false, severity: 'critical', alertState: 'open', event: {
+        id, type: 'deployment_failed', target: { installationId: installation.id, teamId: t.id }, recordedAt: timestamp,
+        summary, link: { rel: 'team', href: origin + '/dashboard/teams/' + t.slug },
+      } });
+    }
+  }
+  if (scenario==='unread-marketplace') {
+    notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
+      target:{installationId:installation.id},recordedAt:timestamp,summary:'Field Notes 0.2.3 is available',
+      link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
+  }
+  const spokes: Model['Spoke'][] = [
+    { id: 'fractal-studio', site:'https://studio.example', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
+    { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
+  ];
+  const apps: Model['App'][] = directory.slice(0,3).flatMap(t => ['workbench','studio-workbench'].map(slug => ({
+    id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
+    kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
+  })));
+  const publisher = directory[0]!.profile;
+  const listings: Model['Listing'][] = [
+    { id: 'field-notes', slug: 'field-notes', title: 'Field Notes', publisher, kind: 'hosted_application',
+      summary: 'Capture project notes and decisions in a shared team workspace.',
+      status: scenario === 'retired' || scenario === 'unlisted' ? scenario : 'published' },
+    { id: 'starter-web', slug: 'starter-web', title: 'Starter Web', publisher, kind: 'starter_template',
+      summary: 'Start with a web frontend and a queryable backend.', status: 'published' },
+    { id: 'workbench', slug: 'workbench', title: 'Workbench', publisher, kind: 'hosted_application',
+      summary: 'Organize projects with your team.', status: 'published' },
+  ];
+  const releases: Model['Release'][] = listings.flatMap(listing =>
+    (listing.id === 'field-notes' ? ['0.2.3','0.2.1','0.2.0'] : listing.id==='workbench' ? ['0.4.0','0.1.0'] : ['0.1.0']).map(version => ({
+      listingId: listing.id, id: version, version, kind: listing.kind, status: 'published' as const, publishedAt: timestamp,
+      pin: { kind: 'release' as const, digest: 'sha256:' + 'a'.repeat(64), recipeDigest: 'sha256:' + 'b'.repeat(64), releaseId: version },
+    })));
+  if (scenario==='browse-releases' || scenario==='private-marketplace') {
+    for (const listing of listings) listing.latestReleaseId=releases.find(r=>r.listingId===listing.id)!.id;
+  }
+  const integrations: Model['Integration'][] = [
+    {id:'railway',name:'Railway',category:'hosting',readiness:'available',
+      capabilities:['Host a private workspace','Deploy apps'],permissions:['Manage services in a selected project']},
+    {id:'github',name:'GitHub',category:'source_control_ci',readiness:'available',
+      capabilities:['Read selected repositories','Build and publish releases']},
+    {id:'cloudflare',name:'Cloudflare',category:'dns_domains',readiness:'pilot',capabilities:['Manage DNS records']},
+  ];
+  const proposals: Model['Proposal'][] = [
+    {id:'guided-custom-domains',projectId:'platfolio',title:'Guided custom domains',
+      summary:'Connect a domain, check the DNS records and verify HTTPS in one place.',
+      document:'## Problem\n\nIt is difficult to see which DNS records still need attention.\n\n## Proposed outcome\n\nShow progress as the domain becomes available.\n\n## Acceptance criteria\n\n- Identify missing records.\n- Verify HTTPS before presenting a link.',
+      state:scenario==='delivered'?'delivered':'voting',topic:'domains',topicLabel:'Domains',
+      publishedAt:timestamp,updatedAt:timestamp},
+  ];
+  const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
+  if (spoke) {
+    const teamId = 'product-engineering';
+    apps.find(app=>app.teamId===teamId && app.slug==='studio-workbench')!.environments = ['staging'];
+    apps.push({id:teamId+'-api-gateway',slug:'api-gateway',teamId,displayName:'API Gateway',
+      kind:'shared_service',state:'running',environments:['production']},
+      {id:teamId+'-studio-web',slug:'studio-web',teamId,displayName:'Studio Web',
+        kind:'starter_template',state:'running',environments:['staging']});
+    if (scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
+      displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
+  }
+  const deployments = journal(installation,apps,timestamp,scenario);
+  return { backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+    apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
+    messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
+    toolTraces: [] as Record<string,unknown>[],
+    traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
+    writes: new Map<string, Response>(), revision: 1 };
+}
+export type World = ReturnType<typeof world>;

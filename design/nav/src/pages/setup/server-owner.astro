@@ -1,0 +1,9 @@
+---
+import Public from '../../../../../apps/web/src/layouts/Public.astro';
+import WorkspacePassword from '@platfolio/ui/views/WorkspacePassword.astro';
+import { redirect } from '../../../../../apps/web/src/server/session.ts';
+if (Astro.request.method==='POST') return redirect('/dashboard/setup');
+---
+<Public title="Private workspace access" workspace setup>
+  <WorkspacePassword example="example-only" />
+</Public>

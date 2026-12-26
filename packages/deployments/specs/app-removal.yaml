@@ -1,5 +1,5 @@
 name: Remove a deployed app environment
-workflow: ../../../docs/workflows.md#permanently-remove-an-app-or-private-installation
+workflow: ../../../design/workflows.md#permanently-remove-an-app-or-private-installation
 status: local-implementation
 review:
   authority: A current app team owner reviews and approves the exact environment and applied pin.

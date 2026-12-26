@@ -6,18 +6,18 @@ import ImageRollbackProgress from '../../../features/deployment/ImageRollbackPro
 import ServiceRetirementDetails from '../../../features/deployment/ServiceRetirementDetails.astro';
 import AppHandover from '../../../features/deployment/AppHandover.astro';
 import AppRestoreProgress from '../../../features/deployment/AppRestoreProgress.astro';
-import EnvironmentNavigation from '../../../features/deployment/EnvironmentNavigation.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
 import ServiceBindingProgress from '../../../features/deployment/ServiceBindingProgress.astro';
 import ServiceSuccessorProgress from '../../../features/deployment/ServiceSuccessorProgress.astro';
 import OperationProgress from '../../../features/deployment/OperationProgress.astro';
 import RemovalProgress from '../../../features/deployment/RemovalProgress.astro';
 import WorkspaceRemovalTarget from '../../../features/setup/WorkspaceRemovalTarget.astro';
-import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import WorkspaceUpdateProgress from '../../../features/setup/WorkspaceUpdateProgress.astro';
 import WorkspaceLaunchProgress from '../../../features/setup/WorkspaceLaunchProgress.astro';
 import FederationProgress from '../../../features/setup/FederationProgress.astro';
-import StatusChip from '../../../features/account/StatusChip.astro';
-import { appRoutes, deployedWebUrl, environmentName } from '../../../features/deployment/app-overview.ts';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import { appRoutes, deployedWebUrl, environmentName } from '@platfolio/ui/regions/app-overview.ts';
 import ManagedWorkspaceUpdateProgress from '../../../features/setup/ManagedWorkspaceUpdateProgress.astro';
 import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import Workspace from '../../../layouts/Workspace.astro';
@@ -31,7 +31,7 @@ import SpokeInstallerEvidence from '../../../features/setup/SpokeInstallerEviden
 import { installerLabel, spokePackageLabel } from '../../../server/installation.ts';
 import ListingDecisionDetails from '../../../features/publishing/ListingDecisionDetails.astro';
 import ReleasePublicationProgress from '../../../features/publishing/ReleasePublicationProgress.astro';
-import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import AppEnrollmentDetails from '../../../features/deployment/AppEnrollmentDetails.astro';
 import AppAccessRevocationDetails from '../../../features/deployment/AppAccessRevocationDetails.astro';
 

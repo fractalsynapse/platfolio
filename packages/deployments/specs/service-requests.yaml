@@ -1,8 +1,8 @@
 contract: platfolio.service-requests
 scope: [ installation, team, app, environment ]
 request:
-  input: ../../../docs/openapi.yaml#/components/schemas/BindingRequest
-  projection: ../../../docs/openapi.yaml#/components/schemas/Binding
+  input: ../../../design/openapi.yaml#/components/schemas/BindingRequest
+  projection: ../../../design/openapi.yaml#/components/schemas/Binding
   author: consumer_team_owner
   route: [ service_id, contract_version, recipient_installation, recipient_key ]
   retry:
@@ -10,8 +10,8 @@ request:
     sameIntent: original_request
     changedIntent: conflict
 provider:
-  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceRequest
-  decisionInput: ../../../docs/openapi.yaml#/components/schemas/BindingDecision
+  projection: ../../../design/openapi.yaml#/components/schemas/ServiceRequest
+  decisionInput: ../../../design/openapi.yaml#/components/schemas/BindingDecision
   actor: interactive_provider_team_owner
   target: exact_published_running_service_environment
   recheckForApproval: [ successful_deployment, no_removal_fence, no_retirement_fence ]
@@ -21,7 +21,7 @@ provider:
     changedDecision: conflict
 relay:
   keyCustody: spoke_vault
-  envelope: ../../../docs/openapi.yaml#/components/schemas/ServiceRelayEnvelope
+  envelope: ../../../design/openapi.yaml#/components/schemas/ServiceRelayEnvelope
   storeOutgoingBeforeSend: true
   retry: same_persisted_envelope
   acknowledge: after_scoped_receipt_persists
@@ -32,8 +32,8 @@ evidence:
   approval: authenticated_provider_decision
   readiness: separate_verified_connectivity_and_credential_placement
 peerPlacement:
-  intent: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerIntent
-  result: ../../../docs/openapi.yaml#/components/schemas/ServiceBindingPeerResult
+  intent: ../../../design/openapi.yaml#/components/schemas/ServiceBindingPeerIntent
+  result: ../../../design/openapi.yaml#/components/schemas/ServiceBindingPeerResult
   provider: exact_running_approved_environment
   proof: consumer_worker_ed25519
   signedScope: [ provider_origin, request_id, approval_id, consumer_installation, operation, callback, operation_key, expiry ]
@@ -42,7 +42,7 @@ peerPlacement:
   dependablePhases: [ placing, placed, revoking ]
   revoked: provider_observed_and_credential_erased
 consumerPlacement:
-  preview: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  preview: ../../../design/openapi.yaml#/components/schemas/BindingPlan
   authority: interactive_consumer_team_owner
   target: exact_applied_web_deployment_and_callback
   pendingWork: durable_before_worker_dispatch
@@ -64,8 +64,8 @@ successorPreparation:
   afterExpiry: new_owner_review_for_the_same_bindings
   approvedEffect: prepare_and_verify_candidate
 providerSetup:
-  projection: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetup
-  input: ../../../docs/openapi.yaml#/components/schemas/IdentityProviderSetupWrite
+  projection: ../../../design/openapi.yaml#/components/schemas/IdentityProviderSetup
+  input: ../../../design/openapi.yaml#/components/schemas/IdentityProviderSetupWrite
   authority: interactive_provider_team_owner
   observedTarget: applied_keycloak_deployment_with_verified_https
   handoffScope: [ team, app, environment, deployment, realm, request_key ]

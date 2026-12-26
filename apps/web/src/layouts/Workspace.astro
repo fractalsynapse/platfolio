@@ -4,16 +4,16 @@ import { readRunnerOutcome } from '../server/session.ts';
 import { readDeploymentSetup } from '../server/deployment-setup-return.ts';
 import { productClient } from '../server/product.ts';
 import { readWorkspaceTeams } from '../server/team.ts';
-import LinkDisclosure from '../features/account/LinkDisclosure.astro';
-import MenuLinks from '../features/account/MenuLinks.astro';
-import ScopeHeader from '../features/account/ScopeHeader.astro';
+import LinkDisclosure from '@platfolio/ui/regions/LinkDisclosure.astro';
+import MenuLinks from '@platfolio/ui/regions/MenuLinks.astro';
+import ScopeHeader from '@platfolio/ui/regions/ScopeHeader.astro';
 import TeamNavigation from '../features/account/TeamNavigation.astro';
-import SearchControl from '../features/search/SearchControl.tsx';
+import SearchControl from '@platfolio/ui/regions/SearchControl.tsx';
 import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
-import { inboxHref } from '../features/notifications/options.ts';
+import { inboxHref } from '@platfolio/ui/regions/options.ts';
 import type { components } from '@platfolio/api-contract/product-types';
-import '../features/account/workspace.css';
-import '../features/notifications/inbox.css';
+import Body from '@platfolio/ui/layouts/Workspace.astro';
+import '@platfolio/ui/styles/inbox.css';
 
 interface Props {
   title: string;
@@ -97,9 +97,8 @@ const teamLinks = [
   {team && !setup ? <ScopeHeader name={team.displayName} home={'/dashboard/teams/' + encodeURIComponent(team.slug)}
     avatar={team.profile.avatarUrl} description={gateway.teamScope + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
     profileLink={gateway.has('public-team-profile') && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
-  <div class:list={['wrap workspace-content', team && !setup && 'workspace-with-rail', Astro.props.accountLayout && 'account-layout']}>
-    {team && !setup && <TeamNavigation slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
-    <div class="workspace-page">
+  <Body withRail={Boolean(team && !setup)} accountLayout={Astro.props.accountLayout}>
+    {team && !setup && <TeamNavigation slot="sidebar" slug={team.slug} name={team.displayName} owner={team.role === 'owner'} {backups} path={Astro.props.navigationPath} />}
       {runnerDownloadHref && <div class="workspace-notice" role="status">
         Your installer download has started. <a href={runnerDownloadHref}>Download installer</a>
         <iframe src={runnerDownloadHref} title="Runner installer download" hidden></iframe>
@@ -109,6 +108,5 @@ const teamLinks = [
         <a href={deploymentSetup.href}>{deploymentSetup.label}</a>
       </p>}
       <slot />
-    </div>
-  </div>
+  </Body>
 </Public>

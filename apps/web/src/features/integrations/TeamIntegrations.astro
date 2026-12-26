@@ -1,11 +1,11 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { teamIntegrations } from '../../server/integrations.ts';
-import StatusChip from '../account/StatusChip.astro';
-import IntegrationMark from '../public/IntegrationMark.astro';
-import { integrationCategories } from '../public/integrations.ts';
-import WorkspaceHeading from '../account/WorkspaceHeading.astro';
-import MarketplaceTabs from './MarketplaceTabs.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import IntegrationMark from '@platfolio/ui/components/IntegrationMark.astro';
+import { integrationCategories } from '@platfolio/ui/components/integrations.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
 
 interface Props {
   data: Awaited<ReturnType<typeof teamIntegrations>>;
@@ -26,7 +26,7 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
 <WorkspaceHeading title="Marketplace" description={view === 'installed' ? 'Manage the integration releases in this scope.' : 'Find integrations for your team and hosted platforms.'}>
   {canAdd && !add && <a class="button primary" href={base + '?view=integrations&add=1'}>Add from npm</a>}
 </WorkspaceHeading>
-<MarketplaceTabs {base} {view} />
+<MarketplaceTabs {base} hub={Astro.locals.gateway.role === 'hub'} {view} />
 {error && <p class="workspace-error" role="alert">{error}</p>}
 {add ? <section class="workspace-block panel panel-body">
   <h2>Add from npm</h2>

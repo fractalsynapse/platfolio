@@ -1,0 +1,281 @@
+import { recoveryOperation } from './recovery.ts';
+import { fleetOperation } from './fleet.ts';
+import { supportOperation } from './support.ts';
+import { setupOperation } from './setup.ts';
+import { accountOperation } from './account.ts';
+import { ok, problem, missing, denied, empty } from './response.ts';
+import { activity } from '../entities/activity.ts';
+import { history } from '../entities/deployments.ts';
+import { approve, transition } from './lifecycle.ts';
+import { createProductClient, validateRequestBody, validateResponse, type Model } from '../../nav/src/server/contracts.ts';
+import { contract } from '../../viewer/catalog/index.ts';
+import { team, timestamp, type World } from '../entities/world.ts';
+import { current } from '../runtime/session.ts';
+
+export const hostingReadTimeout = 18000;
+const routes = [...contract.operations.values()].map(op => ({
+  ...op, pattern: new RegExp('^' + op.path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'),
+}));
+
+function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const fleet = fleetOperation(w,operation,path,body);
+  if (fleet) return fleet;
+  const support = supportOperation(w,operation,path,body,request);
+  if (support) return support;
+  const change = w.change;
+  const plan = change?.plan;
+  const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
+  const job = change?.operation;
+  if (operation==='getOperation' && path.operationId) {
+    const backup=w.backups.jobs.get(path.operationId);
+    if (backup && w.teams.some(t=>t.id===backup.scope.teamId && t.role==='owner')) return ok(backup,202);
+    const setupJob = w.owner?.jobs.get(path.operationId);
+    if (setupJob) return ok(setupJob,202);
+    const record = w.deployments.operations.get(path.operationId);
+    if (record && w.teams.some(team=>team.id===record.scope.teamId)) return ok(record,202);
+  }
+  if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
+    if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
+    if (operation==='getPlan') return ok(plan);
+    if (operation==='getOperation') return ok(job,202);
+    if (owner.role!=='owner') return denied;
+    const conflict = problem(409,'The reviewed change is unavailable in this state.');
+    if (operation==='approvePlan' || operation==='applyPlan') {
+      if (plan.blockers.length || body.digest!==plan.digest) return conflict;
+      if (operation==='approvePlan') return ok(approve(change));
+      if (!change.approval || change.approval.id!==body.approvalId) return denied;
+      return ok(job ?? transition(change,'queued'),202);
+    }
+    if (operation==='cancelOperation') return job?.cancellable ? ok(transition(change,'cancelled'),202) : conflict;
+    if (operation==='retryOperation') return job?.retryable ? ok(transition(change,'verifying'),202) : conflict;
+  }
+  const t = w.teams.find(v => v.id === path.teamId);
+  if (path.teamId && !t) return missing;
+  const members = w.members.get(t?.id ?? '') ?? [];
+  const member = members.find(v => v.id === path.memberId);
+  const invite = w.invitations.find(v => v.id === path.invitationId && (!t || v.teamId === t.id));
+  const app = w.apps.find(v => v.id === path.appId && v.teamId === t?.id);
+  if (path.appId && !app) return missing;
+  const environment = (name:string) => plan && plan.scope.appId===app?.id && plan.scope.environment===name ?
+    change!.environment : w.deployments.environments.get(app!.id)?.find(v=>v.name===name);
+  if (path.environment && app && !app.environments.includes(path.environment)) return missing;
+  const matches = (name: string) => name.toLowerCase().includes((query.get('q') ?? '').toLowerCase());
+  const page = (items: unknown[]) => {
+    const offset = Number(query.get('cursor') || 0);
+    const end = offset + Number(query.get('limit') || 100);
+    return ok({ items:items.slice(offset,end), ...(end<items.length ? {nextCursor:String(end)} : {}) });
+  };
+  const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
+  const role = body.role === 'owner' ? 'owner' : 'member';
+  if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
+  const setup = setupOperation(w,operation,path,body);
+  if (setup) return setup;
+  const recovery=recoveryOperation(w,operation,path,body,app && path.environment ? environment(path.environment) : undefined);
+  if (recovery) return recovery;
+  const account = accountOperation(w, operation, path, body, request, page);
+  if (account) return account;
+  switch (operation) {
+    case 'listContributors': return path.projectId==='platfolio' ? page(w.contributors) : missing;
+    case 'getSession': return ok(w.session);
+    case 'getInstallation': return ok(w.installation);
+    case 'getProfile': return ok(w.profile);
+    case 'updateProfile':
+      Object.assign(w.profile, body);
+      for (const group of w.members.values()) for (const person of group) {
+        if (person.id === w.session.subjectId) person.displayName = w.profile.displayName;
+      }
+      return ok(w.profile);
+    case 'listTeams': return page(w.teams);
+    case 'getPublicTeam': return ok(w.directory.find(team=>team.slug===path.teamSlug && team.profile.public)?.profile);
+    case 'getPublicPerson': return ok(w.profile.public && w.profile.handle===path.handle ? w.profile : undefined);
+    case 'updateTeam': {
+      if (request.headers.get('If-Match') !== '"'+w.revision+'"') return problem(412,'Team settings changed. Refresh before saving.');
+      Object.assign(t!,body);
+      Object.assign(w.directory.find(entry=>entry.id===t!.id)!,body);
+      for (const invitation of w.invitations) if (invitation.teamId===t!.id) invitation.teamDisplayName=t!.displayName;
+      for (const listing of w.listings) if (listing.publisher.handle===t!.slug) listing.publisher=t!.profile;
+      return ok(t);
+    }
+    case 'getTeam': return ok(t);
+    case 'resolveTeam': return ok(w.teams.find(v => v.slug === path.teamSlug));
+    case 'createTeam': {
+      if (w.directory.some(v => v.slug === body.slug)) return problem(409, 'This team address is taken. Try another address.');
+      const created = team(body.slug!, body.displayName!);
+      w.directory.push(created);
+      w.teams.push(created);
+      w.members.set(created.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: 'owner' }]);
+      return ok(created, 201);
+    }
+    case 'listInvitations': return page(w.invitations.filter(v => v.address === w.session.verifiedPrimaryEmail));
+    case 'acceptInvitation': {
+      if (!invite || invite.address !== w.session.verifiedPrimaryEmail) return missing;
+      if (invite.status !== 'pending') return problem(409, 'A new invitation is required.');
+      const entry = w.directory.find(v => v.id === invite.teamId);
+      if (!entry) return missing;
+      invite.status = 'accepted';
+      const joined = { ...entry, role: invite.role };
+      w.teams.push(joined);
+      w.members.set(joined.id, [{ id: w.session.subjectId, displayName: w.profile.displayName, role: invite.role },
+        { id: 'sam', displayName: 'Sam Rivera', role: 'owner' }]);
+      return ok(joined);
+    }
+    case 'listTeamInvitations': return page(w.invitations.filter(v => v.teamId === t!.id));
+    case 'replaceInvitation':
+    case 'inviteMember': {
+      if (operation === 'replaceInvitation') {
+        if (!invite || invite.status !== 'pending') return missing;
+        invite.status = 'revoked';
+      }
+      const created: Model['Invitation'] = { id: 'invite-' + w.revision, teamId: t!.id, teamDisplayName: t!.displayName,
+        address: body.address!, role, status: 'pending', delivery: 'sent' };
+      w.invitations.push(created);
+      return ok(created, 201);
+    }
+    case 'resendInvitation': return ok(invite);
+    case 'revokeInvitation':
+      if (!invite) return missing;
+      invite.status = 'revoked';
+      return empty;
+    case 'listActivity': return page(activity(w,t!,query.get('type')));
+    case 'listMembers': return page(members);
+    case 'getMember': return ok(member);
+    case 'removeMember':
+    case 'changeMemberRole':
+      if (!member || member.id === w.session.subjectId) return denied;
+      if (operation === 'removeMember') {
+        members.splice(members.indexOf(member),1);
+        return empty;
+      }
+      member.role = role;
+      return ok(member);
+    case 'listNotifications': {
+      const items = w.notifications.filter(v => (!query.has('event') || query.get('event') === v.event.type)
+        && (query.get('view') !== 'unread' || !v.read) && (query.get('view') !== 'critical' || v.alertState === 'open'));
+      return ok({ items: items.slice(0, Number(query.get('limit') || 100)), totalUnread: w.notifications.filter(v => !v.read).length });
+    }
+    case 'markNotification': {
+      const n = w.notifications.find(v => v.id === path.notificationId);
+      if (n) n.read = Boolean(body.read);
+      return ok(n);
+    }
+    case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
+    case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
+    case 'getSpokePackage': return missing;
+    case 'getCoverage': return missing;
+    case 'listOffers':
+    case 'listReceipts':
+    case 'listSpokePackages': return page([]);
+    case 'listDeployments':
+    case 'listEnvironmentDeployments': {
+      const appId = path.appId ?? query.get('appId');
+      const name = path.environment ?? query.get('environment');
+      const state = query.get('state');
+      const rows = history(w.deployments.entries,change,t!.id);
+      return page(rows.filter(row=>(!appId || row.scope.appId===appId) && (!name || row.scope.environment===name)
+        && (!state || (state==='needs_attention' ? ['waiting','failed','uncertain'].includes(row.state) : row.state===state))));
+    }
+    case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id));
+    case 'getApp': return ok(app);
+    case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
+    case 'listEnvironments': return page(app!.environments.map(environment));
+    case 'getAppDeploymentDefinition': return missing;
+    case 'checkEnvironment': {
+      if (t!.role!=='owner') return denied;
+      const target = environment(path.environment!);
+      if (!target?.applied || body.kind!=='health') return missing;
+      const scope = {installationId:w.installation.id,teamId:t!.id,appId:app!.id,environment:target.name};
+      const id = 'health-'+(w.revision+1);
+      const evidence:Model['Observation'][] = [
+        {source:'provider',observedAt:timestamp,freshness:'current',result:'verified'},
+        {source:'application',observedAt:timestamp,freshness:'current',result:'verified'},
+      ];
+      target.state = 'healthy';
+      target.evidence = [...target.evidence.filter(item=>item.reference),...evidence];
+      const check:Model['Operation'] = {id,scope,action:'check_app_health',state:'succeeded',createdAt:timestamp,
+        evidence,blockers:[],link:{rel:'operation',href:w.installation.origin+'/dashboard/operations/'+id}};
+      w.deployments.operations.set(id,check);
+      return ok(check,202);
+    }
+    case 'getEnvironment': return ok(environment(path.environment!));
+    case 'getDeployment':
+      return ok(history(w.deployments.entries,change,t!.id).find(row=>!row.review && row.id===path.deploymentId
+        && row.scope.appId===app!.id && row.scope.environment===path.environment));
+    case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
+      && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
+    case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
+      && (!query.has('category') || query.get('category')===v.category)));
+    case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
+    case 'listIntegrationPackageReleases': return page([]);
+    case 'listProposals': return page(w.proposals.filter(v=>matches(v.title+' '+v.summary)
+      && (v.state==='delivered')===(query.get('delivery')==='delivered')
+      && (!query.has('state') || v.state===query.get('state'))
+      && (!query.has('topic') || v.topic===query.get('topic'))
+      && (!query.has('projectId') || v.projectId===query.get('projectId'))));
+    case 'getProposal': return ok(w.proposals.find(v=>v.id===path.proposalId));
+    case 'listProposalRevisions': return page([]);
+    case 'getPlatform': return ok(w.listings.find(v => v.id === path.listingId));
+    case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
+    case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));
+    case 'search': {
+      if (w.scenario==='search-unavailable') return problem(503,'Search is temporarily unavailable.');
+      const scope = query.get('scope');
+      const visible = w.teams.filter(v => scope !== 'team' || v.id === query.get('teamId'));
+      const hits = scope === 'marketplace' ? w.listings.filter(v => v.status === 'published').map(v =>
+        ({ id: v.id, kind: 'platform', scope, title: v.title, link: link('/marketplace/' + v.id) })) : [
+        ...visible.map(v => ({ id: v.id, kind: 'team', scope, title: v.displayName, link: link('/dashboard/teams/' + v.slug) })),
+        ...w.apps.filter(v => visible.some(group => group.id === v.teamId)).map(v => ({
+          id: v.id, kind: 'app', scope, title: v.displayName, link: link('/dashboard/teams/' + v.teamId + '/apps/' + v.slug) })),
+      ];
+      return page(hits.filter(v => matches(v.title)));
+    }
+  }
+}
+
+export async function dispatch(w: World, request: Request) {
+  const url = new URL(request.url);
+  const path = url.pathname.replace(/^\/api\/v2/, '');
+  const method = request.method;
+  const route = routes.find(v => v.method.toUpperCase() === method && v.pattern.test(path));
+  const operation = route?.operationId ?? 'unregistered';
+  const fail = (issue: string) => {
+    w.traces.push({ operation, path, method, status: 501, issue });
+    return Response.json({ title: issue }, { status: 501 });
+  };
+  if (!route) return fail('Unknown fixture request ' + path);
+  const body = request.body ? await request.json().catch(()=>null) : undefined;
+  const key = request.headers.get('Idempotency-Key');
+  const cacheKey = method + path + key;
+  if (key && w.writes.has(cacheKey)) return w.writes.get(cacheKey)!.clone();
+  const acceptsBody = contract.api.paths[route.path][method.toLowerCase()].requestBody;
+  const valid = acceptsBody ? validateRequestBody(contract.api,operation,body).ok : body===undefined;
+  const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
+    : problem(400, 'Check the submitted values.');
+  if (!result) return fail('Missing fixture for ' + operation);
+  const { status, data } = result;
+  const check = validateResponse(contract.api, operation, status, data);
+  if (!check.ok) return fail(operation + ' ' + status + ' ' + check.errors.join(', '));
+  if (method !== 'GET' && status < 300) w.revision++;
+  const response = new Response(JSON.stringify(data), { status, headers: {
+    'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ETag: '"' + w.revision + '"',
+  } });
+  w.traces.push({operation,method,path,status,fields:Object.keys(body ?? {}),query:[...url.searchParams.keys()]});
+  if (key && status < 300) w.writes.set(cacheKey, response.clone());
+  return response;
+}
+export function productClient() {
+  const { state } = current();
+  return createProductClient({ baseUrl: 'https://design.invalid/api/v2', fetch: request => dispatch(state, request) });
+}
+export function productApiOrigin(): never { throw new Error('Network access is unavailable in the design site'); }
+export async function feedbackProject() {
+  const { installation,scenario } = current().state;
+  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:['https://studio.example'],
+    hubOrigin:installation.origin,intakeOrigin:installation.origin};
+  return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
+    hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: [{id:'chat',label:'Chat',src:'/chat'}] };
+}
+
+export async function retainedFeedback(_request:Request, path:string) {
+  if (current().state.scenario!=='connect-feedback' || path!=='handoffs') return new Response(null,{status:404});
+  return Response.json({code:'example'.padEnd(43,'_')});
+}

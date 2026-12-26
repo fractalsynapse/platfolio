@@ -548,7 +548,7 @@ test('a seven-day fleet installer registers distinct keys and browser downloads 
   const { challengeDiscoveredRunner, registerDiscoveredRunner, discoveredRunnerProposal, decideDiscoveredRunner } =
     await import('../src/fleet/server-runner-discovery.ts');
   const { runnerDigest, runnerFingerprint } = await import('../src/fleet/server-runner-wire.ts');
-  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const state = managedServerRunners();
   const fleet = newSharedServerFleet(hub);
   state.sharedFleet = fleet;
@@ -656,7 +656,7 @@ test('the browser and MCP capability declarations are locked to the approved ope
   const { readProductContract, approvedProductContribution } = await import('@platfolio/api-contract/product');
   const [{ default: verify }, sitemap, openapi, mcp] = await Promise.all([
     import('../../../apps/api/src/product-contribution.ts').then(module => ({ default: module.productContributionPolicy })),
-    ...['sitemap', 'openapi', 'mcp'].map(name => readFile(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8')),
+    ...['sitemap', 'openapi', 'mcp'].map(name => readFile(new URL('../../../design/' + name + '.yaml', import.meta.url), 'utf8')),
   ] as const);
   const contract = readProductContract({ sitemap: sitemap as string, openapi: openapi as string, mcp: mcp as string });
   const { runnerOperations } = await import('../../../packages/web-session/src/runner-continuation.ts');
@@ -865,7 +865,7 @@ test('only both linked installations can activate a fleet offer after review', a
   const { loadSpec } = await import('@platfolio/api-contract');
   const { acceptFleetDelegation, projectFleetDelegationOffer, recordFleetDecision, verifyFleetDecision } = await import('../src/fleet/delegation.ts');
   const { runnerDigest, signFleetDelegationDecision } = await import('../src/fleet/server-runner-wire.ts');
-  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const ownerKeys = generateKeyPairSync('ed25519');
   const consumerKeys = generateKeyPairSync('ed25519');
   const owner = { scope: hub, revision: 'linked-hub', publicKey: runnerRawKey(ownerKeys.publicKey) };

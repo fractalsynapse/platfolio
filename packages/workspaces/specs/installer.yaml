@@ -1,17 +1,17 @@
 package: "@platfolio/workspaces"
 version: 0.1.0
 interfaces:
-  package: ../../../docs/openapi.yaml#/components/schemas/SpokePackage
-  packagePage: ../../../docs/openapi.yaml#/components/schemas/SpokePackagePage
-  workspace: ../../../docs/openapi.yaml#/components/schemas/Spoke
-  workspacePage: ../../../docs/openapi.yaml#/components/schemas/SpokePage
-  flow: ../../../docs/openapi.yaml#/components/schemas/BrowserFlow
-  connection: ../../../docs/openapi.yaml#/components/schemas/Connection
-  review: ../../../docs/openapi.yaml#/components/schemas/Plan
-  approval: ../../../docs/openapi.yaml#/components/schemas/Approval
-  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
-  domain: ../../../docs/openapi.yaml#/components/schemas/Domain
-  domainPlan: ../../../docs/openapi.yaml#/components/schemas/DomainPlan
+  package: ../../../design/openapi.yaml#/components/schemas/SpokePackage
+  packagePage: ../../../design/openapi.yaml#/components/schemas/SpokePackagePage
+  workspace: ../../../design/openapi.yaml#/components/schemas/Spoke
+  workspacePage: ../../../design/openapi.yaml#/components/schemas/SpokePage
+  flow: ../../../design/openapi.yaml#/components/schemas/BrowserFlow
+  connection: ../../../design/openapi.yaml#/components/schemas/Connection
+  review: ../../../design/openapi.yaml#/components/schemas/Plan
+  approval: ../../../design/openapi.yaml#/components/schemas/Approval
+  operation: ../../../design/openapi.yaml#/components/schemas/Operation
+  domain: ../../../design/openapi.yaml#/components/schemas/Domain
+  domainPlan: ../../../design/openapi.yaml#/components/schemas/DomainPlan
 operations:
   - listSpokePackages
   - getSpokePackage

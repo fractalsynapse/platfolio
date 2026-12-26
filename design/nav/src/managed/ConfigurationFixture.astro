@@ -1,0 +1,129 @@
+---
+import CatalogCover from '@platfolio/ui/components/CatalogCover.astro';
+import { app, email, housing, id, release, signIn, storage, type DeployTab } from '../../../fixtures/managed/states.ts';
+import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
+import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
+import starterCover from '@platfolio/ui/assets/marketplace-starter.webp?url';
+import '@platfolio/ui/styles/catalog.css';
+
+import type { Draft } from '../../../fixtures/managed/draft.ts';
+interface Props { platform:string; fields:Draft['fields']; tab: DeployTab; state: string; base: string; provider?: boolean; starter?: boolean }
+const { tab, state, base, platform, fields, provider = false, starter = false } = Astro.props;
+const blockedHosting = state === id('hosting-blocked');
+const blockedIdentity = state === id('identity-blocked');
+const missingStorage = state === id('storage-missing');
+const approvalRequired = state === id('storage-choice');
+const treeSeed = !provider && !starter;
+const selectedRelease = provider ? 'TreeDX 0.3.0' : starter ? 'Starter Web 0.1.0' : release;
+const kind = provider ? 'shared_service' : starter ? 'starter_template' : 'hosted_application';
+const cover = provider ? sharedCover : starter ? starterCover : hostedCover;
+---
+<div class="workspace-launch-layout deployment-layout" data-platform={platform}>
+  <div class="deployment-main">
+    {tab === 'target' && <section class="panel panel-body deployment-fields">
+      <h2>App and target</h2>
+      <div class="workspace-form">
+        <label>App name
+          <input name="app-name" value={fields[platform+'app-name']?.value ?? (provider ? 'TreeDX' : starter ? 'Studio Web' : app)} maxlength="64" required data-mockup-field="app-name" />
+        </label>
+        {treeSeed ? <label>Deploy to
+          <select name="environment" required data-mockup-field="environment">
+            <option value="production" selected>Production</option>
+            <option value="production-staging">Staging and Production</option>
+          </select>
+          <small>Production is included. Add Staging to rehearse updates with separate app resources.</small>
+        </label> : <div>
+          <strong>Environments</strong>
+          <p>{starter ? 'Staging and Production' : 'Production'}</p>
+          {starter && <small>Verify the build in Staging before promoting it to Production.</small>}
+        </div>}
+        <label>Hosting connection
+          <select name="hosting" required data-mockup-field="hosting">
+            {blockedHosting && <option value="" selected disabled>Reauthorization required</option>}
+            <option value="railway-internal" selected={!blockedHosting} disabled={blockedHosting}>{housing}</option>
+            <option value="railway-research">Railway · Research Sandbox</option>
+            {treeSeed && <option value="server-lab" disabled>Lab runner · Release requirements unmet</option>}
+          </select>
+          <small>The hosting connection maps Production and Staging to the corresponding environments on the provider.</small>
+        </label>
+      </div>
+    </section>}
+    {(tab === 'services' || provider || starter) && <section class="panel panel-body deployment-fields">
+      <h2>Workspace services</h2>
+      <div class="workspace-form">
+        {starter ? <label>GitHub repository
+          <select name="github-repository" required data-mockup-field="github-repository">
+            <option value="product-engineering/studio-web" selected>product-engineering/studio-web</option>
+            <option value="product-engineering/research-web">product-engineering/research-web</option>
+          </select>
+          <small>Repositories available through the workspace’s GitHub connection.</small>
+        </label> : <fieldset class="service-connection">
+          <legend>Team sign-in</legend>
+          <label>Identity service
+            <select name="identity" required data-mockup-field="identity">
+              {blockedIdentity && <option value="" selected disabled>Application realm needs verification</option>}
+              <option value="team-keycloak" selected={!blockedIdentity} disabled={blockedIdentity}>{signIn} · Spoke identity</option>
+              <option value="research-keycloak" disabled={blockedIdentity}>Research Keycloak · Shared Identity app</option>
+            </select>
+          </label>
+          <p>{blockedIdentity
+            ? 'Verify the workspace’s client registration grant to connect this app.'
+            : 'Platfolio registers the app with the selected Keycloak service. People sign in with their existing team accounts.'}</p>
+          {treeSeed && <label>First administrator
+            <input name="administrator" type="email" value={fields[platform+'administrator']?.value ?? email} maxlength="120" data-mockup-field="administrator" />
+            <small>Optional. Invite this person through the selected identity service after TreeSeed is verified.</small>
+          </label>}
+        </fieldset>}
+        {treeSeed && <fieldset class="service-connection">
+          <legend>Book storage</legend>
+          <label>TreeDX service
+            <select name="storage" required data-mockup-field="storage">
+              {missingStorage && <option value="" selected disabled>No compatible TreeDX service is deployed</option>}
+              <option value="treedx-team" selected={!missingStorage && !approvalRequired} disabled={missingStorage}>{storage}</option>
+              <option value="treedx-research" disabled={missingStorage}>Research TreeDX · Product Engineering</option>
+              {approvalRequired && <option value="" selected disabled>Archives TreeDX · Approval required</option>}
+            </select>
+          </label>
+          {missingStorage ? <p>Deploy a compatible TreeDX service and offer it to this workspace.</p>
+            : approvalRequired ? <p>The service owner must approve this app before Platfolio can set up repository access.</p>
+            : <p>Platfolio creates a private repository in the selected service for each app environment. It issues a repository-scoped credential and stores it in the spoke Vault.</p>}
+        </fieldset>}
+      </div>
+    </section>}
+
+  </div>
+  <aside class="panel panel-body selected-release">
+    <h2>Selected release</h2>
+    <div class="selected-platform">
+      <CatalogCover {kind} banner={cover} />
+      <div><strong>{selectedRelease}</strong><p>{starter ? 'Starter template' : provider ? 'Shared service' : 'Hosted application'}</p></div>
+    </div>
+    <div class="listing-tags"><span class="kind-tag">Free</span><span class="kind-tag hosted_application">Release verified</span></div>
+    {treeSeed && <a href={base + id('treeseed-release')} data-mockup-target={id('treeseed-release')}>Release notes</a>}
+    {provider && <a href={base + id('treedx-release')} data-mockup-target={id('treedx-release')}>Release notes</a>}
+  </aside>
+</div>
+
+<script is:inline define:vars={{values:Object.fromEntries(Object.entries(fields).filter(([key])=>key.startsWith(platform)).map(([key,item])=>[key.slice(platform.length),item.value]))}}>
+  for (const field of document.querySelectorAll('select[data-mockup-field]')) {
+    if (!field.value || !values[field.name]) continue;
+    const choice = [...field.options].find(option=>!option.disabled && option.value===values[field.name]);
+    if (choice) field.value=choice.value;
+  }
+</script>
+<style>
+  .deployment-layout { margin-block: 1rem; }
+  .deployment-main { display: grid; gap: 1rem; }
+  h2 { font-size: 1.15rem; margin-block: 0 .65rem; }
+  .workspace-form { max-inline-size: none; }
+  .workspace-form label { min-inline-size: 0; }
+  .workspace-form select { inline-size: 100%; }
+  .workspace-form > div > small { display: block; }
+  .workspace-form > div > p, .selected-platform p { margin: .25rem 0; }
+  .service-connection { display: grid; gap: .65rem; min-inline-size: 0; margin: 0; padding: .85rem; border: 1px solid var(--line); border-radius: var(--radius); }
+  .service-connection legend { padding-inline: .35rem; font-weight: 650; }
+  .service-connection p { margin: 0; color: var(--muted); font-size: .875rem; }
+  .selected-platform { display: flex; align-items: center; gap: .65rem; margin-block: .6rem; }
+  .selected-platform :global(.catalog-cover) { inline-size: 4.25rem; aspect-ratio: 1.25; flex: none; border-radius: var(--radius); }
+  .selected-release > a { display: inline-block; margin-top: .65rem; }
+</style>

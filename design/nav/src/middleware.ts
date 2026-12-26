@@ -1,0 +1,126 @@
+import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
+import { world } from '../../fixtures/entities/world.ts';
+import { productClient } from '../../fixtures/operations/product.ts';
+import { linkState } from '../../fixtures/operations/account.ts';
+import { historicalDestination } from './server/archive.ts';
+import { tick } from '../../fixtures/operations/lifecycle.ts';
+import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { templates, identityAsset, identityPage } from './server/identity.ts';
+import { defineMiddleware } from 'astro:middleware';
+import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
+import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
+import { catalog } from '../../viewer/catalog/index.ts';
+import { context, reset, session } from '../../fixtures/runtime/session.ts';
+import { controls } from './managed/controls.ts';
+import { route, edit } from '../../fixtures/managed/draft.ts';
+import { bridge } from './server/preview.ts';
+import { feedback } from './server/feedback.ts';
+
+export const onRequest = defineMiddleware(async (ctx,next) => {
+  const { pathname, search: query, origin } = ctx.url;
+  if (pathname.startsWith('/identity-assets/')) return identityAsset(pathname.slice(17));
+  if (pathname === '/viewer' || pathname.startsWith('/history/') || pathname === '/reference') return next();
+  const match = /^\/preview\/([0-9a-f-]{36})\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
+  if (!match) return ctx.redirect('/viewer');
+  const [, id, key, path = '/'] = match;
+  const screen = catalog.screens[key!];
+  if (!screen?.scenario || !screen.url) return new Response('Unknown fixture', {status:404});
+  const base = '/preview/' + id + '/' + key;
+  const run = session(id!,key!,screen.scenario,origin);
+  if (run.screen !== key) return new Response('Mismatched session',{status:409});
+  const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
+  if (path === '/reset' && ctx.request.method === 'POST') {
+    reset(id!);
+    return new Response(null, {status:204});
+  }
+  if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
+    http:w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+  if (path === '/mcp' && ctx.request.method==='POST') {
+    const request = await ctx.request.json().catch(()=>null);
+    if (typeof request?.name!=='string') return new Response('Expected a tool name',{status:400});
+    return invokeTool(w,request.name,request.arguments ?? {});
+  }
+  if (path === '/chat') return new Response('<h2>Chat</h2><p>Design example</p><label>Message <textarea></textarea></label>',
+    {headers:{'Content-Type':'text/html'}});
+  if (path === '/sign-out') return ctx.redirect('/viewer#public-home');
+  if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
+  if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
+  if (path.startsWith(route) && ctx.request.method==='POST') {
+    const target = edit(run.managed,await ctx.request.formData());
+    if (!target) return new Response('This draft action is unavailable. Go back to continue.',{status:422});
+    return ctx.redirect(base+route+target,303);
+  }
+  const url = new URL(origin);
+  url.pathname = path;
+  url.search = query;
+  if (path==='/feedback-connect' && w.scenario==='connect-feedback' && ctx.request.method==='GET') {
+    url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
+      nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
+  }
+  const authenticated = path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
+  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
+  ctx.locals.browserOrigin = origin;
+  ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
+  return context.run({...run,state:w}, async () => {
+    if (w.fleet.job && path==='/dashboard/operations/'+w.fleet.job.id) {
+      const job = await productClient().GET('/operations/{operationId}',{params:{path:{operationId:w.fleet.job.id}}});
+      if (job.data?.state==='succeeded') return ctx.redirect(base+new URL(job.data.link.href).pathname,303);
+    }
+    if (path === '/dashboard/search.json') return search({ ...ctx, url });
+    if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
+      return feedback(new Request(url,ctx.request),w);
+    }
+    if (path.startsWith('/dashboard/operations/') && ctx.request.method==='GET' && ctx.request.headers.get('accept')==='application/json') {
+      advanceCheckpoint(w,path.slice('/dashboard/operations/'.length));
+      tick(w.change,path.slice('/dashboard/operations/'.length));
+    }
+    const start = w.traces.length;
+    if (path==='/dashboard/setup' && w.owner) {
+      const {data} = await productClient().GET('/setup');
+      if (data) ctx.locals.privateSetup=data;
+    }
+    const linking = path==='/identity/link' && w.account.linkPending;
+    if (path==='/identity/link/complete' && ctx.request.method==='POST' && w.account.linkPending) {
+      const result = await productClient().POST('/account/hub-link/confirmation', {
+        body:{state:linkState,issuer:w.account.federation.issuer!,code:'example'},
+      });
+      return new Response(null,{status:result.response.status});
+    }
+    const identity = linking || Object.hasOwn(templates,path);
+    if (!identity && !path.startsWith(route) && ctx.request.method==='GET') {
+      const archived = historicalDestination(path);
+      if (archived) {
+        const target = encodeURIComponent(archived);
+        return new Response('<!doctype html><title>Historical reference</title><main data-archive="'+target+'">'+
+          '<p>This destination is available as a historical reference.</p><a href="/viewer#reviewed/'+target+'">Open in viewer</a></main>',
+          {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+      }
+    }
+    const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking) : await next(url);
+    const location = response.headers.get('location');
+    if (location) {
+      const target = new URL(location,url);
+      if (path.endsWith('/deploy') && target.origin===w.spokes[0]?.site && target.pathname==='/dashboard') {
+        run.destination ??= world('private-marketplace',origin);
+        return ctx.redirect(base+'/dashboard'+target.search,303);
+      }
+      return ctx.redirect(base + (target.origin === origin ? target.pathname + target.search : '/handoff'),303);
+    }
+    if (!response.headers.get('content-type')?.includes('text/html')) return response;
+    // Resolve embedded documents before their module scripts mount.
+    const html = (await response.text()).replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
+      const dest = new URL(src,origin);
+      if (dest.origin !== origin) throw new Error('Unexpected external dock source');
+      return start + origin + base + dest.pathname + dest.search + '"';
+    });
+    const issues = w.traces.slice(start).filter(t=>t.issue);
+    const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    headers.delete('set-cookie');
+    headers.set('cache-control','no-store');
+    headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
+    return new Response(html.replace('<head>', () => '<head>' + (path.startsWith(route) ? controls(base) : '') + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
+      {status:response.status,headers});
+  });
+});

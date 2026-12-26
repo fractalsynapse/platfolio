@@ -1,6 +1,6 @@
 ---
+import View from '@platfolio/ui/views/CreateTeam.astro';
 import { randomUUID } from 'node:crypto';
-import { TeamAddressFields } from '@platfolio/ui/components/TeamAddressFields.tsx';
 import Workspace from '../../layouts/Workspace.astro';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
@@ -29,19 +29,5 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Workspace title="Create team">
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Create team</span></nav>
-  <header class="workspace-heading">
-    <h1 class="workspace-title">Create team</h1>
-    <p>{description}</p>
-  </header>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <form class="workspace-form" method="post">
-    <input type="hidden" name="idempotency" value={key} />
-    <TeamAddressFields client:load initialName={displayName} initialAddress={slug} />
-    <p>You’ll be the team owner. You can invite people after the team is created.</p>
-    <div class="workspace-actions">
-      <button type="submit" class="button primary">Create team</button>
-      <a href="/dashboard">Cancel</a>
-    </div>
-  </form>
+  <View {description} {displayName} {slug} {key} {error} />
 </Workspace>

@@ -7,7 +7,7 @@ import {
   fetchNativeRunnerAsset, nativePublisherForAsset, runnerNativeTrust, runnerPublicKey, verifyRunnerInstallProfile,
 } from '../src/fleet/server-runner-wire.ts';
 import { renderConfiguredRunnerInstaller, renderDiscoveryRunnerInstaller } from '../src/runner/installer.ts';
-import runnerContract from '../../../docs/openapi.yaml?raw';
+import runnerContract from '../../../design/openapi.yaml?raw';
 import { productApiOrigin, productClient } from '../../../apps/web/src/server/product.ts';
 import { openProviderFlow } from '../../../apps/web/src/server/provider-flow.ts';
 import { redirect, returnToRunner, safeDestination, type RequestIdentity } from '../../../apps/web/src/server/session.ts';

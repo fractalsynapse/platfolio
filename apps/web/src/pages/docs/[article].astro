@@ -1,4 +1,5 @@
 ---
+import Guide from '@platfolio/ui/views/Guide.astro';
 import Public from '../../layouts/Public.astro';
 import { articles, helpGroups } from '@platfolio/catalog/help';
 
@@ -20,8 +21,7 @@ if (!article) return Astro.rewrite('/404');
     <article class="help-article">
       <nav aria-label="Breadcrumb"><a href="/docs">Docs</a> <span aria-hidden="true">/</span> {article.title}</nav>
       <h1 class="section-title">{article.title}</h1>
-      <p class="article-summary">{article.summary}</p>
-      {article.sections.map(({ title, body }) => <section><h2>{title}</h2><p>{body}</p></section>)}
+      <Guide {article} />
     </article>
   </div>
 </Public>
@@ -31,8 +31,5 @@ if (!article) return Astro.rewrite('/404');
   .help-sidebar h2 { font-size: 1rem; margin-block: .9rem .4rem; }
   .help-article { max-width: 70ch; }
   .help-article nav { color: var(--muted); margin-bottom: 1.1rem; }
-  .help-article h2 { font-size: 1.4rem; margin-block: 1.6rem .55rem; }
-  .help-article p { color: var(--muted); }
-  .article-summary { font-size: 1.12rem; margin-top: .75rem; }
   @container (width < 47rem) { .help-layout { grid-template-columns: 1fr; } }
 </style>

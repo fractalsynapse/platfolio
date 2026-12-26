@@ -1,0 +1,37 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+interface Props { projectId:string; data:components['schemas']['ContributorPage']|undefined }
+const { projectId, data } = Astro.props;
+const tiers = [1, 2, 3, 4].map(tier => ({ tier, items: data?.items.filter(row => row.tier === tier) ?? [] }))
+  .filter(group => group.items.length);
+const pageLink = (key: string) => '/contributors?' + new URLSearchParams({ projectId, cursor: key });
+---
+  <div class="wrap section-band">
+    <h1 class="public-title">Contributors</h1>
+    <p>Teams that publicly support development through paid priority credits.</p>
+    {tiers.map(({ tier, items }) => <section class="supporter-tier" aria-labelledby={'tier-' + tier} data-tier={tier}>
+      <h2 id={'tier-' + tier}>Tier {tier}</h2>
+      <ul>{items.map(({ profile }) => <li class="panel">
+        {profile.avatarUrl && <img src={profile.avatarUrl} alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" />}
+        <div>
+          <h3>{profile.website ? <a href={profile.website} rel="noreferrer">{profile.displayName}</a> : profile.displayName}</h3>
+          {profile.bio && <p>{profile.bio}</p>}
+        </div>
+      </li>)}</ul>
+    </section>)}
+    {data ? <>
+      {tiers.length === 0 && <p>No teams are publicly listed yet.</p>}
+      {data.nextCursor && <a class="button secondary" href={pageLink(data.nextCursor)}>More contributors</a>}
+    </> : <p role="status">Contributors could not load. <a href={'/contributors?projectId=' + encodeURIComponent(projectId)}>Refresh the list</a></p>}
+  </div>
+
+<style>
+  .supporter-tier { margin-block: 2.5rem; text-align: center; }
+  .supporter-tier ul { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; padding: 0; }
+  .supporter-tier li { display: flex; align-items: start; gap: .75rem; padding: 1rem; width: min(var(--supporter-card, 16rem), 100%); text-align: start; overflow-wrap: anywhere; }
+  [data-tier="1"] { --supporter-card: 26rem; }
+  [data-tier="2"] { --supporter-card: 22rem; }
+  [data-tier="3"] { --supporter-card: 19rem; }
+  .supporter-tier h3 { margin: 0; }
+  .supporter-tier img { object-fit: contain; border-radius: .5rem; }
+</style>

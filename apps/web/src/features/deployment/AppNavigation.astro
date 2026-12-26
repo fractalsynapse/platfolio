@@ -1,6 +1,0 @@
----
-import ScopeTabs from '../account/ScopeTabs.astro';
-interface Props { app: string }
-const { app } = Astro.props;
----
-<ScopeTabs label="App navigation" sections={[{ name: 'Overview', href: app }, { name: 'Dependencies', href: app + '/dependencies' }]} />

@@ -25,6 +25,8 @@ runs:
       shell: bash
       run: |
         pnpm run mockups:verify
+        pnpm run design:check
+        pnpm run design:test
         pnpm run check
         pnpm run product:check
         pnpm run contracts:check

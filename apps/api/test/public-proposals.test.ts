@@ -6,7 +6,7 @@ import type { RankedProposal } from '@platfolio/contracts';
 import { bindPublicReader, toolArguments } from '../src/public-operations.ts';
 import { publicProposalReaders } from '../src/public-proposals.ts';
 
-const read = (name: string) => readFileSync(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8');
+const read = (name: string) => readFileSync(new URL('../../../design/' + name + '.yaml', import.meta.url), 'utf8');
 const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
 
 test('proposal lists apply delivery and voting filters before paging and exclude rehearsal release details', async () => {

@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import DomainChecks from './DomainChecks.astro';
-import ObservationTime from './ObservationTime.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import { recordPurpose } from './domain-records.ts';
 
 interface Props { domain: components['schemas']['Domain']; owner: boolean }

@@ -85,7 +85,7 @@ COPY packages/manifest ./packages/manifest
 COPY apps/control-plane ./apps/control-plane
 COPY apps/api ./apps/api
 COPY apps/mcp ./apps/mcp
-COPY docs/openapi.yaml docs/mcp.yaml docs/sitemap.yaml ./docs/
+COPY design/openapi.yaml design/mcp.yaml design/sitemap.yaml ./design/
 COPY apps/identity/src/operator-profile.ts apps/identity/src/installation-owner-policy.ts apps/identity/src/browser-identity.ts \
   apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
 # CI records the commit and build time; a verified release tag is supplied at deployment.

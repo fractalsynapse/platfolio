@@ -1,12 +1,12 @@
 package: "@platfolio/workspaces"
 version: 0.1.0
 interfaces:
-  readiness: ../../../docs/openapi.yaml#/components/schemas/Setup
-  relay: ../../../docs/openapi.yaml#/components/schemas/MailStatus
-  relayInput: ../../../docs/openapi.yaml#/components/schemas/MailWrite
-  vault: ../../../docs/openapi.yaml#/components/schemas/VaultStatus
-  recoveryFile: ../../../docs/openapi.yaml#/components/schemas/VaultRecoveryFile
-  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
+  readiness: ../../../design/openapi.yaml#/components/schemas/Setup
+  relay: ../../../design/openapi.yaml#/components/schemas/MailStatus
+  relayInput: ../../../design/openapi.yaml#/components/schemas/MailWrite
+  vault: ../../../design/openapi.yaml#/components/schemas/VaultStatus
+  recoveryFile: ../../../design/openapi.yaml#/components/schemas/VaultRecoveryFile
+  operation: ../../../design/openapi.yaml#/components/schemas/Operation
 operations:
   - getSetup
   - getMail

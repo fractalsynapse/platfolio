@@ -1,0 +1,74 @@
+---
+import { catalog, order, contract } from '../../../viewer/catalog/index.ts';
+const { screens, workflows, pages } = catalog;
+const ids = Object.keys(screens);
+const query = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
+const matches = (text:string) => text.toLowerCase().includes(query);
+const visible = order.filter(k => matches([k,workflows[k]!.title,...workflows[k]!.pages,...workflows[k]!.operations,
+  ...workflows[k]!.tools,...workflows[k]!.screens,workflows[k]!.acceptance].join(' ')));
+const included = new Set(visible.flatMap(k=>workflows[k]!.screens));
+const mode = Astro.url.searchParams.get('mode') ?? '';
+const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
+  && (included.has(id) || matches([id,screens[id]!.title,screens[id]!.page,screens[id]!.scenario].join(' '))));
+---
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>Design index · Platfolio</title>
+  <style>
+    :root {color-scheme:light dark; font:1rem/1.55 system-ui;}
+    body {max-width:68rem; margin:2rem auto; padding:0 1rem; overflow-wrap:anywhere;}
+    a {color:light-dark(#155399,#85bbff);}
+    summary {cursor:pointer; padding-block:.6rem;}
+    details,li {border-block-start:1px solid #8885;}
+    ol {padding-left:1.5rem;}
+    li {padding-block:.5rem;}
+    input,button,select {font:inherit; max-width:100%; padding:.4rem;}
+    small {display:block;}
+    code {margin-right:1rem;}
+  </style>
+</head>
+<body>
+  <a href="/viewer">← Mockup viewer</a>
+  <h1>Platfolio design index</h1>
+  <p>{order.length} workflows · {ids.length} screens · {ids.filter(id=>screens[id]!.scenario).length} interactive previews</p>
+  <form><label>Find a workflow, route, operation, tool or screen<br/><input type="search" name="q" value={query}/></label> <select aria-label="Screen implementation" name="mode">
+    <option value="">All screens</option><option value="interactive" selected={mode==='interactive'}>Interactive</option>
+    <option value="reference" selected={mode==='reference'}>Historical only</option>
+  </select> <button>Search</button></form>
+  <h2>Workflows ({visible.length})</h2>
+  {visible.map(k=>{
+    const w=workflows[k]!;
+    const steps=w.screens.filter(id=>!mode || screens[id]!.implementation===mode);
+    const count=w.screens.filter(id=>screens[id]!.scenario).length;
+    return <details id={w.anchor} open={Boolean(query)}>
+      <summary>{k} {w.title} · {count}/{w.screens.length} interactive</summary>
+      {w.objective && <p>{w.objective}</p>}
+      {w.start && <p>{w.start}</p>}
+      {w.recovery?.map(line=><p>{line}</p>)}
+      <p>{w.acceptance}</p>
+      <p>{w.actors.join(' · ')}</p>
+      <p>{w.pages.map(p=><code>{contract.routes[p]?.path ?? p}</code>)}</p>
+      <p>{w.operations.map(op=><code>{op}</code>)}</p>
+      <p>{w.tools.map(tool=><code>{tool}</code>)}</p>
+      <ol>{steps.map(id=><li><a href={'/viewer#reviewed-workflow/'+w.anchor+'/'+id}>{screens[id]!.title}</a> · {screens[id]!.implementation}</li>)}</ol>
+    </details>;
+  })}
+  <h2>Independent previews</h2>
+  <ul>{catalog.previews.map(file=><li><a href={'/history/'+file}>{file}</a></li>)}</ul>
+  <h2>Screens ({results.length})</h2>
+  <ol>{results.map(id=>{
+    const s=screens[id]!;
+    const page=pages[s.page]!;
+    return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.implementation === 'interactive' ? 'Interactive' : 'Historical reference'} · {s.review}
+      <small>{page.route ?? page.surface ?? page.identity} · {id}</small>
+      {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
+      {Object.keys(s.references).length > 0 && <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>}
+      {s.actions?.map(action=><small><a href={'/viewer#reviewed/'+action.destination}>{action.label} → {screens[action.destination]!.title}</a></small>)}
+      {s.evidence?.map(line=><small>{line}</small>)}
+    </li>;
+  })}</ol>
+</body>
+</html>

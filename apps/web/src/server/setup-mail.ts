@@ -1,6 +1,6 @@
 import { redirect } from './session.ts';
 import type { productClient } from './product.ts';
-import { standardSmtpTransport } from '../features/setup/smtp-transport.ts';
+import { standardSmtpTransport } from '@platfolio/ui/regions/smtp-transport.ts';
 
 export async function submitRelay(request: Request, client: ReturnType<typeof productClient>, returnTo: 'setup' | 'administration') {
   const form = await request.formData().catch(() => null);

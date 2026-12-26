@@ -1,0 +1,95 @@
+---
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
+import type { components } from '@platfolio/api-contract/product-types';
+import type { SpokeTeamOverview } from '@platfolio/ui/content/team.ts';
+import { appKinds, appRoutes, deploymentPin, deploymentReceipt, environmentName, environmentStatus } from '@platfolio/ui/regions/app-overview.ts';
+import { describeHistoryRow } from '@platfolio/ui/regions/deployment-history.ts';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import NotificationRows from '@platfolio/ui/regions/NotificationRows.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+
+interface Props {
+  team: components['schemas']['Team'];
+  overview: SpokeTeamOverview;
+}
+const { team, overview: { apps, alerts, latest, historyAvailable } } = Astro.props;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const deployment = latest?.deployment;
+const lastChange = deployment && describeHistoryRow(deployment);
+const latestEnvironment = deployment?.scope.environment;
+const releaseVersion = deployment?.applied?.kind === 'release' ? deploymentReceipt(deployment.evidence, team.slug)?.version : undefined;
+const latestPin = releaseVersion ? 'Release ' + releaseVersion : deployment?.applied && deploymentPin(deployment.applied);
+---
+{alerts?.length ? <section class="overview-section" aria-labelledby="overview-alerts">
+  <h2 id="overview-alerts">Needs attention</h2>
+  <NotificationRows items={alerts} teams={[team]} critical dashboard showAlertState />
+</section> : !alerts && <p class="muted" role="status">Platfolio couldn’t check this team’s critical notifications.</p>}
+<section class="overview-section" aria-labelledby="overview-apps">
+  <header class="workspace-heading-actions">
+    <h2 id="overview-apps">Apps in this team</h2>
+    {Boolean(apps?.length) && <a href={base + '/apps'}>View all apps</a>}
+  </header>
+  {!apps ? <p class="workspace-error" role="status">Platfolio couldn’t load this team’s apps.</p>
+    : !apps.length ? <div class="panel overview-empty">
+      <strong>No apps yet</strong>
+      <p>{team.role === 'owner' ? 'Add a marketplace release or import a Docker Compose project.' : 'Apps will appear here when a team owner adds one.'}</p>
+    </div> : <ul class="panel workspace-list overview-list">
+      {apps.map(({ app, environment }) => {
+        const routes = appRoutes(team.slug, app.slug);
+        const status = environment && environmentStatus(environment);
+        const observed = environment?.evidence.find(({ observedAt, source }) => observedAt && (source === 'provider' || source === 'application'));
+        const environments = app.environments.map(environmentName);
+        return <li>
+          <span class="overview-icon"><LineIcon name={app.kind === 'shared_service' ? 'marketplace' : 'apps'} size={17} /></span>
+          <div class="overview-identity"><a href={routes.app}>{app.displayName}</a>
+            <small>{[appKinds[app.kind], ...environments].join(' · ')}</small></div>
+          <div class="overview-status">
+            {status ? <StatusChip tone={status.tone}>{environmentName(environment.name)} · {status.label}</StatusChip>
+              : <StatusChip>{app.state === 'archived' ? 'Archived' : environments.length ? 'Health unconfirmed' : 'No environments yet'}</StatusChip>}
+            {observed?.observedAt && <small class="checked-time"><span>{observed.freshness === 'current' ? 'Checked' : 'Last checked'}</span><ObservationTime value={observed.observedAt} compact /></small>}
+          </div>
+          <a class="button secondary overview-action" href={environment ? routes.environment(environment.name) : routes.app}>
+            {environment ? 'Open ' + environmentName(environment.name) : 'Open app'}
+          </a>
+        </li>;
+      })}
+    </ul>}
+</section>
+<section class="overview-section" aria-labelledby="overview-deployment">
+  <h2 id="overview-deployment">Latest deployment</h2>
+  {latest && lastChange && latestEnvironment ? <ul class="panel workspace-list overview-list"><li>
+    <span class="overview-icon"><LineIcon name="activity" size={17} /></span>
+    <div class="overview-identity">
+      <a href={appRoutes(team.slug, latest.app.slug).environment(latestEnvironment)}>{latest.app.displayName} · {environmentName(latestEnvironment)}</a>
+      <small>{[latestPin, lastChange.change].filter(Boolean).join(' · ')}</small>
+    </div>
+    <div class="overview-status"><StatusChip tone={lastChange.status.tone}>{lastChange.status.label}</StatusChip>
+      {lastChange.at && <small><ObservationTime value={lastChange.at} compact /></small>}</div>
+    <a class="button secondary overview-action" href={base + '/deployments?' + new URLSearchParams({ appId: latest.app.id, environment: latestEnvironment })}>View deployments</a>
+  </li></ul> : <div class="panel overview-empty workspace-heading-actions">
+    <p>{historyAvailable ? 'No verified deployment to show.' : 'Platfolio couldn’t load deployment history.'}</p>
+    {Boolean(apps?.length) && <a href={base + '/deployments'}>View deployments</a>}
+  </div>}
+</section>
+
+<style>
+  .overview-section { margin-block-end: 1.1rem; }
+  .overview-section h2 { margin: 0 0 .55rem; font-size: 1.125rem; line-height: 1.3; }
+  .overview-section header { align-items: baseline; }
+  .overview-section header a { font-size: .875rem; }
+  .overview-empty { padding: .85rem; }
+  .overview-empty p { margin: 0; color: var(--muted); font-size: .875rem; }
+  .overview-empty strong + p { margin-block-start: .25rem; }
+  .overview-list li { display: grid; grid-template-columns: auto minmax(0, 2fr) minmax(8rem, 1fr) auto; }
+  .overview-list li > div { min-inline-size: 0; overflow-wrap: anywhere; }
+  .overview-list small { color: var(--muted); }
+  .checked-time { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: .2rem; }
+  .overview-identity a { color: var(--ink); font-weight: 700; text-decoration: none; }
+  .overview-identity a:hover { text-decoration: underline; }
+  .overview-icon { display: grid; place-items: center; inline-size: 2rem; block-size: 2rem; border-radius: var(--radius); background: var(--selected); color: var(--link); }
+  .overview-action { font-size: .875rem; min-block-size: 2.25rem; justify-self: start; }
+  @container (width < 37rem) {
+    .overview-list li { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: .4rem .65rem; }
+    .overview-status, .overview-action { grid-column: 2; }
+  }
+</style>

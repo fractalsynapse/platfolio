@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { reset, session } from '../../fixtures/runtime/session.ts';
+import { world } from '../../fixtures/entities/world.ts';
+
+test('a home session survives fixture additions when opening sign-in after a development reload', async t => {
+  const id = crypto.randomUUID();
+  const origin = 'http://127.0.0.1:4328';
+  const screen = 'home-c14cecec';
+  const run = session(id, screen, 'public', origin);
+  t.after(() => reset(id));
+  run.destination = world('private-marketplace', origin);
+  const teams = run.state.teams;
+  teams[0]!.displayName = 'Edited before reload';
+  run.state.account.email = false;
+  for (const state of [run.state, run.destination]) {
+    for (const key of ['fleet', 'backups', 'support']) Reflect.deleteProperty(state, key);
+  }
+  // Re-evaluate the session module like Vite, retaining the process-wide runs.
+  const modulePath = '../../fixtures/runtime/session.ts?reload';
+  const reloaded: typeof import('../../fixtures/runtime/session.ts') = await import(modulePath);
+  assert.notEqual(reloaded.session, session);
+  const resumed = reloaded.session(id, screen, 'public', origin);
+  assert.equal(resumed.state.fleet.job, undefined);
+  assert.ok(resumed.state.backups && resumed.state.support);
+  assert.ok(resumed.destination?.fleet && resumed.destination.backups && resumed.destination.support);
+  assert.equal(resumed.destination.scenario, 'private-marketplace');
+  assert.equal(resumed.state.teams, teams);
+  assert.equal(resumed.state.teams[0]!.displayName, 'Edited before reload');
+  assert.equal(resumed.state.account.email, false);
+});

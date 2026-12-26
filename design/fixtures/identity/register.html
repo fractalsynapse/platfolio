@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html class="" lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+            <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <title>Platfolio · Offline identity preview</title>
+        <link rel="icon" href="/identity-assets/img/favicon.ico" />
+            <link href="/identity-assets/css/palette.css" rel="stylesheet" />
+            <link href="/identity-assets/css/tokens.css" rel="stylesheet" />
+            <link href="/identity-assets/css/components.css" rel="stylesheet" />
+            <link href="/identity-assets/css/brand.css" rel="stylesheet" />
+            <link href="/identity-assets/css/auth.css" rel="stylesheet" />
+</head>
+<body class="platfolio-auth" data-page-id="login-register">
+<div class="">
+    <div id="kc-header" class="ui-workspace-header">
+        <div id="kc-header-wrapper"
+             class="ui-workspace-header-inner ui-workspace-wordmark ui-auth-wordmark">Platfolio</div>
+    </div>
+    <div class="ui-workspace-panel ui-auth-card">
+        <header class="">
+                <h1 id="kc-page-title">        Create an account
+</h1>
+      </header>
+      <div id="kc-content">
+        <div id="kc-content-wrapper">
+        <p class="ui-workspace-meta">We’ll email you a link to verify your address. You’ll then choose a password.</p>
+        <form id="kc-register-form" class="platfolio-auth-form" action="/identity/verify-email" method="post">
+			<div class="platfolio-auth-field">
+				<div class="">
+					<label for="email" class="ui-workspace-label">Email</label>
+					<span class="required">*</span>
+				</div>
+				<div class="">
+	<input type="text" id="email" name="email" value="" class="ui-workspace-input"
+		aria-invalid=""
+		autocomplete="email"
+	/>
+				</div>
+			</div>
+			<div class="platfolio-auth-field">
+				<div class="">
+					<label for="firstName" class="ui-workspace-label">First name</label>
+					<span class="required">*</span>
+				</div>
+				<div class="">
+	<input type="text" id="firstName" name="firstName" value="" class="ui-workspace-input"
+		aria-invalid=""
+		autocomplete="off"
+	/>
+				</div>
+			</div>
+			<div class="platfolio-auth-field">
+				<div class="">
+					<label for="lastName" class="ui-workspace-label">Last name</label>
+					<span class="required">*</span>
+				</div>
+				<div class="">
+	<input type="text" id="lastName" name="lastName" value="" class="ui-workspace-input"
+		aria-invalid=""
+		autocomplete="off"
+	/>
+				</div>
+			</div>
+    <div class="platfolio-auth-field">
+        <label for="password" class="ui-workspace-label">Password</label>
+        <div class="platfolio-auth-password" dir="ltr">
+            <input type="password" id="password" name="password" autocomplete="new-password" required
+                   class="ui-workspace-input"
+                   >
+            <button class="ui-workspace-trigger ui-hit-primary" type="button" aria-label="Show password"
+                    aria-controls="password" data-password-toggle
+                    data-icon-show="platfolio-auth-eye"
+                    data-icon-hide="platfolio-auth-eye-off"
+                    data-label-show="Show password" data-label-hide="Hide password">
+                <i class="platfolio-auth-eye" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+    <div class="platfolio-auth-field">
+        <label for="password-confirm" class="ui-workspace-label">Confirm new password</label>
+        <div class="platfolio-auth-password" dir="ltr">
+            <input type="password" id="password-confirm" name="password-confirm" autocomplete="new-password" required
+                   class="ui-workspace-input"
+                   >
+            <button class="ui-workspace-trigger ui-hit-primary" type="button" aria-label="Show password"
+                    aria-controls="password-confirm" data-password-toggle
+                    data-icon-show="platfolio-auth-eye"
+                    data-icon-hide="platfolio-auth-eye-off"
+                    data-label-show="Show password" data-label-hide="Hide password">
+                <i class="platfolio-auth-eye" aria-hidden="true"></i>
+            </button>
+        </div>
+    </div>
+            <div class="platfolio-auth-actions">
+                    <button class="ui-workspace-primary ui-hit-primary" type="submit">Create an account</button>
+                <a href="/sign-in">Back to sign in</a>
+            </div>
+        </form>
+        </div>
+      </div>
+        <nav class="platfolio-auth-footer" aria-label="Platfolio">
+            <a href="/">Back to Platfolio</a>
+            <a href="/docs">Help and documentation</a>
+        </nav>
+    </div>
+  </div>
+</body>
+</html>

@@ -80,7 +80,7 @@ try {
     }
   }
   const ca = publicCertificate.toString();
-  const spec = loadSpec(await readFile(new URL('../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../design/openapi.yaml', import.meta.url), 'utf8'));
   const project = rehearsalFleet(spec, runners, networkAddress(subnet, 40), Number(subnet.split('/')[1]), serverProxyImage.split('@')[1]!);
   const clients = runners.map(runner => runner.certificate.raw.toString('base64'));
   const hosts = Object.values(origins).map(origin => new URL(origin).hostname);

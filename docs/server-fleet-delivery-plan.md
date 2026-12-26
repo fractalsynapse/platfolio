@@ -47,7 +47,7 @@ The other four integration directories have no net tracked changes against their
 
 ## 2. Prepare the matched public contract
 
-Prepare a matched revision of [Sitemap](sitemap.yaml), [OpenAPI](openapi.yaml), and [MCP](mcp.yaml) with the implementation. Include light, dark, desktop and 360 px mockups for the ordinary flow, first blocker and verified result. Update the [design index](design-index.md), [mockup inventory](design/mockups/README.md) and [workflow guide](workflows.md). Carry the approved publisher, reviewer and provider consent journeys forward. Follow the [staging review policy](sitemap.yaml#L4).
+Prepare a matched revision of [Sitemap](../design/sitemap.yaml), [OpenAPI](../design/openapi.yaml), and [MCP](../design/mcp.yaml) with the implementation. Include light, dark, desktop and 360 px mockups for the ordinary flow, first blocker and verified result. Update the [design index](../design/history.md), [mockup inventory](../design/mockups/README.md) and [workflow guide](../design/workflows.md). Carry the approved publisher, reviewer and provider consent journeys forward. Follow the [staging review policy](../design/sitemap.yaml#L4).
 
 | Surface | What the revision covers |
 | --- | --- |

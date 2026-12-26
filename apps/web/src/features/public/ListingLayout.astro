@@ -1,63 +1,10 @@
 ---
 import Public from '../../layouts/Public.astro';
-import CatalogCover from './CatalogCover.astro';
-import ListingRetiredNotice from './ListingRetiredNotice.astro';
-import { kindLabel, listingHref, releaseHref, type Listing, type Release } from './catalog.ts';
-import './catalog.css';
-
-interface Props {
-  listing: Listing;
-  tab: 'overview' | 'releases';
-  title?: string;
-  selectedReleaseId?: string;
-  selectedRelease?: Release;
-}
-const { listing, tab, title, selectedReleaseId, selectedRelease } = Astro.props;
-const overview = listingHref(listing.id);
-const releases = overview + '/releases';
-const latest = listing.latestReleaseId && releaseHref(listing.id, listing.latestReleaseId);
-const deployRelease = selectedRelease ? selectedRelease.status === 'published' && releaseHref(listing.id, selectedRelease.id)
-  : selectedReleaseId ? releaseHref(listing.id, selectedReleaseId) : latest;
+import Listing from '@platfolio/ui/layouts/Listing.astro';
+import type { ComponentProps } from 'astro/types';
+type Props = ComponentProps<typeof Listing>;
+const { title, listing } = Astro.props;
 ---
 <Public title={title ?? listing.title} description={listing.summary}>
-  <div class="listing-head">
-    <div class="wrap">
-      <nav aria-label="Breadcrumb" class="breadcrumbs">
-        <a href="/marketplace">Marketplace</a> <span aria-hidden="true">›</span> <a href={overview}>{listing.title}</a>
-        {tab === 'releases' && <> <span aria-hidden="true">›</span> {selectedRelease ?
-          <><a href={releases}>Releases</a> <span aria-hidden="true">›</span> <span aria-current="page">{selectedRelease.version}</span></>
-          : <span aria-current="page">Releases</span>}</>}
-      </nav>
-      {tab === 'releases' ? <div class="release-title">
-        <div>
-          <h1 class="public-title">{selectedRelease?.version ?? 'Releases'}</h1>
-          <p class="listing-summary"><a href={overview}>{listing.title}</a> · {selectedRelease ? 'Release notes' : 'Changelog'}</p>
-        </div>
-        {selectedRelease && deployRelease && listing.status !== 'retired' &&
-          <a class="button primary large" href={deployRelease + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>}
-      </div> : <div class="listing-intro">
-        <CatalogCover kind={listing.kind} banner={listing.presentation?.bannerUrl} />
-        <div>
-          <p class="listing-tags"><span class:list={['kind-tag', listing.kind]}>{kindLabel[listing.kind]}</span>
-            <a href={'/teams/' + encodeURIComponent(listing.publisher.handle)}>{listing.publisher.displayName}</a>
-          </p>
-          <h1 class="public-title">{listing.title}</h1>
-          {listing.summary && <p class="listing-summary">{listing.summary}</p>}
-        </div>
-        {deployRelease && listing.status !== 'retired' && <div class="listing-action">
-          <a class="button primary large" href={deployRelease + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>
-          {!selectedReleaseId && latest && <a href={latest}>Latest release</a>}
-        </div>}
-      </div>}
-      <nav aria-label="Platform sections" class="section-tabs">
-        <a href={overview} aria-current={tab === 'overview' ? 'page' : undefined}>Overview</a>
-        <a href={releases} aria-current={tab === 'releases' ? 'page' : undefined}>Releases</a>
-      </nav>
-    </div>
-  </div>
-  <div class="wrap listing-content">
-    {listing.status === 'retired' && <ListingRetiredNotice />}
-    {listing.status === 'unlisted' && <div class="panel panel-body listing-notice"><strong>Unlisted platform</strong><p>This listing is available by direct link.</p></div>}
-    <slot />
-  </div>
+  <Listing {...Astro.props}><slot /></Listing>
 </Public>

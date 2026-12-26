@@ -47,7 +47,7 @@ export async function packIntegration(integration: OfficialIntegration, version:
       if (stableIntegrationVersion.safeParse(version).success && !distribution.success) throw distribution.error;
       if (distribution.data?.proxyImage) {
         const [openapi, sitemap, mcp] = await Promise.all(
-          ['openapi', 'sitemap', 'mcp'].map(file => readFile(resolve('docs', file + '.yaml'), 'utf8')));
+          ['openapi', 'sitemap', 'mcp'].map(file => readFile(resolve('design', file + '.yaml'), 'utf8')));
         const contribution = approvedProductContribution(readProductContract({ openapi: openapi!, sitemap: sitemap!, mcp: mcp! }), name);
         if (!contribution) throw new Error('The Server package has no approved product contribution');
         manifest.platfolioIntegration.productContribution = contribution;

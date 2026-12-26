@@ -1,13 +1,13 @@
 ---
 import { randomUUID } from 'node:crypto';
 import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
-import WorkspaceHeading from '../../../features/account/WorkspaceHeading.astro';
-import WorkspaceFacts from '../../../features/account/WorkspaceFacts.astro';
-import StatusChip from '../../../features/account/StatusChip.astro';
-import ObservationTime from '../../../features/deployment/ObservationTime.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 import RecoveryPolicy from '../../../features/setup/RecoveryPolicy.astro';
-import BackupAttention from '../../../features/setup/BackupAttention.astro';
-import { backupAttention, recoveryHref as href } from '../../../features/setup/backup-attention.ts';
+import BackupAttention from '@platfolio/ui/regions/BackupAttention.astro';
+import { backupAttention, recoveryHref as href } from '@platfolio/ui/regions/backup-attention.ts';
 import SpokeRecoveryHandoff from '../../../features/setup/SpokeRecoveryHandoff.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';

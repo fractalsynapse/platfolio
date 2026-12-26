@@ -1,8 +1,8 @@
 contract: platfolio.service-drafts
 scope: [ installation, team, app, environment ]
 draft:
-  input: ../../../docs/openapi.yaml#/components/schemas/ServiceWrite
-  projection: ../../../docs/openapi.yaml#/components/schemas/ServiceContract
+  input: ../../../design/openapi.yaml#/components/schemas/ServiceWrite
+  projection: ../../../design/openapi.yaml#/components/schemas/ServiceContract
   storage: provider_spoke
   audience: proposed
   exposure: provider_team_only
@@ -14,9 +14,9 @@ idempotency:
   sameIntent: original_draft
   changedIntent: conflict
 publication:
-  input: ../../../docs/openapi.yaml#/components/schemas/ServicePublish
-  plan: ../../../docs/openapi.yaml#/components/schemas/Plan
-  operation: ../../../docs/openapi.yaml#/components/schemas/Operation
+  input: ../../../design/openapi.yaml#/components/schemas/ServicePublish
+  plan: ../../../design/openapi.yaml#/components/schemas/Plan
+  operation: ../../../design/openapi.yaml#/components/schemas/Operation
   approval: existing_owner_review
   binds: [ service_id, contract_version, reviewed_draft, deployment_id, deployment_revision ]
   readBack: [ durable_service_record, exact_hub_directory_entry_for_external_audiences ]
@@ -26,7 +26,7 @@ publication:
     dispatch: only_after_durable_approval_attempt
     privateRuntimeData: provider_spoke_only
 retirement:
-  input: ../../../docs/openapi.yaml#/components/schemas/BindingPlan
+  input: ../../../design/openapi.yaml#/components/schemas/BindingPlan
   action: retire_service
   authority: interactive_provider_team_owner
   binds: [ service_id, publication_plan, provider_environment ]
@@ -40,7 +40,7 @@ discovery:
   workspaceAudience: current_workspace_member
   runningService: confirmed_applied_deployment
   hubDirectory:
-    result: ../../../docs/openapi.yaml#/components/schemas/ServiceContractPage
+    result: ../../../design/openapi.yaml#/components/schemas/ServiceContractPage
     workerAuthority: active_marketplace_enrollment
     operatorAuthority: current_connected_workspace_team_member
     visibleAudiences: [ public, eligible_hub_team ]

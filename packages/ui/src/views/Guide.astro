@@ -1,0 +1,13 @@
+---
+interface Props {
+  article: {summary: string; sections: {title: string; body: string}[]};
+}
+const { article } = Astro.props;
+---
+<p class="article-summary">{article.summary}</p>
+{article.sections.map(({title,body},i)=><section><h2 id={'section-'+i}>{title}</h2><p>{body}</p></section>)}
+<style>
+  :global(.help-article) h2 { font-size: 1.4rem; margin-block: 1.6rem .55rem; }
+  :global(.help-article) p { color: var(--muted); }
+  :global(.help-article) .article-summary { font-size: 1.12rem; margin-top: .75rem; }
+</style>

@@ -14,7 +14,7 @@ import { runnerDigest, runnerRawKey, serverOwnerFingerprint, signServerOwnerSetu
 import { bindLocalServerOwnerSetup } from '../src/server-owner-setup.ts';
 import { productContributionPolicy } from '../src/product-contribution.ts';
 
-const read = (file: string) => readFileSync(new URL('../../../docs/' + file, import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL('../../../design/' + file, import.meta.url), 'utf8');
 
 test('the pinned staging Server predecessor retains its reviewed fleet contribution during an app update', () => {
   const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });

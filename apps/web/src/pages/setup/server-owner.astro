@@ -1,4 +1,5 @@
 ---
+import WorkspacePassword from '@platfolio/ui/views/WorkspacePassword.astro';
 import Public from '../../layouts/Public.astro';
 import WorkspaceCredential from '../../features/setup/WorkspaceCredential.astro';
 import type { components } from '@platfolio/api-contract/product-types';
@@ -92,13 +93,5 @@ const consoleUrl = trust && trust.identity ? new URL('/admin/master/console/', t
 ---
 <Public title="Private workspace access" workspace setup>
   {!showPassword ? <WorkspaceCredential site={origin} admin={purpose === 'identity_admin'} {credential} error={error ?? (!disclose ? 'Open a fresh setup handoff from the hub.' : undefined)}
-    {back} {consoleUrl} /> : <div class="wrap workspace-block">
-    <h1>Set your workspace password</h1>
-    {error && <p class="workspace-error" role="alert">{error}</p>}
-    <form method="post" class="workspace-form">
-      <label>New password <input type="password" name="password" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
-      <label>Confirm password <input type="password" name="confirm" autocomplete="new-password" required minlength="12" maxlength="256" /></label>
-      <button class="button primary" type="submit">Set password</button>
-    </form>
-  </div>}
+    {back} {consoleUrl} /> : <WorkspacePassword {error} />}
 </Public>

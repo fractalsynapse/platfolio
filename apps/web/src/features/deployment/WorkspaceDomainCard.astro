@@ -1,10 +1,10 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 import DomainChecks from './DomainChecks.astro';
 import DomainRecords from './DomainRecords.astro';
-import ObservationTime from './ObservationTime.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 
 interface Props {
   domain: components['schemas']['Domain'];

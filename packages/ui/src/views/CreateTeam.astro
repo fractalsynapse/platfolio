@@ -1,0 +1,22 @@
+---
+import { TeamAddressFields } from '@platfolio/ui/components/TeamAddressFields.tsx';
+interface Props {
+  description: string; displayName: string; slug: string; key: string; error: string | undefined;
+}
+const { description, displayName, slug, key, error } = Astro.props;
+---
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Create team</span></nav>
+  <header data-region="context" class="workspace-heading">
+    <h1 class="workspace-title">Create team</h1>
+    <p>{description}</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <form class="workspace-form" method="post">
+    <input type="hidden" name="idempotency" value={key} />
+    <TeamAddressFields client:load initialName={displayName} initialAddress={slug} />
+    <p>You’ll be the team owner. You can invite people after the team is created.</p>
+    <div class="workspace-actions">
+      <button type="submit" class="button primary">Create team</button>
+      <a href="/dashboard">Cancel</a>
+    </div>
+  </form>

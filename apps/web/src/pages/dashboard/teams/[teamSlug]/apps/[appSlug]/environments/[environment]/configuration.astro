@@ -1,7 +1,7 @@
 ---
 import { createHash, randomUUID } from 'node:crypto';
 import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import GithubTagSelect from '../../../../../../../../features/deployment/GithubTagSelect.astro';
 import { readGithubTags } from '../../../../../../../../server/github-tags.ts';
 import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
@@ -11,13 +11,13 @@ import AppDisplaySettings from '../../../../../../../../features/deployment/AppD
 import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
 import OpenAppDestination from '../../../../../../../../features/deployment/OpenAppDestination.astro';
 import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
-import EnvironmentNavigation from '../../../../../../../../features/deployment/EnvironmentNavigation.astro';
-import ServiceMemoryForm from '../../../../../../../../features/deployment/ServiceMemoryForm.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
 import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
 import MarketplaceSetup from '../../../../../../../../features/deployment/MarketplaceSetup.astro';
 import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
-import { releaseHref } from '../../../../../../../../features/public/catalog.ts';
-import { appRoutes, environmentName, lastProviderDeployment } from '../../../../../../../../features/deployment/app-overview.ts';
+import { releaseHref } from '@platfolio/ui/components/catalog.ts';
+import { appRoutes, environmentName, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';

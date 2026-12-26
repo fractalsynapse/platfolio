@@ -1,0 +1,62 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+import { readProductContract } from '../../nav/src/server/contracts.ts';
+import type { Scenario } from '../../fixtures/scenarios/index.ts';
+
+export interface Screen {
+  page: string;
+  title: string;
+  review: string;
+  references: Record<string, string>;
+  implementation: 'reference' | 'interactive';
+  url?: string;
+  evidence?: string[];
+  state?: string;
+  scenario?: Scenario;
+  actions?: {label: string; destination: string}[];
+}
+export interface Workflow {
+  title: string;
+  anchor: string;
+  guide: string;
+  entry: string;
+  screens: string[];
+  pages: string[];
+  actors: string[];
+  acceptance: string;
+  objective?: string;
+  start?: string;
+  recovery?: string[];
+  handoffs?: string[];
+  operations: string[];
+  tools: string[];
+  groups?: Record<string, Record<string, string>>;
+}
+export interface Catalog {
+  contract: 'platfolio.design';
+  version: string;
+  landings: Record<'public' | 'workspace', {screen: string; workflow: string}>;
+  groups: Record<string, {title: string; workflows: string[]}>;
+  workflows: Record<string, Workflow>;
+  pages: Record<string, {route?: string; surface?: string; identity?: string; handoff?: string}>;
+  screens: Record<string, Screen>;
+  aliases: Record<string, string>;
+  previews: string[];
+}
+// Locate the adjacent contracts from both TypeScript sources and built server chunks.
+function workspace() {
+  let dir = new URL('./',import.meta.url);
+  while (!existsSync(new URL('index.yaml',dir)) || !existsSync(new URL('nav/astro.config.mjs',dir))) {
+    const parent = new URL('../',dir);
+    if (dir.href === parent.href) throw new Error('Run the viewer from the Platfolio design workspace');
+    dir = parent;
+  }
+  return dir;
+}
+export const designRoot = workspace();
+export function readDesign(name: string) {
+  return readFileSync(new URL(name,designRoot), 'utf8');
+}
+export const contract = readProductContract({ sitemap: readDesign('sitemap.yaml'), openapi: readDesign('openapi.yaml'), mcp: readDesign('mcp.yaml') });
+export const catalog: Catalog = parse(readDesign('index.yaml'));
+export const order = Object.values(catalog.groups).flatMap(group => group.workflows);
