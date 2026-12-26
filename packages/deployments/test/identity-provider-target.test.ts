@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { Store } from '@platfolio/contracts';
+import { MemoryStore } from '@platfolio/contracts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
 import { identityProviderTarget } from '../src/identity-provider-target.ts';
@@ -38,7 +38,7 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
     } } }),
     readSpokeAcquisition: async () => undefined,
     readAppBuild: async () => undefined,
-    serviceDrafts: { list: async () => offers } as Store['serviceDrafts'],
+    serviceDrafts: { ...new MemoryStore().serviceDrafts, list: async () => offers },
   };
 
   assert.deepEqual(await identityProviderTarget(store, address), { status: 404 });
