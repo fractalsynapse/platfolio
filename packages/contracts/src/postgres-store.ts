@@ -3170,17 +3170,17 @@ export class PostgresStore implements Store {
 
   async reviseAppDraft(input: AppDraft, expectedOperationId: string) {
     const draft = AppDraftSchema.parse(input);
-    if (!draft.compose) return;
     const prior = await this.findAppDraftByRequest(draft.teamId, draft.authorId, draft.requestDigest);
     if (prior) return prior.inputDigest === draft.inputDigest ? prior : undefined;
     const { rows } = await this.pool.query(
       `WITH selected AS (
          SELECT * FROM ${this.q('app_drafts')} WHERE id = $1 AND team_id = $2 AND operation_id = $3 AND slug = $7
-           AND document ? 'compose' FOR UPDATE
+           AND (document ? 'compose') = ($4::jsonb ? 'compose') FOR UPDATE
        ), archived AS (
          INSERT INTO ${this.q('app_definition_revisions')}
            (app_id, team_id, author_id, operation_id, request_digest, definition_digest, document)
-         SELECT id, team_id, author_id, operation_id, request_digest, document #>> '{compose,digest}', document FROM selected
+         SELECT id, team_id, author_id, operation_id, request_digest,
+           COALESCE(document #>> '{compose,digest}', document #>> '{acquisition,recipeDigest}'), document FROM selected
          RETURNING app_id
        )
        UPDATE ${this.q('app_drafts')} AS draft SET document = $4, operation_id = $5, author_id = $6, request_digest = $8

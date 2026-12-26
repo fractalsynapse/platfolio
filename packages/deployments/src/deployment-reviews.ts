@@ -13,6 +13,7 @@ import { acquiredDeployment } from './acquired-release.ts';
 import { compileAcquiredPlan, compileHostingPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
+import { workspaceEndpointDigest } from '../../kernel/src/deployment-dependencies.ts';
 import { approvedDependencyRequest, previewLocalDependencyReview, type LocalDependencyReview, type LocalIdentityReadiness } from './dependency-request.ts';
 import { appAccessKeyOutput } from '../../contracts/src/app-access-authority.ts';
 import { reviewAppConfiguration } from './app-configuration-review.ts';
@@ -699,6 +700,11 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       if (placement.mode === 'shared' && !approval) {
         blockers.push({ code: 'precondition_failed', field: 'dependencies.' + dependency.id,
           message: 'Choose a current approved service request for this app environment.' });
+        continue;
+      }
+      if (dependency.adapterDigest === workspaceEndpointDigest && !approval?.local) {
+        blockers.push({ code: 'precondition_failed', field: 'dependencies.' + dependency.id,
+          message: 'Select an approved running service from this workspace for the endpoint mapping.' });
         continue;
       }
       let callback: DependencyPlacement['callback'];
