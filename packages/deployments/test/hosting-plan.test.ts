@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
-import { planIssues } from '@platfolio/contracts';
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
+import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { isNewerPlatformVersion } from '../src/stage-release-review.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
 import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
@@ -581,4 +583,28 @@ test('reviewed hosted defaults bind the Compose file and prefer saved workspace 
   const error = validateMaintainerHosting(credential, source);
   assert.match(error ?? '', /named Vault input/);
   assert.equal(error?.includes('unreviewed-value'), false);
+});
+
+test('a reviewed image update can add just the managed provisioner credential to its public service', () => {
+  const before = samplePlan().environments[0]!;
+  const service = before.services[0]!;
+  const candidate = structuredClone(before);
+  candidate.services[0]!.digest = 'sha256:' + 'ae'.repeat(32);
+  candidate.services[0]!.secrets.push({ name: sharedCredentialProvisionerInput, source: 'customer-held' });
+  assert.equal(credentialProviderUpgrade(before, candidate), service.name);
+  assert.equal(credentialProviderUpgrade(candidate, candidate), undefined);
+  const privateService = { ...candidate, domains: [] };
+  assert.equal(credentialProviderUpgrade(before, privateService), undefined);
+  const changedConfiguration = structuredClone(candidate);
+  changedConfiguration.services[0]!.secrets.push({ name: 'UNREVIEWED_VALUE', source: 'customer-held' });
+  assert.equal(credentialProviderUpgrade(before, changedConfiguration), undefined);
+});
+
+test('an acquired stable update can replace a retained prerelease through the normal release review', () => {
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.0.0-rehearsal.6f4f644.oci'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.1.0-rc.12'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0-rc.2'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0+rebuilt', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0', 'custom-version'), false);
 });

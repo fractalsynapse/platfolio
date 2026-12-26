@@ -1303,6 +1303,13 @@ variables:
     environments: [development]
     deployedTo: ci:env
     note: "Railway workspace selected by repository CI or passed to the managed action."
+  - name: SHARED_SERVICE_PROVISIONER_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging, production]
+    required: false
+    deployedTo: railway:variable
+    note: "Generated in the spoke Vault and supplied only to the approved provider service."
   - name: STRIPE_WEBHOOK_SECRET
     kind: secret
     secret: true

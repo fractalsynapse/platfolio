@@ -22,7 +22,8 @@ const candidateSchema = z.strictObject({
   spokeId: z.uuid(),
   release: RetainedCatalogReleaseSchema,
   intakeKeyDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
-}).refine(({ release }) => !release.visibility && release.platform.id.startsWith('platform-staging-') &&
+}).refine(({ release }) => !release.visibility && (release.platform.id.startsWith('platform-staging-') ||
+  /^platform-[a-f0-9]{32}$/.test(release.platform.id) && release.descriptor.bundle?.offer === 'free') &&
   release.descriptor.installer === retainedPublicationInstaller);
 
 type PaidPreview = {
