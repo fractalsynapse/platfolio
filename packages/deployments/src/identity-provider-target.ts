@@ -28,8 +28,8 @@ export async function identityProviderTarget(store: Pick<Store, 'findAppDraft' |
   }
   const keycloak = plan.environments[0]?.services.find(({ name }) => name === 'keycloak');
   const bootstrap = keycloak && keycloak.digest === SHARED_IDENTITY_RELEASE.image.split('@')[1] &&
-    keycloak.secrets.some(({ name }) => name === identityBootstrapSetting);
-  const username = keycloak?.env.find(({ name }) => name === 'KC_BOOTSTRAP_ADMIN_USERNAME')?.literal ?? 'temp-admin';
+    keycloak.secrets?.some(({ name }) => name === identityBootstrapSetting);
+  const username = bootstrap ? keycloak.env?.find(({ name }) => name === 'KC_BOOTSTRAP_ADMIN_USERNAME')?.literal ?? 'temp-admin' : undefined;
   return { status: 200, target: { teamId, appId, environment, deploymentId: current.id, origin: 'https://' + current.providerHostname },
-    ...(bootstrap && /^[A-Za-z0-9_.-]{1,100}$/.test(username) ? { bootstrapUser: username } : {}) } as const;
+    ...(username && /^[A-Za-z0-9_.-]{1,100}$/.test(username) ? { bootstrapUser: username } : {}) } as const;
 }
