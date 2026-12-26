@@ -167,7 +167,8 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
     store: { driver: 'memory' }, server: { port: 0 }, extensions: capabilitiesForRole({ build, marketplaceEnabled: true,
       marketplaceCheckout: provider, marketplaceCheckoutPolicy: { paused: false, pilot: approval } }, 'hub') });
   t.after(() => disposeKernel(hub));
-  for (const [id, subject] of [[approval.buyerTeamId, 'buyer'], [approval.sellerTeamId, 'seller']] as const) {
+  const monthlyBuyerTeamId = randomUUID();
+  for (const [id, subject] of [[approval.buyerTeamId, 'buyer'], [approval.sellerTeamId, 'seller'], [monthlyBuyerTeamId, 'monthly-buyer']] as const) {
     const person = await hub.store.resolvePerson({ issuer: fixture.issuer, subject });
     assert.ok(person.ok);
     assert.ok((await hub.store.seedInstallationTeam({ id, name: subject, personId: person.value.person.id })).ok);
@@ -203,8 +204,8 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
   assert.equal((await checkout(approval.buyerTeamId, 'buyer')).status, 503);
   assert.equal(started.size, 1);
 
-  const oneTime = { offerId: randomUUID(), revision: 1, amountMinor: 100 };
-  const monthly = { ...oneTime, offerId: randomUUID() };
+  const oneTime = { offerId: randomUUID(), revision: 1, amountMinor: 100, buyerTeamId: approval.buyerTeamId };
+  const monthly = { ...oneTime, offerId: randomUUID(), buyerTeamId: monthlyBuyerTeamId };
   const published = await hub.store.createMarketplacePlatform(approval.sellerTeamId, {
     slug: 'coverage-release', title: 'Coverage release', variant: 'shared-service',
   });
@@ -216,7 +217,7 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
     assert.ok((await hub.store.saveMarketplaceOfferRevision({ id: policyOffer.offerId, sellerTeamId: approval.sellerTeamId,
       revision: policyOffer.revision, offer }, 'seller')).ok);
   }
-  const coveragePilot = { kind: 'sandbox_coverage' as const, buyerTeamId: approval.buyerTeamId, sellerTeamId: approval.sellerTeamId,
+  const coveragePilot = { kind: 'sandbox_coverage' as const, sellerTeamId: approval.sellerTeamId,
     oneTime: { ...oneTime, amountMinor: 99 }, monthly };
   const coverageCheckout = marketplaceCheckout(scoped, true, provider, undefined, undefined, undefined, { paused: false, coveragePilot });
   const buyCoverage = (offerId: string, teamId = approval.buyerTeamId, revision = 1, purpose: 'purchase' | 'renew-maintenance' = 'purchase') =>
@@ -226,16 +227,17 @@ test('the legacy pilot holds one order while the sandbox coverage pilot admits i
   assert.equal((await buyCoverage(oneTime.offerId, approval.sellerTeamId)).status, 503, 'wrong buyer');
   assert.equal((await buyCoverage(oneTime.offerId, approval.buyerTeamId, 2)).status, 503, 'wrong revision');
   assert.equal((await buyCoverage(approval.offerId)).status, 503, 'unapproved offer');
-  assert.equal((await buyCoverage(monthly.offerId, approval.buyerTeamId, 1, 'renew-maintenance')).status, 503, 'manual monthly renewal');
+  assert.equal((await buyCoverage(monthly.offerId, approval.buyerTeamId)).status, 503, 'buyer scoped to the other offer');
+  assert.equal((await buyCoverage(monthly.offerId, monthlyBuyerTeamId, 1, 'renew-maintenance')).status, 503, 'manual monthly renewal');
   assert.equal(started.size, 1);
 
   for (const offer of [oneTime, monthly]) {
-    const response = await buyCoverage(offer.offerId);
+    const response = await buyCoverage(offer.offerId, offer.buyerTeamId);
     assert.equal(response.status, 200, JSON.stringify(response.body));
     const result = MarketplaceCheckoutSchema.parse(response.body);
     assert.ok(result.state === 'order' && result.checkoutUrl);
     assert.equal(result.order.quote.id, offer.offerId);
-    assert.ok((await hub.store.recordMarketplacePayment(approval.buyerTeamId, result.order.id, {
+    assert.ok((await hub.store.recordMarketplacePayment(offer.buyerTeamId, result.order.id, {
       orderId: result.order.id, sessionRef: `session-${result.order.id}`, status: 'expired',
     })).ok);
   }

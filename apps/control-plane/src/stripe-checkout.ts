@@ -172,6 +172,20 @@ export async function verifySandboxClockCustomer(customerId: string, call: Retur
   return customer.id;
 }
 
+async function createCoverageClockCustomer(order: MarketplaceOrder, call: ReturnType<typeof stripeConnection>['call']) {
+  const frozenTime = Math.floor(Date.parse(order.createdAt) / 1000);
+  const name = 'Platfolio coverage ' + order.id;
+  const testClock = stripeTestClockSchema.parse(await call('test_helpers/test_clocks', new URLSearchParams({
+    frozen_time: String(frozenTime), name,
+  }), 'platfolio-coverage-clock-' + order.id));
+  if (testClock.frozen_time !== frozenTime) throw new Error('Stripe returned a different coverage clock time.');
+  const customer = z.object({ id: stripeRef('cus'), livemode: z.literal(false), test_clock: z.literal(testClock.id) })
+    .parse(await call('customers', new URLSearchParams({
+      name, test_clock: testClock.id, 'metadata[platfolio_order]': order.id,
+    }), 'platfolio-coverage-customer-' + order.id));
+  return customer.id;
+}
+
 export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now,
   connectedAccount?: string): MarketplaceCheckoutProvider {
   const live = config.mode === 'live';
@@ -254,6 +268,14 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           const testClock = config.development?.coverageTestClock;
           if (testClock?.buyerTeamId === order.buyerTeamId) {
             data.set('customer', await verifySandboxClockCustomer(testClock.customerId, call));
+          } else {
+            const pilot = config.checkout?.coveragePilot;
+            const approved = pilot?.monthly;
+            if (pilot && approved && order.buyerTeamId === approved.buyerTeamId && order.quote.sellerTeamId === pilot.sellerTeamId &&
+                order.quote.id === approved.offerId && order.quote.revision === approved.revision &&
+                price.currency === 'USD' && price.amountMinor === approved.amountMinor) {
+              data.set('customer', await createCoverageClockCustomer(order, call));
+            }
           }
           data.set('mode', 'subscription');
           data.delete('payment_intent_data[capture_method]');

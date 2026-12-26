@@ -31,10 +31,12 @@ const separateCheckoutTeams = ({ buyerTeamId, sellerTeamId }: z.infer<z.ZodObjec
   buyerTeamId !== sellerTeamId;
 
 export const ReleaseCheckoutPilotSchema = z.strictObject({ ...checkoutTeams, ...checkoutOffer }).refine(separateCheckoutTeams);
+const coverageOffer = z.strictObject({ ...checkoutOffer, buyerTeamId: checkoutTeamId });
 export const CoverageCheckoutPilotSchema = z.strictObject({
-  kind: z.literal('sandbox_coverage'), ...checkoutTeams,
-  oneTime: z.strictObject(checkoutOffer), monthly: z.strictObject(checkoutOffer),
-}).refine(separateCheckoutTeams).refine(({ oneTime, monthly }) => oneTime.offerId !== monthly.offerId);
+  kind: z.literal('sandbox_coverage'), sellerTeamId: checkoutTeamId,
+  oneTime: coverageOffer, monthly: coverageOffer,
+}).refine(({ oneTime, monthly, sellerTeamId }) =>
+  oneTime.offerId !== monthly.offerId && oneTime.buyerTeamId !== sellerTeamId && monthly.buyerTeamId !== sellerTeamId);
 
 export interface MarketplaceCheckoutPolicy {
   paused: boolean;

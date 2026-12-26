@@ -37,12 +37,13 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     message: 'This purchase is unavailable during the limited checkout pilot.' } });
 
   function coverageAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose']) {
-    if (!coveragePilot || buyerTeamId !== coveragePilot.buyerTeamId || quote.sellerTeamId !== coveragePilot.sellerTeamId) return false;
+    if (!coveragePilot || quote.sellerTeamId !== coveragePilot.sellerTeamId) return false;
     const { offer } = quote;
     if (offer.kind !== 'release' || offer.releaseAccessOnly || offer.connectedSeller || offer.price.currency !== 'USD') return false;
     if (offer.coverageInterval === 'month' && purpose !== 'purchase') return false;
     const approved = offer.coverageInterval === 'month' ? coveragePilot.monthly : coveragePilot.oneTime;
-    return quote.id === approved.offerId && quote.revision === approved.revision && offer.price.amountMinor === approved.amountMinor;
+    return buyerTeamId === approved.buyerTeamId && quote.id === approved.offerId && quote.revision === approved.revision &&
+      offer.price.amountMinor === approved.amountMinor;
   }
 
   function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
@@ -127,7 +128,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     const operation = 'beginMarketplaceCheckout';
     try {
       if (coveragePilot) {
-        if (teamId !== coveragePilot.buyerTeamId) return limited();
+        if (teamId !== coveragePilot.oneTime.buyerTeamId && teamId !== coveragePilot.monthly.buyerTeamId) return limited();
         const quote = await store.getMarketplaceOffer(input.offerId);
         if (!quote || quote.revision !== input.revision || !coverageAllowed(teamId, quote, input.purpose)) return limited();
       }
