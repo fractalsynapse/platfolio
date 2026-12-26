@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import starlight from '@astrojs/starlight';
@@ -25,7 +25,7 @@ export default defineConfig({
     hooks: {
       'astro:config:setup'({ injectRoute, addWatchFile }) {
         for (const file of adapters) {
-          if (file === 'docs/[article]') continue;
+          if (existsSync(path('src/pages/'+file+'.astro'))) continue;
           injectRoute({ pattern: '/' + file.replace(/\/index$/, ''), entrypoint: web + 'pages/' + file + '.astro' });
         }
         // Astro coalesces simultaneous saves and retains the listening port. Register

@@ -51,6 +51,10 @@ In [workflow 4.2](workflows.md#inspect-or-retry-a-build-or-deployment), open
 [staging work needing attention](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383).
 Open the Workbench blocker and use **Deployments** in the breadcrumb to return with both filters.
 Use **View deployment activity** to inspect verification events. Select **Approvals** to see who authorized a change. The historical Activity table combined both event types.
+The **Team Apps shows the latest work per environment** and **Checkout paused** previews test proposed
+presentation. Production keeps its current list and release actions. Choose a private workspace from the
+Workbench or Starter Web release and the selection follows you to the local team chooser. The shared
+marketplace currently opens releases from each listing, unlike the historical inline release selector.
 The shared Apps list shows environment counts where the historical version showed individual
 health badges. The shared deployment list includes older revisions and uses abbreviated release
 digests. A failed Studio Web upload and its retry are separate selectable scenarios. A successful

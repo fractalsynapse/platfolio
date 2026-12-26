@@ -26,7 +26,7 @@ const offers = directory?.data?.items.filter(offer => offer.releaseId === releas
 const owners = teams?.filter(team => team.role === 'owner') ?? [];
 
 ---
-<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
+<ListingLayout checkoutPaused={Astro.props.checkoutPaused} {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
   <InboxReturn />
   <div class="listing-columns">
     <div class="listing-primary">

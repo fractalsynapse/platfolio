@@ -4,6 +4,9 @@ import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
   ...setupScenarios,
+  'deployment-work': {world:'spoke'}, 'field-source': {world:'spoke'}, 'field-release': {world:'spoke'},
+  'checkout-paused': {world:'public'}, destination: {world:'hub'},
+  'private-marketplace': {world:'spoke'}, 'browse-releases': {world:'spoke'},
   'email-verified': {world:'hub'}, unverified: {world:'hub'}, 'relay-unavailable': {world:'spoke'},
   'hub-linked': {world:'spoke'}, 'hub-disabled': {world:'spoke'},
   managed: {world:'spoke'},

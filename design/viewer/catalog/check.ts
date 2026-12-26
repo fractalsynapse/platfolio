@@ -116,7 +116,8 @@ for (const [id,s] of Object.entries(screens)) {
   }
   const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
-  const source = s.url!.startsWith('/docs/') ? resolve(root,'design/nav/src/pages/docs/[article].astro') : route.file;
+  const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
+  const source = existsSync(local) ? local : route.file;
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));

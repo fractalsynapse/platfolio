@@ -16,5 +16,5 @@ if (!result?.data) return sessionUnavailable();
 const { items, nextCursor } = result.data;
 ---
 <Workspace title="Apps" team={team} teams={teams}>
-  <Apps {team} {items} {nextCursor} />
+  <Apps work={Astro.props.work} {team} {items} {nextCursor} />
 </Workspace>

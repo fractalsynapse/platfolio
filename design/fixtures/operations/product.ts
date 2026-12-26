@@ -150,6 +150,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
     case 'getSpokePackage': return missing;
+    case 'getCoverage': return missing;
     case 'listOffers':
     case 'listReceipts':
     case 'listRestorePoints':

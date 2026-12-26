@@ -6,6 +6,7 @@ export const adapters = [
   'dashboard/setup', 'dashboard/operations/[operationId]', 'dashboard/changes/[planId]',
   'contributors', 'proposals/index', 'proposals/[proposalId]', 'integrations/index', 'integrations/[integrationId]',
   '404', 'people/[handle]', 'teams/[teamSlug]', team + '/settings', 'run-private', 'docs/index', 'docs/[article]', 'marketplace/index',
+  team + '/marketplace/index', 'marketplace/[listingId]/releases/[releaseId]/deploy',
   'marketplace/[listingId]/index', 'marketplace/[listingId]/releases/index',
   'marketplace/[listingId]/releases/[releaseId]', 'dashboard/index', 'dashboard/create-team',
   'dashboard/invitations', 'dashboard/account/index', 'dashboard/notifications',

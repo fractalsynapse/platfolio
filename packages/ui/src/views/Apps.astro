@@ -1,21 +1,44 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import { appRoutes } from '@platfolio/ui/regions/app-overview.ts';
+import WorkspaceCollectionTable from '@platfolio/ui/regions/WorkspaceCollectionTable.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import { describeHistoryRow } from '@platfolio/ui/regions/deployment-history.ts';
+import { appRoutes, deploymentPin, environmentName } from '@platfolio/ui/regions/app-overview.ts';
 type Model = components['schemas'];
 interface Props {
+  work?: Model['Deployment'][] | undefined;
   team: Model['Team'];
   items: Model['App'][];
   nextCursor: string | undefined;
 }
-const { team, items, nextCursor } = Astro.props;
+const { work, team, items, nextCursor } = Astro.props;
 const owner = team.role === 'owner';
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
 ---
   <WorkspaceHeading title="Apps" description="Open a running environment or add a platform to this team.">
     {owner && <a class="button primary" href={base + '/apps/new'}>Add app</a>}
   </WorkspaceHeading>
-  {items.length ? <ul class="panel workspace-list">
+  {work && items.length ? <WorkspaceCollectionTable label="Latest deployment work">
+    <thead><tr><th scope="col">App</th><th scope="col">Environment</th><th scope="col">Latest deployment work</th>
+      <th scope="col">Applied</th><th scope="col">History</th></tr></thead>
+    <tbody>{items.flatMap(app => app.environments.map(name => {
+      const routes = appRoutes(team.slug,app.slug);
+      const url = routes.environment(name);
+      const row = work.find(r=>r.scope.appId===app.id && r.scope.environment===name);
+      const status = row && describeHistoryRow(row).status;
+      return <tr>
+        <th scope="row"><a href={routes.app}>{app.displayName}</a></th>
+        <td><span class="compact-label">Environment</span><a href={url}>{environmentName(name)}</a></td>
+        <td><span class="compact-label">Latest deployment work</span>
+          {status ? <StatusChip tone={status.tone}>{status.label}</StatusChip> : 'No deployments'}
+          {row?.summary?.blocker && <small>{row.summary.blocker}</small>}</td>
+        <td><span class="compact-label">Applied</span>{row?.applied ? <code>{deploymentPin(row.applied)}</code> : '—'}</td>
+        <td><span class="compact-label">History</span><a href={url+'/deployments'}>View deployments</a></td>
+      </tr>;
+    }))}</tbody>
+  </WorkspaceCollectionTable> :
+  items.length ? <ul class="panel workspace-list">
     {items.map(({ slug, displayName, state, environments }) => <li>
       <div><a href={appRoutes(team.slug, slug).app}>{displayName}</a>
         <span>{environments.length ? environments.length + (environments.length === 1 ? ' environment' : ' environments')

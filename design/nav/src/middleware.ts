@@ -1,3 +1,4 @@
+import { world } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
 import { historicalDestination } from './server/archive.ts';
@@ -26,7 +27,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const base = '/preview/' + id + '/' + key;
   const run = session(id!,key!,screen.scenario,origin);
   if (run.screen !== key) return new Response('Mismatched session',{status:409});
-  const w = run.state;
+  const w = run.destination && !path.startsWith('/marketplace') ? run.destination : run.state;
   if (path === '/reset' && ctx.request.method === 'POST') {
     reset(id!);
     return new Response(null, {status:204});
@@ -51,11 +52,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const url = new URL(origin);
   url.pathname = path;
   url.search = query;
-  const authenticated = path.startsWith('/dashboard') || path.startsWith('/embed/');
+  const authenticated = path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
   ctx.locals.browserOrigin = origin;
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
-  return context.run(run, async () => {
+  return context.run({...run,state:w}, async () => {
     if (path === '/dashboard/search.json') return search({ ...ctx, url });
     if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
       return feedback(new Request(url,ctx.request),w);
@@ -89,6 +90,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);
+      if (path.endsWith('/deploy') && target.origin===w.spokes[0]?.site && target.pathname==='/dashboard') {
+        run.destination ??= world('private-marketplace',origin);
+        return ctx.redirect(base+'/dashboard'+target.search,303);
+      }
       return ctx.redirect(base + (target.origin === origin ? target.pathname + target.search : '/handoff'),303);
     }
     if (!response.headers.get('content-type')?.includes('text/html')) return response;

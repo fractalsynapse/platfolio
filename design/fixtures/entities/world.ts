@@ -53,7 +53,7 @@ export function world(scenario: Scenario, origin: string) {
       link:{rel:'release',href:origin+'/marketplace/field-notes'}}});
   }
   const spokes: Model['Spoke'][] = [
-    { id: 'fractal-studio', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
+    { id: 'fractal-studio', site:'https://studio.example', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
     { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
   ];
   const apps: Model['App'][] = directory.slice(0,3).flatMap(t => ['workbench','studio-workbench'].map(slug => ({
@@ -71,10 +71,13 @@ export function world(scenario: Scenario, origin: string) {
       summary: 'Organize projects with your team.', status: 'published' },
   ];
   const releases: Model['Release'][] = listings.flatMap(listing =>
-    (listing.id === 'field-notes' ? ['0.2.3','0.2.1','0.2.0'] : ['0.1.0']).map(version => ({
+    (listing.id === 'field-notes' ? ['0.2.3','0.2.1','0.2.0'] : listing.id==='workbench' ? ['0.4.0','0.1.0'] : ['0.1.0']).map(version => ({
       listingId: listing.id, id: version, version, kind: listing.kind, status: 'published' as const, publishedAt: timestamp,
       pin: { kind: 'release' as const, digest: 'sha256:' + 'a'.repeat(64), recipeDigest: 'sha256:' + 'b'.repeat(64), releaseId: version },
     })));
+  if (scenario==='browse-releases' || scenario==='private-marketplace') {
+    for (const listing of listings) listing.latestReleaseId=releases.find(r=>r.listingId===listing.id)!.id;
+  }
   const integrations: Model['Integration'][] = [
     {id:'railway',name:'Railway',category:'hosting',readiness:'available',
       capabilities:['Host a private workspace','Deploy apps'],permissions:['Manage services in a selected project']},
@@ -97,7 +100,7 @@ export function world(scenario: Scenario, origin: string) {
       kind:'shared_service',state:'running',environments:['production']},
       {id:teamId+'-studio-web',slug:'studio-web',teamId,displayName:'Studio Web',
         kind:'starter_template',state:'running',environments:['staging']});
-    if (change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
+    if (scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
   const deployments = journal(installation,apps,timestamp,scenario);

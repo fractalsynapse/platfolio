@@ -94,6 +94,7 @@ function details(id:string,key:string) {
   el('reference-details').hidden = el('reference-state').hidden = false;
   el('reference-details').textContent = route;
   el('reference-state').textContent = item.title + (item.scenario ? '' : ' · Historical reference')
+    + (item.state === 'proposed' ? ' · Proposed' : '')
     + (item.review === 'draft' ? ' · Draft' : '');
 }
 function hash(id:string,key:string) {

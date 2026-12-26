@@ -3,7 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { world, type World } from '../entities/world.ts';
 import type { Scenario } from '../scenarios/index.ts';
 
-interface Run { id: string; screen: string; state: World; managed:Draft; accessed: number }
+interface Run { id: string; screen: string; state: World; destination?: World; managed:Draft; accessed: number }
 const registry = globalThis as typeof globalThis & { designRuns?: Map<string, Run>; designScope?: AsyncLocalStorage<Run> };
 const runs = registry.designRuns ??= new Map();
 export const context = registry.designScope ??= new AsyncLocalStorage<Run>();

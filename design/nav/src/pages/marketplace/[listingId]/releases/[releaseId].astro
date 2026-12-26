@@ -1,0 +1,7 @@
+---
+import Release from '../../../../../../../apps/web/src/pages/marketplace/[listingId]/releases/[releaseId].astro';
+import { current } from '../../../../../../fixtures/runtime/session.ts';
+const checkoutPaused = current().state.scenario==='checkout-paused' &&
+  Astro.params.listingId==='field-notes' && Astro.params.releaseId==='0.2.1';
+---
+<Release {checkoutPaused} />

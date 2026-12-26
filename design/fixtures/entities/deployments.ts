@@ -74,6 +74,13 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
               environment.evidence.find(item=>item.source==='application')!.result = 'failed';
             }
           }
+        } else if (app.slug==='field-notes') {
+          if (scenario==='field-source') {
+            if (staging) add('field-notes-staging',source('381f7ac','d'),56);
+          } else {
+            add('field-notes-022-'+name,{...release('0.2.2','c'),recipeDigest:digest('e')},staging?120:37,
+              staging?'deploy':'promote_release');
+          }
         } else if (app.slug==='studio-web') {
           if (step>=0) add('build-88db17a',source('88db17a','b'),2900,'build_source');
           if (step>=1) add('ee34d84a-5a6e-45aa-bf16-a14e5f587727',source('88db17a','b'),2890);

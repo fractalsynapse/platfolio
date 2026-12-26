@@ -11375,7 +11375,10 @@ screens:
     page: apps
     title: Team Apps shows the latest work per environment
     review: historical
-    implementation: reference
+    implementation: interactive
+    state: proposed
+    scenario: deployment-work
+    url: /dashboard/teams/product-engineering/apps
     references:
       compact-dark: dashboard/teams/product-engineering/apps/deployment-work/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/deployment-work/compact-light.webp
@@ -11415,7 +11418,9 @@ screens:
     page: deployment
     title: Production verified on the staged digest
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: field-release
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments/field-notes-022-production
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/field-notes-022/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/deployments/field-notes-022/compact-light.webp
@@ -11425,7 +11430,9 @@ screens:
     page: deployment
     title: Verified staging evidence
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: field-release
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-022-staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-light.webp
@@ -11445,7 +11452,9 @@ screens:
     page: environment
     title: Field Notes staging with its applied Git commit
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: field-source
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-light.webp
@@ -11675,7 +11684,9 @@ screens:
     page: environment
     title: Staging overview and scoped service actions
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: redeploy-verified
+    url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-light.webp
@@ -12748,7 +12759,9 @@ screens:
     page: team-marketplace
     title: Marketplace
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: private-marketplace
+    url: /dashboard/teams/product-engineering/marketplace
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/compact-light.webp
@@ -12758,7 +12771,9 @@ screens:
     page: team-marketplace
     title: Browse releases in the private workspace
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: browse-releases
+    url: /dashboard/teams/product-engineering/marketplace?view=platforms
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/deploy/compact-light.webp
@@ -14633,7 +14648,10 @@ screens:
     page: marketplace-release
     title: Checkout paused
     review: historical
-    implementation: reference
+    implementation: interactive
+    state: proposed
+    scenario: checkout-paused
+    url: /marketplace/field-notes/releases/0.2.1
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/checkout-paused/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.1/checkout-paused/compact-light.webp
@@ -14878,7 +14896,9 @@ screens:
     page: marketplace-release
     title: Open a starter release in your workspace
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: destination
+    url: /marketplace/starter-web/releases/0.1.0/deploy
     references:
       compact-dark: marketplace/starter-web/releases/0.1.0/deploy/compact-dark.webp
       compact-light: marketplace/starter-web/releases/0.1.0/deploy/compact-light.webp
@@ -14903,7 +14923,9 @@ screens:
     page: marketplace-release
     title: Open the selected release in a private workspace
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: destination
+    url: /marketplace/workbench/releases/0.4.0/deploy
     references:
       compact-dark: marketplace/workbench/releases/0.4.0/deploy/compact-dark.webp
       compact-light: marketplace/workbench/releases/0.4.0/deploy/compact-light.webp

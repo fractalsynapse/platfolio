@@ -10,6 +10,7 @@ interface Props {
   title?: string;
   selectedReleaseId?: string;
   selectedRelease?: Release;
+  checkoutPaused?: boolean;
 }
 const { listing, tab, selectedReleaseId, selectedRelease } = Astro.props;
 const overview = listingHref(listing.id);
@@ -31,7 +32,7 @@ const deployRelease = selectedRelease ? selectedRelease.status === 'published' &
           <h1 class="public-title">{selectedRelease?.version ?? 'Releases'}</h1>
           <p class="listing-summary"><a href={overview}>{listing.title}</a> · {selectedRelease ? 'Release notes' : 'Changelog'}</p>
         </div>
-        {selectedRelease && deployRelease && listing.status !== 'retired' &&
+        {Astro.props.checkoutPaused ? <span class="kind-tag" role="status">Checkout paused</span> : selectedRelease && deployRelease && listing.status !== 'retired' &&
           <a class="button primary large" href={deployRelease + '/deploy'}>Deploy <span aria-hidden="true">→</span></a>}
       </div> : <div class="listing-intro">
         <CatalogCover kind={listing.kind} banner={listing.presentation?.bannerUrl} />
