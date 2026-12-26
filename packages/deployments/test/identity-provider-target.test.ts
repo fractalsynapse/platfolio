@@ -14,7 +14,7 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
   let record: AppDeploymentRecord = {
     id: 'deployment', actorId: address.personId, teamId, appId, environment, action: 'deploy', state: 'succeeded',
     attempts: 1, revision: 1, createdAt: time, updatedAt: time, projectId: 'fixture-project',
-    providerHostname: 'fixture-identity.up.railway.app',
+    providerHostname: 'fixture.up.railway.app',
     observed: [{ service: 'keycloak', digest, deploymentId: 'keycloak-deployment' }],
   };
   const identity: ServiceDraft = {
@@ -51,7 +51,7 @@ test('a verified hosted Keycloak app can configure its published workspace-only 
   offers = [published];
   assert.deepEqual(await identityProviderTarget(store, address), {
     status: 200,
-    target: { teamId, appId, environment, deploymentId: record.id, origin: 'https://fixture-identity.up.railway.app' },
+    target: { teamId, appId, environment, deploymentId: record.id, origin: 'https://fixture.up.railway.app' },
   });
   record = { ...record, observed: [{ service: 'keycloak', digest: 'sha256:' + 'b'.repeat(64), deploymentId: 'changed' }] };
   assert.deepEqual(await identityProviderTarget(store, address), { status: 200, state: 'needs_deployment' });
