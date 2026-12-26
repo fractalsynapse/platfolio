@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Keep the signed Fleet staging predecessor mounted so gateway reports and work polling continue during the pinned app update rollout.
+
 - Use the designated sandbox buyer’s verified test clock for monthly maintenance coverage.
 
 - Review and apply pinned private image updates to existing staging apps on the same Server fleet and publish their verified image digests using an approved version.
