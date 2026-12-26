@@ -80,7 +80,7 @@ const handled=new Set(['listReceipts','getReceipt','getRetainedRelease','retainR
   'planPublication','planCoverage','planListingVisibility','listIntegrationSubmissions','getIntegrationSubmission','submitIntegrationPackage']);
 export function editionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {
   if (['listIntegrationReviews','getIntegrationReview','decideIntegrationReview'].includes(op)) {
-    if (!w.editions.mode.startsWith('review-')||w.installation.role!=='hub') return denied;
+    if (!w.scenario.startsWith('admin-') && !w.editions.mode.startsWith('review-')||w.installation.role!=='hub') return denied;
     const {submissions,mode}=w.editions;
     if (op==='listIntegrationReviews') return ok({items:mode==='review-queue'?submissions.filter(item=>item.status==='in_review'):submissions});
     const item=submissions.find(entry=>entry.id===path.submissionId);

@@ -1,3 +1,4 @@
+import { administration } from '../operations/administration.ts';
 import { editionsFor } from '../operations/editions.ts';
 import { store } from '../operations/store.ts';
 import { triage } from '../operations/triage.ts';
@@ -75,6 +76,7 @@ export function world(scenario: Scenario, origin: string) {
     { id: 'fractal-studio', site:'https://studio.example', name: 'Fractal Studio', state: 'succeeded', packageReleaseId: 'studio-release' },
     { id: 'studio-sandbox', name: 'Studio Sandbox', state: scenario === 'active' ? 'succeeded' : 'failed', packageReleaseId: 'studio-release' },
   ];
+  if (scenario==='admin-removed') spokes.splice(1,1);
   const apps: Model['App'][] = directory.slice(0,3).flatMap(t => ['workbench','studio-workbench'].map(slug => ({
     id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
     kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
@@ -127,7 +129,7 @@ export function world(scenario: Scenario, origin: string) {
   const deployments = journal(installation,apps,timestamp,scenario);
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
-  return { editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],

@@ -97,7 +97,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       w.domains.items.forEach(advance);
     }
     const start = w.traces.length;
-    if (path==='/dashboard/setup' && w.owner) {
+    if ((path==='/dashboard/setup'||path.startsWith('/dashboard/administration') && w.installation.role==='spoke') && w.owner) {
       const {data} = await productClient().GET('/setup');
       if (data) ctx.locals.privateSetup=data;
     }
@@ -133,6 +133,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       url.pathname='/integration-destination';
       url.searchParams.set('id',path.split('/')[2]!);
     }
+    if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
+    if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname='/inspection';
     const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
     if (provider && url.searchParams.has('step')) {
       url.pathname='/provider';

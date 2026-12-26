@@ -8,7 +8,7 @@ export function account(scenario: Scenario, session: Model['Session'], spoke: bo
     {id:'alerts',address:'alerts@studio.example',primary:false,verified:scenario==='email-verified'},
   ];
   if (scenario==='unverified') delete session.verifiedPrimaryEmail;
-  const federation: Model['Federation'] = scenario==='hub-disabled' ? {enabled:false,status:'disabled'} :
+  const federation: Model['Federation'] = scenario==='admin-federation-failed'?{enabled:true,status:'failed'}:scenario==='hub-disabled' ? {enabled:false,status:'disabled'} :
     {enabled:true,status:'ready',issuer:'https://hub.example/realms/platfolio',hubAccountLinked:scenario==='hub-linked'};
   const rules: Model['NotificationRule'][] = spoke ? [
     {id:'outages',source:{kind:'managed',teamId:'product-engineering',appId:'product-engineering-workbench',environment:'production'},

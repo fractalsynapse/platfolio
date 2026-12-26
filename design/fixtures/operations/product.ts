@@ -1,3 +1,4 @@
+import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
 import { storeOperation } from './store.ts';
 import { triageOperation } from './triage.ts';
@@ -27,6 +28,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const admin=administrationOperation(w,operation,path,body,request);
+  if (admin) return admin;
   const edition=editionOperation(w,operation,path,body,request);
   if (edition) return edition;
   const packages=storeOperation(w,operation,path,body);

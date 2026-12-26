@@ -6617,8 +6617,17 @@ screens:
     page: installation-admin
     title: Required identity binding blocks removal preparation
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: admin-binding
+    url: "/dashboard/administration?inspect=binding"
+    state: binding
+    evidence:
+      - "Required identity binding blocks removal preparation. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/apps-block-removal/compact-dark.webp
       compact-light: dashboard/administration/apps-block-removal/compact-light.webp
@@ -6628,8 +6637,16 @@ screens:
     page: installation-admin
     title: Private workspace administration
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-private
+    url: "/dashboard/administration"
+    state: private
+    evidence:
+      - "Private workspace administration. Check the installation and the permission required for the next step."
+    actions:
+      - label: "View recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/compact-dark.webp
       compact-light: dashboard/administration/compact-light.webp
@@ -6639,8 +6656,16 @@ screens:
     page: installation-admin
     title: Hub administration
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-hub
+    url: "/dashboard/administration"
+    state: hub
+    evidence:
+      - "Hub administration. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/hub/compact-dark.webp
       compact-light: dashboard/administration/hub/compact-light.webp
@@ -6650,8 +6675,16 @@ screens:
     page: installation-admin
     title: Hub SMTP status
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-hub-mail
+    url: "/dashboard/administration?view=mail"
+    state: hub-mail
+    evidence:
+      - "Hub SMTP status. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-hub-ed3ec7f5
+        kind: open
     references:
       compact-dark: dashboard/administration/hub/mail/compact-dark.webp
       compact-light: dashboard/administration/hub/mail/compact-light.webp
@@ -6661,8 +6694,16 @@ screens:
     page: installation-admin
     title: Hub registration failed and local sign-in available
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-federation-failed
+    url: "/dashboard/administration?view=sign-in"
+    state: federation-failed
+    evidence:
+      - "Hub registration failed and local sign-in available. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/identity-failed/compact-dark.webp
       compact-light: dashboard/administration/identity-failed/compact-light.webp
@@ -6672,8 +6713,16 @@ screens:
     page: installation-admin
     title: Verified hub sign-in option
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-federation-ready
+    url: "/dashboard/administration?view=sign-in"
+    state: federation-ready
+    evidence:
+      - "Verified hub sign-in option. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/identity-ready/compact-dark.webp
       compact-light: dashboard/administration/identity-ready/compact-light.webp
@@ -6683,8 +6732,16 @@ screens:
     page: installation-admin
     title: Local sign-in and opt-in hub sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-federation-disabled
+    url: "/dashboard/administration?view=sign-in"
+    state: federation-disabled
+    evidence:
+      - "Local sign-in and opt-in hub sign-in. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/identity/compact-dark.webp
       compact-light: dashboard/administration/identity/compact-light.webp
@@ -6846,8 +6903,17 @@ screens:
     page: workspace-integrations
     title: Hub Administration · Configure GitHub as an identity provider
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: admin-github-hub
+    url: "/dashboard/administration?inspect=github-hub"
+    state: github-hub
+    evidence:
+      - "Hub Administration · Configure GitHub as an identity provider. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-hub-ed3ec7f5
+        kind: open
     references:
       compact-dark: dashboard/administration/integrations/github-sign-in/setup/compact-dark.webp
       compact-light: dashboard/administration/integrations/github-sign-in/setup/compact-light.webp
@@ -6857,8 +6923,17 @@ screens:
     page: workspace-integrations
     title: Spoke Administration · Local GitHub sign-in verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: admin-github-spoke
+    url: "/dashboard/administration?inspect=github-spoke"
+    state: github-spoke
+    evidence:
+      - "Spoke Administration · Local GitHub sign-in verified. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/integrations/github-sign-in/spoke-verified/compact-dark.webp
       compact-light: dashboard/administration/integrations/github-sign-in/spoke-verified/compact-light.webp
@@ -6868,8 +6943,16 @@ screens:
     page: installation-admin
     title: Replace private relay settings
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: admin-relay
+    url: "/dashboard/administration?view=mail"
+    state: relay
+    evidence:
+      - "Replace private relay settings. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/mail-edit/compact-dark.webp
       compact-light: dashboard/administration/mail-edit/compact-light.webp
@@ -6879,8 +6962,16 @@ screens:
     page: installation-admin
     title: Replacement relay verified and saved
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-relay-saved
+    url: "/dashboard/administration?view=mail"
+    state: relay-saved
+    evidence:
+      - "Replacement relay verified and saved. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/mail-saved/compact-dark.webp
       compact-light: dashboard/administration/mail-saved/compact-light.webp
@@ -6890,8 +6981,16 @@ screens:
     page: installation-admin
     title: Existing relay unreachable
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-relay-down
+    url: "/dashboard/administration?view=mail"
+    state: relay-down
+    evidence:
+      - "Existing relay unreachable. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/mail-unavailable/compact-dark.webp
       compact-light: dashboard/administration/mail-unavailable/compact-light.webp
@@ -6901,8 +7000,16 @@ screens:
     page: installation-admin
     title: Private SMTP status and settings
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-relay-status
+    url: "/dashboard/administration?view=mail"
+    state: relay-status
+    evidence:
+      - "Private SMTP status and settings. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/mail/compact-dark.webp
       compact-light: dashboard/administration/mail/compact-light.webp
@@ -6912,8 +7019,16 @@ screens:
     page: installation-admin
     title: Administration entry in the global menu
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-menu
+    url: "/dashboard/administration"
+    state: menu
+    evidence:
+      - "Administration entry in the global menu. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/menu/compact-dark.webp
       compact-light: dashboard/administration/menu/compact-light.webp
@@ -6923,8 +7038,17 @@ screens:
     page: installation-admin
     title: Review separately hosted apps and external backup
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: admin-remove
+    url: "/dashboard/administration?inspect=remove"
+    state: remove
+    evidence:
+      - "Review separately hosted apps and external backup. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/prepare-workspace-removal/compact-dark.webp
       compact-light: dashboard/administration/prepare-workspace-removal/compact-light.webp
@@ -6934,8 +7058,16 @@ screens:
     page: installation-recovery
     title: Backup check failed and last point retained
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-overdue
+    url: "/dashboard/administration/recovery"
+    state: overdue
+    evidence:
+      - "Backup check failed and last point retained. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/backup-overdue/compact-dark.webp
       compact-light: dashboard/administration/recovery/backup-overdue/compact-light.webp
@@ -6945,8 +7077,16 @@ screens:
     page: installation-recovery
     title: Backup policy verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-saved
+    url: "/dashboard/administration/recovery"
+    state: saved
+    evidence:
+      - "Backup policy verified. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/backup-saved/compact-dark.webp
       compact-light: dashboard/administration/recovery/backup-saved/compact-light.webp
@@ -6956,8 +7096,16 @@ screens:
     page: installation-recovery
     title: Workspace backup coverage and restore points
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-inventory
+    url: "/dashboard/administration/recovery"
+    state: inventory
+    evidence:
+      - "Workspace backup coverage and restore points. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Review point"
+        destination: dashboard-administration-recovery-offline-point-1030-6ecde764
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/compact-dark.webp
       compact-light: dashboard/administration/recovery/compact-light.webp
@@ -6967,8 +7115,16 @@ screens:
     page: installation-recovery
     title: No backup policy yet
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: admin-empty
+    url: "/dashboard/administration/recovery"
     state: empty
+    evidence:
+      - "No backup policy yet. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/not-configured/compact-dark.webp
       compact-light: dashboard/administration/recovery/not-configured/compact-light.webp
@@ -6978,8 +7134,17 @@ screens:
     page: installation-recovery
     title: Verify recovered address before DNS cutover
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    proposed: true
+    scenario: admin-cutover
+    url: "/dashboard/administration/recovery?inspect=cutover"
+    state: cutover
+    evidence:
+      - "Verify recovered address before DNS cutover. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/cutover/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/cutover/compact-light.webp
@@ -6989,8 +7154,16 @@ screens:
     page: installation-recovery
     title: Restore point blocked by missing artifact
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-invalid
+    url: "/dashboard/administration/recovery?point=previous"
+    state: invalid
+    evidence:
+      - "Restore point blocked by missing artifact. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/invalid-point/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/invalid-point/compact-light.webp
@@ -7000,8 +7173,17 @@ screens:
     page: installation-recovery
     title: Open recovery while the workspace is down
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-offline
+    url: "/dashboard/administration/recovery?inspect=offline"
+    state: offline
+    evidence:
+      - "Open recovery while the workspace is down. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-entry/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-entry/compact-light.webp
@@ -7011,8 +7193,17 @@ screens:
     page: installation-recovery
     title: Read backup inventory after owner verification
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-checked
+    url: "/dashboard/administration/recovery?inspect=checked"
+    state: checked
+    evidence:
+      - "Read backup inventory after owner verification. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-verified/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-verified/compact-light.webp
@@ -7022,8 +7213,17 @@ screens:
     page: installation-recovery
     title: Verify the owner independently
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-owner
+    url: "/dashboard/administration/recovery?inspect=owner"
+    state: owner
+    evidence:
+      - "Verify the owner independently. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/owner-verifying/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/owner-verifying/compact-light.webp
@@ -7033,8 +7233,16 @@ screens:
     page: installation-recovery
     title: Review a verified point and coverage
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-details
+    url: "/dashboard/administration/recovery?point=latest"
+    state: details
+    evidence:
+      - "Review a verified point and coverage. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/offline/point-1030/compact-dark.webp
       compact-light: dashboard/administration/recovery/offline/point-1030/compact-light.webp
@@ -7044,8 +7252,16 @@ screens:
     page: installation-recovery
     title: Save the owner recovery instructions
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-instructions
+    url: "/dashboard/administration/recovery?view=requirements"
+    state: instructions
+    evidence:
+      - "Save the owner recovery instructions. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/owner-instructions/compact-dark.webp
       compact-light: dashboard/administration/recovery/owner-instructions/compact-light.webp
@@ -7055,8 +7271,16 @@ screens:
     page: installation-recovery
     title: Review a restore point from the running workspace
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: admin-point
+    url: "/dashboard/administration/recovery?point=latest"
+    state: point
+    evidence:
+      - "Review a restore point from the running workspace. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/point-1030/compact-dark.webp
       compact-light: dashboard/administration/recovery/point-1030/compact-light.webp
@@ -7066,8 +7290,16 @@ screens:
     page: installation-recovery
     title: Set coverage, cadence, retention and storage
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-policy
+    url: "/dashboard/administration/recovery?view=policy"
+    state: policy
+    evidence:
+      - "Set coverage, cadence, retention and storage. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/policy/compact-dark.webp
       compact-light: dashboard/administration/recovery/policy/compact-light.webp
@@ -7077,8 +7309,17 @@ screens:
     page: installation-recovery
     title: Storage reachable independently of the workspace
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-storage
+    url: "/dashboard/administration/recovery?inspect=storage"
+    state: storage
+    evidence:
+      - "Storage reachable independently of the workspace. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Backup and recovery"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/administration/recovery/storage/compact-dark.webp
       compact-light: dashboard/administration/recovery/storage/compact-light.webp
@@ -7088,8 +7329,17 @@ screens:
     page: installation-admin
     title: Manual vault seal requires recovery
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-sealed
+    url: "/dashboard/administration?inspect=sealed"
+    state: sealed
+    evidence:
+      - "Manual vault seal requires recovery. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault-manual/compact-dark.webp
       compact-light: dashboard/administration/vault-manual/compact-light.webp
@@ -7099,8 +7349,17 @@ screens:
     page: installation-admin
     title: Vault and worker access verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: admin-restored
+    url: "/dashboard/administration?inspect=restored"
+    state: restored
+    evidence:
+      - "Vault and worker access verified. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault-ready/compact-dark.webp
       compact-light: dashboard/administration/vault-ready/compact-light.webp
@@ -7110,8 +7369,17 @@ screens:
     page: installation-admin
     title: Find the original seal material
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-material
+    url: "/dashboard/administration?inspect=material"
+    state: material
+    evidence:
+      - "Find the original seal material. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault-seal-help/compact-dark.webp
       compact-light: dashboard/administration/vault-seal-help/compact-light.webp
@@ -7121,8 +7389,17 @@ screens:
     page: installation-admin
     title: Auto-unseal blocked by missing key
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: admin-key
+    url: "/dashboard/administration?inspect=key"
+    state: key
+    evidence:
+      - "Auto-unseal blocked by missing key. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault-sealed/compact-dark.webp
       compact-light: dashboard/administration/vault-sealed/compact-light.webp
@@ -7132,8 +7409,17 @@ screens:
     page: installation-admin
     title: Select the owner vault recovery file
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: admin-file
+    url: "/dashboard/administration?inspect=file"
+    state: file
+    evidence:
+      - "Select the owner vault recovery file. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault-unlock/compact-dark.webp
       compact-light: dashboard/administration/vault-unlock/compact-light.webp
@@ -7143,8 +7429,17 @@ screens:
     page: installation-admin
     title: Private OpenBao readiness
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-vault
+    url: "/dashboard/administration?inspect=vault"
+    state: vault
+    evidence:
+      - "Private OpenBao readiness. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/vault/compact-dark.webp
       compact-light: dashboard/administration/vault/compact-light.webp
@@ -7154,8 +7449,17 @@ screens:
     page: installation-admin
     title: Local sign-in, vault, and existing app pins
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-independent
+    url: "/dashboard/administration?inspect=independent"
+    state: independent
+    evidence:
+      - "Local sign-in, vault, and existing app pins. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/verify-workspace-update/compact-dark.webp
       compact-light: dashboard/administration/verify-workspace-update/compact-light.webp
@@ -7165,8 +7469,16 @@ screens:
     page: installation-admin
     title: Update available
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-upgrade
+    url: "/dashboard/administration"
+    state: upgrade
+    evidence:
+      - "Update available. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/available/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/available/compact-light.webp
@@ -7176,8 +7488,16 @@ screens:
     page: installation-admin
     title: Hub update connection required
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-binding-required
+    url: "/dashboard/administration"
+    state: binding-required
+    evidence:
+      - "Hub update connection required. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/binding-required/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/binding-required/compact-light.webp
@@ -7187,8 +7507,16 @@ screens:
     page: installation-admin
     title: Hub unavailable
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-unreachable
+    url: "/dashboard/administration"
+    state: unreachable
+    evidence:
+      - "Hub unavailable. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/hub-unavailable/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/hub-unavailable/compact-light.webp
@@ -7198,8 +7526,16 @@ screens:
     page: installation-admin
     title: Repository CI in control
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-repository
+    url: "/dashboard/administration"
+    state: repository
+    evidence:
+      - "Repository CI in control. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/repository-ci/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/repository-ci/compact-light.webp
@@ -7209,8 +7545,16 @@ screens:
     page: installation-admin
     title: Deployment control unverified
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: admin-unverified
+    url: "/dashboard/administration"
+    state: unverified
+    evidence:
+      - "Deployment control unverified. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/unverified/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/unverified/compact-light.webp
@@ -7220,8 +7564,16 @@ screens:
     page: installation-admin
     title: Up to date
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-current
+    url: "/dashboard/administration"
+    state: current
+    evidence:
+      - "Up to date. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-9a0e9874
+        kind: open
     references:
       compact-dark: dashboard/administration/workspace-updates/up-to-date/compact-dark.webp
       compact-light: dashboard/administration/workspace-updates/up-to-date/compact-light.webp
@@ -13558,8 +13910,16 @@ screens:
     page: marketplace-pairing-review
     title: Hub team pairing review · pending approval
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: admin-pairing
+    url: "/dashboard/teams/fractalsynapse/marketplace-pairings/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    state: pairing
+    evidence:
+      - "Hub team pairing review · pending approval. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Approve marketplace access"
+        destination: dashboard-teams-fractalsynapse-workspace-retired-9a00d2cb
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/marketplace-pairings/workspace-access/compact-light.png
@@ -14781,8 +15141,17 @@ screens:
     page: agent-grants
     title: Agent access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-agents
+    url: "/dashboard/teams/product-engineering/settings?agent=agents"
+    state: agents
+    evidence:
+      - "Agent access. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Configure a grant"
+        destination: dashboard-teams-product-engineering-settings-agent-access-new-grant-407e57af
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/settings/agent-access/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/settings/agent-access/compact-light.webp
@@ -15957,8 +16326,16 @@ screens:
     page: team
     title: Team overview after verified workspace removal
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: admin-removed
+    url: "/dashboard/teams/fractalsynapse"
+    state: removed
+    evidence:
+      - "Team overview after verified workspace removal. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Administration"
+        destination: dashboard-administration-hub-ed3ec7f5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/workspace-retired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/workspace-retired/compact-light.webp
@@ -18368,8 +18745,16 @@ screens:
     page: team-backups
     title: Backups and restore points
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: admin-backups
+    url: "/dashboard/teams/product-engineering/backups"
+    state: backups
+    evidence:
+      - "Backups and restore points. Check the installation and the permission required for the next step."
+    actions:
+      - label: "View restore points"
+        destination: dashboard-administration-recovery-9fed4866
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/backups/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/backups/compact-light.webp
@@ -19672,8 +20057,17 @@ screens:
     page: agent-grants
     title: Copy a newly issued API key
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-key-issued
+    url: "/dashboard/teams/product-engineering/settings?agent=key-issued"
+    state: key-issued
+    evidence:
+      - "Copy a newly issued API key. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Agent access"
+        destination: dashboard-teams-product-engineering-settings-agent-access-af303852
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/api-key-created/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/api-key-created/compact-light.webp
@@ -19683,8 +20077,17 @@ screens:
     page: agent-grants
     title: Agent access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-access
+    url: "/dashboard/teams/product-engineering/settings?agent=access"
+    state: access
+    evidence:
+      - "Agent access. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Configure a grant"
+        destination: dashboard-teams-product-engineering-settings-agent-access-new-grant-407e57af
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/compact-light.webp
@@ -19694,8 +20097,17 @@ screens:
     page: agent-grants
     title: Read the scoped agent grant from the audit record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-audit
+    url: "/dashboard/teams/product-engineering/settings?agent=audit"
+    state: audit
+    evidence:
+      - "Read the scoped agent grant from the audit record. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Agent access"
+        destination: dashboard-teams-product-engineering-settings-agent-access-af303852
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/deployment-assistant/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/deployment-assistant/compact-light.webp
@@ -19705,8 +20117,17 @@ screens:
     page: agent-grants
     title: Grant active and client connection details
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: admin-granted
+    url: "/dashboard/teams/product-engineering/settings?agent=granted"
+    state: granted
+    evidence:
+      - "Grant active and client connection details. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Agent access"
+        destination: dashboard-teams-product-engineering-settings-agent-access-af303852
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/grant-active/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/grant-active/compact-light.webp
@@ -19716,8 +20137,17 @@ screens:
     page: agent-grants
     title: Create a fallback API key
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: admin-issue
+    url: "/dashboard/teams/product-engineering/settings?agent=issue"
+    state: issue
+    evidence:
+      - "Create a fallback API key. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Agent access"
+        destination: dashboard-teams-product-engineering-settings-agent-access-af303852
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/new-api-key/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/new-api-key/compact-light.webp
@@ -19727,8 +20157,17 @@ screens:
     page: agent-grants
     title: Configure a grant
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: admin-configure
+    url: "/dashboard/teams/product-engineering/settings?agent=configure"
+    state: configure
+    evidence:
+      - "Configure a grant. Check the installation and the permission required for the next step."
+    actions:
+      - label: "Agent access"
+        destination: dashboard-teams-product-engineering-settings-agent-access-af303852
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/settings/agent-access/new-grant/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/settings/agent-access/new-grant/compact-light.webp

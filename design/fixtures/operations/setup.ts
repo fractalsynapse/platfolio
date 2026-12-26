@@ -10,7 +10,7 @@ export const setupScenarios = {
 } as const;
 
 export function ownerSetup(scenario:Scenario, installation:Model['Installation']) {
-  if (!Object.hasOwn(setupScenarios,scenario)) return;
+  if (!Object.hasOwn(setupScenarios,scenario) && !scenario.startsWith('admin-')) return;
   const currentStep = scenario==='setup-mail' ? 'verify_mail' :
     scenario==='setup-vault' || scenario==='setup-recovery' ? 'prepare_vault' :
     scenario==='setup-services' || scenario==='setup-retry' ? 'connect_services' : 'ready';
@@ -20,6 +20,8 @@ export function ownerSetup(scenario:Scenario, installation:Model['Installation']
     registry:'ready',marketplace:scenario==='setup-connected'?'connected':scenario==='setup-retry'?'failed':'unconnected'};
   const relay:Model['MailStatus'] = {state:setup.mail,host:'smtp.studio.example',port:465,transport:'tls',
     username:'notifications',from:'notifications@studio.example'};
+  if (scenario==='admin-relay-down') relay.state='failed';
+  if (scenario==='admin-relay-saved') relay.host='relay.studio.example';
   const jobs = new Map<string,Model['Operation']>();
   function finish(action:string) {
     const id = action.replaceAll('_','-')+'-'+(jobs.size+1);
@@ -47,10 +49,10 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       return ok(setup);
     case 'getMail': return ok(relay);
     case 'verifyMail':
-      if (setup.currentStep!=='verify_mail') return invalid;
+      if (setup.currentStep!=='verify_mail' && !w.scenario.startsWith('admin-')) return invalid;
       Object.assign(relay,{host:body.host,username:body.username,from:body.from,port:body.port,transport:body.transport,state:'ready'});
       setup.mail='ready';
-      setup.currentStep='prepare_vault';
+      if (!w.scenario.startsWith('admin-')) setup.currentStep='prepare_vault';
       return ok(finish('verify_mail'),202);
     case 'getVault':
       return ok({state:setup.vault,autoUnseal:true,workerPublicKey:'example-only'.repeat(45),
