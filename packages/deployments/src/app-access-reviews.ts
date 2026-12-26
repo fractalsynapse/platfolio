@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { Store } from '@platfolio/contracts';
 import { AppAccessEnrollmentInspectionSchema, AppAccessGrantErrorSchema, AppAccessGrantInspectionSchema, AppAccessGrantSchema, type AppAccessExecution,
-  type AppAccessGrantIntent } from '../../contracts/src/app-access-authority.ts';
+  AppRecoveryStateSchema, AppRecoveryDispatchSchema, type AppAccessGrantIntent } from '../../contracts/src/app-access-authority.ts';
+import type { AppRecoveryWorker } from '../../contracts/src/customer-hosting-commands.ts';
 import type { StoredWorkspaceReview } from '../../contracts/src/workspace-review.ts';
 import type { appAccessTarget, AppAccessPlacement } from './app-access-target.ts';
 
@@ -18,11 +19,15 @@ type AccessReview = {
 type EnrollmentChange = Extract<components['schemas']['AppAccessChange'], { action: 'change_enrollment' }>;
 export type AppAccessRevocationReview = AccessReview & { kind: 'app-access-revocation'; grantId: string };
 export type AppAccessEnrollmentReview = AccessReview & { kind: 'app-access-enrollment'; change: EnrollmentChange };
-export type AppAccessReview = AppAccessRevocationReview | AppAccessEnrollmentReview;
+export type AppAccessRecoveryReview = AccessReview & { kind: 'app-access-recovery'; grantId: string; issuer: string;
+  address: string; grantRevision: number; accountDigest: string };
+export type AppAccessReview = AppAccessRevocationReview | AppAccessEnrollmentReview | AppAccessRecoveryReview;
 export const isAppAccessReview = (review: { kind?: string }): review is AppAccessReview =>
-  review.kind === 'app-access-revocation' || review.kind === 'app-access-enrollment';
+  review.kind === 'app-access-revocation' || review.kind === 'app-access-enrollment' || review.kind === 'app-access-recovery';
 type Authorize = ReturnType<typeof appAccessTarget>;
 type Call = (placement: AppAccessPlacement, intent: AppAccessGrantIntent, expectedHostingDeploymentId?: string) => Promise<unknown>;
+type RecoveryIntent = { mode: 'read' } | Omit<Extract<AppRecoveryWorker, { mode: 'send' }>, 'binding' | 'deploymentId'>;
+type Recover = (placement: AppAccessPlacement, intent: RecoveryIntent) => Promise<{ status: number; body?: unknown }>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const blockedReasons = {
   approval_expired: 'The approval expired before the app confirmed a change. Review the current app access again.',
@@ -30,6 +35,8 @@ const blockedReasons = {
   grant_changed: 'The app grant changed after review. Open App access and review the current grant.',
   policy_changed: 'The enrollment policy changed after review. Open App access and review the current policy.',
   registration_unsupported: 'The app issuer could no longer verify account creation for this change. Check the identity connection and review the policy again.',
+  recovery_unavailable: 'The issuer could not send recovery for the reviewed account. Check the delegated access and the current app grant.',
+  recovery_unconfirmed: 'The issuer did not confirm whether it sent mail. Ask the recipient to check their inbox before requesting another email.',
 };
 const verificationPending = 'The app has not confirmed the change. Retry verification from this operation.';
 const stale = { status: 409, reason: 'Open App access and review the current deployment and access settings before approving this change.' } as const;
@@ -37,7 +44,8 @@ const stale = { status: 409, reason: 'Open App access and review the current dep
 type ReviewStore = Pick<Store, 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' | 'readWorkspaceReview' |
   'recordAppAccessExecution' | 'withAppDeploymentExecution'>;
 
-export function appAccessReviews(store: ReviewStore, installationId: string, siteOrigin: string, authorize: Authorize, call: Call, now = Date.now) {
+export function appAccessReviews(store: ReviewStore, installationId: string, siteOrigin: string, authorize: Authorize, call: Call,
+  now = Date.now, recover?: Recover) {
   const link = (rel: string, path: string) => ({ rel, href: new URL(path, siteOrigin).href });
   const time = () => new Date(now()).toISOString();
 
@@ -50,7 +58,8 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
       state: verified ? 'succeeded' : uncertain ? 'uncertain' : 'failed',
       createdAt: execution.startedAt, ...(!uncertain ? { updatedAt: execution.observedAt } : {}), retryable: uncertain,
       evidence: verified ? [{ source: 'application', freshness: 'current', result: 'verified', observedAt: execution.observedAt,
-        reference: review.kind === 'app-access-revocation' ? 'Signed application readback confirmed revocation of the reviewed grant' :
+        reference: review.kind === 'app-access-recovery' ? 'The identity issuer accepted the recovery email request' :
+          review.kind === 'app-access-revocation' ? 'Signed application readback confirmed revocation of the reviewed grant' :
           'Signed application readback confirmed the reviewed enrollment policy' }] : [],
       blockers: verified ? [] : [{ code: uncertain ? 'integration_unverified' : 'precondition_failed',
         message: uncertain ? verificationPending : blockedReasons[execution.reason] }],
@@ -66,6 +75,35 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
   const respond = (plan: Plan) => ({ status: 201, body: plan, location: plan.review!.href } as const);
 
   return {
+    async previewRecovery(personId: string, path: Record<string, unknown>, grantId: string, key: string) {
+      const access = await authorize(personId, path);
+      if (access.status !== undefined) return { status: access.status } as const;
+      const { placement, scope, current } = access;
+      if (!recover || !placement || !AppAccessGrantSchema.shape.id.safeParse(grantId).success) return stale;
+      const requestKey = hash(['recover-app-account', key]);
+      const intentDigest = hash([scope, grantId]);
+      const previous = await store.findWorkspaceReviewByRequest(scope.teamId, personId, requestKey);
+      if (previous) return previous.intentDigest === intentDigest ? respond((previous.document as AppAccessRecoveryReview).plan) : stale;
+      const [delegate, inspected] = await Promise.all([recover(placement, { mode: 'read' }), observe(placement, grantId)]);
+      const authority = AppRecoveryStateSchema.safeParse(delegate.body).data;
+      const observation = AppAccessGrantInspectionSchema.safeParse(inspected).data;
+      if (!authority || authority.state !== 'ready' || authority.deploymentId !== placement.deploymentId || !observation?.subject ||
+          observation.grant.status !== 'active' || observation.grant.id !== grantId || !await current()) {
+        return { status: 409, reason: 'Recovery requires a verified issuer delegation and an active grant linked to the issuer account.' } as const;
+      }
+      const id = randomUUID();
+      const expiresAt = new Date(now() + 15 * 60_000).toISOString();
+      const binding = { grantId, revision: observation.revision, placementHash: hash(placement), hostingDeploymentId: observation.hostingDeploymentId,
+        issuer: authority.issuer, address: observation.grant.address, grantRevision: authority.revision,
+        accountDigest: hash([observation.subject, observation.grant.address]) };
+      const plan: Plan = { id, scope, action: 'recover_app_account', approval: 'human', expiresAt, blockers: [],
+        changes: ['Send a password recovery email for the selected shared sign-in account.', 'The identity provider applies the password change when the recipient uses the email link.'],
+        digest: 'sha256:' + hash([id, intentDigest, binding, expiresAt]), review: link('review', '/dashboard/changes/' + id) };
+      const document: AppAccessRecoveryReview = { kind: 'app-access-recovery', ...binding, plan };
+      const saved = await store.reserveWorkspaceReview({ id, teamId: scope.teamId, actorId: personId, requestKey, intentDigest,
+        digest: plan.digest, expiresAt, document });
+      return saved ? respond((saved.document as AppAccessRecoveryReview).plan) : stale;
+    },
     async preview(personId: string, path: Record<string, unknown>, grantId: string, key: string) {
       if (!AppAccessGrantSchema.shape.id.safeParse(grantId).success) return { status: 404 } as const;
       const access = await authorize(personId, path);
@@ -153,6 +191,18 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
           return recorded?.appAccessExecution ? operation(review, recorded.appAccessExecution) : { status: 503, reason: verificationPending } as const;
         };
         if (!placement || hash(placement) !== review.placementHash) return settle('deployment_changed');
+        if (review.kind === 'app-access-recovery') {
+          if (!recover) return settle('recovery_unavailable');
+          const result = await recover(placement, { mode: 'send', revision: review.grantRevision, grantId: review.grantId,
+            grantRevision: review.revision, operationId: id, approvedUntil: expiresAt, issuer: review.issuer,
+            hostingDeploymentId: review.hostingDeploymentId, accountDigest: review.accountDigest }).catch(() => undefined);
+          if (!await stillCurrent()) return settle('deployment_changed');
+          const outcome = AppRecoveryDispatchSchema.safeParse(result?.body).data?.outcome;
+          if (outcome === 'sent') return settle();
+          if (outcome === 'unconfirmed') return settle('recovery_unconfirmed');
+          if (outcome === 'refused' || result?.status === 412 || result?.status === 422) return settle('recovery_unavailable');
+          return Date.parse(expiresAt) <= now() ? settle('recovery_unconfirmed') : operation(review, started);
+        }
 
         async function inspect(selected: AppAccessPlacement) {
           if (review.kind === 'app-access-enrollment') {

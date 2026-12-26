@@ -711,6 +711,21 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 **Accept when** The correct environment and digest are observed healthy. A pending provider read-back remains visible.
 
+#### 3.5 Install a platform with saved workspace access
+
+**Workflow** [Install a platform with saved workspace access](workflows.md#install-a-platform-with-saved-workspace-access)
+
+**Pages and handoffs** [Spoke marketplace](#team-marketplace) · [Platform overview](#marketplace-listing) · [Releases](#marketplace-releases) · [Exact release](#marketplace-release) · [Add app](#app-new) · [Connection](#connection) · [Review change](#review-plan) · [Operation](#operation) · [Configuration](#configuration) · [Dependencies](#dependencies) · [App-owned sign-in and registration](#app-user-identity)
+
+**Contract, screens, and authority** [Install with saved workspace access](#install-with-saved-workspace-access) ·
+[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates) ·
+[App access mockups](design/mockups/README.md#set-app-access-and-registration-policy)
+
+**Accept when** selections persist across the configuration tabs and a return from review.
+The owner can approve the reviewed installation once, its dependency is verified
+before startup, and a verified app user can sign in and use the app. The correct draft resumes
+after a genuine grant repair. Removing one app grant preserves other app and workspace access.
+
 ### 4. Operate a portfolio day to day
 
 ##### Bundled PostgreSQL connection
@@ -867,7 +882,7 @@ The [Configuration](#configuration) workflow uses the selected Compose source to
 
 **Accept when** The app's own eligible user can complete enrollment. Ineligible access is denied without relying on Platfolio team membership.
 
-**Implementation boundary.** Configuration resolves the current deployed web service and one active Shared Identity binding for the selected app environment. The installation worker checks the pinned service and uses the bound client credential in its Vault to authenticate a request to the app's own enrollment authority. The worker sends a proof derived for this protocol. The spoke API receives only the resulting policy, role names, and safe evidence. An app that lacks an authority or cannot prove enrollment controls stays blocked. Public enrollment also requires proof of verified-email signup and an app-only default role. The app owns its access decisions and its sign-in, registration, and invitation acceptance screens. [Private app access protocol](../packages/workspaces/specs/app-access-authority.yaml) · [Binding workflow](#53-bind-a-consumer-and-verify-connectivity) · [App access screen](#configuration) · [Keycloak role scoping](https://www.keycloak.org/docs/latest/server_admin/#_role_scope_mappings)
+**Implementation boundary.** Configuration resolves the current deployed web service and its verified identity placement for the selected app environment. The installation worker checks the pinned service and uses its Vault credential to authenticate a request to the app's enrollment authority. A Compose release using a provisioned public OIDC client can opt in with the `app-access-key` dependency output and declare its exact `/auth/callback`. The worker delivers a separate app-scoped credential to the declared service. The spoke API receives only the resulting policy, role names, and safe evidence. An app that lacks an authority or cannot prove enrollment controls stays blocked. Public enrollment also requires proof of verified-email signup and an app-only default role. The app owns its access decisions and its sign-in, registration, and invitation acceptance screens. [Private app access protocol](../packages/workspaces/specs/app-access-authority.yaml) · [Binding workflow](#53-bind-a-consumer-and-verify-connectivity) · [App access screen](#configuration) · [Keycloak role scoping](https://www.keycloak.org/docs/latest/server_admin/#_role_scope_mappings)
 
 **Invitation flow.** Configuration lists grants for the selected environment and opens the invite form when the app reports verified invitation support. The spoke relay sends the app's link after the app reserves one delivery attempt. The link names a pending grant. The app verifies the invitee's email through its bound OIDC client and asks the person to accept the app role before opening the app. App grants stay in the app database and are keyed to the issuer, client and callback. [App invitation mockups](#configuration) · [Invitee mockups](#app-user-identity) · [OpenID Connect claims](https://www.openid.net/specs/openid-connect-core-1_0.html#StandardClaims)
 
@@ -4281,6 +4296,30 @@ publications, with stable pins eligible as retained rollback targets.
 **Acceptance.** Open Shared Identity `0.1.1` with a saved acquisition and no deployment review. Confirm the Compose, overlay, inventory, and image pins against the receipt. See `keycloak` and private `keycloak-db` with all five references before any provider operation. Check the complete recipe with the hub offline. Exercise members, owners, MCP grants, an unrelated team, and an outdated digest. Confirm the read contains no resolved secrets. Reopen an imported multi-service Compose app, switch between environments, and change a database mapping. Keep each draft scoped and report unresolved resources honestly. Assert that review projects the same database and wiring from the same mapping revision. Keep success and blocker states accessible on desktop and at 360 px in both themes.
 
 **Exact example.** The Shared Identity draft uses release `release-dd425f3820f55fdc7e` and recipe digest `sha256:40c98fba7071dc3c31a148d41a1f626ea0341c0f3f6da76fd20e96ba8af58afe`. The preview compiles the same image and database references as the staging recipe. Its Railway selection and public access controls illustrate the proposed edit state. [Interactive preview](design/mockups/dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/preview.html) · [Staging release](https://preview.platfolio.dev/marketplace/platform-shared-identity-staging/releases/release-dd425f3820f55fdc7e)
+
+### Install with saved workspace access
+
+**Status.** Implemented for supported releases and identity issuers. The TreeSeed and TreeDX names are fixture values from
+Marketplace records. Platfolio reads portable app requirements and uses generic Cordis
+capabilities. Providers own their provisioning APIs and applications own their access policies.
+
+| Surface | Contract | Behavior |
+| --- | --- | --- |
+| [Marketplace and Add app](#app-new) | `prepareApp`, exact acquisitions and release recipes | Open the same draft at **App and target** or **Workspace services**. Choose eligible workspace connections and review the identity registration, invitation, repository, and scoped credential they set up. The worker uses the readiness check from the release. Return to the affected tab after repair or provider setup. Breadcrumbs lead to the listing and exact release. |
+| [Connection](#connection) | `getConnection`, `reauthorizeConnection`, workspace token repair | Show the blocked target and the return to the same draft. Recheck scope and invalidate a stale review when its authority changes. |
+| [Review change](#review-plan) and [Operation](#operation) | `planEnvironmentChange`, `approvePlan`, `applyPlan`, `getOperation`, `getAppReviewRecipient` | Review the exact release, app environment, target, same-workspace grant and optional first administrator. Edit links reopen the corresponding form and changed choices require a fresh plan. Result evidence distinguishes provisioned, verified, awaiting approval, and invitation delivery. |
+| [Configuration and App access](#configuration) | `getAppAccess`, `listAppAccessGrants`, `inviteAppUser`, `planAppAccessChange`, `getAppRecoveryDelegation`, `setAppRecoveryDelegation` | Review recovery for the exact signed, active app grant. The spoke verifies and stores a dedicated delegation in Vault. The issuer sends the link to the matching verified account after approval. |
+| [Dependencies](#dependencies) | `discoverServices`, `requestBinding`, `decideBindingRequest`, `listBindings`, `planBindingChange` | A reviewed provider capability supplies typed outputs to the exact consumer before startup. Review credential rotation and verify the replacement before revocation. Show scope and status only. |
+| [App-owned identity](#app-user-identity) | Existing recipient sign-in and acceptance | Reuse the app's sign-in and enrollment surface. Successful sign-in grants no additional workspace membership. |
+
+Same-workspace approval can be included in deployment review when the caller holds both
+authorities. Other provider approvals remain separate. The hub receives catalog and receipt
+metadata and permitted outcomes. The spoke holds durable authorization and credential
+values in Vault. Agent-facing operation evidence excludes invitation recipients, recovery
+actions, grant material, and the provider's private output values.
+
+[Workflow](workflows.md#install-a-platform-with-saved-workspace-access) ·
+[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates)
 
 ### Workspace domain sign-in recheck
 

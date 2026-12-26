@@ -5,7 +5,7 @@ import type { Store } from '@platfolio/contracts';
 import { incomingServiceRequestId } from '../../contracts/src/service-binding-peer.ts';
 import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
-import { approvedDependencyRequest } from '../src/dependency-request.ts';
+import { applyLocalDependencyReview, approvedDependencyRequest, previewLocalDependencyReview } from '../src/dependency-request.ts';
 
 test('a shared dependency uses only the exact approved request for the app environment', async () => {
   const scope = { installationId: 'spoke', teamId: 'team', appId: 'app', environment: 'production' };
@@ -47,7 +47,7 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   let deployment: AppDeploymentRecord = { ...provider, id: 'deployment', state: 'succeeded', action: 'deploy',
     actorId: 'owner', revision: 1, attempts: 1, createdAt: startedAt, updatedAt: startedAt,
     providerHostname: 'fixture.up.railway.app', observed: [{ service: 'tree', deploymentId: 'instance', digest: 'sha256:' + 'aa'.repeat(32) }] };
-  const outgoing: SpokeServiceRequest = { direction: 'outgoing', id: 'request', requestId: 'request', key: 'request',
+  let outgoing: SpokeServiceRequest = { direction: 'outgoing', id: 'request', requestId: 'request', key: 'request',
     scope: consumer, consumer, serviceId: service.id, contractVersion: service.input.version, peerId: provider.installationId,
     appName: 'Consumer', teamName: 'Workspace', startedAt,
     decision: { choice: 'approve', messageId: 'approval', at: startedAt, providerPublicationId: 'publication',
@@ -56,6 +56,12 @@ test('a same-spoke grant pins the team, publication and current provider deploym
     id: incomingServiceRequestId(provider.installationId, provider.installationId, outgoing.id) };
   const serviceRequests = { async get({ id }: { id: string }) {
     return id === outgoing.id ? outgoing : id === incoming.id ? incoming : undefined;
+  }, async update({ id }, personId, change) {
+    assert.equal(personId, 'owner');
+    const saved = change(id === incoming.id ? incoming : outgoing);
+    if (saved && id === incoming.id) incoming = saved;
+    if (saved && id === outgoing.id) outgoing = saved;
+    return saved;
   } } as Store['serviceRequests'];
   const serviceDrafts = { async publishedService() { return service; } } as unknown as Store['serviceDrafts'];
   const store = { serviceRequests, serviceDrafts, async latestAppDeployment() { return deployment; },
@@ -66,6 +72,9 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   });
   assert.equal(await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'), undefined);
   const original = service;
+  service = { ...original, input: { ...original.input, capability: 'identity' } };
+  assert.deepEqual((await approvedDependencyRequest(store, consumer, outgoing.id, 'oidc@1'))?.local?.identityProvider,
+    { appId: provider.appId, environment: provider.environment });
   service = { ...original, teamId: 'other' };
   assert.equal(await grant(), undefined);
   service = { ...original, publication: { planId: 'replacement', publishedAt: startedAt } };
@@ -76,4 +85,41 @@ test('a same-spoke grant pins the team, publication and current provider deploym
   deployment = { ...deployment, revision: 1 };
   incoming = { ...incoming, placement: 'revoked' };
   assert.equal(await grant(), undefined);
+
+  delete outgoing.decision;
+  incoming = { ...outgoing, direction: 'incoming', scope: provider, id: incoming.id };
+  const reviewStore = { ...store,
+    async getTeamMember(teamId: string, personId: string) {
+      return { ok: true as const, value: { teamId, personId, addedAt: startedAt,
+        role: personId === 'owner' ? 'owner' as const : 'member' as const } };
+    },
+    async withAppDeploymentExecution<T>(appId: string, run: () => Promise<T>) {
+      assert.equal(appId, provider.appId);
+      return run();
+    },
+  };
+  assert.equal(await previewLocalDependencyReview(reviewStore, consumer, 'member', outgoing.id, 'storage@1', 'combined'), undefined);
+  const combined = await previewLocalDependencyReview(reviewStore, consumer, 'owner', outgoing.id, 'storage@1', 'combined');
+  assert.ok(combined);
+  assert.equal(await grant(), undefined);
+  deployment = { ...deployment, revision: 2 };
+  assert.equal(await applyLocalDependencyReview(reviewStore, consumer, 'owner', combined), false);
+  assert.equal(incoming.decision, undefined);
+  deployment = { ...deployment, revision: 1 };
+  assert.equal(await applyLocalDependencyReview(reviewStore, consumer, 'owner', combined), true);
+  assert.equal(await applyLocalDependencyReview(reviewStore, consumer, 'owner', combined), true);
+  assert.deepEqual(await grant(), combined.approval);
+
+  delete outgoing.decision;
+  incoming = { ...outgoing, direction: 'incoming', scope: provider, id: incoming.id };
+  service = { ...original, input: { ...original.input, capability: 'identity' } };
+  const identity = await previewLocalDependencyReview(reviewStore, consumer, 'owner', outgoing.id, 'oidc@1', 'identity-review');
+  assert.ok(identity);
+  assert.equal(await applyLocalDependencyReview(reviewStore, consumer, 'owner', identity, async () => false), false);
+  assert.equal(incoming.decision, undefined);
+  assert.equal(await applyLocalDependencyReview(reviewStore, consumer, 'owner', identity, async (scope, id) => {
+    assert.deepEqual(scope, { ...provider, personId: 'owner' });
+    assert.equal(id, deployment.id);
+    return true;
+  }), true);
 });

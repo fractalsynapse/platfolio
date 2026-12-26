@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.38
+version: 0.1.39
 governance:
   state: versioned
   initialApproval:
@@ -676,7 +676,7 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getPlan, approvePlan, applyPlan ]
+    operations: [ getPlan, getAppReviewRecipient, approvePlan, applyPlan ]
     navigation: false
     scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
       and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
@@ -927,7 +927,9 @@ routes:
       [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
         listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
         requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
-        getEnvironment, setOpenAppDestination ]
+        getAppRecoveryDelegation, setAppRecoveryDelegation,
+        getEnvironment, setOpenAppDestination, listIntegrations, listConnections, discoverServices, listBindings,
+        requestBinding, planEnvironmentChange ]
     mutationAccess: team_owner
     description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
       each service. Include separate planned managed databases and their consumers before the deployment review.
@@ -971,7 +973,9 @@ routes:
         listServiceRequests,
         requestBinding,
         decideBindingRequest,
-        planBindingChange
+        planBindingChange,
+        getEnvironment,
+        planEnvironmentChange
       ]
     mutationAccess: team_owner
     visibility: environment_consumes_or_provides_services_or_can_add_binding

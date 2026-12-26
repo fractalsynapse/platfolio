@@ -3,7 +3,8 @@ import type { DependencyPlacement } from '../../../contracts/src/deployment-depe
 import type { DeploymentDependencyService } from '../../../kernel/src/deployment-dependencies.ts';
 import { teamIdentityIssuer, teamIdentityManager } from '../../../contracts/src/team-identity.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
-import { identityResponse, realmClientManager, verifyRealmManagerGrant } from './keycloak-application-realm.ts';
+import { applicationRealm, identityResponse, realmClientManager, verifyRealmManagerGrant, type RealmManager } from './keycloak-application-realm.ts';
+import { realmManagerSlot } from './customer-identity-provider.ts';
 
 export interface PreparedDependencies {
   plan: InfraPlan;
@@ -14,7 +15,8 @@ export interface PreparedDependencies {
   complete(): Promise<void>;
 }
 
-export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'>,
+export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'> &
+  { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> },
   registry: Pick<DeploymentDependencyService, 'adapter' | 'inputs'>, teamIdentity?: { origin: string; secret: string }) {
   return async (target: HostingTarget, plan: InfraPlan, placements: readonly DependencyPlacement[],
     options: { operatorIssuer?: string; renewal?: string } = {}): Promise<PreparedDependencies> => {
@@ -83,10 +85,20 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       const { id, capability, placement, inputs } = dependency;
       const receipt = bao.dependency(capability, { appId: target.id, environment: environment.name, id },
         placement.mode === 'shared' ? placement : undefined);
+      const localIdentity = capability === 'oidc@1' && placement.mode === 'shared' ? placement.local : undefined;
       const store = placement.mode === 'team-identity' ? { ...receipt, async authority() {
         const { definitionDigest, consumerOrigin, paths } = dependency.callback!;
         return { issuer: teamIdentityIssuer(options.operatorIssuer!), clientId: teamIdentityManager,
           clientSecret: teamIdentity!.secret, definitionDigest, consumerOrigin, callbackPaths: paths };
+      } } : localIdentity?.identityProvider ? { ...receipt, async authority() {
+        const { appId, environment } = localIdentity.identityProvider!;
+        const saved = await bao.identity?.read<RealmManager>('state', realmManagerSlot(appId), environment);
+        const manager = saved?.grant;
+        const callback = dependency.callback;
+        if (!manager || !callback || !options.operatorIssuer ||
+            applicationRealm(manager.issuer, options.operatorIssuer)?.origin !== localIdentity.origin) return;
+        return { issuer: manager.issuer, clientId: manager.clientId, clientSecret: manager.clientSecret,
+          definitionDigest: callback.definitionDigest, consumerOrigin: callback.consumerOrigin, callbackPaths: callback.paths };
       } } : receipt;
       const prepared = await adapter.prepare({
         target: structuredClone(target), plan: structuredClone(plan), dependency: structuredClone(dependency), store,

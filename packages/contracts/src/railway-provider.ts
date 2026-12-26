@@ -1631,6 +1631,11 @@ export class RailwayInfraProvider implements InfraProvider {
     return this.placeIdentity({ ...input, verifyOnly: true });
   }
 
+  async observeProvisionedIdentityClient(input: Parameters<RailwayInfraProvider['observeIdentityClient']>[0],
+    requiredInputs: readonly string[]): Promise<string> {
+    return this.placeIdentity({ ...input, verifyOnly: true }, undefined, requiredInputs);
+  }
+
   async configureIdentitySuccessor(input: Omit<Parameters<RailwayInfraProvider['configureIdentityClient']>[0], 'variables'> & (
     { checkOnly: true; verifyOnly?: never; variables?: never; expectedDeploymentId?: never } |
     { checkOnly?: never; verifyOnly: true; variables?: never; expectedDeploymentId?: never } |
@@ -1643,9 +1648,10 @@ export class RailwayInfraProvider implements InfraProvider {
     return this.placeIdentity(input, 'activate' in input && input.activate ? 'activate' : 'prepare');
   }
 
-  private async placeIdentity(input: Parameters<RailwayInfraProvider['configureIdentityClient']>[0] & { expectedDeploymentId?: string }, successor?: 'prepare' | 'activate') {
-    const names: readonly string[] = successor === 'activate' ? [...activeIdentityInputs, ...successorIdentityInputs]
-      : successor === 'prepare' ? successorIdentityInputs : activeIdentityInputs;
+  private async placeIdentity(input: Parameters<RailwayInfraProvider['configureIdentityClient']>[0] & { expectedDeploymentId?: string },
+    successor?: 'prepare' | 'activate', requiredInputs?: readonly string[]) {
+    const names: readonly string[] = requiredInputs ?? (successor === 'activate' ? [...activeIdentityInputs, ...successorIdentityInputs]
+      : successor === 'prepare' ? successorIdentityInputs : activeIdentityInputs);
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!this.project || this.project.instanceId !== input.instanceId || !project || !this.ownsBoundProject(project) ||
         (input.projectId ? project.id !== input.projectId : project.description !== this.projectDescription(input.planHash))) {

@@ -44,8 +44,12 @@ export function scopedProviderCommand(command: ProviderCommand): {
   if (action.startsWith('github-')) {
     return { package: '@platfolio/github', capability: 'source-control' };
   }
+  if (action === 'app-sign-in-recovery') {
+    return { package: '@platfolio/railway', capability: 'hosting', target: command.body.binding.target };
+  }
   if (action === 'service-binding-consumer' || action === 'service-binding-successor' ||
-      action === 'read-app-access-authority' || action === 'app-access-grants') {
+      action === 'read-app-access-authority' || action === 'app-access-grants' ||
+      action === 'read-provisioned-app-access' || action === 'provisioned-app-access-grants') {
     return { package: '@platfolio/railway', capability: 'hosting', target: command.body.target };
   }
   if (['authorize', 'callback', 'railway-workspace-token', 'railway-token-review-prepare', 'railway-token-review-decide',

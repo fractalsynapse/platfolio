@@ -8,6 +8,18 @@ import type { KernelContext } from '@platfolio/kernel';
 import { bindOperatorReader } from './operator-reader.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 
+export function identityProviderReadiness(contract: ProductContract, context: KernelContext, worker: ReturnType<typeof customerLaunch>) {
+  return async (scope: Parameters<typeof identityProviderTarget>[1], deploymentId: string) => {
+    const selected = await identityProviderTarget(context.store, scope);
+    if (!('target' in selected) || selected.target.deploymentId !== deploymentId) return false;
+    const reply = await worker.call('service-identity-provider', {
+      action: 'read', ...selected.target, controlPlaneIssuer: context.identity.config.issuer,
+    });
+    return reply.ok && validateResponse(contract.api, 'getIdentityProviderSetup', 200, reply.body).ok &&
+      (reply.body as components['schemas']['IdentityProviderSetup']).state === 'ready';
+  };
+}
+
 export function bindIdentityProviderSetup(contract: ProductContract, context: KernelContext, installationId: string, worker: ReturnType<typeof customerLaunch>) {
   const { store } = context;
   const controlPlaneIssuer = context.identity.config.issuer;

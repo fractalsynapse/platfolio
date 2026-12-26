@@ -337,6 +337,72 @@ For a public service that uses a URL below its root, choose the applied service 
 
 A reporting worker sends readiness and a completed-job count to its own spoke over an outbound connection. Its grant can write reports only for the exact deployed service. The environment shows when the app reported those facts and keeps the hosting provider’s observation separate. An idle worker can be ready with zero jobs completed. The owner can select **Check processing** to record the current result and return to the same environment. Missing or overdue reports leave processing unconfirmed. The check uses the worker’s outbound report, so the worker stays private. [Worker report contract](openapi.yaml#L8646)
 
+### Install a platform with saved workspace access
+
+The guided install uses the saved recipe, verified hosting connections, and existing
+service request, approval, and deployment review operations. A recipe can enable Staging
+alongside Production. A source starter verifies the build in Staging before the first
+Production deployment can reuse its images. A guided deployment with an eligible identity
+connection can include the first administrator in the deployment review. After verification,
+the spoke sends the invitation using the role declared by the app. The owner can invite
+additional users from App access.
+For an applied dependency that supports renewal, Dependencies opens an exact credential
+review. The worker restarts the affected consumers and verifies the replacement before
+finalizing renewal. Other services keep their current deployments.
+
+A private workspace owner reads the platform overview, compares releases, and
+checks requirements on the exact release before deploying. The spoke checks retention,
+hosting, Vault, sign-in, and dependencies before review. In **App and target**, the owner
+names the app and chooses an eligible hosting connection. Production is the default for
+installed apps. Starter templates are prepared for Staging and Production. Other open-source
+or team-owned releases can offer an additional Staging deployment. Hosting adapters map
+these fixed environment names to their equivalent provider targets. In **Workspace services**,
+the owner pairs each declared requirement with an enabled compatible deployment or repository.
+Keycloak choices include spoke identity and deployed Shared Identity. GitHub requirements list
+repositories granted to the workspace integration. TreeSeed’s TreeDX choice supplies book storage.
+The form shows what each connection sets up. Platfolio registers the app with the chosen
+identity service, and the owner can enter a first administrator to invite. The selected
+TreeDX service gives the app a private repository and a scoped credential in the spoke Vault.
+The release supplies the app’s automatic provisioning, input mappings, and readiness check.
+Platfolio runs that check during deployment verification. Compatible saved choices stay selected. When
+several services qualify and no saved choice applies, the owner chooses one. A missing
+service leads to its own Platforms configuration, deployment, and verified workspace offer,
+then returns to **Workspace services** in the saved app draft. A provider owner outside the installer's authority approves
+the exact consumer separately. An owner who has both authorities can review both effects
+together. A rejected grant opens the existing connection repair at the original target. Repair
+returns to **App and target** for confirmation. The owner reviews any changed target before
+approval. Breadcrumbs lead back through the exact release and listing to Platforms.
+
+The review shows the app and environment, exact release, service connections and setup,
+and optional first administrator. Each group links back to its configuration tab. Changes return
+to review with a fresh plan. A combined approval pins the workspace service’s published
+contract and running deployment. The worker rechecks them before granting access. The private
+worker stages, verifies, and
+delivers the provider's binding outputs before the consumer starts. Retry uses the same saved
+intent and reconciles the same provider records. A ready result requires observed app and service
+health. If selected, the invitation is queued after that verification. Email delivery and
+recipient acceptance have their own states. The recipient uses the app's linked team identity
+and its enrollment rules.
+
+Routine management stays in the spoke. In **Configuration → App access**, the app owner can
+invite, inspect, or revoke an app grant. Invitations onboard new users. The owner can separately
+review a sign-in reset for an active app grant that identifies the recipient's verified issuer
+account. The review explains that resetting this shared account affects other apps. With a
+dedicated recovery delegation saved in the spoke Vault, the issuer sends a short-lived link to
+the account’s verified address. The operation reports when delivery cannot be confirmed. In **Dependencies**, the owner reviews
+rotation for the exact binding. The worker verifies the successor before revoking the previous
+credential. Keep the previous credential usable if verification fails. Persistent provider grants
+and issued credentials stay in the spoke Vault. Hub listings, acquisition receipts, and
+sanitized status carry no spoke credential values.
+
+**Done when** the owner can install and invite through Platfolio using preconfigured provider
+connections, a recipient can sign in and use the app, and the next review reuses the grants
+after a worker restart. Check separately that a denied or stale target cannot be substituted,
+the original draft resumes after an authorized repair, and rotation affects only the reviewed
+binding. TreeSeed book creation and readback are app-owned acceptance for the example.
+[Design and interface mapping](design-index.md#install-with-saved-workspace-access) ·
+[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates)
+
 ## 4. Operate a portfolio day to day
 
 ### Find the app or issue that needs attention

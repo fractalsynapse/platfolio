@@ -293,6 +293,7 @@ async function rehearse() {
     const anonymous = await run('curl', ['--cacert', registryCert, '--silent', '--output', '/dev/null', '--write-out', '%{http_code}', registryOrigin + '/v2/']);
     assert.equal(anonymous.stdout, '401');
   }
+  const vaultReadInterruption = join(directory, 'vault-read-interruption');
   const runtime: ChildProcess[] = [];
   const recoveryInventory = wholeSpoke ? await prepareRecoveryInventory(directory) : undefined;
   if (recoveryInventory) await initializeRecoveryStore(directory, placement.spokeId, recoveryInventory);
@@ -300,8 +301,10 @@ async function rehearse() {
     const state = { ...env, PLATFOLIO_LAUNCH_STATE_DIR: launchState };
     runtime.push(await start('worker' + suffix, ['exec', 'tsx', '--import', './apps/api/test/fixtures/spoke-railway-provider.ts',
       '--import', './apps/api/test/fixtures/spoke-github-provider.ts',
+      '--import', './apps/api/test/fixtures/spoke-vault-read-reset.ts',
       ...(upstream ? ['--experimental-test-module-mocks', '--import', './apps/api/test/fixtures/spoke-upstream-registry.ts'] : []),
       'apps/installation-worker/src/index.ts'], { ...state, PORT: String(workerPort),
+      PLATFOLIO_TEST_VAULT_READ_INTERRUPTION: vaultReadInterruption,
       PLATFOLIO_REGISTRY_ORIGIN: hubOrigin, PLATFOLIO_MARKETPLACE_ENROLLMENT: workerConfig,
       PLATFOLIO_RETAINED_REGISTRY: registryOrigin, PLATFOLIO_SPOKE_REGISTRY_ORIGIN: origin(gatewayPort),
       ...(upstream ? { NODE_EXTRA_CA_CERTS: registryCert, PLATFOLIO_RETAINED_REGISTRY_USER: upstream.username,
@@ -358,6 +361,8 @@ async function rehearse() {
     interruption.signal.addEventListener('abort', () => reject(new Error('The local rehearsal was interrupted')), { once: true });
   });
   assert.equal(result, 0, 'The private owner browser rehearsal failed');
+  assert.equal(await readFile(vaultReadInterruption, 'utf8'), 'interrupted',
+    'Exercise a lost OpenBao bootstrap read during real Vault verification');
   if (sharedIdentityOnly || hubFederationOnly) return;
   checkpoint = 'verify the Railway grant in local Vault';
   const bao = customerOpenBao(origin(vaultPort), workerSecret, stateDirectory);

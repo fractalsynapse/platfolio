@@ -439,8 +439,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('App name', { exact: true }).fill('Starter Web OCI');
   await page.getByLabel('App URL name').fill('starter-web-oci');
   await page.getByRole('button', { name: 'Verify release images' }).click();
-  await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
-  await expect(page.getByRole('status')).toContainText('Release images verified.');
+  await expect(page.getByRole('heading', { level: 1, name: 'App and target' })).toBeVisible();
   await openAcquiredConfiguration(page, info);
   const recipe = page.getByRole('region', { name: 'Compose recipe' });
   await expect(recipe.getByRole('tabpanel')).toContainText('app-db:');
@@ -456,15 +455,18 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await expect(releaseService.getByText(/^sha256:[a-f0-9]{64}$/)).toBeVisible();
   await expect(releaseService.getByLabel('Runtime')).toHaveCount(0);
   await expect(releaseService.getByLabel(/^Source for /)).toHaveCount(0);
+  const setup = new URL(page.url());
+  setup.search = '?setup=target';
+  await page.goto(setup.href);
   await page.getByLabel('Hosting connection').selectOption('railway');
-  await page.getByLabel('Public access').selectOption('https');
-  await page.getByLabel('Container port').selectOption('8080');
-  await page.getByLabel('HTTP readiness path').fill('/healthz');
-  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await page.getByRole('button', { name: 'Continue to workspace services' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Workspace services' })).toBeVisible();
+  await expect(page.getByLabel('HTTP readiness path')).toHaveCount(0);
+  await expect(page.getByLabel('Runtime', { exact: true })).toHaveCount(0);
+  await page.getByRole('button', { name: 'Review deployment', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review production deployment' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Proposed source or release' })).toBeVisible();
   await expect(page.getByText('Public HTTPS', { exact: true })).toBeVisible();
-  await expect(page.getByText('HTTP readiness path /healthz', { exact: true })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Approve and deploy' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -547,7 +549,7 @@ test('the first spoke owner verifies mail and resumes encrypted vault recovery a
   await page.getByLabel('App name', { exact: true }).fill('Starter Web offline');
   await page.getByLabel('App URL name').fill('starter-web-offline');
   await page.getByRole('button', { name: 'Verify release images' }).click();
-  await expect(page.getByRole('heading', { name: 'Acquired app prepared' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: 'App and target' })).toBeVisible();
   await page.goto(ociReceipt);
   await saveDisposableRetainedPullKey(page);
 

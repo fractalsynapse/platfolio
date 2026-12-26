@@ -14,12 +14,14 @@ interface Props {
   serviceCursor?: string | null | undefined;
   nextCursor?: string | undefined;
   requestKey: string;
+  returnTo?: string | undefined;
   error?: string | undefined;
 }
-const { page, service, items, selected, cursor, serviceCursor, nextCursor, requestKey, error } = Astro.props;
+const { page, service, items, selected, cursor, serviceCursor, nextCursor, requestKey, returnTo, error } = Astro.props;
 const servicePage = page + (serviceCursor ? '?' + new URLSearchParams({ cursor: serviceCursor }) : '');
 const queuePage = (requestCursor?: string | null) => page + '?' + new URLSearchParams({ requests: service.id,
-  ...(requestCursor ? { requestCursor } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}) });
+  ...(requestCursor ? { requestCursor } : {}), ...(serviceCursor ? { cursor: serviceCursor } : {}),
+  ...(returnTo ? { from: returnTo } : {}) });
 const queue = queuePage(cursor);
 const review = (row: Request) => queue + '&review=' + encodeURIComponent(row.id);
 function environment(row: Request) { return row.consumer.environment ? environmentName(row.consumer.environment) : 'Environment unavailable'; }

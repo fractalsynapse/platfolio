@@ -53,6 +53,35 @@ The colors below are original proposed role values. Mockups use these roles in b
 
 On the proposed flat colors, primary action text measures **8.08:1 light / 8.06:1 dark**, secondary text on the main surface **6.67:1 / 8.26:1**, and the lowest of the four colored status pairs **6.36:1 / 6.99:1**. The control border on the subtle surface measures **3.12:1 / 3.94:1**. Recheck rendered hover, focus, disabled, error, and overlay states as components are built. The contrast target is at least 4.5:1 for normal text and 3:1 for relevant graphical controls and large text. Use text, an icon, or a visible marker along with color. A green check and the label **Healthy** describe health. **Production** is a scope label with its own outline, including when healthy. [WCAG 2.2](https://www.w3.org/TR/WCAG22/)
 
+### Installing with saved workspace access
+
+Use the reviewed Marketplace overview, changelog, and exact release layouts. The overview
+explains what the project does, its setup, and where to get support. Release detail shows
+what changed, what the release requires, and how to deploy it. Keep verification details
+behind a disclosure. Keep the listing and release visible in the deployment breadcrumbs and
+reuse the selected-release summary beside the configuration form.
+
+Split installation into **App and target** and **Workspace services**, then go to
+**Review deployment**. Use the readiness check from the release recipe or Compose and
+show its result during deployment verification.
+Show **Production** by default. Starter templates use **Staging** and **Production**.
+Other releases can offer **Staging** in addition to **Production**. Hosting adapters map
+these fixed names to provider environments. Show enabled, compatible bindings inline by
+deployment or repository name for each declared requirement. Team sign-in selects the spoke
+Keycloak or a deployed Shared Identity service. A GitHub repository requirement uses the
+workspace’s GitHub integration. TreeSeed book storage uses the release’s TreeDX requirement.
+Put setup, repair, and required provider consent beside the affected choice. Show who gets
+an invitation, which sign-in service registers the app, what repository access is created,
+and where the spoke holds the generated credential. Provision the app’s own bundled resources
+and resolve their inputs from the release. The setup form focuses on the owner’s decisions.
+In review, return to the corresponding form for an edit and recheck scope and pins before approval.
+
+App access shows app-environment grants beside verified sign-in. Account recovery and app grant
+removal show their different scopes before the owner acts. Dependencies shows credential scope,
+verification, and rotation state. Keep credential values out of the page.
+[Workflow](workflows.md#install-a-platform-with-saved-workspace-access) ·
+[Marketplace and starter mockups](design/mockups/README.md#marketplace-and-starter-templates)
+
 ### Typography, shape, and spacing
 
 - Use **Instrument Sans** or the system sans fallback for interface text, and **IBM Plex Mono** or the system mono fallback for DNS values, revision hashes, and code. Include licensed fonts locally when implementing them so the interface works without a font service. Use tabular numerals for aligned metrics, durations, and timestamps. Use sentence case.

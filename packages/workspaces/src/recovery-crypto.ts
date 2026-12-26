@@ -1,3 +1,5 @@
+import { appRecoveryPurpose } from '../../contracts/src/app-recovery-handoff.ts';
+
 type RecoveryAction = 'initialize' | 'unlock' | 'migrate_seal';
 
 const rsa = { name: 'RSA-OAEP', hash: 'SHA-256' };
@@ -88,3 +90,7 @@ export function realmManagerPurpose({ teamId, appId, environment, deploymentId, 
 
 export const encryptRealmManager = (workerPublicKey: string, address: RealmHandoff, credential: { clientId: string; clientSecret: string }) =>
   encryptWorkerHandoff(workerPublicKey, realmManagerPurpose(address), JSON.stringify(credential));
+
+export const encryptAppRecovery = (workerPublicKey: string, address: Parameters<typeof appRecoveryPurpose>[0],
+  credential: { clientId: string; clientSecret: string }) =>
+  encryptWorkerHandoff(workerPublicKey, appRecoveryPurpose(address), JSON.stringify(credential));

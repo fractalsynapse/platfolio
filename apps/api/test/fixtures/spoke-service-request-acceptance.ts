@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { TestContext } from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
@@ -48,6 +48,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   let dropSend = type === 'consumer';
   let dropAck = type === 'provider';
   const grants = fixtureAppAccessGrants();
+  const recoveryDispatches: string[] = [];
   const worker: typeof fetch = async (url, init) => {
     if (String(url) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     assert.equal(String(url), workerUrl + '/launch');
@@ -81,6 +82,20 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
       assert.equal(command.body.environment, 'production');
       return Response.json({ state: 'observed', issuer: 'https://identity.fixture.test/realms/apps',
         policy: grants.policy() });
+    }
+    if (command.action === 'app-sign-in-recovery') {
+      const input = command.body;
+      assert.equal(input.binding.target.teamId, teamId);
+      assert.equal(input.binding.environment, 'production');
+      if (input.mode === 'read') return Response.json({ state: 'ready', issuer: 'https://identity.fixture.test/realms/apps',
+        deploymentId: input.deploymentId, revision: 1, workerPublicKey: 'fixture-worker-public-key' });
+      assert.equal(input.mode, 'send');
+      const observation = grants({ action: 'inspect_grant', id: input.grantId });
+      assert.ok(observation && 'grant' in observation && observation.grant && 'subject' in observation && observation.subject);
+      assert.equal(input.grantRevision, observation.revision);
+      assert.equal(input.accountDigest, createHash('sha256').update(JSON.stringify([observation.subject, observation.grant.address])).digest('hex'));
+      recoveryDispatches.push(input.operationId);
+      return Response.json({ outcome: 'sent' });
     }
     if (command.action === 'app-access-grants') {
       assert.equal(type, 'consumer');
@@ -147,7 +162,7 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   }
   const localOrigin = () => 'http://127.0.0.1:' + running.address.port;
   const scope = { installationId, teamId, appId, environment: 'production' };
-  return { scope, site, slug, api, identity, owner, sends, acks, withdrawals, store, localOrigin, provider, grants,
+  return { scope, site, slug, api, identity, owner, sends, acks, withdrawals, store, localOrigin, provider, grants, recoveryDispatches,
     mail: (address: string) => running.ctx.email.listMessages(address),
     path: { teamId, appId, environment: 'production' },
     client: () => createProductClient({ baseUrl: localOrigin() + '/api/v2' }),
