@@ -133,6 +133,17 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       installationId: w.installation.id, teamId: t!.id, appId: app!.id, environment: path.environment }, evidence: [] });
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
+    case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
+      && (!query.has('category') || query.get('category')===v.category)));
+    case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
+    case 'listIntegrationPackageReleases': return page([]);
+    case 'listProposals': return page(w.proposals.filter(v=>matches(v.title+' '+v.summary)
+      && (v.state==='delivered')===(query.get('delivery')==='delivered')
+      && (!query.has('state') || v.state===query.get('state'))
+      && (!query.has('topic') || v.topic===query.get('topic'))
+      && (!query.has('projectId') || v.projectId===query.get('projectId'))));
+    case 'getProposal': return ok(w.proposals.find(v=>v.id===path.proposalId));
+    case 'listProposalRevisions': return page([]);
     case 'getPlatform': return ok(w.listings.find(v => v.id === path.listingId));
     case 'listPlatformReleases': return page(w.releases.filter(v => v.listingId === path.listingId));
     case 'getPlatformRelease': return ok(w.releases.find(v => v.listingId === path.listingId && v.id === path.releaseId));
@@ -162,11 +173,12 @@ export async function dispatch(w: World, request: Request) {
     return Response.json({ title: issue }, { status: 501 });
   };
   if (!route) return fail('Unknown fixture request ' + path);
-  const body = request.body ? await request.json() : undefined;
+  const body = request.body ? await request.json().catch(()=>null) : undefined;
   const key = request.headers.get('Idempotency-Key');
   const cacheKey = method + path + key;
   if (key && w.writes.has(cacheKey)) return w.writes.get(cacheKey)!.clone();
-  const valid = body === undefined || validateRequestBody(contract.api, operation, body).ok;
+  const acceptsBody = contract.api.paths[route.path][method.toLowerCase()].requestBody;
+  const valid = acceptsBody ? validateRequestBody(contract.api,operation,body).ok : body===undefined;
   const result = valid ? handle(w, operation, route.pattern.exec(path)?.groups ?? {}, url.searchParams, body ?? {}, request)
     : problem(400, 'Check the submitted values.');
   if (!result) return fail('Missing fixture for ' + operation);
@@ -177,7 +189,7 @@ export async function dispatch(w: World, request: Request) {
   const response = new Response(JSON.stringify(data), { status, headers: {
     'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json', ETag: '"' + w.revision + '"',
   } });
-  w.traces.push({ operation, method, path, status });
+  w.traces.push({operation,method,path,status,fields:Object.keys(body ?? {}),query:[...url.searchParams.keys()]});
   if (key && status < 300) w.writes.set(cacheKey, response.clone());
   return response;
 }

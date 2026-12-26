@@ -55,7 +55,8 @@ const results = ids.filter(id=>included.has(id) || matches([id,screens[id]!.titl
     return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.scenario ?? 'Historical reference'} · {s.review}
       <small>{page.route ?? page.surface ?? page.identity} · {id}</small>
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
-      <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>
+      {Object.keys(s.references).length > 0 && <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>}
+      {s.evidence?.map(line=><small>{line}</small>)}
     </li>;
   })}</ol>
 </body>

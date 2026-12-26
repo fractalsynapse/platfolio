@@ -73,10 +73,25 @@ export function world(scenario: Scenario, origin: string) {
       listingId: listing.id, id: version, version, kind: listing.kind, status: 'published' as const, publishedAt: timestamp,
       pin: { kind: 'release' as const, digest: 'sha256:' + 'a'.repeat(64), recipeDigest: 'sha256:' + 'b'.repeat(64), releaseId: version },
     })));
-  return { scenario, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  const integrations: Model['Integration'][] = [
+    {id:'railway',name:'Railway',category:'hosting',readiness:'available',
+      capabilities:['Host a private workspace','Deploy apps'],permissions:['Manage services in a selected project']},
+    {id:'github',name:'GitHub',category:'source_control_ci',readiness:'available',
+      capabilities:['Read selected repositories','Build and publish releases']},
+    {id:'cloudflare',name:'Cloudflare',category:'dns_domains',readiness:'pilot',capabilities:['Manage DNS records']},
+  ];
+  const proposals: Model['Proposal'][] = [
+    {id:'guided-custom-domains',projectId:'platfolio',title:'Guided custom domains',
+      summary:'Connect a domain, check the DNS records and verify HTTPS in one place.',
+      document:'## Problem\n\nIt is difficult to see which DNS records still need attention.\n\n## Proposed outcome\n\nShow progress as the domain becomes available.\n\n## Acceptance criteria\n\n- Identify missing records.\n- Verify HTTPS before presenting a link.',
+      state:scenario==='delivered'?'delivered':'voting',topic:'domains',topicLabel:'Domains',
+      publishedAt:timestamp,updatedAt:timestamp},
+  ];
+  return { scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, environments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
-    traces: [] as { operation: string; status: number; method: string; path: string; issue?: string }[],
+    toolTraces: [] as Record<string,unknown>[],
+    traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
     writes: new Map<string, Response>(), revision: 1 };
 }
 export type World = ReturnType<typeof world>;

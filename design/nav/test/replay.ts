@@ -13,9 +13,10 @@ const errors = new Set<string>();
 try {
   const browser = await chromium.launch();
   try {
-    const page = await browser.newPage({viewport:{width:1600,height:1100}});
+    const context = await browser.newContext({viewport:{width:1600,height:1100}, reducedMotion:'reduce'});
+    const page = await context.newPage();
     page.setDefaultTimeout(7500);
-    await page.route('**/*', route => {
+    await context.route('**/*', route => {
       const url = new URL(route.request().url());
       if (url.origin === origin || ['data:', 'blob:'].includes(url.protocol)) return route.continue();
       errors.add('External connection: ' + url.origin);
@@ -109,6 +110,32 @@ try {
     await product.getByRole('button',{name:/Accept/}).click();
     await expect(product.locator('h1')).toContainText('Workbench');
     runs.push({ clicked:'accept invitation and continue to Workbench', direct:'expired invitation' });
+    await go('keycloak-sign-in');
+    await expect(product.locator('#password')).toHaveAttribute('readonly','');
+    await product.getByRole('link',{name:'Forgot password?'}).click();
+    await expect(product.locator('#kc-reset-password-form')).toBeVisible();
+    await product.locator('#kc-reset-password-form button[type=submit]').click();
+    await expect(product.locator('#kc-passwd-update-form')).toBeVisible();
+    await product.locator('#kc-passwd-update-form button[type=submit]').click();
+    await expect(product.locator('main')).toContainText('password has been updated');
+    await go('keycloak-register');
+    await product.locator('#kc-register-form button[type=submit]').click();
+    await expect(product.locator('h1')).toContainText('Verify your email');
+    await go('keycloak-session-expired');
+    await product.getByRole('link',{name:'Resume sign-in'}).click();
+    await product.locator('#kc-login').click();
+    await expect(product.locator('h1')).toContainText('Your workspaces');
+    runs.push({ clicked:'local password recovery, registration, verification notice, expired session and sign-in' });
+    const archive = Object.keys(catalog.screens).find(key=>catalog.screens[key]!.implementation==='reference')!;
+    await page.evaluate(id=>{location.hash='reviewed/'+id+'/tablet-dark';},archive);
+    await expect(page.locator('#notice')).toContainText('No tablet reference');
+    await expect(product.locator('#product')).toHaveAttribute('data-state','reviewed/'+archive,{timeout:15000});
+    await page.getByRole('button',{name:'Expand'}).click();
+    await page.locator('#viewport').selectOption('auto');
+    await page.locator('#theme').selectOption('light');
+    await page.getByRole('link',{name:'Public home'}).click();
+    await expect(product.locator('h1')).toContainText('Bring your apps');
+    runs.push({direct:archive,clicked:'historical fallback, unavailable tablet artwork, return to public home'});
     if (process.argv.includes('--journey')) {
       if (errors.size) throw new Error([...errors].join('\n'));
       console.log('Journeys passed');
@@ -135,7 +162,7 @@ try {
             const capture = await page.context().newPage();
             await capture.setViewportSize({width,height:900});
             await capture.goto(origin+preview);
-            await capture.evaluate(()=>document.fonts.ready);
+            await capture.evaluate(async()=>{await document.fonts.ready;});
             const region = process.argv.find(v=>v.startsWith('--region='))?.slice(9);
             const path = output+'/'+id+'-'+mode+'-'+theme+(region?'-'+region:'')+'.png';
             if (region && /^[a-z-]+$/.test(region)) {
@@ -152,6 +179,9 @@ try {
       }
     }
     if(errors.size) throw new Error([...errors].join('\n'));
+  } catch (error) {
+    errors.add(String(error));
+    throw error;
   } finally { await browser.close(); }
 } finally {
   await mkdir(output,{recursive:true});

@@ -1,0 +1,48 @@
+import { readFile } from 'node:fs/promises';
+import { designRoot, readDesign } from '../../../viewer/catalog/index.ts';
+
+// Keep generated samples offline. No credentials, sessions or identity requests leave the document.
+export const templates = {
+  '/sign-in':'login', '/identity/register':'register', '/identity/verify-email':'login-verify-email',
+  '/identity/forgot-password':'login-reset-password', '/identity/update-password':'login-update-password',
+  '/identity/action-result':'info', '/identity/session-expired':'login-page-expired', '/identity/auth-error':'error',
+} as const;
+const destinations: Record<string,string> = {
+  '/sign-in':'/dashboard','/identity/register':'/identity/verify-email',
+  '/identity/forgot-password':'/identity/update-password', '/identity/update-password':'/identity/action-result',
+  '/identity/verify-email':'/identity/verify-email',
+};
+const assets = new Map([
+  ['css/palette.css','packages/ui/src/styles/palette.css'],
+  ['img/workspace-auth.webp','packages/ui/src/assets/home-hero.webp'],
+  ...['css/tokens.css','css/components.css','css/brand.css','css/auth.css','img/favicon.ico','img/platfolio-wordmark.png']
+    .map((asset): [string,string]=>[asset,'apps/identity/themes/platfolio/login/resources/'+asset]),
+]);
+export async function identityAsset(name:string) {
+  const file = assets.get(name);
+  if (!file) return new Response(null,{status:404});
+  const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.ico') ? 'image/x-icon' : file.endsWith('.png') ? 'image/png' : 'image/webp';
+  return new Response(await readFile(new URL('../'+file,designRoot)),{headers:{'Content-Type':type}});
+}
+export function identityPage(path: keyof typeof templates, base: string) {
+  const file = templates[path];
+  const target = base + (destinations[path] ?? '/sign-in');
+  const html = readDesign('fixtures/identity/'+file+'.html')
+    .replace('<head>',`<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`)
+    .replace(/<input\b[^>]*>/g, tag=>{
+      if (/type="(hidden|submit|checkbox)"/.test(tag)) return tag;
+      const value = tag.includes('type="password"') ? 'example-only' : tag.includes('id="firstName"') ? 'Alex'
+        : tag.includes('id="lastName"') ? 'Example' : 'reviewer@example.test';
+      return tag.replace(/\s(?:value|name|autocomplete)="[^"]*"/g,'').replace('<input','<input readonly autocomplete="off" value="'+value+'"');
+    })
+    .replaceAll('/identity/continue',destinations[path] ?? '/sign-in')
+    .replace(/<body([^>]*)>/,'<body$1><main data-region="page"><p role="note" style="text-align:center;font-size:.85rem">Offline preview · Example values only</p>')
+    .replace('</body>',`</main><script>
+      document.addEventListener('submit', e=>{ e.preventDefault(); location.assign('${target}'); });
+      for (const button of document.querySelectorAll('button[aria-controls]')) {
+        button.onclick=()=>{ const field=document.getElementById(button.getAttribute('aria-controls'));
+          if (field) field.type=field.type==='password'?'text':'password'; };
+      }
+    </script></body>`);
+  return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}});
+}

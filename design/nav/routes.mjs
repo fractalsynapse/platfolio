@@ -3,6 +3,7 @@ const team = 'dashboard/teams/[teamSlug]';
 const app = team + '/apps/[appSlug]';
 const env = app + '/environments/[environment]';
 export const adapters = [
+  'proposals/index', 'proposals/[proposalId]', 'integrations/index', 'integrations/[integrationId]',
   '404', 'people/[handle]', 'teams/[teamSlug]', team + '/settings', 'run-private', 'docs/index', 'docs/[article]', 'marketplace/index',
   'marketplace/[listingId]/index', 'marketplace/[listingId]/releases/index',
   'marketplace/[listingId]/releases/[releaseId]', 'dashboard/index', 'dashboard/create-team',

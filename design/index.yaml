@@ -199,8 +199,16 @@ workflows:
       - owner-setup
       - account-emails
       - account-password
-    entry: dashboard-ee4d911e
+    entry: keycloak-sign-in
     screens:
+      - keycloak-sign-in
+      - keycloak-register
+      - keycloak-verify-email
+      - keycloak-forgot-password
+      - keycloak-update-password
+      - keycloak-action-result
+      - keycloak-session-expired
+      - keycloak-auth-error
       - dashboard-ee4d911e
       - dashboard-first-sign-in-6b2cc83d
       - dashboard-invited-cc4c4a25
@@ -14049,7 +14057,7 @@ screens:
   docs-launch-private-platfolio-15509668:
     page: help-article
     title: Launch private Platfolio guide /docs/launch-private-platfolio
-    review: historical
+    review: draft
     implementation: interactive
     scenario: public
     url: /docs/launch-private
@@ -14385,7 +14393,12 @@ screens:
     page: integrations
     title: Integration catalog /integrations
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: public
+    url: /integrations
+    state: ready
+    evidence:
+      - Integration catalog /integrations
     references:
       compact-dark: integrations/compact-dark.webp
       compact-light: integrations/compact-light.webp
@@ -14395,7 +14408,12 @@ screens:
     page: integration
     title: Railway integration /integrations/railway
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: public
+    url: /integrations/railway
+    state: ready
+    evidence:
+      - Railway integration /integrations/railway
     references:
       compact-dark: integrations/railway/compact-dark.webp
       compact-light: integrations/railway/compact-light.webp
@@ -14800,7 +14818,12 @@ screens:
     page: proposals
     title: Proposals /proposals
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: public
+    url: /proposals
+    state: ready
+    evidence:
+      - Proposals /proposals
     references:
       compact-dark: proposals/compact-dark.webp
       compact-light: proposals/compact-light.webp
@@ -14820,7 +14843,12 @@ screens:
     page: proposal
     title: Guide custom domain setup /proposals/guided-custom-domains
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: public
+    url: /proposals/guided-custom-domains
+    state: ready
+    evidence:
+      - Guide custom domain setup /proposals/guided-custom-domains
     references:
       compact-dark: proposals/guided-custom-domains/compact-dark.webp
       compact-light: proposals/guided-custom-domains/compact-light.webp
@@ -14840,7 +14868,12 @@ screens:
     page: proposal
     title: Public delivery milestone after release
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: delivered
+    url: /proposals/guided-custom-domains
+    state: ready
+    evidence:
+      - Public delivery milestone after release
     references:
       compact-dark: proposals/guided-custom-domains/delivered/compact-dark.webp
       compact-light: proposals/guided-custom-domains/delivered/compact-light.webp
@@ -16202,6 +16235,94 @@ screens:
       desktop-dark: composed
       compact-light: composed
       compact-dark: composed
+  keycloak-sign-in:
+    page: keycloak-sign-in
+    title: Sign in
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /sign-in
+    state: ready
+    evidence:
+      - Show Forgot password. Offer registration on the hub and on spokes with public registration enabled. Offer linked hub sign-in only when the spoke enabled it. Keep local sign-in available.
+    references: {}
+  keycloak-register:
+    page: keycloak-register
+    title: Create an account
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/register
+    state: ready
+    evidence:
+      - Explain email verification and preserve the intended task. An invitation still requires acceptance after registration.
+    references: {}
+  keycloak-verify-email:
+    page: keycloak-verify-email
+    title: Verify your email
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/verify-email
+    state: ready
+    evidence:
+      - Explain that the email link confirms the address and how to request a fresh message.
+    references: {}
+  keycloak-forgot-password:
+    page: keycloak-forgot-password
+    title: Forgot password
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/forgot-password
+    state: ready
+    evidence:
+      - Request a recovery link through the installation’s configured mail relay.
+    references: {}
+  keycloak-update-password:
+    page: keycloak-update-password
+    title: Choose a new password
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/update-password
+    state: ready
+    evidence:
+      - Reuse the same form for recovery and first sign-in. The spoke owner continues to the remaining private workspace setup steps after changing the temporary password.
+    references: {}
+  keycloak-action-result:
+    page: keycloak-action-result
+    title: Account action result
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/action-result
+    state: ready
+    evidence:
+      - Use a neutral reset-request confirmation. Show verified or updated outcomes when confirmed. If verification opened in a separate browser session, offer a direct sign-in that resumes the task.
+    references: {}
+  keycloak-session-expired:
+    page: keycloak-session-expired
+    title: Sign-in session expired
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/session-expired
+    state: blocked
+    evidence:
+      - Restart sign-in directly and recover the original destination when its continuation is valid.
+    references: {}
+  keycloak-auth-error:
+    page: keycloak-auth-error
+    title: Sign-in or email action could not finish
+    review: draft
+    implementation: interactive
+    scenario: identity
+    url: /identity/auth-error
+    state: blocked
+    evidence:
+      - Explain the next valid step, such as requesting a fresh link or returning to the intended installation. Keep credentials and token details out of the message. Validation and expired-link recovery must be usable on compact screens with the primary recovery action visible.
+    references: {}
 previews:
   - team-priority-credits-review.html
   - marketplace/integrations/preview.html

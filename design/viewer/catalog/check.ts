@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { scenarios } from '../../fixtures/scenarios/index.ts';
 import { catalog, contract, order, readDesign } from './index.ts';
@@ -92,6 +93,12 @@ for (const [id,s] of Object.entries(screens)) {
   }
   assert.ok(s.scenario && s.url?.startsWith('/') && !s.url.startsWith('//'),id);
   has(scenarios,s.scenario);
+  if (s.scenario==='identity') {
+    const template = templates[s.url! as keyof typeof templates];
+    assert.equal(identities[s.page]?.template,template+'.ftl',id);
+    assert.ok(!readDesign('fixtures/identity/'+template+'.html').includes('<script'),id);
+    continue;
+  }
   const route = routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
   for (const dep of dependencies(route.file)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);

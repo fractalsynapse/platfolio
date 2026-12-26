@@ -1,3 +1,5 @@
+import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { defineMiddleware } from 'astro:middleware';
 import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
 import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
@@ -8,6 +10,7 @@ import { feedback } from './server/feedback.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
   const { pathname, search: query, origin } = ctx.url;
+  if (pathname.startsWith('/identity-assets/')) return identityAsset(pathname.slice(17));
   if (pathname === '/viewer' || pathname.startsWith('/history/') || pathname === '/reference') return next();
   const match = /^\/preview\/([0-9a-f-]{36})\/([a-z0-9-]+)(\/.*)?$/.exec(pathname);
   if (!match) return ctx.redirect('/viewer');
@@ -22,10 +25,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     reset(id!);
     return new Response(null, {status:204});
   }
-  if (path === '/trace') return Response.json(w.traces);
+  if (path === '/trace') return Response.json({actor:w.session.subjectId,installation:w.installation.id,scenario:w.scenario,
+    http:w.traces, mcp:w.toolTraces},{headers:{'Cache-Control':'no-store'}});
+  if (path === '/mcp' && ctx.request.method==='POST') {
+    const request = await ctx.request.json().catch(()=>null);
+    if (typeof request?.name!=='string') return new Response('Expected a tool name',{status:400});
+    return invokeTool(w,request.name,request.arguments ?? {});
+  }
   if (path === '/chat') return new Response('<h2>Chat</h2><p>Design example</p><label>Message <textarea></textarea></label>',
     {headers:{'Content-Type':'text/html'}});
-  if (path === '/sign-in') return ctx.redirect('/viewer#workspace-home');
   if (path === '/sign-out') return ctx.redirect('/viewer#public-home');
   if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
   if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
@@ -42,7 +50,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       return feedback(new Request(url,ctx.request),w);
     }
     const start = w.traces.length;
-    const response = await next(url);
+    const identity = Object.hasOwn(templates,path);
+    const response = identity ? identityPage(path as keyof typeof templates,base) : await next(url);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);
@@ -61,7 +70,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('content-length');
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');
-    headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action 'self'; img-src 'self' data: blob:; font-src 'self' data:");
+    headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
     return new Response(html.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });

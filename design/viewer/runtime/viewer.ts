@@ -6,6 +6,7 @@ const {catalog, labels, order}: {catalog:Catalog; labels:Record<string,{title:st
 const { workflows, screens, aliases, landings } = catalog;
 const frame = el<HTMLIFrameElement>('product');
 const open = el<HTMLAnchorElement>('open');
+const trace = el<HTMLAnchorElement>('trace');
 const toggle = el('review-toggle');
 const controls = el('review-controls');
 const notice = el('notice');
@@ -100,6 +101,7 @@ function appearance() {
   const item = screens[active]!;
   document.documentElement.dataset.theme = theme.value;
   localStorage.setItem('platfolio.theme',theme.value);
+  localStorage.setItem('starlight-theme',theme.value);
   notice.hidden = true;
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
   frame.style.width = sizes[viewport.value]!;
@@ -156,6 +158,7 @@ function navigate() {
   appearance();
   const item = screens[id]!;
   base = '';
+  trace.hidden = !item.scenario;
   if (!item.scenario) return;
   const storage = 'design.run.' + id;
   const run = sessionStorage.getItem(storage) ?? crypto.randomUUID();
@@ -163,20 +166,31 @@ function navigate() {
   base = '/preview/' + run + '/' + id;
   currentUrl = history.state?.screen === id && history.state?.url?.startsWith('/preview/') ? history.state.url : base + item.url;
   if (currentUrl !== base + item.url) base = currentUrl.split('/').slice(0,4).join('/');
+  trace.href = base+'/trace';
   frame.src = open.href = currentUrl;
 }
 frame.addEventListener('load', () => {
   const win = frame.contentWindow!;
-  if (!base) return;
+  if (!base) {
+    if (win.location.pathname==='/history/viewer.html') {
+      win.addEventListener('hashchange',()=>{
+        const [kind,id]=win.location.hash.slice(1).split('/');
+        if (kind==='reviewed' && id && screens[id] && id!==active) go(id,owner(id,journey));
+      });
+    }
+    return;
+  }
   if (win.location.pathname === '/viewer') {
     location.hash = win.location.hash;
     return;
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
+  win.document.documentElement.dataset.theme = theme.value;
   open.href = win.location.href;
   const url = win.location.pathname + win.location.search;
   const product = url.slice(base.length);
-  const found = product === screens[active]?.url ? active : all.find(k=>screens[k]!.url===product);
+  const candidates = all.filter(k=>screens[k]!.url===product);
+  const found = candidates.find(k=>k===active) ?? candidates.find(k=>['hub','public','spoke','identity'].includes(screens[k]!.scenario!)) ?? candidates[0];
   if (found && found !== active) {
     details(found,journey);
     expanded(false);
@@ -204,6 +218,12 @@ for (const control of [theme,viewport]) control.onchange = () => {
   localStorage.setItem(preference(control),control.value);
   appearance();
 };
+window.addEventListener('storage', event=>{
+  if (event.key!=='platfolio.theme' || !['dark','light'].includes(event.newValue ?? '')) return;
+  theme.value=event.newValue!;
+  localStorage.setItem(preference(theme),theme.value);
+  appearance();
+});
 window.addEventListener('hashchange',navigate);
 window.addEventListener('resize', () => { if (viewport.value==='auto') appearance(); });
 navigate();

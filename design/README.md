@@ -37,7 +37,13 @@ Sessions expire after an hour of inactivity or a design server restart. Use synt
 Interactive previews use the current web presentation. Compare them with **Original viewer** from the
 readable index before approving visual changes. The historical invitation review shows more continuation
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
-The production documentation layout and identity provider remain separate migration work.
+The Starlight article layout is a draft. Production still serves the existing article layout.
+The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
+`sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
+Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
+Use **Trace** to inspect the HTTP and MCP logs for the current session. For a simulated tool call,
+POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
+The local adapter supports `platfolio_list_teams`, `platfolio_get_team` and `platfolio_list_spokes`.
 Some shared navigation destinations only have historical coverage. A fixture preview grants no live access.
 The [old Markdown index](history.md) preserves the historical renderer inputs. Keep reviewed originals,
 sliced references and composed scenes available until replacement journeys and captures have passed review.

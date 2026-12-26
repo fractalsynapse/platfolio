@@ -83,3 +83,5 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
   .review-title:has(.review-toggle[aria-expanded="false"]) > strong { flex-basis: 100%; min-block-size: 30px; padding-inline-end: var(--review-actions-space); }
   .review-controls > label:has(#journey, #screen-filter, #screen) { flex-basis: 100%; max-width: none; }
 }
+
+#trace { font-size: .8rem; color: var(--accent); }
