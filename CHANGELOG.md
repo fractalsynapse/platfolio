@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Use the designated sandbox buyer’s verified test clock for monthly maintenance coverage.
+
 - Review and apply pinned private image updates to existing staging apps on the same Server fleet and publish their verified image digests using an approved version.
 
 - Publish first-party maintenance releases from verified deployments through the same approval and catalog flow as free releases.

@@ -4,6 +4,7 @@ import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrde
 import { DevelopmentBillingConfigSchema, type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
+import { stripeRef } from './stripe-invoice-payment.ts';
 
 const checkoutEvents = [
   'checkout.session.completed', 'checkout.session.async_payment_succeeded', 'checkout.session.async_payment_failed',
@@ -150,6 +151,22 @@ export function stripeConnection(config: StripeCheckoutConfig, fetchImpl: typeof
   return { call, core, verifyAccount };
 }
 
+export const stripeTestClockSchema = z.object({
+  id: stripeRef('clock'), object: z.literal('test_helpers.test_clock'), livemode: z.literal(false),
+  frozen_time: z.number().int().min(1).max(253402300799), status: z.literal('ready'),
+});
+
+export async function sandboxTestClockCustomer(config: StripeCheckoutConfig, teamId: string,
+  call: ReturnType<typeof stripeConnection>['call']) {
+  const { testClockCustomerId, testClockTeamId } = config.development ?? {};
+  if (config.mode !== 'sandbox' || !testClockCustomerId || teamId !== testClockTeamId) return;
+  const customer = z.object({ id: z.literal(testClockCustomerId), livemode: z.literal(false), test_clock: stripeRef('clock') })
+    .parse(await call('customers/' + testClockCustomerId));
+  const testClock = stripeTestClockSchema.parse(await call('test_helpers/test_clocks/' + customer.test_clock));
+  if (testClock.id !== customer.test_clock) throw new Error('The reviewed sandbox test clock changed.');
+  return customer.id;
+}
+
 export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof fetch = fetch, clock: () => number = Date.now,
   connectedAccount?: string): MarketplaceCheckoutProvider {
   const live = config.mode === 'live';
@@ -229,6 +246,8 @@ export function stripeCheckout(config: StripeCheckoutConfig, fetchImpl: typeof f
           'metadata[platfolio_offer]': order.quote.id, 'metadata[platfolio_revision]': String(order.quote.revision), 'metadata[platfolio_scope]': scope,
         });
         if (monthly) {
+          const customer = await sandboxTestClockCustomer(config, order.buyerTeamId, call);
+          if (customer) data.set('customer', customer);
           data.set('mode', 'subscription');
           data.delete('payment_intent_data[capture_method]');
           data.set('line_items[0][price_data][recurring][interval]', 'month');
