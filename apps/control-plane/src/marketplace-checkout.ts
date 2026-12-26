@@ -33,6 +33,7 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
   const pilot = enabled && connect ? { teamId: connect.teamId, scope: connect.provider.scope } : undefined;
   const approval = policy.pilot;
   const coveragePilot = policy.coveragePilot;
+  const connectApproval = policy.connectPilot;
   const limited = (): Response_ => ({ status: 503, body: { error: 'checkout-limited',
     message: 'This purchase is unavailable during the limited checkout pilot.' } });
 
@@ -46,7 +47,15 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
       offer.price.amountMinor === approved.amountMinor;
   }
 
+  function connectAllowed(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+    return !!connectApproval && pilot?.teamId === connectApproval.sellerTeamId && buyerTeamId === connectApproval.buyerTeamId &&
+      quote.sellerTeamId === connectApproval.sellerTeamId && quote.id === connectApproval.offerId &&
+      quote.revision === connectApproval.revision && quote.offer.kind === 'service-delivery' &&
+      !!quote.offer.connectedSeller && quote.offer.price.currency === 'USD' && quote.offer.price.amountMinor === connectApproval.amountMinor;
+  }
+
   function canStartQuote(buyerTeamId: string, quote: MarketplaceOfferRevision) {
+    if (connectApproval) return connectAllowed(buyerTeamId, quote);
     return !coveragePilot || coverageAllowed(buyerTeamId, quote, 'purchase');
   }
 
@@ -59,6 +68,8 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
     if (!processor) throw new Error('The original processor account is unavailable.');
     if (coveragePilot && (processor !== provider || order.connectFeeMinor !== undefined ||
         !coverageAllowed(order.buyerTeamId, order.quote, order.purpose))) return { blocked: limited() };
+    if (connectApproval && (processor !== connect?.provider || order.connectFeeMinor === undefined ||
+        order.purpose !== 'purchase' || !connectAllowed(order.buyerTeamId, order.quote))) return { blocked: limited() };
     if (approval) {
       const { quote } = order;
       if (processor !== provider || order.buyerTeamId !== approval.buyerTeamId || quote.sellerTeamId !== approval.sellerTeamId ||
@@ -131,6 +142,12 @@ export function marketplaceCheckout(owner: typeof scoped, enabled: boolean, prov
         if (teamId !== coveragePilot.oneTime.buyerTeamId && teamId !== coveragePilot.monthly.buyerTeamId) return limited();
         const quote = await store.getMarketplaceOffer(input.offerId);
         if (!quote || quote.revision !== input.revision || !coverageAllowed(teamId, quote, input.purpose)) return limited();
+      }
+      if (connectApproval) {
+        if (teamId !== connectApproval.buyerTeamId || input.offerId.toLowerCase() !== connectApproval.offerId ||
+            input.revision !== connectApproval.revision || input.purpose !== 'purchase') return limited();
+        const quote = await store.getMarketplaceOffer(input.offerId);
+        if (!quote || !connectAllowed(teamId, quote)) return limited();
       }
       const selected = await store.beginMarketplaceCheckoutWithSeller(teamId, input, personId, provider.scope, pilot, approval);
       if (!selected.ok) return refuse(operation, selected);

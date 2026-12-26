@@ -99,7 +99,8 @@ export function developmentSubscriptions(owner: typeof scoped, deps: Development
   authorize: ProgramAuthorizer) {
   const provider = deps.developmentSubscriptions;
   const canStart = (teamId: string, unitPrice: boolean) => {
-    if (deps.marketplaceCheckoutPolicy?.paused || deps.marketplaceCheckoutPolicy?.coveragePilot) return false;
+    const policy = deps.marketplaceCheckoutPolicy;
+    if (policy?.paused || policy?.coveragePilot || policy?.connectPilot) return false;
     const pilot = provider?.config.pilot;
     return pilot ? unitPrice && teamId === pilot.teamId : !deps.marketplaceCheckoutPolicy?.pilot;
   };

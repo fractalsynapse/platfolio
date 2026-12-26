@@ -18,6 +18,14 @@ For hosted coverage acceptance, set the same configuration field to an object wi
 
 Prove through the staging UI and the resulting Stripe state that a permitted checkout creates one payable order and one session, a member or another team cannot buy or read it, and a changed quote or second order cannot reach Stripe. Rehearse a concurrent double-submit, a lost session response, a duplicate signed notification, and pause during payment. Verify a webhook can still deliver the receipt when paused. Check staging subscription and Connect coverage separately before considering those features for live use. Record the candidate commit, digest, Stripe sandbox references and corresponding order or receipt IDs in the release record.
 
+For the connected-service rehearsal, set `PLATFOLIO_STRIPE_RELEASE_PILOT` to
+`kind: sandbox_connect` with the exact `buyerTeamId`, `sellerTeamId`, `offerId`,
+`revision`, and `amountMinor` from 50 to 500 USD cents. The seller must
+match the sandbox Connect configuration. Checkout defaults to paused.
+During the open window the named buyer can place separate test orders for
+settlement, refund, and dispute checks. Other offers and development checkout
+are blocked. Reapply the pause before cleanup.
+
 ## 2. Verify the provider inventory
 
 Read the current Railway inventory before preparing the pilot. Record the

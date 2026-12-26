@@ -341,6 +341,10 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
   if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.coveragePilot) {
     throw new Error('Coverage checkout pilot requires Stripe sandbox mode.');
   }
+  if (config.stripeCheckout?.checkout?.connectPilot &&
+      (config.stripeCheckout.mode !== 'sandbox' || config.stripeCheckout.checkout.connectPilot.sellerTeamId !== config.stripeCheckout.connect?.teamId)) {
+    throw new Error('The sandbox Connect checkout pilot requires the configured Connect seller.');
+  }
   if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
     throw new Error('Opening live Stripe checkout requires an approved release pilot.');
   }
