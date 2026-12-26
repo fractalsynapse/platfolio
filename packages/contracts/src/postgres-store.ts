@@ -1547,7 +1547,7 @@ export class PostgresStore implements Store {
        JOIN ${this.q('teams')} publisher ON publisher.id = platform.publisher_team_id
        JOIN ${this.q('marketplace_platform_releases')} release ON release.platform_id = platform.id
        JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = release.platform_id AND meta.version = release.version
-       WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL
+       WHERE listing.visibility IN ('published', 'unlisted', 'retired') AND meta.withdrawn_at IS NULL AND meta.preview_spoke_id IS NULL
          AND listing.published_at <= now() AND meta.published_at <= now() ${filter}`,
       selection ? [selection.publisherTeamId, selection.platformId, selection.version, selection.publicationDigest,
         selection.spokeId, selection.registryDigest] : [],
@@ -2019,7 +2019,9 @@ export class PostgresStore implements Store {
       `SELECT 1 FROM ${this.q('marketplace_links')} AS link
        JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
        LEFT JOIN ${this.q('marketplace_listing_metadata')} listing ON listing.platform_id = receipt.platform_id
-       WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+       LEFT JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = receipt.platform_id AND meta.version = receipt.version
+       WHERE (meta.preview_spoke_id IS NULL OR (meta.preview_spoke_id = link.installation_id AND meta.withdrawn_at IS NULL))
+         AND link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
          AND (listing.preview_spoke_id IS NULL OR listing.preview_spoke_id = link.installation_id)
          AND receipt.platform_id = $3 AND receipt.version = $4 AND receipt.descriptor_digest = $5`,
       [installationId, registryDigest, release.platformId, release.version, release.descriptorDigest]);
@@ -2116,16 +2118,20 @@ export class PostgresStore implements Store {
 
   async findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string) {
     const { rows: [row] } = await this.pool.query<{ id: string; team_id: string; acquired_at: Date; platform_id: string;
-      version: string; descriptor_digest: string }>(
-      `SELECT receipt.id, receipt.team_id, receipt.acquired_at, receipt.platform_id, receipt.version, receipt.descriptor_digest
+      version: string; descriptor_digest: string; preview: boolean }>(
+      `SELECT receipt.id, receipt.team_id, receipt.acquired_at, receipt.platform_id, receipt.version, receipt.descriptor_digest,
+              meta.preview_spoke_id IS NOT NULL AS preview
          FROM ${this.q('marketplace_links')} AS link
          JOIN ${this.q('marketplace_platform_acquisitions')} AS receipt ON receipt.team_id = link.team_id
          LEFT JOIN ${this.q('marketplace_listing_metadata')} listing ON listing.platform_id = receipt.platform_id
-         WHERE link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
+         LEFT JOIN ${this.q('marketplace_release_metadata')} meta ON meta.platform_id = receipt.platform_id AND meta.version = receipt.version
+         WHERE (meta.preview_spoke_id IS NULL OR (meta.preview_spoke_id = link.installation_id AND meta.withdrawn_at IS NULL))
+           AND link.installation_id = $1 AND link.registry_digest = $2 AND NOT link.disconnected
            AND (listing.preview_spoke_id IS NULL OR listing.preview_spoke_id = link.installation_id) AND receipt.id = $3`,
       [installationId, registryDigest, receiptId]);
     return row && { receipt: { id: row.id, teamId: row.team_id, acquiredAt: iso(row.acquired_at) },
-      release: { platformId: row.platform_id, version: row.version, descriptorDigest: row.descriptor_digest } };
+      release: { platformId: row.platform_id, version: row.version, descriptorDigest: row.descriptor_digest },
+      ...(row.preview ? { preview: true as const } : {}) };
   }
 
   async acquireMarketplacePlatformRelease(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput, requiresMaintenance = false) {
@@ -2139,6 +2145,10 @@ export class PostgresStore implements Store {
     const result = await this.withMarketplaceBuyer(buyer.teamId, async client => {
       const { rows: [listing] } = await client.query(lockMarketplaceListingVisibility(this.q.bind(this)), [release.platformId]);
       if (listing?.preview_spoke_id && listing.preview_spoke_id !== installationId) return ok(undefined);
+      const { rows: [meta] } = await client.query<{ preview_spoke_id?: string; withdrawn_at?: Date }>(
+        `SELECT preview_spoke_id, withdrawn_at FROM ${this.q('marketplace_release_metadata')}
+         WHERE platform_id = $1 AND version = $2 FOR SHARE`, [release.platformId, release.version]);
+      if (meta?.preview_spoke_id && (meta.preview_spoke_id !== installationId || meta.withdrawn_at)) return ok(undefined);
       const { rows: [saved] } = await client.query(
         `INSERT INTO ${this.q('marketplace_platform_acquisitions')} AS receipt (id, team_id, platform_id, version, descriptor_digest)
          SELECT $4, link.team_id, $5, $6, $7 FROM ${this.q('marketplace_links')} AS link

@@ -694,9 +694,12 @@ verified, request email verification under **Account → Emails**.
 The staging hub accepts an exact OCI bundle from the protected `staging-hub`
 environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
 the staging API origin and `spokeId` to the enrolled rehearsal workspace.
-Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
-team, original source commit, Compose, environment inventory and service
-image pins. The bundle must be free and use the portable `retained-compose@1`
+Supply the reviewed `release` with the publisher team, original source commit,
+Compose, environment inventory and service image pins. Use a `platform-staging-`
+listing ID for a new private listing. For an in-place update, use the existing
+listing's exact ID and metadata and enroll the rehearsal spoke under its publisher
+team. The candidate is scoped at the release level and the existing listing and
+its previous releases retain their current visibility. The bundle must be free and use the portable `retained-compose@1`
 installer. Review the setting and dispatch the staging hub workflow with
 `publish-workspace=false` to reserve the private draft. For an image that needs
 uploading, generate a random 32-byte base64url credential and add the hex SHA-256

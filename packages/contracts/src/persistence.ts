@@ -704,7 +704,7 @@ export interface Store {
   readSpokeRetention(id: string, personId: string): Promise<SpokeRetentionOperation | undefined>;
   readSpokeAcquisition(teamId: string, receiptId: string): Promise<SpokeAcquiredRelease | undefined>;
   findMarketplaceAcquisition(installationId: string, registryDigest: string, receiptId: string):
-    Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput } | undefined>;
+    Promise<{ receipt: MarketplacePlatformAcquisitionRecord; release: MarketplacePlatformAcquisitionInput; preview?: true } | undefined>;
   hasMarketplaceAcquisition(installationId: string, registryDigest: string, release: MarketplacePlatformAcquisitionInput): Promise<boolean>;
   setMarketplaceMaintenance(publisherTeamId: string, platformId: string, buyerTeamId: string, through: string): Promise<boolean>;
   listMarketplaceReleases(): Promise<MarketplaceReleasePublication[]>;

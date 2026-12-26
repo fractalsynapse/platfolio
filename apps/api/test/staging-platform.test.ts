@@ -34,8 +34,12 @@ function fixtureRegistry(slug: string, version: string) {
   return { registry, backend, read, reference: new URL(registry).host + path.slice(3) + '@' + digest(manifest) };
 }
 
-for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the approved buyer to its private paid release' :
-  'the assembled staging hub keeps a private platform in the normal acquisition flow for one spoke',
+const rehearsals = [
+  { paid: false, existing: false, name: 'the assembled staging hub keeps a private platform in the normal acquisition flow for one spoke' },
+  { paid: true, existing: false, name: 'the sandbox pilot admits only the approved buyer to its private paid release' },
+  { paid: false, existing: true, name: 'a private staging update keeps its existing listing public and restricts the new release to one spoke' },
+];
+for (const { paid, existing, name } of rehearsals) test(name,
   { skip: !process.env.PLATFOLIO_DB_URL }, async t => {
     const database = process.env.PLATFOLIO_DB_URL!;
     const schema = 'preview_platform_' + randomUUID().replaceAll('-', '');
@@ -80,7 +84,7 @@ for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the
     }
     const allowed = await enroll();
     const sibling = await enroll();
-    const platformId = 'platform-staging-fixture';
+    const platformId = existing ? 'platform-' + 'ab'.repeat(16) : 'platform-staging-fixture';
     const version = '0.1.0';
     const slug = 'starter-web';
     const oci = fixtureRegistry(slug, version);
@@ -100,9 +104,14 @@ for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the
       offer: paid ? 'maintenance' as const : 'free' as const } };
     const descriptorDigest = marketplacePlatformDescriptorDigest(descriptor);
     const release = {
-      platform: { id: platformId, publisherTeamId: sellerTeamId, slug, title: 'Starter Web', variant: 'hosted-application' },
+      platform: { id: platformId, publisherTeamId: sellerTeamId, slug, title: 'Starter Web', variant: 'hosted-application' as const },
       descriptor, sourceCommit: 'a'.repeat(40), summary: 'Private staging candidate',
     };
+    if (existing) {
+      assert.equal(await store.recoverMarketplaceCatalogRelease({
+        ...release, sourceCommit: 'b'.repeat(40), descriptor: { ...descriptor, version: '0.0.1' },
+      }), 'created');
+    }
     const approval = { buyerTeamId: teamId, sellerTeamId, offerId: randomUUID(), revision: 1, amountMinor: 50 };
     process.env.PLATFOLIO_DB_SCHEMA = schema;
     const env = {
@@ -152,21 +161,28 @@ for (const paid of [false, true]) test(paid ? 'the sandbox pilot admits only the
     assert.equal(MarketplaceArtifactGrantSchema.parse(await upload.json()).namespace, `releases/${platformId}/${version}`);
     imageAvailable = true;
     assert.equal((await intake('PUT', intakeKey)).status, 204);
-    assert.equal((await fetch(local + exactPath)).status, 404);
+    assert.equal((await fetch(local + exactPath)).status, existing ? 200 : 404);
     const publicCatalog = await (await fetch(local + '/api/v2/platforms')).json() as components['schemas']['ListingPage'];
-    assert.deepEqual(publicCatalog.items, []);
+    assert.equal(publicCatalog.items.length, existing ? 1 : 0);
     assert.equal((await fetch(local + '/api/v1/marketplace/platforms/' + platformId + '/releases')).status, 404);
     const privateRead = await browse(allowed.proof.extensionProof(bridge));
     assert.equal(privateRead.status, 200, await privateRead.clone().text());
     const { latestReleaseId: releaseId } = await privateRead.json() as components['schemas']['Listing'];
     assert.ok(releaseId);
+    assert.match(releaseId, /^release-staging-/);
+    assert.equal((await fetch(local + exactPath + '/releases/' + releaseId)).status, 404);
+    if (existing) {
+      const catalog = await store.readMarketplaceCatalogPublications();
+      assert.deepEqual(catalog.map(({ descriptor }) => descriptor.version), ['0.0.1']);
+      assert.notEqual(publicCatalog.items[0]?.latestReleaseId, releaseId);
+    }
     assert.equal((await browse(sibling.proof.extensionProof(bridge))).status, 404);
     assert.equal((await browse(allowed.proof.extensionProof({ ...bridge, body: '{}' }))).status, 404);
     const auth = (subject: string) => ({
       Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user' }),
     });
     assert.equal((await fetch(local + exactPath, { headers: auth('preview-owner') })).status, 200);
-    assert.equal((await fetch(local + exactPath, { headers: auth('foreign-person') })).status, 404);
+    assert.equal((await fetch(local + exactPath + '/releases/' + releaseId, { headers: auth('foreign-person') })).status, 404);
     const acquire = (proof: typeof allowed.proof) => {
       const requestKey = randomUUID();
       return fetch(local + marketplaceAcquisitionPath, { method: 'POST',

@@ -9,6 +9,10 @@ export async function retainStagingPlatform(connectionString: string, schema: st
   const { platform, descriptor, summary } = release;
   const { id, publisherTeamId, slug, variant, title } = platform;
   const { version } = descriptor;
+  const privateListing = id.startsWith('platform-staging-');
+  if (!privateListing && (descriptor.bundle?.offer !== 'free' || publisherTeamId !== scopedTeamId)) {
+    throw new Error('Only the publisher can rehearse a free update to an existing listing');
+  }
   const releaseId = 'release-staging-' + marketplacePublicationDigest([release.sourceCommit, descriptor]).slice(7, 47);
   const db = new Client({ connectionString, connectionTimeoutMillis: 5000, statement_timeout: 10000 });
   await db.connect();
@@ -19,17 +23,19 @@ export async function retainStagingPlatform(connectionString: string, schema: st
       WHERE link.installation_id = $1 AND link.team_id = $2 AND NOT link.disconnected
         AND link.registry_digest IS NOT NULL FOR SHARE OF link`, [spokeId, scopedTeamId, publisherTeamId]);
     if (!publisher) throw new Error('The staging spoke has no active marketplace link for the approved team');
-    await db.query(`INSERT INTO ${table('marketplace_platforms')} (id, publisher_team_id, slug, variant, title)
+    if (privateListing) await db.query(`INSERT INTO ${table('marketplace_platforms')} (id, publisher_team_id, slug, variant, title)
       VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`, [id, publisherTeamId, slug, variant, title]);
     const { rows: [platformRow] } = await db.query(`SELECT publisher_team_id = $2 AND slug = $3 AND variant = $4 AND title = $5 AS matches
       FROM ${table('marketplace_platforms')} WHERE id = $1 FOR UPDATE`, [id, publisherTeamId, slug, variant, title]);
     if (!platformRow?.matches) throw new Error('The staging platform identifier is already in use');
 
-    await db.query(`INSERT INTO ${table('marketplace_listing_metadata')} (platform_id, visibility, summary, published_at, preview_spoke_id)
+    if (privateListing) await db.query(`INSERT INTO ${table('marketplace_listing_metadata')} (platform_id, visibility, summary, published_at, preview_spoke_id)
       VALUES ($1, 'draft', $2, now(), $3) ON CONFLICT (platform_id) DO NOTHING`, [id, summary, spokeId]);
-    const { rows: [listing] } = await db.query<{ firstPublishedAt: Date }>(`SELECT published_at AS "firstPublishedAt"
-      FROM ${table('marketplace_listing_metadata')} WHERE platform_id = $1 AND preview_spoke_id = $2 AND summary = $3 FOR SHARE`,
-    [id, spokeId, summary]);
+    const { rows: [listing] } = await db.query<{ firstPublishedAt: Date; presentation: unknown; visibility: 'published' | 'unlisted' }>(
+      `SELECT published_at AS "firstPublishedAt", presentation, visibility
+       FROM ${table('marketplace_listing_metadata')} WHERE platform_id = $1 AND summary = $3
+         AND (preview_spoke_id = $2 OR (NOT $4 AND preview_spoke_id IS NULL AND visibility IN ('published', 'unlisted')))
+       FOR SHARE`, [id, spokeId, summary, privateListing]);
     if (!listing?.firstPublishedAt) throw new Error('The staging platform scope or listing details changed');
 
     await db.query(`INSERT INTO ${table('marketplace_platform_releases')} (platform_id, version, descriptor)
@@ -37,14 +43,15 @@ export async function retainStagingPlatform(connectionString: string, schema: st
     const { rows: [pin] } = await db.query(`SELECT descriptor = $3::jsonb AS matches
       FROM ${table('marketplace_platform_releases')} WHERE platform_id = $1 AND version = $2`, [id, version, descriptor]);
     if (!pin?.matches) throw new Error('Use a different staging Platform version for a different pin');
-    await db.query(`INSERT INTO ${table('marketplace_release_metadata')} (id, platform_id, version, published_at, delivery)
-      VALUES ($1, $2, $3, now(), 'hub_registry') ON CONFLICT (platform_id, version) DO NOTHING`, [releaseId, id, version]);
+    await db.query(`INSERT INTO ${table('marketplace_release_metadata')} (id, platform_id, version, published_at, delivery, preview_spoke_id)
+      VALUES ($1, $2, $3, now(), 'hub_registry', $4) ON CONFLICT (platform_id, version) DO NOTHING`, [releaseId, id, version, spokeId]);
     const { rows: [saved] } = await db.query<{ publishedAt: Date }>(`SELECT published_at AS "publishedAt"
       FROM ${table('marketplace_release_metadata')} WHERE id = $1 AND platform_id = $2 AND version = $3
-        AND delivery = 'hub_registry' AND withdrawn_at IS NULL`, [releaseId, id, version]);
+        AND delivery = 'hub_registry' AND withdrawn_at IS NULL AND preview_spoke_id = $4`, [releaseId, id, version, spokeId]);
     if (!saved) throw new Error('The staging release metadata changed or the release was withdrawn');
     await db.query('COMMIT');
-    return { platform, descriptor, summary, publisher: publisher.name, visibility: 'published', releaseId,
+    return { platform, descriptor, summary, publisher: publisher.name, visibility: privateListing ? 'published' : listing.visibility, releaseId,
+      ...(listing.presentation ? { presentation: listing.presentation } : {}),
       firstPublishedAt: listing.firstPublishedAt.toISOString(), publishedAt: saved.publishedAt.toISOString(), delivery: 'hub_registry', acquisitions: 0 };
   } finally {
     await db.end();

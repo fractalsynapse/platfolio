@@ -1,8 +1,8 @@
 {
   "schema": 1,
   "version": "60.6.0",
-  "bump": "MINOR 60.5.0 -> 60.6.0 (surface diff: 0 removed, 0 widened, 22 added, 0 reordered)",
-  "digest": "6e785491a3a9eb14",
+  "bump": "MINOR 60.5.0 -> 60.6.0 (surface diff: 0 removed, 0 widened, 24 added, 0 reordered)",
+  "digest": "3e4bf844241a6805",
   "declarations": [
     "agent.d.ts: agent: z.ZodString;",
     "agent.d.ts: agent: z.ZodString;",
@@ -20302,6 +20302,7 @@
     "persistence.d.ts: preference: NotificationEmailPreference;",
     "persistence.d.ts: preserve: \"preserve\";",
     "persistence.d.ts: preserve: \"preserve\";",
+    "persistence.d.ts: preview?: true;",
     "persistence.d.ts: projectExternalId: z.ZodOptional<z.ZodString>;",
     "persistence.d.ts: projectId: z.ZodUUID;",
     "persistence.d.ts: provider: z.ZodDefault<z.ZodString>;",
@@ -22938,6 +22939,7 @@
     "postgres-store.d.ts: preparation?: {",
     "postgres-store.d.ts: preparation?: {",
     "postgres-store.d.ts: preparation?: {",
+    "postgres-store.d.ts: preview?: true | undefined;",
     "postgres-store.d.ts: previous?: string | undefined;",
     "postgres-store.d.ts: previous?: string | undefined;",
     "postgres-store.d.ts: previous?: string | undefined;",

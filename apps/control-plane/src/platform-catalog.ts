@@ -339,7 +339,7 @@ export function platformCatalog(enabled: boolean, publisherRoute: typeof scoped,
             descriptor.version === acquired.release.version);
           const { platformId, version } = acquired.release;
           // A scoped staging receipt already proves the buyer's team and spoke. The publisher can be a different team.
-          const preview = !approved && platformId.startsWith('platform-staging-')
+          const preview = !approved && acquired.preview
             ? (await store.listMarketplacePublishedPlatformReleases()).find(({ descriptor }) =>
               descriptor.installer === retainedPublicationInstaller && descriptor.platformId === platformId && descriptor.version === version)
             : undefined;
