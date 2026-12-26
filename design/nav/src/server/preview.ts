@@ -39,12 +39,18 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       }
     }, true);
     document.addEventListener('submit', e => {
+      if (e.target instanceof HTMLFormElement) e.target.target='_self';
       if (e.target instanceof HTMLFormElement) e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
     },true);
     document.addEventListener('DOMContentLoaded', () => {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state==='launch-configure') {
+        const input=document.querySelector<HTMLInputElement>('main input[name=name]');
+        if (input) input.value='studio-sandbox';
+      }
+      if (start.endsWith('?credential=owner')) document.querySelector<HTMLButtonElement>('button[value=first-sign-in]')?.click();
       if (state.startsWith('edition-')) {
         const mode=state.slice(8);
         const values:Record<string,string>={};

@@ -5,6 +5,7 @@ const env = app + '/environments/[environment]';
 const runner = team + '/connections/server-runners/';
 const support = team + '/support/[projectId]/';
 export const adapters = [
+  team+'/spokes/new',
   'dashboard/administration','dashboard/administration/recovery','dashboard/administration/integrations',team+'/backups',
   team+'/marketplace-pairings/[pairingId]',
   'dashboard/administration/integration-reviews',

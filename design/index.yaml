@@ -15180,8 +15180,16 @@ screens:
     page: new-spoke
     title: Configure the workspace
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: launch-configure
+    url: "/dashboard/teams/fractalsynapse/spokes/new"
+    state: configure
+    evidence:
+      - "Configure the workspace. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review launch"
+        destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-review-71db9876
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/compact-light.webp
@@ -15191,8 +15199,16 @@ screens:
     page: new-spoke
     title: Connect Railway when needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: launch-connect
+    url: "/dashboard/teams/fractalsynapse/spokes/new"
+    state: connect
+    evidence:
+      - "Connect Railway when needed. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Configure workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/connect-railway/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/connect-railway/compact-light.webp
@@ -15202,8 +15218,16 @@ screens:
     page: new-spoke
     title: Railway hub launch · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: launch-review
+    url: "/dashboard/changes/launch-studio-sandbox"
     state: review
+    evidence:
+      - "Railway hub launch · Review. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Approve launch"
+        destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/integration-launch-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/integration-launch-review/compact-light.webp
@@ -15213,8 +15237,16 @@ screens:
     page: new-spoke
     title: Railway hub launch · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: launch-launched
+    url: "/dashboard/operations/launch-studio-sandbox"
+    state: launched
+    evidence:
+      - "Railway hub launch · Verified result. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Workspace record"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/integration-launch-verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/integration-launch-verified/compact-light.webp
@@ -15224,8 +15256,16 @@ screens:
     page: new-spoke
     title: Hub launch · Railway grant needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: launch-grant
+    url: "/dashboard/teams/fractalsynapse/spokes/new"
+    state: grant
+    evidence:
+      - "Hub launch · Railway grant needed. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Configure workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/integration-railway-needed/compact-light.webp
@@ -15235,8 +15275,16 @@ screens:
     page: new-spoke
     title: Launch · Eligible host needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: launch-host
+    url: "/dashboard/teams/fractalsynapse/spokes/new?provider=server"
+    state: host
+    evidence:
+      - "Launch · Eligible host needed. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Configure workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/server-runner-needed/compact-light.webp
@@ -15246,8 +15294,16 @@ screens:
     page: new-spoke
     title: Launch · Signed release and destination review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: launch-placement
+    url: "/dashboard/changes/launch-studio-sandbox"
+    state: placement
+    evidence:
+      - "Launch · Signed release and destination review. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Approve launch"
+        destination: dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/server-runner-review/compact-light.webp
@@ -15257,8 +15313,16 @@ screens:
     page: new-spoke
     title: Private workspace ready for local first sign-in
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: launch-ready
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
     state: ready
+    evidence:
+      - "Private workspace ready for local first sign-in. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/new/server-runner-verified/compact-light.webp
@@ -15283,8 +15347,16 @@ screens:
     page: spoke
     title: Hub launch · Spoke verified
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: launch-verified
+    url: "/dashboard/operations/launch-studio-sandbox"
     state: verified
+    evidence:
+      - "Hub launch · Spoke verified. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Workspace record"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/product-engineering/integration-launch-verified/compact-light.webp
@@ -15294,8 +15366,16 @@ screens:
     page: spoke
     title: Review a pinned workspace update
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: launch-update
+    url: "/dashboard/changes/update-studio-sandbox"
+    state: update
+    evidence:
+      - "Review a pinned workspace update. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Approve update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-lab/server-runner-update/compact-light.webp
@@ -15305,8 +15385,16 @@ screens:
     page: spoke
     title: Owner credential awaiting verification
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: launch-waiting
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox?credential=owner"
+    state: waiting
+    evidence:
+      - "Owner credential awaiting verification. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Return to workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/blocked/compact-light.webp
@@ -15316,8 +15404,16 @@ screens:
     page: spoke
     title: First sign-in complete
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: launch-signed-in
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
+    state: signed-in
+    evidence:
+      - "First sign-in complete. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/complete/compact-light.webp
@@ -15327,8 +15423,16 @@ screens:
     page: spoke
     title: Server temporary owner password
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-credential
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox?credential=owner"
+    state: credential
+    evidence:
+      - "Server temporary owner password. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Return to workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/disclosure/compact-light.webp
@@ -15338,8 +15442,16 @@ screens:
     page: spoke
     title: Workspace access ready
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-access
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
+    state: access
+    evidence:
+      - "Workspace access ready. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/ready/compact-light.webp
@@ -15368,8 +15480,16 @@ screens:
     page: spoke
     title: Blocked launch record
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: launch-blocked
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
     state: blocked
+    evidence:
+      - "Blocked launch record. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Launch another workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/blocked/compact-light.webp
@@ -15470,8 +15590,16 @@ screens:
     page: spoke
     title: Reveal the temporary owner credential
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-reveal
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox?credential=owner"
+    state: reveal
+    evidence:
+      - "Reveal the temporary owner credential. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Return to workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/first-sign-in/compact-light.webp
@@ -15481,8 +15609,16 @@ screens:
     page: spoke
     title: Railway hub workspace update · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: launch-update-review
+    url: "/dashboard/changes/update-studio-sandbox"
+    state: update-review
+    evidence:
+      - "Railway hub workspace update · Review. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Approve update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-verified-8cf79d59
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/integration-update-review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/integration-update-review/compact-light.webp
@@ -15492,8 +15628,16 @@ screens:
     page: spoke
     title: Railway hub workspace update · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: launch-updated
+    url: "/dashboard/operations/update-studio-sandbox"
+    state: updated
+    evidence:
+      - "Railway hub workspace update · Verified result. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Workspace record"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/integration-update-verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/integration-update-verified/compact-light.webp
@@ -15503,8 +15647,16 @@ screens:
     page: spoke
     title: Reconnect the original Railway workspace
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-reconnect
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox?railway=project-expired"
+    state: reconnect
+    evidence:
+      - "Reconnect the original Railway workspace. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/reconnect/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/reconnect/compact-light.webp
@@ -15514,8 +15666,16 @@ screens:
     page: spoke
     title: Resume the same removal from the workspace record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-removing
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
+    state: removing
+    evidence:
+      - "Resume the same removal from the workspace record. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Launch another workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/removal-pending/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/removal-pending/compact-light.webp
@@ -15525,8 +15685,16 @@ screens:
     page: spoke
     title: Resume after confirmation
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: launch-resume
+    url: "/dashboard/operations/launch-studio-sandbox"
+    state: resume
+    evidence:
+      - "Resume after confirmation. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Workspace record"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/resume/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/resume/compact-light.webp
@@ -15536,8 +15704,16 @@ screens:
     page: spoke
     title: Retired workspace history
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-retired
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
+    state: retired
+    evidence:
+      - "Retired workspace history. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Launch another workspace"
+        destination: dashboard-teams-fractalsynapse-spokes-new-03e5ec0c
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/retired/compact-light.webp
@@ -15547,8 +15723,16 @@ screens:
     page: spoke
     title: Updated workspace record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: launch-current
+    url: "/dashboard/teams/fractalsynapse/spokes/studio-sandbox"
+    state: current
+    evidence:
+      - "Updated workspace record. Inspect the installer pin, team and destination."
+    actions:
+      - label: "Review update"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/updated/compact-light.webp

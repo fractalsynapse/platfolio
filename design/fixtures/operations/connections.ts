@@ -52,7 +52,7 @@ export function settleConnection(w:World) {
     w.access.pending=undefined;
   }
 }
-export function connectionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>) {
+export function connectionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query?:URLSearchParams) {
   if (op==='getVault' && !w.owner && w.installation.role==='spoke') return ok({state:'ready',autoUnseal:true,workerPublicKey:'example-only'.repeat(45)});
   const teamId=path.teamId;
   if (!teamId) return;
@@ -66,7 +66,7 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
   const railway=rows.find(r=>r.id==='railway')!;
   switch(op) {
     case 'getConnection': return owner?ok(connection):denied;
-    case 'listConnections':return owner?ok({items:rows}):denied;
+    case 'listConnections':return owner?ok({items:query?.has("integrationId")?rows.filter(row=>row.integrationId===query.get("integrationId")):rows}):denied;
     case 'beginConnection':case 'reauthorizeConnection':
       if (!owner || !connection) return denied;
       return ok({id:connection.id,href:'https://provider.example/authorize/'+teamId+'/'+connection.id,expiresAt});

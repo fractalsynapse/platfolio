@@ -1,3 +1,4 @@
+import { launchOperation } from './launch.ts';
 import { administrationOperation } from './administration.ts';
 import { editionOperation } from './editions.ts';
 import { storeOperation } from './store.ts';
@@ -28,13 +29,15 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const launch=launchOperation(w,operation,path,body);
+  if (launch) return launch;
   const admin=administrationOperation(w,operation,path,body,request);
   if (admin) return admin;
   const edition=editionOperation(w,operation,path,body,request);
   if (edition) return edition;
   const packages=storeOperation(w,operation,path,body);
   if (packages) return packages;
-  const connection = connectionOperation(w,operation,path,body);
+  const connection = connectionOperation(w,operation,path,body,query);
   if (connection) return connection;
   const trade = commerceOperation(w,operation,path,body,query);
   if (trade) return trade;
@@ -186,9 +189,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return domainOperation(w,operation,path,body);
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
-    case 'getSpokePackage': return missing;
-    case 'listOffers':
-    case 'listSpokePackages': return page([]);
+    case 'listOffers': return page([]);
     case 'listDeployments':
     case 'listEnvironmentDeployments': {
       const appId = path.appId ?? query.get('appId');
