@@ -1,0 +1,58 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { Store } from '@platfolio/contracts';
+import type { AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
+import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
+import { identityProviderTarget } from '../src/identity-provider-target.ts';
+
+test('a verified hosted Keycloak app can configure its published workspace-only identity offer', async () => {
+  const address = { installationId: 'fixture-spoke', teamId: 'fixture-team', appId: 'fixture-app',
+    environment: 'production', personId: 'fixture-owner' };
+  const { teamId, appId, environment } = address;
+  const time = '2026-12-26T12:00:00Z';
+  const digest = 'sha256:' + 'a'.repeat(64);
+  let record: AppDeploymentRecord = {
+    id: 'deployment', actorId: address.personId, teamId, appId, environment, action: 'deploy', state: 'succeeded',
+    attempts: 1, revision: 1, createdAt: time, updatedAt: time, projectId: 'fixture-project',
+    providerHostname: 'fixture-identity.up.railway.app',
+    observed: [{ service: 'keycloak', digest, deploymentId: 'keycloak-deployment' }],
+  };
+  const identity: ServiceDraft = {
+    ...address, id: 'identity', input: {
+      name: 'Workspace identity', capability: 'identity', version: '1.0.0', audience: 'workspace', availability: 'connect_running',
+    },
+  };
+  const published = { ...identity, publication: { planId: 'publication', publishedAt: time } };
+  let offers = [identity];
+  const store: Parameters<typeof identityProviderTarget>[0] = {
+    findAppDraft: async () => ({ id: appId, teamId, authorId: address.personId, operationId: 'prepare',
+      displayName: 'Keycloak', slug: 'keycloak', kind: 'hosted_application', createdAt: time, requestDigest: digest, inputDigest: digest }),
+    listAppEnvironments: async () => [{ teamId, appId, name: environment, revision: 'environment',
+      mappings: { services: [], definitionDigest: digest } }],
+    hasAppRemovalFence: async () => false,
+    latestAppDeployment: async () => record,
+    readAppDeploymentEvidence: async () => ({ record, review: { kind: 'deployment', plan: {}, providerPlan: {
+      provider: 'railway', teamId, instanceId: appId, environments: [
+        { name: environment, services: [{ name: 'keycloak', digest }], domains: [{ service: 'keycloak', host: record.providerHostname }] },
+      ],
+    } } }),
+    readSpokeAcquisition: async () => undefined,
+    readAppBuild: async () => undefined,
+    serviceDrafts: { list: async () => offers } as Store['serviceDrafts'],
+  };
+
+  assert.deepEqual(await identityProviderTarget(store, address), { status: 404 });
+  offers = [{ ...published, input: { ...published.input, audience: 'public' } }];
+  assert.deepEqual(await identityProviderTarget(store, address), { status: 404 });
+  offers = [{ ...published, input: { ...published.input, capability: 'storage' } }];
+  assert.deepEqual(await identityProviderTarget(store, address), { status: 404 });
+  offers = [{ ...published, retirement: { planId: 'retire', startedAt: time } }];
+  assert.deepEqual(await identityProviderTarget(store, address), { status: 404 });
+  offers = [published];
+  assert.deepEqual(await identityProviderTarget(store, address), {
+    status: 200,
+    target: { teamId, appId, environment, deploymentId: record.id, origin: 'https://fixture-identity.up.railway.app' },
+  });
+  record = { ...record, observed: [{ service: 'keycloak', digest: 'sha256:' + 'b'.repeat(64), deploymentId: 'changed' }] };
+  assert.deepEqual(await identityProviderTarget(store, address), { status: 200, state: 'needs_deployment' });
+});
