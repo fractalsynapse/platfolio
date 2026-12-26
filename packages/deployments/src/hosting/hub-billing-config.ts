@@ -38,8 +38,13 @@ export const CoverageCheckoutPilotSchema = z.strictObject({
 }).refine(({ oneTime, monthly, sellerTeamId }) =>
   oneTime.offerId !== monthly.offerId && oneTime.buyerTeamId !== sellerTeamId && monthly.buyerTeamId !== sellerTeamId);
 
+export const ConnectCheckoutPilotSchema = z.strictObject({
+  kind: z.literal('sandbox_connect'), ...checkoutTeams, ...checkoutOffer, amountMinor: z.number().int().min(50).max(500),
+}).refine(separateCheckoutTeams);
+
 export interface MarketplaceCheckoutPolicy {
   paused: boolean;
   pilot?: z.infer<typeof ReleaseCheckoutPilotSchema>;
   coveragePilot?: z.infer<typeof CoverageCheckoutPilotSchema>;
+  connectPilot?: z.infer<typeof ConnectCheckoutPilotSchema>;
 }

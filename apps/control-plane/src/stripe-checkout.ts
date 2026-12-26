@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { type MarketplaceCheckoutProvider, monthlyCoverage, type MarketplaceOrder, type MarketplacePaymentTarget } from '@platfolio/contracts';
-import { CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema, ReleaseCheckoutPilotSchema,
+import { ConnectCheckoutPilotSchema, CoverageCheckoutPilotSchema, DevelopmentBillingConfigSchema, ReleaseCheckoutPilotSchema,
   type DevelopmentBillingConfig } from '@platfolio/deployments/hosting/hub-billing-config';
 import { workspacePaths } from './provider-return-paths.ts';
 import type { MarketplaceCheckoutPolicy } from './marketplace-checkout-policy.ts';
@@ -69,13 +69,15 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
       if (mode === 'sandbox') {
         const coverage = CoverageCheckoutPilotSchema.safeParse(approval);
         if (coverage.success) return { coveragePilot: coverage.data };
+        const connected = ConnectCheckoutPilotSchema.safeParse(approval);
+        if (connected.success) return { connectPilot: connected.data };
       }
     } catch { /* Keep configuration values out of errors. */ }
-    throw new Error('Set a valid Stripe release pilot approval or sandbox coverage approval with exact offers between $0.50 and $1.00 USD.');
+    throw new Error('Set a valid Stripe release pilot, sandbox coverage pilot, or sandbox Connect pilot with an exact offer and price.');
   })() : undefined;
   if (mode === 'live' && checkoutSetting === 'open' && !approved?.pilot) throw new Error('Opening live Stripe checkout requires an approved release pilot.');
   const checkout: MarketplaceCheckoutPolicy = {
-    paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot ? 'paused' : 'open')) === 'paused',
+    paused: (checkoutSetting ?? (mode === 'live' || approved?.coveragePilot || approved?.connectPilot ? 'paused' : 'open')) === 'paused',
     ...approved,
   };
   const origin = new URL(siteOrigin);
@@ -96,6 +98,9 @@ export function stripeCheckoutConfig(env: NodeJS.ProcessEnv, siteOrigin?: string
     } catch { /* Keep configuration values out of errors. */ }
     throw new Error('Connect requires one approved sandbox seller, HTTPS support URL, and a separate webhook secret.');
   })() : undefined;
+  if (checkout.connectPilot && checkout.connectPilot.sellerTeamId !== connect?.teamId) {
+    throw new Error('The sandbox Connect checkout pilot requires the configured Connect seller.');
+  }
   return { account, mode, apiKey, webhookSecret, siteOrigin, checkout, ...(development ? { development } : {}), ...(connect ? { connect } : {}) };
 }
 

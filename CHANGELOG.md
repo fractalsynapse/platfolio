@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Scope the connected service checkout rehearsal to its approved sandbox buyer and offer.
+
 - Restrict each sandbox coverage offer to its reviewed buyer and create a test-clock customer for the approved monthly checkout when needed.
 
 - Show the seller's public team handle when saving, reopening and reviewing marketplace offers.

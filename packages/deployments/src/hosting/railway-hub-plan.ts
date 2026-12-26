@@ -178,7 +178,7 @@ spokeTags?: Record<string, string>, { recoverySpoke, stageSharedIdentity = false
           PLATFOLIO_DEVELOPMENT_SUBSCRIPTIONS: environment === 'staging' && stripe?.development ? JSON.stringify(stripe.development) : '',
           PLATFOLIO_STRIPE_MODE: stripe?.mode ?? 'off', ...(stripe ? { PLATFOLIO_STRIPE_ACCOUNT: stripe.account } : {}),
           PLATFOLIO_STRIPE_CHECKOUT: stripe?.checkout?.paused || (!stripe?.checkout && stripe?.mode !== 'sandbox') ? 'paused' : 'open',
-          PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(stripe?.checkout?.coveragePilot ?? stripe?.checkout?.pilot) ?? '',
+          PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(stripe?.checkout?.connectPilot ?? stripe?.checkout?.coveragePilot ?? stripe?.checkout?.pilot) ?? '',
           ...(target !== 'preview' ? { PLATFOLIO_MARKETPLACE_PUBLISHER_TEAM: publisherTeam ?? '' } : {}),
           ...(target === 'staging' ? { PLATFOLIO_STAGING_RECOVERY_SPOKE: recoverySpoke ?? '',
             PLATFOLIO_STAGING_SHARED_IDENTITY: stageSharedIdentity ? 'on' : 'off' } : {}),

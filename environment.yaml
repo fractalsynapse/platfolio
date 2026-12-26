@@ -643,7 +643,7 @@ variables:
     secret: false
     environments: all
     deployedTo: github:environment-variable
-    note: "Required to open live checkout. The release pilot specifies buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100, and permits one lifetime order per account and mode. Sandbox also accepts kind sandbox_coverage with sellerTeamId and exact buyerTeamId, offerId, revision, and price for each of oneTime and monthly."
+    note: "Required to open live checkout. The release pilot specifies buyerTeamId, sellerTeamId, offerId, revision, and USD amountMinor from 50 to 100, and permits one lifetime order per account and mode. Sandbox also accepts kind sandbox_coverage with sellerTeamId and exact buyerTeamId, offerId, revision, and price for each of oneTime and monthly. Sandbox also accepts kind sandbox_connect for one approved connected service offer, buyer, seller, revision, and USD amountMinor from 50 to 500."
   - name: PLATFOLIO_STRIPE_ACCOUNT
     kind: value
     secret: false
