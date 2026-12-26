@@ -53,9 +53,6 @@ class Render {
     data.put("msg",msg);
     data.put("advancedMsg",msg);
     data.put("kcSanitize",(TemplateMethodModelEx) values -> values.get(0).toString());
-    data.put("realm",Map.of("internationalizationEnabled",false, "name","platfolio", "displayName","Platfolio",
-      "password",true, "registrationAllowed",true, "loginWithEmailAllowed",true,
-      "duplicateEmailsAllowed",false, "registrationEmailAsUsername",true, "rememberMe",false, "resetPasswordAllowed",true));
     data.put("auth",Map.of("showUsername",no,"showTryAnotherWayLink",no));
     data.put("messagesPerField",Map.of("exists",no,"existsError",no));
     data.put("login",Map.of());
@@ -67,7 +64,18 @@ class Render {
       "ssoLoginInOtherTabsUrl","/sign-in","loginUrl","/sign-in", "loginAction","/identity/continue",
       "loginRestartFlowUrl","/sign-in","loginResetCredentialsUrl","/identity/forgot-password",
       "registrationUrl","/identity/register","registrationAction","/identity/verify-email"));
-    for (String source : args) {
+    for (String sample : args) {
+      var parts = sample.split(":");
+      String source = parts[0];
+      String variant = parts.length == 2 ? parts[1] : "";
+      boolean spoke = variant.startsWith("private");
+      props.setProperty("platfolioInstallationRole",spoke ? "spoke" : "hub");
+      data.put("realm",Map.of("internationalizationEnabled",false, "name","platfolio", "displayName","Platfolio",
+        "password",true, "registrationAllowed",!spoke, "loginWithEmailAllowed",true,
+        "duplicateEmailsAllowed",false, "registrationEmailAsUsername",true, "rememberMe",false, "resetPasswordAllowed",true));
+      if (variant.endsWith("github")) data.put("social",Map.of("providers",List.of(Map.of(
+        "alias","github","loginUrl","/identity/provider","displayName","Continue with GitHub"))));
+      else data.remove("social");
       data.put("pageId",source.replace(".ftl",""));
       boolean error = source.equals("error.ftl");
       if (error || source.equals("info.ftl")) data.put("message",Map.of("type",error?"error":"success",
@@ -79,7 +87,7 @@ class Render {
       String out = html.toString().replaceAll("(?s)<script[^>]*>.*?</script>","")
         .replaceAll(" on[a-z]+=\\\"[^\\\"]*\\\"","").replace("href=\"//","href=\"/")
         .replaceAll("(?m)^[ \\t]+$","").replaceAll("\\n{2,}","\n");
-      Files.writeString(Path.of("design/fixtures/identity/"+source.replace(".ftl",".html")),out.replaceAll("(?m)[ \t]+$","").strip()+"\n");
+      Files.writeString(Path.of("design/fixtures/identity/"+source.replace(".ftl",variant.isEmpty() ? ".html" : "-"+variant+".html")),out.replaceAll("(?m)[ \t]+$","").strip()+"\n");
     }
   }
 }

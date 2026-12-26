@@ -107,7 +107,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         url.searchParams.set('page',path.startsWith('/dashboard/changes/')?'review-plan':'operation');
       }
     }
-    const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking) : await next(url);
+    const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke') : await next(url);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);

@@ -19,7 +19,7 @@ export const scenarios = {
   'endpoint-down': {world:'spoke'}, 'health-overdue': {world:'spoke'},
   'source-built': {world:'spoke'}, 'source-running': {world:'spoke'},
   'upload-failed': {world:'spoke'}, 'upload-retried': {world:'spoke'}, 'source-applied': {world:'spoke'},
-  identity: {world:'public'},
+  identity: {world:'public'}, 'identity-hub': {world:'hub'}, 'identity-private': {world:'spoke'}, 'identity-owner': {world:'spoke'},
   delivered: {world:'public'},
   contributors: {world:'public'}, 'credit-tiers': {world:'public'},
   public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},

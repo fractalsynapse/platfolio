@@ -4,6 +4,7 @@ import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { identityExample, identityStudies } from '../../fixtures/scenarios/identity.ts';
 import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
@@ -128,6 +129,18 @@ for (const [id,s] of Object.entries(screens)) {
   }
   assert.ok(s.scenario && s.url?.startsWith('/') && !s.url.startsWith('//'),id);
   has(scenarios,s.scenario);
+  if (s.scenario.startsWith('identity-')) {
+    const url = new URL(s.url!,'http://localhost');
+    const step = url.searchParams.get('step')!;
+    const example = identityExample(step,url.pathname);
+    assert.ok(example && s.page==='design-library',id);
+    const template = templates[url.pathname as keyof typeof templates];
+    assert.ok(template && Object.values(identities).some((entry:any)=>entry.template===template+'.ftl'),id);
+    const local = s.scenario!=='identity-hub' && ['login','login-update-password'].includes(template);
+    const file = template+(local?'-private':'')+(example.github?'-github':'');
+    assert.ok(!readDesign('fixtures/identity/'+file+'.html').includes('<script'),id);
+    continue;
+  }
   if (s.scenario==='identity') {
     const template = templates[s.url! as keyof typeof templates];
     assert.equal(identities[s.page]?.template,template+'.ftl',id);
@@ -153,6 +166,9 @@ for (const [id,s] of Object.entries(screens)) {
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
   const source = existsSync(local) ? local : route.file;
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
+}
+for (const [step,entry] of Object.entries(identityStudies)) {
+  assert.ok(Object.values(screens).some(s=>s.url===entry.path+'?step='+step),'Missing identity study '+step);
 }
 const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));
 const views = new Set(Object.values(pages).flatMap(p=>p.views ?? []));

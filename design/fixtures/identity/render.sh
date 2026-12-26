@@ -15,4 +15,5 @@ trap 'exit 1' INT TERM
 id=$(docker create --pull=never --network none "$image")
 docker cp "$id":/opt/keycloak/lib/lib/main/. - | tar -x -C "$scratch" --wildcards '*freemarker*.jar' '*keycloak-themes-[0-9]*.jar'
 java --class-path "$scratch/*" design/fixtures/identity/Render.java login.ftl register.ftl login-verify-email.ftl \
-  login-reset-password.ftl login-update-password.ftl info.ftl login-page-expired.ftl error.ftl
+  login-reset-password.ftl login-update-password.ftl info.ftl login-page-expired.ftl error.ftl \
+  login.ftl:github login.ftl:private login.ftl:private-github login-update-password.ftl:private

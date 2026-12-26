@@ -20469,8 +20469,16 @@ screens:
     page: design-library
     title: Email verified · same session
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/action-result?step=verified"
     state: verified
+    evidence:
+      - "Verification resumes the selected Starter Web release."
+    actions:
+      - label: "Changelog with 0.1.0 selected /marketplace/starter-web/releases/0.1.0"
+        destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/action-token/email-verified/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/email-verified/light.webp
@@ -20478,8 +20486,16 @@ screens:
     page: design-library
     title: Email verified · different session
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/action-result?step=separate"
+    state: separate
+    evidence:
+      - "Verification in a different browser requires sign-in before resuming."
+    actions:
+      - label: "Hub sign-in"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/action-token/email-verified/sign-in-required/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/email-verified/sign-in-required/light.webp
@@ -20487,8 +20503,16 @@ screens:
     page: design-library
     title: Expired reset link
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/auth-error?step=expired"
+    state: expired
+    evidence:
+      - "A used reset link offers a fresh request instead of a password form."
+    actions:
+      - label: "Forgot password"
+        destination: realms-platfolio-login-actions-reset-credentials-3c9de481
+        kind: recovery
     references:
       desktop-dark: realms/platfolio/login-actions/action-token/expired-link/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/expired-link/light.webp
@@ -20496,8 +20520,16 @@ screens:
     page: design-library
     title: Sign-in could not finish
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/auth-error?step=error"
+    state: error
+    evidence:
+      - "The user can retry without exposing a provider error or token."
+    actions:
+      - label: "Hub sign-in"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        kind: recovery
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/authorization-error/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/authorization-error/light.webp
@@ -20505,8 +20537,16 @@ screens:
     page: design-library
     title: Private Keycloak first sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-owner
+    url: "/sign-in?step=first"
+    state: first
+    evidence:
+      - "A temporary owner credential leads to a mandatory password change."
+    actions:
+      - label: "Required first password change"
+        destination: realms-platfolio-login-actions-required-action-update-password-first-owner-bffa00b0
+        kind: open
     references:
       compact-dark: realms/platfolio/login-actions/authenticate/first-owner/compact-dark.webp
       compact-light: realms/platfolio/login-actions/authenticate/first-owner/compact-light.webp
@@ -20516,8 +20556,16 @@ screens:
     page: design-library
     title: Invalid sign-in
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-hub
+    url: "/sign-in?step=invalid"
+    state: invalid
+    evidence:
+      - "Failed sign-in retains the release destination and offers recovery."
+    actions:
+      - label: "Changelog with 0.1.0 selected /marketplace/starter-web/releases/0.1.0"
+        destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
+        kind: recovery
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/invalid-credentials/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/invalid-credentials/light.webp
@@ -20525,8 +20573,16 @@ screens:
     page: design-library
     title: Sign-in session expired
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/session-expired?step=timeout"
+    state: timeout
+    evidence:
+      - "An expired session has a direct way to restart sign-in."
+    actions:
+      - label: "Hub sign-in"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        kind: recovery
     references:
       desktop-dark: realms/platfolio/login-actions/authenticate/session-expired/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/session-expired/light.webp
@@ -20534,8 +20590,16 @@ screens:
     page: design-library
     title: Create an account
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/register?step=register"
+    state: register
+    evidence:
+      - "Creating an account requires email verification."
+    actions:
+      - label: "Verify your email"
+        destination: realms-platfolio-login-actions-required-action-verify-email-f3683cf5
+        kind: open
     references:
       compact-dark: realms/platfolio/login-actions/registration/compact-dark.webp
       compact-light: realms/platfolio/login-actions/registration/compact-light.webp
@@ -20545,8 +20609,16 @@ screens:
     page: design-library
     title: Password updated
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/action-result?step=updated"
+    state: updated
+    evidence:
+      - "After updating the password the user can sign in again."
+    actions:
+      - label: "Hub sign-in"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/password-updated/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/password-updated/light.webp
@@ -20554,8 +20626,16 @@ screens:
     page: design-library
     title: Choose a new password from the recovery link
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/update-password?step=update"
+    state: update
+    evidence:
+      - "Only matching synthetic password fields are used in the preview."
+    actions:
+      - label: "Password updated"
+        destination: realms-platfolio-login-actions-required-action-password-updated-18ed3ea6
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/update-password/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/update-password/light.webp
@@ -20563,8 +20643,16 @@ screens:
     page: design-library
     title: Required first password change
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-owner
+    url: "/identity/update-password?step=required"
+    state: required
+    evidence:
+      - "The first owner enters setup after changing the temporary password."
+    actions:
+      - label: "Verify and save SMTP"
+        destination: dashboard-setup-7a5facda
+        kind: open
     references:
       compact-dark: realms/platfolio/login-actions/required-action/update-password/first-owner/compact-dark.webp
       compact-light: realms/platfolio/login-actions/required-action/update-password/first-owner/compact-light.webp
@@ -20574,8 +20662,16 @@ screens:
     page: design-library
     title: Verify your email
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/verify-email?step=verify"
+    state: verify
+    evidence:
+      - "Verification can be opened locally and the resend action stays available."
+    actions:
+      - label: "Email verified · same session"
+        destination: realms-platfolio-login-actions-action-token-email-verified-b83dcbd1
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/required-action/verify-email/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/verify-email/light.webp
@@ -20583,8 +20679,16 @@ screens:
     page: design-library
     title: Check your email after requesting a reset
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/action-result?step=sent"
+    state: sent
+    evidence:
+      - "The confirmation does not reveal whether the address belongs to an account."
+    actions:
+      - label: "Choose a new password from the recovery link"
+        destination: realms-platfolio-login-actions-required-action-update-password-8fa064d7
+        kind: open
     references:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/check-your-email/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/check-your-email/light.webp
@@ -20592,8 +20696,16 @@ screens:
     page: design-library
     title: Forgot password
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/forgot-password?step=recovery"
+    state: recovery
+    evidence:
+      - "Submitting the request opens the local email handoff."
+    actions:
+      - label: "Check your email after requesting a reset"
+        destination: realms-platfolio-login-actions-reset-credentials-check-your-email-9dc0424b
+        kind: open
     references:
       compact-dark: realms/platfolio/login-actions/reset-credentials/compact-dark.webp
       compact-light: realms/platfolio/login-actions/reset-credentials/compact-light.webp
@@ -20603,8 +20715,16 @@ screens:
     page: design-library
     title: Private recovery unavailable
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: identity-private
+    url: "/identity/auth-error?step=unavailable"
+    state: unavailable
+    evidence:
+      - "The missing relay is explained without offering an unusable reset."
+    actions:
+      - label: "Private spoke sign-in"
+        destination: realms-platfolio-protocol-openid-connect-auth-spoke-07343792
+        kind: recovery
     references:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/light.webp
@@ -20612,8 +20732,16 @@ screens:
     page: design-library
     title: Hub sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/sign-in?step=resume"
+    state: resume
+    evidence:
+      - "The pending version is preserved through sign-in."
+    actions:
+      - label: "Changelog with 0.1.0 selected /marketplace/starter-web/releases/0.1.0"
+        destination: marketplace-starter-web-releases-0-1-0-0e07c9e2
+        kind: open
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/compact-light.webp
@@ -20623,8 +20751,16 @@ screens:
     page: design-library
     title: GitHub callback · Retry or sign in locally
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/sign-in?step=retry"
+    state: retry
+    evidence:
+      - "A failed GitHub callback leaves both retry and local sign-in available."
+    actions:
+      - label: "GitHub callback · Account verified"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-github-verified-f7ae1dc6
+        kind: recovery
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/compact-light.webp
@@ -20634,8 +20770,16 @@ screens:
     page: design-library
     title: Hub login · Continue with GitHub
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-hub
+    url: "/sign-in?step=github"
+    state: github
+    evidence:
+      - "GitHub consent remains local and can be cancelled."
+    actions:
+      - label: "GitHub callback · Account verified"
+        destination: realms-platfolio-protocol-openid-connect-auth-hub-github-verified-f7ae1dc6
+        kind: open
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/compact-light.webp
@@ -20645,8 +20789,16 @@ screens:
     page: design-library
     title: GitHub callback · Account verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: identity-hub
+    url: "/identity/action-result?step=linked"
+    state: linked
+    evidence:
+      - "The verified GitHub return leads to integrations."
+    actions:
+      - label: "Integration catalog /integrations"
+        destination: integrations-4c61ecc8
+        kind: open
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-verified/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/hub/github-verified/compact-light.webp
@@ -20656,8 +20808,16 @@ screens:
     page: design-library
     title: Private spoke sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-private
+    url: "/sign-in?step=private"
+    state: private
+    evidence:
+      - "Local sign-in does not advertise public registration."
+    actions:
+      - label: "Returning to the hub"
+        destination: dashboard-ee4d911e
+        kind: open
     references:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/light.webp
@@ -20665,8 +20825,16 @@ screens:
     page: design-library
     title: Spoke login · Continue with GitHub
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-private
+    url: "/sign-in?step=provider"
+    state: provider
+    evidence:
+      - "The private workspace offers GitHub alongside the local form."
+    actions:
+      - label: "Returning to the hub"
+        destination: dashboard-ee4d911e
+        kind: open
     references:
       compact-dark: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/compact-dark.webp
       compact-light: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/compact-light.webp
@@ -20676,8 +20844,16 @@ screens:
     page: design-library
     title: Private spoke with optional hub sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: identity-private
+    url: "/sign-in?step=hub"
+    state: hub
+    evidence:
+      - "Hub sign-in is optional and the local form remains available."
+    actions:
+      - label: "Returning to the hub"
+        destination: dashboard-ee4d911e
+        kind: open
     references:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/linked-hub-option/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/linked-hub-option/light.webp

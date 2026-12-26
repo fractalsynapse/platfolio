@@ -1,3 +1,4 @@
+import { identityExample } from '../../../fixtures/scenarios/identity.ts';
 import { readFile } from 'node:fs/promises';
 import { designRoot, readDesign } from '../../../viewer/catalog/index.ts';
 
@@ -24,10 +25,13 @@ export async function identityAsset(name:string) {
   const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.ico') ? 'image/x-icon' : file.endsWith('.png') ? 'image/png' : 'image/webp';
   return new Response(await readFile(new URL('../'+file,designRoot)),{headers:{'Content-Type':type}});
 }
-export function identityPage(path: keyof typeof templates, base: string, link = false) {
-  const file = templates[path];
-  const target = base + (link ? '/identity/link/complete' : destinations[path] ?? '/sign-in');
-  const html = readDesign('fixtures/identity/'+file+'.html')
+export function identityPage(path: keyof typeof templates, base: string, link = false, step='', spoke=false) {
+  const example = identityExample(step,path);
+  const privateForm = spoke && !link && (path==='/sign-in' || path==='/identity/update-password');
+  const file = templates[path] + (privateForm ? '-private' : '') + (example?.github ? '-github' : '');
+  const next = example?.next ?? destinations[path] ?? '/sign-in';
+  const target = base + (link ? '/identity/link/complete' : next);
+  let html = readDesign('fixtures/identity/'+file+'.html')
     .replace('<head>',`<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`)
     .replace(/<input\b[^>]*>/g, tag=>{
       if (/type="(hidden|submit|checkbox)"/.test(tag)) return tag;
@@ -46,5 +50,18 @@ export function identityPage(path: keyof typeof templates, base: string, link = 
           if (field) field.type=field.type==='password'?'text':'password'; };
       }
     </script></body>`);
+  if (example?.heading) html=html.replace(/(<h1 id="kc-page-title">)[^<]+/, '$1'+example.heading);
+  if (example?.message) {
+    if (file==='error') html=html.replace(/(<div id="kc-error-message">\s*<p>)[^<]+/,'$1'+example.message);
+    else html=html.replace('<div id="kc-content-wrapper">', '$&<p class="platfolio-auth-notice" role="status">'+example.message+'</p>');
+  }
+  if (example?.action) {
+    const anchor='<a class="ui-workspace-primary ui-hit-primary" href="'+next+'">'+example.action+'</a>';
+    if (file==='login-verify-email') html=html.replace('<p class="instruction">',anchor+'<p class="instruction">').replace('href="/identity/verify-email"','href="/identity/verify-email?step=verify"');
+    else html=html.replace(/<a class="ui-workspace-primary ui-hit-primary" href="\/sign-in">[^<]+<\/a>/,anchor);
+  }
+  if (example?.hub) html=html.replace('id="platfolio-hub-option" hidden','id="platfolio-hub-option"')
+    .replace('id="platfolio-hub-link" class="ui-workspace-primary" href="#"','id="platfolio-hub-link" class="ui-workspace-primary" href="/identity/provider?hub=1"');
+  if (spoke) html=html.replace('href="/identity/forgot-password"','href="/identity/auth-error?step=unavailable"');
   return new Response(html,{headers:{'Content-Type':'text/html; charset=utf-8'}});
 }
