@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Retry temporary GitHub HTTPS errors during Server workspace manifest publication and report the exact failing read-back.
+
 - Fit the Feedback icon alongside the other header utilities on narrow screens.
 
 - Honor Account Notification preferences for proposal delivery email, including turning off notices that are still queued.
