@@ -23,7 +23,7 @@ const candidateSchema = z.strictObject({
   release: RetainedCatalogReleaseSchema,
   intakeKeyDigest: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 }).refine(({ release }) => !release.visibility && (release.platform.id.startsWith('platform-staging-') ||
-  /^platform-[a-f0-9]{32}$/.test(release.platform.id) && release.descriptor.bundle?.offer === 'free') &&
+  release.descriptor.bundle?.offer === 'free') &&
   release.descriptor.installer === retainedPublicationInstaller);
 
 type PaidPreview = {
@@ -159,6 +159,13 @@ export function stagingPlatformIntake(raw: string, context: KernelContext, apiOr
       const key = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(request.headers.get('authorization') ?? '')?.[1];
       if (!key || !timingSafeEqual(createHash('sha256').update(key).digest(), expected) ||
           !await context.store.readMarketplaceLinkRevision(teamId, spokeId)) return productProblem(404);
+      if (!release.platform.id.startsWith('platform-staging-')) {
+        const { id, publisherTeamId, slug, title, variant } = release.platform;
+        const platform = await context.store.getMarketplacePublisherPlatform(publisherTeamId, id);
+        if (platform?.id !== id || platform.slug !== slug || platform.title !== title || platform.variant !== variant) {
+          return productProblem(404);
+        }
+      }
       if (method === 'PUT') return await refresh() ? new Response(null, { status: 204 }) :
         productProblem(409, 'The exact staging image is not yet available.');
       return Response.json(issueArtifactGrant(artifacts, namespace), { headers: { 'Cache-Control': 'no-store' } });
