@@ -703,6 +703,10 @@ Acceptance covers untagged repositories, unauthorized repository access, tag del
 
 **Accept when** The selected release, valid receipt, and retained artifacts can be read back in the intended spoke.
 
+**Saved app.** The [Add app](#app-new) screen can verify another acquisition from
+the same listing against an app that has yet to deploy. The app URL and
+environment stay with the draft and setup reviews the new recipe.
+
 #### 3.4 Review, deploy, and verify the first environment
 
 **Workflow** [Review, deploy, and verify the first environment](workflows.md#review-deploy-and-verify-the-first-environment)

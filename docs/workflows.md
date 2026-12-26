@@ -317,6 +317,11 @@ When you reopen Configuration, select an existing disk from the verified options
 
 A spoke owner selects an exact free or covered release and sees which team is acquiring it. Explain the difference between **Acquired**, **Ready to deploy**, and **Running**. For a shared service, show its contract or explain that it operates independently. If an eligible running service already meets the need, offer to connect it. For a hosted application, show its use, public entry point when applicable, and operational prerequisites. Record the acquisition, verify the recipe and exact image identities before provisioning, and prepare a verified registry copy when the deployment or recovery policy calls for one. A person who already has the required version resumes from the same receipt. Missing coverage, enrollment, or an unverified artifact leads to that prerequisite. **Done when** the same release and receipt can be read back in the intended spoke and the app is ready for review. [Receipt-backed installs](design/20-platform-catalog-phase-one.md) · [Retained releases](design/22-maintained-releases-phase-three.md)
 
+On the acquired release’s preparation page, use **Use a saved app** to select a
+draft from the same listing before its first deployment. Verify the replacement
+release, then review hosting and services again on the same app. The original
+receipt and deployment review remain available for reference.
+
 ### Resize a running Railway service
 
 From **Configuration → Hosting settings**, select a running container and enter its memory limit per replica in MiB. **Review memory change** shows the old and requested limits for that service and the current image. Applying the review keeps the image and CPU limit and redeploys only the selected container. If the deployment or its provider limits changed, request a fresh review. **Done when** Railway reports the requested memory limit and Platfolio verifies the replacement deployment against the same image and project. [Configuration and review](design-index.md#34-review-deploy-and-verify-the-first-environment)

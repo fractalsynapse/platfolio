@@ -2477,7 +2477,7 @@ export class MemoryStore implements Store {
       entry.teamId === next.teamId && entry.authorId === next.authorId && entry.requestDigest === next.requestDigest);
     if (replay) return replay.inputDigest === next.inputDigest ? AppDraftSchema.parse(replay) : undefined;
     if (this.closed || current?.teamId !== next.teamId || current.operationId !== expectedOperationId ||
-      current.slug !== next.slug || !current.compose || !next.compose) return;
+      current.slug !== next.slug || Boolean(current.compose) !== Boolean(next.compose)) return;
     this.appDefinitionRevisions.set(current.operationId, current);
     this.appDrafts.set(next.id, next);
     return AppDraftSchema.parse(next);
@@ -2486,7 +2486,8 @@ export class MemoryStore implements Store {
   async findAppDefinition(teamId: string, appId: string, digest: string) {
     const current = await this.findAppDraft(teamId, { id: appId });
     if (current && appDraftDefinitionDigest(current) === digest) return current;
-    const past = [...this.appDefinitionRevisions.values()].find((entry) => entry.teamId === teamId && entry.id === appId && entry.compose?.digest === digest);
+    const past = [...this.appDefinitionRevisions.values()].find((entry) => entry.teamId === teamId && entry.id === appId &&
+      appDraftDefinitionDigest(entry) === digest);
     return past && AppDraftSchema.parse(past);
   }
 

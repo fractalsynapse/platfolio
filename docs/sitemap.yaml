@@ -876,6 +876,7 @@ routes:
     operations:
       [
         listPlatforms,
+        listApps,
         resolveApp,
         listConnections,
         listGithubRepositoryTags,
@@ -892,6 +893,7 @@ routes:
       connection. Inspection stays private and leads directly to the existing Configure step.
       For a source starter, offer repository creation in the team's verified GitHub organization.
       Review the name, visibility and exact source before applying the GitHub write.
+      For an acquisition, prepare a new app or select a saved app from the same listing before its first deployment.
     inputs:
       [
         starter_template,

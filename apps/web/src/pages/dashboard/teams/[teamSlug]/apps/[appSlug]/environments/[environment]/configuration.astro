@@ -167,11 +167,14 @@ if (Astro.request.method === 'POST' && setup) {
   const form = await Astro.request.formData().catch(() => null);
   const key = form?.get('requestKey');
   const revision = form?.get('revision');
+  const newAcquisition = setup === 'target' && definition.sourceKind === 'acquisition' && !loadedEnvironment?.data?.applied &&
+    read.data.mappings.definitionDigest !== definition.definitionDigest;
   if (!form || typeof key !== 'string' || !/^[0-9a-f-]{36}$/.test(key) ||
-      revision !== read.data.revision || read.data.mappings.definitionDigest !== definition.definitionDigest) {
+      revision !== read.data.revision || !newAcquisition && read.data.mappings.definitionDigest !== definition.definitionDigest) {
     error = 'The deployment settings changed. Review the current choices before continuing.';
   } else {
-    const mappings = { ...read.data.mappings };
+    const mappings = newAcquisition ? { definitionDigest: definition.definitionDigest, services: [] } as typeof read.data.mappings
+      : { ...read.data.mappings };
     const approveWorkspaceRequests = new Set<string>();
     if (setup === 'target') {
       const connection = setupConnections.find(({ id }) => id === form.get('connectionId'));

@@ -181,7 +181,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     let promotion: Promotion | undefined;
     let candidate: SpokeAcquiredRelease | undefined;
     if (app.acquisition) {
-      const acquired = await store.readSpokeAcquisition(teamId, review.artifactReceiptId ?? app.acquisition.receiptId);
+      const receiptId = review.artifactReceiptId ?? app.acquisition.receiptId;
+      if (action === 'deploy' && !review.previousDeploymentId && receiptId !== app.acquisition.receiptId) {
+        return 'settings_changed';
+      }
+      const acquired = await store.readSpokeAcquisition(teamId, receiptId);
       const receipt = acquired && acquiredDeployment(acquired);
       if (!acquired || !receipt || receipt.source.digest !== review.plan.proposed?.digest ||
         receipt?.source.recipeDigest !== review.plan.proposed?.recipeDigest ||

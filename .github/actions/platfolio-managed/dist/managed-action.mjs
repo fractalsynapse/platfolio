@@ -26714,6 +26714,9 @@ var InfraService = class extends Service {
   }
 };
 
+// packages/kernel/src/deployment-dependencies.ts
+import { createHash as createHash3 } from "node:crypto";
+
 // packages/contracts/src/deployment-dependency.ts
 var outputName = external_exports.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
 var dependencyVariable = external_exports.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/);
@@ -26763,6 +26766,26 @@ var appDependencies = external_exports.array(appDependency).max(32).superRefine(
 
 // packages/kernel/src/deployment-dependencies.ts
 var variable = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
+var workspaceEndpointOutputs = { origin: "value" };
+var workspaceEndpointDigest = "sha256:" + createHash3("sha256").update("platfolio/workspace-endpoint@1").digest("hex");
+function workspaceEndpoint(capability) {
+  return {
+    capability,
+    modes: ["shared"],
+    providers: ["railway"],
+    outputs: workspaceEndpointOutputs,
+    async prepare({ dependency: { placement } }) {
+      if (placement.mode !== "shared" || !placement.local) {
+        throw new Error("Use an approved running service from this workspace.");
+      }
+      const url3 = new URL(placement.local.origin);
+      if (url3.protocol !== "https:" || url3.origin !== placement.local.origin) {
+        throw new Error("Select a service with a verified HTTPS origin.");
+      }
+      return { outputs: { origin: url3.origin } };
+    }
+  };
+}
 var nativePostgres = {
   capability: "postgresql@1",
   modes: ["managed"],
@@ -26800,9 +26823,12 @@ var DeploymentDependencyService = class extends Service {
   adapter(capabilityId, provider, mode) {
     const selected = this.adapters.get(capabilityId);
     if (provider && selected?.adapter.providers.includes(provider) && selected.adapter.modes.includes(mode)) return selected;
+    if (!this.capabilities.has(capabilityId) && provider === "railway" && mode === "shared") {
+      return { adapter: workspaceEndpoint(capabilityId), digest: workspaceEndpointDigest };
+    }
   }
   inputs(capabilityId, mode, mappings, declared) {
-    const capability = this.capabilities.get(capabilityId);
+    const capability = this.capabilities.get(capabilityId) ?? (mode === "shared" ? workspaceEndpoint(capabilityId) : void 0);
     if (!capability?.modes.includes(mode)) {
       throw new Error("Unavailable deployment dependency " + capabilityId + " in mode " + mode);
     }
@@ -26849,7 +26875,7 @@ async function withHosting(options, run) {
 }
 
 // packages/kernel/src/plugin-loader.ts
-import { createHash as createHash3 } from "node:crypto";
+import { createHash as createHash4 } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 
@@ -26898,7 +26924,7 @@ var pluginSdkVersion = "1.0.0";
 // packages/kernel/src/plugin-loader.ts
 var pluginDirectory = ".platfolio/plugins";
 function digestBytes(input2) {
-  return "sha256:" + createHash3("sha256").update(input2).digest("hex");
+  return "sha256:" + createHash4("sha256").update(input2).digest("hex");
 }
 function digestJson(input2) {
   return digestBytes(JSON.stringify(input2, (_key, value) => value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([left], [right]) => left < right ? -1 : left === right ? 0 : 1)) : value));
