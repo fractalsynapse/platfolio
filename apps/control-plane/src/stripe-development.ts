@@ -5,17 +5,13 @@ import {
   type MarketplacePaymentEvent, type DevelopmentPeriod,
 } from '@platfolio/contracts';
 import { workspacePaths } from './provider-return-paths.ts';
-import { stripeConnection, type StripeCheckoutConfig } from './stripe-checkout.ts';
+import { stripeConnection, stripeTestClockSchema, verifySandboxClockCustomer, type StripeCheckoutConfig } from './stripe-checkout.ts';
 
 const metadata = z.object({
   platfolio_development: z.uuid(),
   platfolio_scope: z.string(),
 });
 const allowed = z.literal(false);
-const testClockSchema = z.object({
-  id: reference('clock'), object: z.literal('test_helpers.test_clock'), livemode: allowed,
-  frozen_time: z.number().int().min(1).max(253402300799), status: z.literal('ready'),
-});
 const priceSchema = z.object({
   id: reference('price'), active: z.boolean(), livemode: allowed, currency: z.literal('usd'),
   unit_amount: z.number().int().positive(), billing_scheme: z.literal('per_unit'),
@@ -70,7 +66,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     await verifyAccount();
     const { test_clock } = await retrieveSubscription(record.subscriptionRef, record.id, true);
     if (test_clock == null) return;
-    return toDate(testClockSchema.parse(test_clock).frozen_time);
+    return toDate(stripeTestClockSchema.parse(test_clock).frozen_time);
   }
 
   async function verifyPrice(price: DevelopmentPrice) {
@@ -118,14 +114,7 @@ export function stripeDevelopment(config: StripeCheckoutConfig, fetchImpl: typeo
     }
     await verifyPrice(record.next);
     const { testClockCustomerId, testClockTeamId } = config.development!;
-    let customer: string | undefined;
-    if (testClockCustomerId && record.teamId === testClockTeamId) {
-      const reviewed = z.object({ id: reference('cus'), livemode: allowed, test_clock: reference('clock') })
-        .parse(await call('customers/' + testClockCustomerId));
-      if (reviewed.id !== testClockCustomerId) throw new Error('The reviewed sandbox test customer changed.');
-      testClockSchema.parse(await call('test_helpers/test_clocks/' + reviewed.test_clock));
-      customer = reviewed.id;
-    }
+    const customer = testClockCustomerId && record.teamId === testClockTeamId ? await verifySandboxClockCustomer(testClockCustomerId, call) : undefined;
     const returnTo = new URL(workspacePaths.developmentForTeam(record.teamId), config.siteOrigin).href;
     return sessionFor(record, await call('checkout/sessions', new URLSearchParams({
       mode: 'subscription', client_reference_id: record.id, success_url: returnTo, cancel_url: returnTo,

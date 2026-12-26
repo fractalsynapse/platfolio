@@ -12,8 +12,13 @@ export const DevelopmentBillingConfigSchema = z.object({
   }).optional(),
   testClockTeamId: z.string().regex(/^[\w-]{1,128}$/).optional(),
   testClockCustomerId: z.string().regex(/^cus_[A-Za-z0-9]+$/).optional(),
+  coverageTestClock: z.strictObject({
+    buyerTeamId: z.string().regex(/^[\w-]{1,128}$/),
+    customerId: z.string().regex(/^cus_[A-Za-z0-9]+$/),
+  }).optional(),
 }).strict().refine(value => (!value.pilot || value.prices.some(price => price.unitQuantity === 1)) &&
-  (!value.testClockCustomerId || Boolean(value.pilot && value.testClockTeamId === value.pilot.teamId)));
+  (!value.testClockCustomerId || Boolean(value.pilot && value.testClockTeamId === value.pilot.teamId)) &&
+  (!value.coverageTestClock || value.coverageTestClock.customerId !== value.testClockCustomerId));
 export type DevelopmentBillingConfig = z.infer<typeof DevelopmentBillingConfigSchema>;
 
 export interface MarketplaceCheckoutPolicy {

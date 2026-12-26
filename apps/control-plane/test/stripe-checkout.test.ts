@@ -77,6 +77,47 @@ test('Stripe checkout rejects mismatched totals, separates delayed payment, and 
   assert.equal(refunded.paidAt, new Date(timestamp * 1000).toISOString());
 });
 
+test('only monthly coverage for the approved sandbox buyer uses the verified test-clock customer', async () => {
+  const approved = { ...config, development: {
+    projectId: 'fixture', prices: [], testClockTeamId: 'other-buyer', testClockCustomerId: 'cus_development',
+    coverageTestClock: { buyerTeamId: order.buyerTeamId, customerId: 'cus_coverage' },
+  } };
+  const release = order.quote.offer;
+  assert.equal(release.kind, 'release');
+  const monthly: MarketplaceOrder = { ...order, quote: { ...order.quote, offer: { ...release, coverageInterval: 'month' } } };
+  const requests: string[] = [];
+  const customerRefs: (string | null)[] = [];
+  let verifiedClock = 'clock_coverage';
+  const transport: typeof fetch = async (input, request) => {
+    const path = new URL(String(input)).pathname;
+    requests.push(path);
+    if (path === '/v1/account') return Response.json({ id: config.account });
+    if (path === '/v1/customers/cus_coverage') {
+      return Response.json({ id: 'cus_coverage', livemode: false, test_clock: 'clock_coverage' });
+    }
+    if (path === '/v1/test_helpers/test_clocks/clock_coverage') {
+      return Response.json({ id: verifiedClock, object: 'test_helpers.test_clock', livemode: false, status: 'ready', frozen_time: timestamp });
+    }
+    assert.equal(path, '/v1/checkout/sessions');
+    assert.ok(request?.body instanceof URLSearchParams);
+    const body = request.body;
+    customerRefs.push(body.get('customer'));
+    return Response.json({ ...checkout, mode: body.get('mode'), status: 'open', payment_status: 'unpaid', payment_intent: null,
+      metadata: { ...checkout.metadata, platfolio_buyer: body.get('metadata[platfolio_buyer]') },
+      url: 'https://checkout.stripe.com/pay/fixture' });
+  };
+  const provider = stripeCheckout(approved, transport, () => Date.parse(order.createdAt));
+  await provider.start(monthly);
+  await provider.start({ ...monthly, buyerTeamId: 'other-buyer' });
+  await provider.start(order);
+  assert.deepEqual(customerRefs, ['cus_coverage', null, null]);
+  assert.deepEqual(requests, ['/v1/account', '/v1/customers/cus_coverage', '/v1/test_helpers/test_clocks/clock_coverage',
+    '/v1/checkout/sessions', '/v1/checkout/sessions', '/v1/checkout/sessions']);
+  verifiedClock = 'clock_unexpected';
+  await assert.rejects(() => provider.start(monthly), /reviewed sandbox test clock changed/);
+  assert.equal(customerRefs.length, 3);
+});
+
 test('an uncertain Stripe checkout past the idempotency window is never posted again', async () => {
   const calls: unknown[] = [];
   const transport: typeof fetch = async (input, request) => {
