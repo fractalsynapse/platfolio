@@ -204,6 +204,12 @@ material without a GitHub login. Check that the manifest still matches the
 installer digest, exact release pin, plugin profile and reviewed image digests.
 The separately signed placement job continues to authorize the attempt.
 
+When the approved installation template configures a hub artifact registry,
+carry that HTTPS origin in the signed workspace manifest. Set it on both the
+workspace API and worker. The API uses it to prepare the retained release recipe
+and the worker uses it to check the scoped publication intake before copying
+images. Previously signed manifests remain usable without the optional origin.
+
 Use keyless publication for new compatible workspace launches. Keep existing
 Ed25519 workspace artifacts available for their retained authorizations and use
 the current publisher verification for the native runner installer and update.

@@ -9,7 +9,7 @@ import type { ServiceBindingSuccessorResult } from '../../../../packages/contrac
 import type { createProductClient } from '@platfolio/ui/sdk';
 import { fixtureCallback } from './service-binding-provider-acceptance.ts';
 import type { fixtureAppAccessGrants } from './app-access-grants.ts';
-import { verifyAppAccessRevocation, verifyReviewedEnrollment } from './app-access-revocation.ts';
+import { verifyAppAccessRecovery, verifyAppAccessRevocation, verifyReviewedEnrollment } from './app-access-revocation.ts';
 
 type DTO = components['schemas'];
 type Buyer = {
@@ -24,6 +24,7 @@ type Buyer = {
   store: () => Pick<Store, 'serviceRequests' | 'latestAppDeployment'>;
   mail: (address: string) => Promise<{ text: string }[]>;
   grants: ReturnType<typeof fixtureAppAccessGrants>;
+  recoveryDispatches: string[];
 };
 
 export function fixtureSuccessorDelivery(observeDeployment: (id: string) => void) {
@@ -114,6 +115,7 @@ export async function verifySuccessorReview(t: TestContext, buyer: Buyer, deploy
   assert.deepEqual((await list()).data, { items: [created.data] });
   assert.deepEqual((await list('owner', 'staging')).data, { items: [] });
   assert.equal((await list('member')).response.status, 403);
+  await verifyAppAccessRecovery(buyer, created.data!.id, address);
   await verifyAppAccessRevocation(buyer, created.data!.id, address, restart);
   await verifyReviewedEnrollment(buyer);
   const header = (key = randomUUID()) => ({ 'Idempotency-Key': key });

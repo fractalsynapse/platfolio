@@ -40,6 +40,7 @@ export const AppDeploymentRecordSchema = z.strictObject({
   /** Preserve worker grant lineage for services that kept the same provider deployment. */
   workerReportAssignments: z.record(z.string().min(1).max(128), z.uuid()).optional(),
   managedDatabases: AppDeploymentDatabaseSchema.array().max(100).optional(),
+  firstAdministrator: z.enum(['pending', 'queued', 'sent', 'failed', 'unconfirmed']).optional(),
   reason: z.enum(['settings_changed', 'connection_changed', 'unconfirmed', 'runtime', 'secret_required', 'pin_changed', 'registry', 'volume_changed',
     'staging_changed', 'staging_unhealthy', 'production_configuration', 'production_unhealthy', 'rollback_unhealthy', 'recovery_required',
     'restore_approval', 'restore_writers', 'restore_data', 'restore_volume', 'removal_dependants', 'removal_pending']).optional(),
@@ -51,6 +52,7 @@ export type AppDeploymentIntent = AppDeploymentScope & Pick<AppDeploymentRecord,
   approvalId: string;
   mappingRevision: string;
   previous?: string;
+  inviteFirstAdministrator?: true;
 };
 export type AppDeploymentAddress = Pick<AppDeploymentRecord, 'id' | 'teamId' | 'appId' | 'environment'> & { personId: string };
 

@@ -162,7 +162,7 @@ interface Entry {
 }
 
 function trackedFiles(): string[] {
-  return execFileSync('git', ['ls-files'], { cwd: ROOT, encoding: 'utf8' }).split('\n').filter(Boolean);
+  return execFileSync('git', ['ls-files', '-z'], { cwd: ROOT, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 }).split('\0').filter(Boolean);
 }
 
 /** Every variable this project's configuration references, with the places that reference it. */
@@ -228,22 +228,6 @@ function loadRegistry(): { entries: Entry[]; error?: string } {
  * regenerated. Each one is a claim about custody, so each says why.
  */
 const HUMAN: Record<string, Partial<Entry>> = {
-  PLATFOLIO_TREEDX_BOOTSTRAP: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Version marker from the reviewed private TreeDX companion recipe.' },
-  PLATFOLIO_TREEDX_BOOTSTRAP_TOKEN: { secret: true, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Short-lived repository provisioning grant delivered to the private companion.' },
-  PLATFOLIO_TREEDX_CONTENT_TOKEN: { secret: true, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Repository-scoped credential verified by the private companion before startup.' },
-  PLATFOLIO_TREEDX_CONTENT_ACTOR: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Actor ID associated with the private companion repository grant.' },
-  PLATFOLIO_TREEDX_CONTENT_CAPABILITIES: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Allowed operations on the private companion content repository.' },
-  PLATFOLIO_TREEDX_JWKS: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Public verification keys for the private companion.' },
-  PLATFOLIO_TREEDX_REPOSITORY_ID: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Exact repository ID verified during private companion startup.' },
-  PLATFOLIO_TREEDX_REPOSITORY_NAME: { secret: false, deployedTo: 'railway:variable', environments: 'all',
-    note: 'Reviewed repository name for the private companion.' },
   PLATFOLIO_DEPLOY_ENABLED: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', default: 'false', enum: ['true', 'false'], note: 'Explicitly enables deployments for the selected GitHub environment.' },
   PLATFOLIO_DEPLOY_PROFILE: { secret: false, environments: 'all', deployedTo: 'ci:env', default: 'spoke', enum: ['spoke', 'hub'], note: 'Selects provisioning and the running gateway profile. CI defaults to spoke and passes the same value to Railway. Local Compose defaults to hub for development.' },
   PLATFOLIO_DEPLOY_GITHUB_ENVIRONMENT: { secret: false, environments: ['staging', 'production'], deployedTo: 'ci:env', note: 'Records the bound GitHub environment in the installation journal.' },

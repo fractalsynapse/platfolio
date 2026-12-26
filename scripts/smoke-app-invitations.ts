@@ -77,6 +77,8 @@ export async function verifyAppInvitations(input: { app: string; binding: Fixtur
         await page.getByText('app-member', { exact: true }).waitFor();
         assert.equal(AppAccessGrantPageSchema.parse(await call(list)).items.find(({ id }) => id === grant.id)?.status, 'pending');
         await Promise.all([page.waitForURL(app + '/app'), page.getByRole('button', { name: 'Accept invitation and open Starter Web' }).click()]);
+        await page.getByRole('heading', { name: 'Starter', exact: true }).waitFor();
+        await page.getByText('Signed in', { exact: true }).waitFor();
         assert.deepEqual(await (await context.request.get(app + '/api/session')).json(), { signedIn: true, subject: member.subject, role: 'app-member' });
       } else await page.getByText('Use the verified email on the invitation, or ask the app owner for a new invitation.', { exact: true }).waitFor();
     } finally { await context.close(); }

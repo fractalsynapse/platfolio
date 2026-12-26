@@ -2262,7 +2262,7 @@ export interface paths {
         get: operations["getHostingMappings"];
         /**
          * Save separate hosting mappings for one app environment
-         * @description Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a recipe declaring shared OIDC, omitting an explicit OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an approved service request for this consumer environment. Reviewed execution rechecks the approval and provider deployment before provisioning or delivering credentials.
+         * @description Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a recipe declaring shared OIDC, omitting an explicit OIDC service selection uses the spoke's configured team application issuer. A shared service selection names an approved service request for this consumer environment. Reviewed execution rechecks the approval and provider deployment before provisioning or delivering credentials.
          */
         put: operations["setHostingMappings"];
         post?: never;
@@ -2310,6 +2310,28 @@ export interface paths {
          * @description Create a pending grant only when the active policy permits scoped invitations. The recipient proves the invited address and accepts in the app or its selected issuer. Inviting or accepting grants no Platfolio membership. Return the delayed or failed invitation delivery state when appropriate.
          */
         post: operations["inviteAppUser"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/recovery": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        /** Read the verified issuer recovery delegation for this app environment */
+        get: operations["getAppRecoveryDelegation"];
+        /** Configure or remove a spoke-local issuer recovery delegation */
+        put: operations["setAppRecoveryDelegation"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2438,7 +2460,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -3757,6 +3779,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/plans/{planId}/app-access-recipient": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the private invitation or recovery recipient of this review
+         * @description Only the plan creator can read the exact recipient in a spoke owner browser session.
+         */
+        get: operations["getAppReviewRecipient"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/plans/{planId}/approvals": {
         parameters: {
             query?: never;
@@ -3900,7 +3942,7 @@ export interface paths {
         };
         /**
          * Search, filter, and sort published platform listings
-         * @description Search title, summary, and publisher. The free filter includes a listing with a current free release. Newest orders by first public listing date. Popular orders by completed acquisitions across distinct teams. Use stable tie breakers and preserve filters in the cursor.
+         * @description Search title, summary, and publisher. The free filter includes a listing with a current free release. Newest orders by first public listing date. Popular orders by completed acquisitions across distinct teams. Use stable tie breakers and preserve filters in the cursor. A signed-in member of the designated preview team can also read its private staging candidate on the preview hub or paired spoke. Public and MCP reads stay public.
          */
         get: operations["listPlatforms"];
         put?: never;
@@ -4105,7 +4147,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare the exact reviewed source revision or OCI digest set
-         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft.
          */
         post: operations["draftRelease"];
         delete?: never;
@@ -4225,6 +4267,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/bridge/extensions/staging-platforms/catalog": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Read the Platforms catalog for the designated staging spoke
+         * @description Verify a short-lived installation proof covering the exact request and verify the current marketplace link. Return the ordinary platform view with the active private staging candidate included. Hide the operation for all other installations.
+         */
+        post: operations["readStagingPlatformCatalog"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/bridge/marketplace/acquisitions": {
         parameters: {
             query?: never;
@@ -4253,7 +4315,7 @@ export interface paths {
         put?: never;
         /**
          * Verify and accept specifically approved publication artifacts
-         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+         * @description Called by the enrolled spoke worker after browser approval and apply. Begin authorizes only the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically registers the release. Reject altered, expired, cross-team or unapproved submissions before intake. Equivalent retries reconcile to the same intake or release, with the existing release unchanged. Only the configured first-party publisher can publish an approved maintenance release.
          */
         post: operations["acceptPublication"];
         delete?: never;
@@ -4270,7 +4332,10 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Accept only the publisher’s reviewed public proposal projection */
+        /**
+         * Accept only the publisher’s reviewed public proposal projection
+         * @description Accept an edition only from the authorized publisher’s reviewed plan. Store immutable reviewed text and its approved change note. Progress-only updates retain the current edition. A repeated edition ID with different content is a conflict.
+         */
         put: operations["receiveProposal"];
         post?: never;
         delete?: never;
@@ -4339,7 +4404,7 @@ export interface paths {
         };
         /**
          * Read the exact offer revision, eligibility, and price for the buyer team
-         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases.
+         * @description For platform update coverage, quote the current published release as the exact initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity and return the exact monthly charge and first eligible billing period.
          */
         get: operations["quoteOffer"];
         put?: never;
@@ -4400,7 +4465,7 @@ export interface paths {
         put?: never;
         /**
          * Start or resume Checkout for the exact approved offer terms
-         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
+         * @description Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before placing the order, require a new review. Store the reviewed release and terms on the order. For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period. Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments, by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
          */
         post: operations["startCheckout"];
         delete?: never;
@@ -4512,7 +4577,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review capacity change or renewal cancellation */
+        /**
+         * Review capacity change or renewal cancellation
+         * @description Preview exact next-cycle quantity, unit price, total, effective date and subscription revision. An approved change keeps the active budget and billing anchor. Stop renewal at the end of the current period. A finalized invoice retains its terms and requires a fresh review for a later date.
+         */
         post: operations["planSubscription"];
         delete?: never;
         options?: never;
@@ -4700,7 +4768,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/bridge/priority-credit-reservations": {
+    "/bridge/priority-credit-intents": {
         parameters: {
             query?: never;
             header?: never;
@@ -4709,8 +4777,71 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Reserve an authorized reporter’s credits without relaying their report */
-        post: operations["reserveCredits"];
+        /**
+         * Register an opaque project-scoped support credit intent
+         * @description Require the project’s current publisher grant. Bind the intent to the publisher, project, reporter’s current hub identity, report alias, exact units, and a ten-minute expiry. Resolve the return from the registered spoke origin and its opaque continuation. Record only scoped identifiers.
+         */
+        post: operations["registerFeedbackCreditIntent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/bridge/priority-credit-intents/{intentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the verified outcome of the publisher’s intent
+         * @description Read only the issuing publisher’s intent. Return the verified reservation and safe status without buyer identity or billing records.
+         */
+        get: operations["readFeedbackCreditIntent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/priority-credits/feedback/{intentId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read the support priority review for the intended reporter
+         * @description Require the intended verified reporter’s hub session and an active intent. Show only current eligible teams the reporter owns and their budget for this project. Withdrawals use the original funding team.
+         */
+        get: operations["getFeedbackCreditReview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/priority-credits/feedback/{intentId}/approval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Approve the exact team allocation or withdrawal in the browser
+         * @description Require the intended interactive reporter, current funding team ownership, and the digest of the intent, team, period, amount, reservation and budget revision. Allow one active funding team per report and period. Debit or return in one transaction, then return the saved continuation. Equivalent retries return the original outcome.
+         */
+        post: operations["approveFeedbackCredit"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4724,10 +4855,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
         /**
-         * Convert or release a reservation once under the publisher grant
-         * @description Conversion targets the canonical approved proposal for this project. Use only an active period and convert once. Preserve the original reservation record.
+         * Read the issuing publisher’s reservation status
+         * @description Resolve the publisher and project from the grant. Return the reservation version and effective boost after release, expiry, or funding reversal.
+         */
+        get: operations["readCreditReservation"];
+        /**
+         * Record response use, convert or release a scoped reservation
+         * @description Verify the current reservation revision and scoped response evidence or approved canonical proposal. Consume the boost once after a substantive response, convert the same units at most once in the active period, or release an unused reservation. Preserve outcomes and original attribution.
          */
         put: operations["settleCredits"];
         post?: never;
@@ -4746,7 +4881,7 @@ export interface paths {
         };
         /**
          * Read public proposals and rank with separate votes and feedback credits
-         * @description Priority puts proposals eligible for voting or technical review first, ordered by their active credit totals. Other sorts are publication time and distinct active supporters. Use a stable tie breaker. Only approved public text is searchable.
+         * @description Priority puts proposals eligible for voting or technical review first, ordered by their active credit totals. Also sort by publication time, distinct active supporting teams, last public revision, or fewest credits among open proposals. Apply topic, state, publication-change and voting eligibility filters before paging. Use a stable tie breaker. Search approved titles, summaries and public documents. Apply the delivery group along with other filters before counting and paging. Bind the cursor to the group, filters and sort. Results are empty if the group and exact state do not intersect. Omitting delivery preserves the full public list.
          */
         get: operations["listProposals"];
         put?: never;
@@ -4766,7 +4901,7 @@ export interface paths {
         };
         /**
          * Read proposal status, canonical link, rank and published delivery
-         * @description Include the reviewed Markdown document and explicitly public progress. Private reports, attachments, ballot owners, and internal review evidence are excluded.
+         * @description Include the reviewed Markdown document and explicitly public progress. Private reports, attachments, ballot owners, and internal review evidence are excluded. An optional public edition selects the exact reviewed title, summary and document. Voting metrics always describe the named current period and are never attributed to the historical edition.
          */
         get: operations["getProposal"];
         put?: never;
@@ -4777,15 +4912,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/account/projects/{projectId}/credits": {
+    "/proposals/{proposalId}/revisions": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read your single personal credit budget for the active project period */
-        get: operations["getPersonalCredits"];
+        /**
+         * Read the published editions and change notes for a proposal
+         * @description List verified public editions in descending revision order. Keep earlier published documents available through getProposal with the revision ID. Exclude private drafts, review notes, reporter evidence and private identity. Preserve the original proposal on merge.
+         */
+        get: operations["listProposalRevisions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/teams/{teamId}/projects/{projectId}/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find proposals or browse the current team’s shortlist
+         * @description Require current ownership of the addressed eligible team. Search the complete project history with the public proposal filters and stable sort. Return compact public rows, current scope, total counts, project topics, and only this team’s shortlist and allocation facts. Shortlisted includes zero-credit and archived rows. Cursors bind team, project, view, filter, sort and the relevant data revision. Per-row team metrics describe the current cycle, including direct allocation and counted report credits.
+         */
+        get: operations["listTeamPriorityProposals"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4801,7 +4959,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read available, reserved and allocated credits from verified invoice periods */
+        /** Read free and invoice-funded team credits for the active project period */
         get: operations["getTeamCredits"];
         put?: never;
         post?: never;
@@ -4811,38 +4969,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/account/proposals/{proposalId}/vote": {
+    "/teams/{teamId}/projects/{projectId}/ballot": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Read the actor’s current personal allocation for a proposal */
-        get: operations["getPersonalVote"];
-        /** Set the actor’s current personal vote for the active period */
-        put: operations["setPersonalVote"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/teams/{teamId}/proposals/{proposalId}/vote": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Read the team’s current allocation for a proposal */
-        get: operations["getTeamVote"];
         /**
-         * Set the team’s vote once within its active project budget
-         * @description Atomically enforce the project and invoice cycle budget. Allocations for the same actor, project, period and proposal replace earlier values. Zero removes the allocation. A purchase is not required for a personal vote.
+         * Read the team’s shortlist summary, direct allocations and balance
+         * @description Resolve the current eligible team and project. Return the effective period, direct allocations, shortlist count and shared revision.
          */
-        put: operations["setTeamVote"];
+        get: operations["getTeamBallot"];
+        /**
+         * Save shortlist and direct proposal allocation changes together
+         * @description Validate the period and matching If-Match revision for the team and project. Apply optional shortlist changes and replace the direct ballot in one budget transaction. A shortlisted proposal may have zero direct credits. Removing a shortlisted proposal requires clearing its direct allocation in the same request. Counted feedback credits retain their original funding and settlement. Unspecified shortlist entries retain their state. Keep interest across cycles. Canonicalize merged targets and reject duplicate canonical targets. A conflicting write changes neither collection.
+         */
+        put: operations["setTeamBallot"];
         post?: never;
         delete?: never;
         options?: never;
@@ -4877,8 +5020,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
-        /** Opt in or withdraw the public supporter profile */
+        /** Read the team’s contributor visibility and published profile */
+        get: operations["getContributorPreference"];
+        /**
+         * Opt in or withdraw the public supporter profile
+         * @description Return the current preference independently of whether paid credits qualify for a public tier.
+         */
         put: operations["setContributor"];
         post?: never;
         delete?: never;
@@ -4896,7 +5043,10 @@ export interface paths {
         };
         /** Read the authorized iframe URL and configured origins */
         get: operations["getEmbed"];
-        /** Configure allowed host origins and reporter account policy */
+        /**
+         * Select feedback host origins from the approved deployment list
+         * @description Keep signed-in reporter admission and the hub and intake origins. Reject stale revisions.
+         */
         put: operations["configureEmbed"];
         post?: never;
         delete?: never;
@@ -4905,7 +5055,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/teams/{teamId}/support/projects/{projectId}/embed/handoffs": {
+    "/support/projects/{projectId}/embed/handoffs": {
         parameters: {
             query?: never;
             header?: never;
@@ -4914,7 +5064,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an origin-bound feedback sign-in handoff */
+        /**
+         * Create an origin-bound reporter sign-in handoff
+         * @description Use the configured reporter identity policy and verified site origin. Bind a one-time proof to the reporter, project, exact host and frame origins and frame nonce. Reject unused proofs after two minutes. Reporter admission and team spending are separate authorizations.
+         */
         post: operations["beginFeedbackHandoff"];
         delete?: never;
         options?: never;
@@ -4951,7 +5104,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Stage an attachment or reviewed redacted screenshot for this reporter */
+        /**
+         * Stage an attachment or reviewed redacted screenshot for this reporter
+         * @description The dock stages files against the reporter and project. For an in-product capture, upload only the flattened redacted image after the reporter reviews and accepts it. Keep the original image local. Treat normal user-selected files as ordinary attachments.
+         */
         post: operations["uploadFeedbackAttachment"];
         delete?: never;
         options?: never;
@@ -5015,7 +5171,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/support/projects/{projectId}/reports/{reportId}/credits": {
+    "/support/projects/{projectId}/reports/{reportId}/credit-reviews": {
         parameters: {
             query?: never;
             header?: never;
@@ -5023,9 +5179,12 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Reserve or update credits for the reporter’s own feedback */
-        put: operations["setFeedbackCredits"];
-        post?: never;
+        put?: never;
+        /**
+         * Start a browser review of an allocation to the reporter’s own thread
+         * @description Confirm report access and eligibility on the publisher spoke. Register a short-lived intent with the hub through the publisher grant. Bind the authenticated reporter’s hub identity and opaque report slot to the original return. A zero quantity requests withdrawal of an unused reservation.
+         */
+        post: operations["beginFeedbackCreditReview"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5056,7 +5215,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read the publisher’s authorized feedback backlog */
+        /**
+         * Read the publisher’s authorized feedback backlog
+         * @description Return publisher-scoped reports in severity and effective ready-time order. Advance ready time by one minute per active reserved credit, capped at 100 minutes per report. Sort ties by original ready time and stable report ID. Reports waiting on the reporter do not enter the ready queue. Use ordinary severity and age when current boost evidence is unavailable or older than two minutes.
+         */
         get: operations["listTriageReports"];
         put?: never;
         post?: never;
@@ -5093,7 +5255,7 @@ export interface paths {
         /** Read clarification history for the selected report */
         get: operations["listTriageMessages"];
         put?: never;
-        /** Ask or answer a question in the reporter’s private thread */
+        /** Send a clarification or substantive maintainer response */
         post: operations["sendClarification"];
         delete?: never;
         options?: never;
@@ -5220,7 +5382,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Review local approval, hub voting publication, or duplicate resolution
+         * Review local approval, public publication or revision, or duplicate resolution
          * @description An authorized human reviews the precise draft revision and public projection. Use the same existing GitHub issue and proposal mapping on retry. Local prioritization never relays private issue details or creates a hub proposal.
          */
         post: operations["planProposalDecision"];
@@ -5326,7 +5488,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read minimized inputs already assigned to this configured worker */
+        /**
+         * Read assigned minimized inputs in the spoke’s priority order
+         * @description Apply the same severity, effective ready time and deterministic tie breaks as the owner queue. Include only observation freshness and the authorized priority reason alongside minimized context.
+         */
         get: operations["readSupportIntake"];
         put?: never;
         post?: never;
@@ -5362,7 +5527,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Send a permitted clarification message as the support worker */
+        /**
+         * Send a permitted clarification or approved answer on an assigned thread
+         * @description Resolve approved answers in the configured publisher project. Verify the run and report assignment. A recorded substantive delivery settles an active support boost at most once. Clarifications leave the boost held.
+         */
         post: operations["sendSupportAgentMessage"];
         delete?: never;
         options?: never;
@@ -5529,8 +5697,8 @@ export interface paths {
         /** Read Shared Identity setup for the exact provider environment */
         get: operations["getIdentityProviderSetup"];
         /**
-         * Verify and save an application realm credential to the provider spoke
-         * @description The owner encrypts the credential to the provider worker. Only the worker can read it. Bind the handoff to the named app, environment, realm, current deployment and request key.
+         * Provision or connect an application realm on the provider spoke
+         * @description For a supported deployment, the worker uses the provider's deployment credential from Vault to provision the application realm and scoped service accounts. An owner can also connect an existing realm by encrypting a credential for the worker. Bind any handoff to the app, environment, realm, deployment and request key.
          */
         put: operations["configureIdentityProvider"];
         post?: never;
@@ -7870,6 +8038,12 @@ export interface components {
             label?: string;
             allowedResources?: string[];
             approvedBy?: components["schemas"]["Id"];
+            /** @description Verified organization on this team's GitHub installation. The creation grant is opt-in. */
+            githubOrganization?: {
+                id: number;
+                login: string;
+                repositoryCreation: boolean;
+            };
             /** @description Safe access method and rotation evidence for the private Railway connection only. */
             railwayAccess?: {
                 /** @enum {string} */
@@ -8024,6 +8198,11 @@ export interface components {
             releaseId: components["schemas"]["Id"];
             repository: string;
             connectionId: components["schemas"]["Id"];
+            /** @description Create the named repository in the team's verified organization on application of the reviewed plan. */
+            createRepository?: {
+                /** @enum {string} */
+                visibility: "private" | "public";
+            };
         };
         AcquiredInput: {
             /** @constant */
@@ -8080,6 +8259,10 @@ export interface components {
             availableProfiles?: string[];
             profiles?: string[];
             releaseId?: components["schemas"]["Id"];
+            /** @description Listing that supplied the exact acquired recipe. */
+            listingId?: components["schemas"]["Id"];
+            /** @description Canonical environments enabled by the exact acquired recipe. */
+            deploymentEnvironments?: ("production" | "staging")[];
             /** @description Resource and shared-service requirements pinned by this Compose definition or exact acquired release. */
             dependencies?: components["schemas"]["AppDependency"][];
             services: components["schemas"]["DetectedComposeService"][];
@@ -8286,6 +8469,8 @@ export interface components {
             /** @enum {string} */
             state: "unconfigured" | "ready" | "applying" | "healthy" | "degraded" | "stopped" | "unknown";
             applied?: components["schemas"]["Pin"];
+            /** @description Names of applied dependencies whose worker adapters can renew scoped credentials. */
+            renewableDependencies?: components["schemas"]["AppDependencyId"][];
             desired?: components["schemas"]["Pin"];
             hostingConnectionId?: components["schemas"]["Id"];
             evidence: components["schemas"]["Observation"][];
@@ -8317,6 +8502,8 @@ export interface components {
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
+            /** @description A verified file-based Fleet staging deployment can be published with its exact private images and an explicit release version. */
+            publicationVersionRequired?: boolean;
             operationId?: components["schemas"]["Id"];
             summary?: components["schemas"]["DeploymentHistorySummary"];
             review?: components["schemas"]["DeploymentHistoryReview"];
@@ -8365,6 +8552,14 @@ export interface components {
             items: components["schemas"]["AppAccessGrant"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
+        AppRecoveryDelegation: {
+            /** @enum {string} */
+            state: "ready" | "unconfigured" | "unavailable";
+            issuer: components["schemas"]["WebUrl"];
+            revision: number;
+            deploymentId: components["schemas"]["Id"];
+            workerPublicKey: string;
+        };
         AppAccessChange: {
             /** @constant */
             action: "change_enrollment";
@@ -8373,6 +8568,10 @@ export interface components {
         } | {
             /** @constant */
             action: "revoke_app_grant";
+            grantId: components["schemas"]["Id"];
+        } | {
+            /** @constant */
+            action: "recover_app_account";
             grantId: components["schemas"]["Id"];
         };
         SecretPresence: {
@@ -8453,6 +8652,8 @@ export interface components {
             credentialPlacement?: "none" | "local_secret_reference";
             requirements?: string[];
             releaseId?: components["schemas"]["Id"];
+            /** @description Provider app environment for a workspace-only offer visible on its own spoke. */
+            workspaceProvider?: components["schemas"]["Scope"];
         };
         ServiceWrite: {
             name: string;
@@ -8469,6 +8670,8 @@ export interface components {
             id: components["schemas"]["Id"];
             consumer: components["schemas"]["Scope"];
             serviceId: components["schemas"]["Id"];
+            /** @description Exact provider contract version approved for this consumer. */
+            contractVersion?: string;
             /** @enum {string} */
             state: "requested" | "approved" | "verifying" | "ready" | "revoked" | "failed";
             environmentUrl?: components["schemas"]["WebUrl"];
@@ -8523,17 +8726,31 @@ export interface components {
         };
         LifecyclePlanInput: {
             action: components["schemas"]["LifecycleKind"];
+            /**
+             * Format: email
+             * @description Browser-only recipient of the first administrator invitation after verified deployment.
+             */
+            firstAdministrator?: string;
+            /** @description Exact pending local requests to review together with the deployment. */
+            approveWorkspaceRequests?: components["schemas"]["Id"][];
+            /** @description For a reviewed deploy with a previous deployment, select an exact newer acquired release of the same platform and variant. */
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
+            /** @description For deploy to an existing staging environment, require the current digest for a verified Git build or a file-based update of pinned private images on the same Server fleet. For an in-place Railway update with a previous deployment, supply the applied digest when one was recorded. */
             expectedAppliedDigest?: components["schemas"]["Digest"];
             /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
+            /** @description Renew only this applied dependency in a browser-reviewed redeploy. */
+            renewDependencyId?: components["schemas"]["AppDependencyId"];
+            /** @description Set a single Railway container's memory limit per replica through a reviewed redeploy. */
+            memoryMiB?: number;
+            /** @description Identify the current verified Railway deployment for an image-only update or a reviewed service resize. */
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
             /** @description Name of the saved nonsensitive configuration setting to apply. */
             configurationName?: string;
-        } & (unknown & unknown & unknown & unknown & unknown & unknown);
+        } & (unknown & unknown & unknown & unknown & unknown & unknown & unknown);
         SpokeRestorePlan: {
             restorePointId: components["schemas"]["Id"];
             recoveryTargetId: components["schemas"]["Id"];
@@ -8732,15 +8949,27 @@ export interface components {
             /** @enum {string} */
             approval: "human" | "human_step_up";
             expiresAt: components["schemas"]["Timestamp"];
+            firstAdministratorRequested?: boolean;
             blockers: components["schemas"]["Issue"][];
             changes: string[];
             workspaceUpdate?: components["schemas"]["WorkspaceUpdateReviewDetails"];
             expected?: components["schemas"]["Pin"];
             proposed?: components["schemas"]["Pin"];
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
+            serviceMemoryChange?: {
+                service: components["schemas"]["Slug"];
+                /** @description Limit recorded in the applied deployment plan. */
+                previousMemoryMiB: number;
+                memoryMiB: number;
+            };
             /** @description Present on a reviewed staging schema transition. The same plan binds its restorePointId, original pin, and proposed pin. The worker also verifies the saved provider placement and data. */
             stagingSchemaUpgrade?: components["schemas"]["PlannedStagingSchemaUpgrade"];
             publication?: components["schemas"]["ReleasePublicationProjection"];
+            proposalDecision?: components["schemas"]["ProposalDecision"];
+            sellerOfferReview?: {
+                offer: components["schemas"]["Offer"];
+                serviceDelivery?: components["schemas"]["Link"];
+            };
             handover?: components["schemas"]["AppHandoverDetails"];
             targetConnection?: components["schemas"]["Id"];
             services?: components["schemas"]["PlannedService"][];
@@ -8776,6 +9005,8 @@ export interface components {
             state: components["schemas"]["OperationState"];
             createdAt: components["schemas"]["Timestamp"];
             updatedAt?: components["schemas"]["Timestamp"];
+            /** @enum {string} */
+            firstAdministrator?: "pending" | "queued" | "sent" | "failed" | "unconfirmed";
             planId?: components["schemas"]["Id"];
             blockers: components["schemas"]["Issue"][];
             evidence: components["schemas"]["Observation"][];
@@ -8859,8 +9090,10 @@ export interface components {
         } & unknown;
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
-            /** @description An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing. */
+            /** @description An authorized verified deployment of the listed app. Derive its inspected definition and exact service images on the spoke. */
             deploymentId: components["schemas"]["Id"];
+            /** @description Set the release version for a verified file-based Fleet deployment. The version for a Git-tagged deployment comes from its verified tag. */
+            version?: string;
             /**
              * @description Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
              * @enum {string}
@@ -8868,6 +9101,7 @@ export interface components {
             delivery: "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
             /** @enum {string} */
             visibility: "published" | "unlisted";
+            offer?: components["schemas"]["ReleaseAccess"];
             /** @description Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub. */
             upstreamConnectionId?: components["schemas"]["Id"];
             changes?: string;
@@ -8882,6 +9116,11 @@ export interface components {
             /** @description Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow. */
             publicationWorkflow?: components["schemas"]["SourceWorkflowPath"];
         };
+        /**
+         * @description Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
+         * @enum {string}
+         */
+        ReleaseAccess: "free" | "maintenance";
         PublicationPlan: {
             draftReleaseId: components["schemas"]["Id"];
             expectedPinDigest: components["schemas"]["Digest"];
@@ -8951,6 +9190,8 @@ export interface components {
             benefit: "release_access" | "maintenance_coverage" | "service_delivery" | "development_subscription";
             /** @enum {string} */
             interval: "once" | "month";
+            creditPricing?: components["schemas"]["DevelopmentCreditPrice"];
+            /** @description Legacy fixed bundle capacity, retained on existing terms. */
             creditCapacity?: number;
             coverageDays?: number;
         };
@@ -9005,6 +9246,8 @@ export interface components {
             expectedPrice: components["schemas"]["Price"];
             initialReleaseId?: components["schemas"]["Id"];
             renewOrderId?: components["schemas"]["Id"];
+            paidCreditQuantity?: components["schemas"]["PaidCreditQuantity"];
+            expectedCreditPeriodStart?: components["schemas"]["Timestamp"];
         };
         Order: {
             id: components["schemas"]["Id"];
@@ -9021,6 +9264,7 @@ export interface components {
             creditCycleId?: components["schemas"]["Id"];
             evidence?: components["schemas"]["Observation"];
             checkout?: components["schemas"]["Link"];
+            developmentCredits?: components["schemas"]["DevelopmentCreditQuote"];
         };
         CoverageRenewal: {
             /** @enum {string} */
@@ -9055,14 +9299,21 @@ export interface components {
             nextCapacity: number;
             renewsAt?: components["schemas"]["Timestamp"];
             cycleId?: components["schemas"]["Id"];
+            currentCreditTerms?: components["schemas"]["DevelopmentCreditQuote"];
+            nextCreditTerms?: components["schemas"]["DevelopmentCreditQuote"];
+            outstandingInvoice?: components["schemas"]["OrderInvoice"];
+            revision?: number;
         };
         SubscriptionChange: {
             /** @enum {string} */
-            action: "change_next_capacity" | "stop_renewal" | "resume_renewal";
+            action: "change_next_quantity" | "stop_renewal" | "resume_renewal";
             offerId?: components["schemas"]["Id"];
             offerRevision?: number;
-            capacity?: number;
-        };
+            paidCreditQuantity?: components["schemas"]["PaidCreditQuantity"];
+            expectedPrice?: components["schemas"]["Price"];
+            effectiveAt?: components["schemas"]["Timestamp"];
+            expectedRevision?: number;
+        } & unknown;
         RefundPlan: {
             orderId: components["schemas"]["Id"];
             /** @enum {string} */
@@ -9179,7 +9430,7 @@ export interface components {
         /** @description The only listing and release data sent across the bridge. Derive publisher from the hub enrollment, verify listing ownership and validate the exact canonical projection approved on the spoke. */
         ReleasePublicationProjection: {
             listing: components["schemas"]["ListingWrite"] & unknown;
-            /** @description Exact verified tag within the marketplace's version limit. */
+            /** @description Verified Git tag or the approved version for a retained Compose deployment. */
             version: components["schemas"]["GithubTagName"] & unknown;
             /** @enum {string} */
             visibility: "published" | "unlisted";
@@ -9188,6 +9439,8 @@ export interface components {
              * @enum {string}
              */
             delivery: "source" | "hub_registry" | "public_upstream" | "private_proxy" | "mixed";
+            /** @description Included in the approval digest. The receiving hub checks the enrolled first-party publisher for maintenance. */
+            offer?: components["schemas"]["ReleaseAccess"];
             /** @description Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag. */
             sourceMaterials?: components["schemas"]["SourceReleaseMaterials"];
             /** @description One exact image per runtime service or packaged job. Repositories are approved distribution coordinates, never the publishing spoke's private registry addresses. */
@@ -9263,11 +9516,17 @@ export interface components {
             projectId: components["schemas"]["Id"];
             embedUrl: components["schemas"]["WebUrl"];
             allowedOrigins: components["schemas"]["WebUrl"][];
-            registrationRequired?: boolean;
+            approvedOrigins?: components["schemas"]["WebUrl"][];
+            requiredOrigins?: components["schemas"]["WebUrl"][];
+            /** @constant */
+            registrationRequired?: true;
+            revision: number;
         };
         EmbedSettings: {
             allowedOrigins: components["schemas"]["WebUrl"][];
-            registrationRequired: boolean;
+            /** @constant */
+            registrationRequired: true;
+            revision: number;
         };
         FeedbackContext: {
             origin: components["schemas"]["WebUrl"];
@@ -9308,6 +9567,7 @@ export interface components {
             attachments?: components["schemas"]["Attachment"][];
             proposalId?: components["schemas"]["Id"];
             threadLastUpdatedAt?: components["schemas"]["Timestamp"];
+            priorityCredits?: components["schemas"]["CreditReservation"];
         };
         MessageWrite: {
             message: string;
@@ -9327,16 +9587,25 @@ export interface components {
             allowedActions: string[];
             maxConcurrent: number;
             cadenceMinutes: number;
+            yaml?: string;
+            revision?: number;
             repositoryConnectionId?: components["schemas"]["Id"];
         };
         AgentStatus: {
             /** @enum {string} */
             state: "disabled" | "awaiting_auth" | "ready" | "busy" | "failed";
             config: components["schemas"]["AgentConfig"];
+            tools?: string[];
+            sources?: string[];
             queued?: number;
             active?: number;
             lastObservedAt?: components["schemas"]["Timestamp"];
             evidence?: components["schemas"]["Observation"];
+        };
+        SupportAgentLogin: {
+            id: components["schemas"]["Id"];
+            href: components["schemas"]["WebUrl"];
+            userCode: string;
         };
         ProposalWrite: {
             title: string;
@@ -9370,16 +9639,26 @@ export interface components {
             draftId: components["schemas"]["Id"];
             revision: number;
             /** @enum {string} */
-            disposition: "approve_local" | "publish_for_voting" | "defer" | "close" | "merge";
+            disposition: "approve_local" | "publish_for_voting" | "defer" | "close" | "merge" | "revise_public";
             publicSummary?: string;
             publicDocument?: components["schemas"]["PublicProposalDocument"];
+            publicTopic?: components["schemas"]["Id"];
+            publicChangeNote?: string;
+            expectedPublicEditionId?: components["schemas"]["Id"];
             canonicalProposalId?: components["schemas"]["Id"];
-        };
+        } & (unknown & unknown);
+        /** @enum {string} */
+        ProposalState: "voting" | "in_review" | "accepted" | "implementing" | "staging" | "delivered" | "deferred" | "merged" | "closed";
+        /**
+         * @description Active includes accepted, implementing and staging. Delivered requires a verified public release recorded on a proposal in the delivered state.
+         * @enum {string}
+         */
+        ProposalDeliveryGroup: "active" | "delivered";
         /**
          * @default priority
          * @enum {string}
          */
-        ProposalSort: "priority" | "newest" | "most_supporters";
+        ProposalSort: "priority" | "newest" | "most_supporters" | "updated" | "fewest_credits";
         /** @description Reviewed Markdown following the public proposal template. Require Problem, Proposed outcome, and Acceptance criteria sections. Open questions is optional. Render with safe Markdown. */
         PublicProposalDocument: string;
         PublicProposalProgress: {
@@ -9397,15 +9676,28 @@ export interface components {
             publishedAt?: components["schemas"]["Timestamp"];
             document?: components["schemas"]["PublicProposalDocument"];
             progress?: components["schemas"]["PublicProposalProgress"][];
-            /** @enum {string} */
-            state: "voting" | "in_review" | "accepted" | "implementing" | "staging" | "delivered" | "deferred" | "merged" | "closed";
+            state: components["schemas"]["ProposalState"];
+            topic?: components["schemas"]["Id"];
+            topicLabel?: string;
+            updatedAt?: components["schemas"]["Timestamp"];
+            edition?: components["schemas"]["PublicProposalEdition"];
+            currentEditionId?: components["schemas"]["Id"];
             publicIssueUrl?: components["schemas"]["WebUrl"];
             releasedVersion?: string;
             releaseLink?: components["schemas"]["Link"];
+            /** @description Current one-based project rank among eligible proposals in the named cycle. */
             rank?: number;
+            /** @description Distinct teams with active direct or converted credits. */
             supporters?: number;
+            /** @description Active direct votes plus converted report reservations. Feedback credits are included once. */
+            totalCredits?: number;
+            /** @description Direct team ballot credits. */
             voteCredits?: number;
+            /** @description Converted private report reservations already included in totalCredits. */
             feedbackCredits?: number;
+            priorityPeriodId?: components["schemas"]["Id"];
+            priorityObservedAt?: components["schemas"]["Timestamp"];
+            votingOpen?: boolean;
             canonicalProposalId?: components["schemas"]["Id"];
         };
         ProposalRelay: {
@@ -9414,6 +9706,8 @@ export interface components {
             revision: number;
             title: string;
             summary: string;
+            edition?: components["schemas"]["PublicProposalEdition"];
+            topic?: components["schemas"]["Id"];
             document?: components["schemas"]["PublicProposalDocument"];
             progress?: components["schemas"]["PublicProposalProgress"][];
             /** @enum {string} */
@@ -9423,18 +9717,87 @@ export interface components {
             releaseLink?: components["schemas"]["Link"];
             evidenceReference?: string;
         };
+        /** @description Whole paid monthly credits. Use stop_renewal for zero paid credits. */
+        PaidCreditQuantity: number;
+        DevelopmentCreditPrice: {
+            /** @constant */
+            unitAmountMinor: 50;
+            /** @constant */
+            currency: "usd";
+            /** @constant */
+            minQuantity: 1;
+            maxQuantity: components["schemas"]["PaidCreditQuantity"];
+        };
+        DevelopmentCreditQuote: {
+            paidCreditQuantity: components["schemas"]["PaidCreditQuantity"];
+            /** @constant */
+            unitAmountMinor: 50;
+            monthlyPrice: components["schemas"]["Price"];
+            effectiveAt: components["schemas"]["Timestamp"];
+        };
         Credits: {
             periodId: components["schemas"]["Id"];
             projectId: components["schemas"]["Id"];
+            /** @constant */
+            freeCredits: 100;
+            paidCredits: number;
             usable: number;
+            /** @description Active direct and converted votes. */
             allocated: number;
             reserved: number;
+            /** @description Used for support and still unconverted. */
+            supportUsed: number;
+            revision: number;
             startsAt: components["schemas"]["Timestamp"];
             endsAt: components["schemas"]["Timestamp"];
         };
-        VoteWrite: {
+        TeamBallotAllocation: {
+            proposalId: components["schemas"]["Id"];
             credits: number;
+        };
+        TeamShortlistChange: {
+            proposalId: components["schemas"]["Id"];
+            shortlisted: boolean;
+        };
+        TeamBallotWrite: {
             periodId: components["schemas"]["Id"];
+            allocations: components["schemas"]["TeamBallotAllocation"][];
+            shortlistChanges?: components["schemas"]["TeamShortlistChange"][];
+        };
+        TeamBallot: {
+            shortlistedCount: number;
+            budget: components["schemas"]["Credits"];
+            allocations: components["schemas"]["TeamBallotAllocation"][];
+        };
+        TriageReport: {
+            report: components["schemas"]["Feedback"];
+            priority?: components["schemas"]["SupportQueuePriority"];
+        };
+        SupportQueuePage: {
+            items: components["schemas"]["TriageReport"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        SupportQueuePriority: {
+            /** @enum {string} */
+            severity: "critical" | "high" | "normal" | "low";
+            /** @enum {string} */
+            reason: "severity" | "age" | "team_boost" | "priority_unavailable";
+            readySince: components["schemas"]["Timestamp"];
+            observedAt: components["schemas"]["Timestamp"];
+        };
+        SupportMaintainerMessage: {
+            message: string;
+            /** @enum {string} */
+            kind: "clarification" | "substantive";
+        };
+        SupportWorkerMessage: {
+            /** @constant */
+            kind: "clarification";
+            message: string;
+        } | {
+            /** @constant */
+            kind: "approved_answer";
+            approvedAnswerId: components["schemas"]["Id"];
         };
         ReviewItem: {
             id: components["schemas"]["Id"];
@@ -9451,15 +9814,23 @@ export interface components {
             /** @enum {string} */
             decision: "under_review" | "accepted" | "deferred" | "closed";
             rationale: string;
+            feasibility: string;
+            cost: string;
+            risk: string;
+            activeCreditsConsidered?: number;
+            supportingTeamsConsidered?: number;
+            rankingObservedAt?: components["schemas"]["Timestamp"];
             rankConsidered?: number;
         };
         DeliveryWrite: {
             /** @enum {string} */
-            state: "implementing" | "staging" | "return_for_revision" | "delivered";
+            state: "implementing" | "staging" | "approve_candidate" | "return_for_revision" | "delivered";
             issue?: components["schemas"]["WebUrl"];
             pullRequest?: components["schemas"]["WebUrl"];
             candidateDeploymentId?: components["schemas"]["Id"];
             releaseId?: components["schemas"]["Id"];
+            listingId?: components["schemas"]["Id"];
+            reason?: string;
         };
         Contributor: {
             team: components["schemas"]["Id"];
@@ -9520,9 +9891,22 @@ export interface components {
         SupportHandoff: {
             projectId: components["schemas"]["Id"];
             origin: components["schemas"]["WebUrl"];
+            frameNonce: string;
+        };
+        FeedbackHandoffFlow: {
+            code: string;
+            expiresAt: components["schemas"]["Timestamp"];
+        };
+        ReporterSession: {
+            sessionCredential: string;
+            expiresAt: components["schemas"]["Timestamp"];
         };
         EmbedSessionRequest: {
             handoff: string;
+            frameNonce: string;
+            origin: components["schemas"]["WebUrl"];
+            /** @enum {string} */
+            issuer: "private" | "hub";
         };
         SupportIntake: {
             reportId: components["schemas"]["Id"];
@@ -9531,6 +9915,7 @@ export interface components {
             excerpt: string;
             recordedAt: components["schemas"]["Timestamp"];
             existingDraftId?: components["schemas"]["Id"];
+            priority: components["schemas"]["SupportQueuePriority"];
         };
         SupportDraftIssueEvidence: {
             issueId: components["schemas"]["Id"];
@@ -9558,10 +9943,13 @@ export interface components {
             offerRevision: number;
             teamId: components["schemas"]["Id"];
             price: components["schemas"]["Price"];
+            /** @enum {string} */
+            billingInterval?: "once" | "month";
             initialReleaseId?: components["schemas"]["Id"];
             /** @enum {string} */
             eligibility: "eligible" | "already_covered" | "blocked";
             blockers?: components["schemas"]["Issue"][];
+            developmentCredits?: components["schemas"]["DevelopmentCreditQuote"];
         };
         AgentGrantPage: {
             items: components["schemas"]["AgentGrant"][];
@@ -9731,31 +10119,91 @@ export interface components {
             allowedHubTeamIds?: components["schemas"]["Id"][];
             releaseId?: components["schemas"]["Id"];
         };
-        FeedbackCreditWrite: {
-            periodId: components["schemas"]["Id"];
+        FeedbackCreditRequest: {
             credits: number;
+        };
+        FeedbackCreditIntentWrite: {
             projectId: components["schemas"]["Id"];
-            hubGrantId: components["schemas"]["Id"];
+            reportAlias: components["schemas"]["Id"];
+            /** @description Opaque existing hub reporter binding issued by reporter sign-in. */
+            reporterLinkId: components["schemas"]["Id"];
+            credits: number;
+            returnContinuationId: components["schemas"]["Id"];
+            priorReservationId?: components["schemas"]["Id"];
+        };
+        FeedbackCreditIntent: {
+            id: components["schemas"]["Id"];
+            /** @enum {string} */
+            state: "pending" | "confirmed" | "expired";
+            expiresAt: components["schemas"]["Timestamp"];
+            requestedCredits?: number;
+            continuation?: components["schemas"]["Link"];
+            reservation?: components["schemas"]["CreditReservation"];
+        };
+        FeedbackCreditReview: {
+            id: components["schemas"]["Id"];
+            projectId: components["schemas"]["Id"];
+            credits: number;
+            expiresAt: components["schemas"]["Timestamp"];
+            teams: {
+                id: components["schemas"]["Id"];
+                slug: components["schemas"]["Id"];
+                name: string;
+                budget: components["schemas"]["Credits"];
+                reviewDigest: components["schemas"]["Digest"];
+            }[];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        FeedbackCreditApproval: {
+            teamId: components["schemas"]["Id"];
+            reviewDigest: components["schemas"]["Digest"];
         };
         CreditReservation: {
             id: components["schemas"]["Id"];
             periodId: components["schemas"]["Id"];
+            /** @description Originally authorized units. */
             credits: number;
+            /** @description Units remaining after any reversal. */
+            activeCredits: number;
             /** @enum {string} */
-            state: "reserved" | "converted" | "released" | "expired";
+            state: "reserved" | "support_used" | "converted" | "released" | "expired" | "funding_reversed";
             proposalId?: components["schemas"]["Id"];
+            supportUsedAt?: components["schemas"]["Timestamp"];
+            revision: number;
+            reservedAt: components["schemas"]["Timestamp"];
+            observedAt: components["schemas"]["Timestamp"];
         };
         CreditSettlement: {
             /** @enum {string} */
-            action: "convert" | "release";
+            action: "use_for_support" | "convert" | "release";
             proposalId?: components["schemas"]["Id"];
+            responseEvidenceId?: components["schemas"]["Id"];
+            revision: number;
+        } & (unknown & unknown);
+        PublicProposalEdition: {
+            id: components["schemas"]["Id"];
+            revision: number;
+            publishedAt: components["schemas"]["Timestamp"];
+            changeNote: string;
         };
-        Ballot: {
-            projectId: components["schemas"]["Id"];
-            periodId: components["schemas"]["Id"];
-            proposalId: components["schemas"]["Id"];
-            credits: number;
-            remaining: number;
+        PublicProposalEditionPage: {
+            items: components["schemas"]["PublicProposalEdition"][];
+            nextCursor?: components["schemas"]["Cursor"];
+        };
+        TeamPriorityProposalPage: {
+            items: {
+                proposal: components["schemas"]["Proposal"] & unknown;
+                shortlisted: boolean;
+                directCredits: number;
+                convertedCredits: number;
+            }[];
+            matchingCount: number;
+            projectCount: number;
+            topics: {
+                id: components["schemas"]["Id"];
+                label: string;
+            }[];
+            nextCursor?: components["schemas"]["Cursor"];
         };
         ProposalPage: {
             items: components["schemas"]["Proposal"][];
@@ -9858,14 +10306,21 @@ export interface components {
             deploymentId?: components["schemas"]["Id"];
             origin?: components["schemas"]["WebUrl"];
             issuer?: components["schemas"]["WebUrl"];
+            /** @description The supported running deployment has its bootstrap credential in the spoke Vault. */
+            canProvision?: boolean;
+            /** @description The spoke worker provisioned this application realm. */
+            managed?: boolean;
             verifiedAt?: components["schemas"]["Timestamp"];
             workerPublicKey?: string;
         };
         IdentityProviderSetupWrite: {
             deploymentId: components["schemas"]["Id"];
             realm: string;
-            encryptedHandoff: string;
-        };
+            encryptedHandoff?: string;
+            /** @constant */
+            provision?: true;
+            smtpHandoff?: string;
+        } & (unknown | unknown);
         /** @description Opaque hub revision for the exact listing or publisher coverage grant. */
         MarketplaceListingDecisionRevision: string;
         /** @description Short-lived proof signed by the spoke worker after the owner applies the exact review. Binds the active installation, hub audience, operation, plan, request key and complete decision. Keep out of browser and MCP responses and logs. */
@@ -14942,6 +15397,85 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getAppRecoveryDelegation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Verified delegation state and worker public key */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRecoveryDelegation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    setAppRecoveryDelegation: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                teamId: components["schemas"]["Id"];
+                appId: components["schemas"]["Id"];
+                environment: components["schemas"]["Slug"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @constant */
+                    action: "configure";
+                    revision: number;
+                    encryptedHandoff: string;
+                } | {
+                    /** @constant */
+                    action: "disconnect";
+                    revision: number;
+                };
+            };
+        };
+        responses: {
+            /** @description Result */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AppRecoveryDelegation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     planAppAccessChange: {
         parameters: {
             query?: never;
@@ -17753,6 +18287,37 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getAppReviewRecipient: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                planId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The exact reviewed mailbox, if supplied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: email */
+                        address?: string;
+                    };
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     approvePlan: {
         parameters: {
             query?: never;
@@ -18716,6 +19281,46 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    readStagingPlatformCatalog: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @enum {string} */
+                    operation: "listPlatforms" | "getPlatform" | "listPlatformReleases" | "getPlatformRelease";
+                    path: {
+                        listingId?: components["schemas"]["Id"];
+                        releaseId?: components["schemas"]["Id"];
+                    };
+                    query: {
+                        [key: string]: string | number;
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description The matching ordinary Platforms response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ListingPage"] | components["schemas"]["Listing"] | components["schemas"]["ReleasePage"] | components["schemas"]["Release"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     issueSpokeReceipt: {
         parameters: {
             query?: never;
@@ -18919,7 +19524,9 @@ export interface operations {
     };
     quoteOffer: {
         parameters: {
-            query?: never;
+            query?: {
+                paidCreditQuantity?: components["schemas"]["PaidCreditQuantity"];
+            };
             header?: never;
             path: {
                 teamId: components["schemas"]["Id"];
@@ -19683,7 +20290,7 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    reserveCredits: {
+    registerFeedbackCreditIntent: {
         parameters: {
             query?: never;
             header: {
@@ -19694,13 +20301,150 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["FeedbackCreditWrite"];
+                "application/json": components["schemas"]["FeedbackCreditIntentWrite"];
             };
         };
         responses: {
-            /** @description Result */
+            /** @description Scoped result */
             200: {
                 headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCreditIntent"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readFeedbackCreditIntent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                intentId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCreditIntent"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    getFeedbackCreditReview: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+            };
+            header?: never;
+            path: {
+                intentId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCreditReview"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    approveFeedbackCredit: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                intentId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FeedbackCreditApproval"];
+            };
+        };
+        responses: {
+            /** @description Scoped result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FeedbackCreditIntent"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
+            422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    readCreditReservation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reservationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped result */
+            200: {
+                headers: {
+                    "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
                 content: {
@@ -19712,6 +20456,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
@@ -19759,9 +20504,14 @@ export interface operations {
                 cursor?: components["parameters"]["Cursor"];
                 limit?: components["parameters"]["Limit"];
                 projectId?: components["schemas"]["Id"];
+                /** @description Public delivery tracking group. The browser tracker always supplies a group. */
+                delivery?: components["schemas"]["ProposalDeliveryGroup"];
                 state?: "voting" | "in_review" | "accepted" | "implementing" | "staging" | "delivered" | "deferred" | "merged" | "closed";
                 q?: string;
                 sort?: components["schemas"]["ProposalSort"];
+                topic?: components["schemas"]["Id"];
+                changedSince?: components["schemas"]["Timestamp"];
+                votable?: boolean;
             };
             header?: never;
             path?: never;
@@ -19786,7 +20536,9 @@ export interface operations {
     };
     getProposal: {
         parameters: {
-            query?: never;
+            query?: {
+                revisionId?: components["schemas"]["Id"];
+            };
             header?: never;
             path: {
                 proposalId: components["schemas"]["Id"];
@@ -19810,24 +20562,65 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    getPersonalCredits: {
+    listProposalRevisions: {
         parameters: {
-            query?: never;
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+            };
             header?: never;
             path: {
+                proposalId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published revision page */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicProposalEditionPage"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    listTeamPriorityProposals: {
+        parameters: {
+            query?: {
+                cursor?: components["parameters"]["Cursor"];
+                limit?: components["parameters"]["Limit"];
+                view?: "all" | "shortlisted";
+                q?: string;
+                state?: components["schemas"]["ProposalState"];
+                sort?: components["schemas"]["ProposalSort"];
+                topic?: components["schemas"]["Id"];
+                changedSince?: components["schemas"]["Timestamp"];
+                votable?: boolean;
+            };
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
                 projectId: components["schemas"]["Id"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Result */
+            /** @description Scoped proposal directory */
             200: {
                 headers: {
+                    "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Credits"];
+                    "application/json": components["schemas"]["TeamPriorityProposalPage"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -19867,58 +20660,27 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    getPersonalVote: {
+    getTeamBallot: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                proposalId: components["schemas"]["Id"];
+                teamId: components["schemas"]["Id"];
+                projectId: components["schemas"]["Id"];
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Result */
+            /** @description Scoped result */
             200: {
                 headers: {
+                    "Cache-Control"?: "no-store";
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ballot"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    setPersonalVote: {
-        parameters: {
-            query?: never;
-            header: {
-                "Idempotency-Key": components["parameters"]["Idempotency"];
-            };
-            path: {
-                proposalId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["VoteWrite"];
-            };
-        };
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ballot"];
+                    "application/json": components["schemas"]["TeamBallot"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -19926,65 +20688,40 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };
     };
-    getTeamVote: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                teamId: components["schemas"]["Id"];
-                proposalId: components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Result */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["Ballot"];
-                };
-            };
-            400: components["responses"]["Invalid"];
-            401: components["responses"]["Unauthorized"];
-            403: components["responses"]["Forbidden"];
-            404: components["responses"]["Hidden"];
-            429: components["responses"]["Throttled"];
-            503: components["responses"]["Unavailable"];
-        };
-    };
-    setTeamVote: {
+    setTeamBallot: {
         parameters: {
             query?: never;
             header: {
+                "If-Match": components["parameters"]["Revision"];
                 "Idempotency-Key": components["parameters"]["Idempotency"];
             };
             path: {
                 teamId: components["schemas"]["Id"];
-                proposalId: components["schemas"]["Id"];
+                projectId: components["schemas"]["Id"];
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoteWrite"];
+                "application/json": components["schemas"]["TeamBallotWrite"];
             };
         };
         responses: {
-            /** @description Result */
+            /** @description Scoped result */
             200: {
                 headers: {
+                    "Cache-Control"?: "no-store";
+                    ETag?: string;
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Ballot"];
+                    "application/json": components["schemas"]["TeamBallot"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -19992,6 +20729,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
@@ -20026,6 +20764,35 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
+    getContributorPreference: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                teamId: components["schemas"]["Id"];
+                projectId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Current owner preference */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ContributorWrite"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
     setContributor: {
         parameters: {
             query?: never;
@@ -20050,7 +20817,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Contributor"];
+                    "application/json": components["schemas"]["ContributorWrite"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20136,7 +20903,6 @@ export interface operations {
                 "Idempotency-Key": components["parameters"]["Idempotency"];
             };
             path: {
-                teamId: components["schemas"]["Id"];
                 projectId: components["schemas"]["Id"];
             };
             cookie?: never;
@@ -20154,7 +20920,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BrowserFlow"];
+                    "application/json": components["schemas"]["FeedbackHandoffFlow"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20184,13 +20950,15 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Report-only session credential for the authorized iframe */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReporterSession"];
+                };
             };
             400: components["responses"]["Invalid"];
             401: components["responses"]["Unauthorized"];
@@ -20217,6 +20985,7 @@ export interface operations {
                 "multipart/form-data": {
                     /** Format: binary */
                     file: string;
+                    /** @description Set to true only for a reviewed screenshot with redactions already burned into the image. */
                     screenshotRedacted?: boolean;
                 };
             };
@@ -20413,7 +21182,7 @@ export interface operations {
             503: components["responses"]["Unavailable"];
         };
     };
-    setFeedbackCredits: {
+    beginFeedbackCreditReview: {
         parameters: {
             query?: never;
             header: {
@@ -20427,17 +21196,18 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["VoteWrite"];
+                "application/json": components["schemas"]["FeedbackCreditRequest"];
             };
         };
         responses: {
-            /** @description Result */
+            /** @description Scoped result */
             200: {
                 headers: {
+                    "Cache-Control"?: "no-store";
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["CreditReservation"];
+                    "application/json": components["schemas"]["BrowserFlow"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20445,6 +21215,7 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
+            412: components["responses"]["Precondition"];
             422: components["responses"]["Semantic"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
@@ -20463,8 +21234,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Scoped file bytes returned as an attachment */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
@@ -20503,7 +21274,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["FeedbackPage"];
+                    "application/json": components["schemas"]["SupportQueuePage"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20533,7 +21304,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Feedback"];
+                    "application/json": components["schemas"]["TriageReport"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -20592,7 +21363,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MessageWrite"];
+                "application/json": components["schemas"]["SupportMaintainerMessage"];
             };
         };
         responses: {
@@ -20631,8 +21402,8 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Completed without a response body */
-            204: {
+            /** @description Scoped file bytes returned as an attachment */
+            200: {
                 headers: {
                     "Cache-Control"?: "no-store";
                     [name: string]: unknown;
@@ -20782,7 +21553,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BrowserFlow"];
+                    "application/json": components["schemas"]["SupportAgentLogin"];
                 };
             };
             400: components["responses"]["Invalid"];
@@ -21306,7 +22077,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MessageWrite"];
+                "application/json": components["schemas"]["SupportWorkerMessage"];
             };
         };
         responses: {

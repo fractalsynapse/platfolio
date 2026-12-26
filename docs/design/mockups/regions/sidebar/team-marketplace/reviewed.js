@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["sidebar/team-marketplace"] = {
+  "dashboard-teams-workspace-marketplace-integrations-github-update-review-13601fee": {"desktop-light":[[0,175,349,1032,"regions/sidebar/team-marketplace/dashboard-teams-workspace-marketplace-integrations-github-update-review-13601fee/desktop-light.webp"]],"desktop-dark":[[0,175,349,1032,"regions/sidebar/team-marketplace/dashboard-teams-workspace-marketplace-integrations-github-update-review-13601fee/desktop-dark.webp"]]},
+  "managed-app-catalog": {"desktop-light":[[0,132,360,776,"regions/sidebar/all/managed-app-rendered/desktop-light-93b67fa1ce619eae.webp"]],"desktop-dark":[[0,132,360,776,"regions/sidebar/all/managed-app-rendered/desktop-dark-6ed2a63bf7c1e253.webp"]],"compact-light":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-light-2d5f0443f66a4d58.webp"]],"compact-dark":[[0,132,360,96,"regions/sidebar/all/managed-app-rendered/compact-dark-26e6ea6abe778618.webp"]]}
+};

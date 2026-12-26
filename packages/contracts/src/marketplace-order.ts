@@ -1,3 +1,4 @@
+import { MarketplaceCoverageStatusSchema, monthlyCoverage } from './marketplace-coverage-billing.ts';
 import { z } from 'zod';
 import { MarketplaceOfferRevisionSchema, type MarketplaceOfferRevision } from './marketplace-offer.ts';
 import { MarketplacePlatformAcquisitionInputSchema, MarketplacePlatformAcquisitionSchema, type MarketplacePlatformAcquisitionRecord } from './marketplace-release.ts';
@@ -8,8 +9,23 @@ export const MarketplaceCheckoutInputSchema = z.object({
   offerId: MarketplaceOfferRevisionSchema.shape.id,
   revision: MarketplaceOfferRevisionSchema.shape.revision,
   purpose: z.enum(['purchase', 'renew-maintenance']),
+  expectedTerms: z.object({
+    price: z.object({ amountMinor: z.number().int().positive(), currency: z.string().regex(/^[A-Z]{3}$/) }).strict(),
+    release: MarketplacePlatformAcquisitionInputSchema.optional(),
+  }).strict().optional(),
 }).strict();
 export type MarketplaceCheckoutInput = z.infer<typeof MarketplaceCheckoutInputSchema>;
+
+export function marketplaceQuoteMatches(quote: MarketplaceOfferRevision, input: MarketplaceCheckoutInput) {
+  const expected = input.expectedTerms;
+  if (!expected) return true;
+  const { offer } = quote;
+  if (quote.revision !== input.revision || offer.price.amountMinor !== expected.price.amountMinor ||
+      offer.price.currency !== expected.price.currency) return false;
+  if (offer.kind !== 'release') return offer.kind === 'service-delivery' && !expected.release;
+  return !!expected.release && offer.release.platformId === expected.release.platformId && offer.release.version === expected.release.version &&
+    offer.release.descriptorDigest === expected.release.descriptorDigest;
+}
 
 const ReceiptSchema = MarketplacePlatformAcquisitionSchema.pick({ id: true, teamId: true, acquiredAt: true }).strict();
 const FulfillmentSchema = z.discriminatedUnion('state', [
@@ -24,6 +40,7 @@ export const MarketplaceOrderSchema = z.object({
   payment: z.enum(['awaiting-payment', 'failed', 'expired', 'paid', 'refund-pending', 'partially-refunded', 'refunded']),
   paidAt: z.iso.datetime().optional(), fulfillment: FulfillmentSchema,
   connectFeeMinor: z.number().int().positive().optional(),
+  renewal: MarketplaceCoverageStatusSchema.optional(),
 }).strict();
 export type MarketplaceOrder = z.infer<typeof MarketplaceOrderSchema>;
 
@@ -69,7 +86,7 @@ export interface MarketplaceOrderRecord {
 export interface MarketplaceSellerBinding { scope: string; enabled: boolean }
 
 export function marketplaceConnectFee({ offer }: MarketplaceOfferRevision) {
-  return offer.kind === 'release' && offer.connectedSeller ? Math.round(offer.price.amountMinor / 10) : undefined;
+  return offer.kind !== 'service' && offer.connectedSeller ? Math.round(offer.price.amountMinor / 10) : undefined;
 }
 
 export interface MarketplacePaymentEvent {
@@ -108,10 +125,12 @@ export function marketplaceOrderAudit(order: MarketplaceOrder, event: 'created' 
 export function marketplaceCheckoutAccess(quote: MarketplaceOfferRevision, purpose: MarketplaceCheckoutInput['purpose'],
   receipt: MarketplacePlatformAcquisitionRecord | undefined, through: string | undefined): StoreResult<MarketplaceCheckout | undefined> {
   const { offer } = quote;
-  if (offer.kind === 'service') {
+  if (offer.kind !== 'release') {
     if (purpose === 'renew-maintenance') return { ok: false, code: 'conflict', reason: 'Choose purchase for a project service.' };
-    return { ok: true, value: through ? { state: 'entitled', through } : undefined };
+    return { ok: true, value: through && offer.kind === 'service' ? { state: 'entitled', through } : undefined };
   }
+  if (offer.coverageInterval === 'month') return { ok: true, value: through ? { state: 'covered', release: offer.release } : undefined };
+  if (offer.releaseAccessOnly && purpose === 'renew-maintenance') return { ok: false, code: 'conflict', reason: 'Choose a maintenance offer to renew coverage.' };
   if (purpose === 'renew-maintenance' && !receipt) return { ok: false, code: 'conflict', reason: 'Acquire this release before renewing maintenance.' };
   if (receipt && (purpose === 'purchase' || through)) return { ok: true, value: { state: 'acquired', receipt } };
   return { ok: true, value: through ? { state: 'covered', release: offer.release } : undefined };
@@ -141,9 +160,10 @@ export function applyMarketplacePayment(record: MarketplaceOrderRecord, evidence
 
 export function marketplaceOrderTerm(order: MarketplaceOrder): string | undefined {
   if (order.fulfillment.state !== 'pending' || !order.paidAt || !['paid', 'partially-refunded'].includes(order.payment)) return;
+  if (monthlyCoverage(order)) return order.renewal?.paidThrough;
   const through = new Date(order.paidAt);
   const { offer } = order.quote;
-  if (offer.kind === 'release') through.setUTCDate(through.getUTCDate() + offer.maintenanceDays);
+  if (offer.kind === 'release') through.setUTCDate(through.getUTCDate() + (offer.releaseAccessOnly ? 0 : offer.maintenanceDays));
   else {
     const day = through.getUTCDate();
     through.setUTCMonth(through.getUTCMonth() + 1, 1);

@@ -10,7 +10,7 @@ import EnvironmentNavigation from '../../../../../../../../../features/deploymen
 import ObservationTime from '../../../../../../../../../features/deployment/ObservationTime.astro';
 import VerificationList from '../../../../../../../../../features/deployment/VerificationList.astro';
 import InboxReturn from '../../../../../../../../../features/notifications/InboxReturn.astro';
-import { appRoutes, deployedWebUrl, deploymentLabels, deploymentPlacement, deploymentReceipt, environmentName, sameAppliedPin } from '../../../../../../../../../features/deployment/app-overview.ts';
+import { appRoutes, deployedWebUrl, lastProviderDeployment, deploymentLabels, deploymentPlacement, deploymentReceipt, environmentName, sameAppliedPin } from '../../../../../../../../../features/deployment/app-overview.ts';
 import { verifiedServiceImage } from '../../../../../../../../../features/deployment/service-image.ts';
 import { readAppPage } from '../../../../../../../../../server/app.ts';
 import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../server/deployment-navigation.ts';
@@ -28,7 +28,7 @@ const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{envi
 }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
-const { desired, applied, evidence, operationId, state, buildRun, scope: deploymentScope } = result.data;
+const { desired, applied, evidence, operationId, state, buildRun, publicationVersionRequired, scope: deploymentScope } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
 const verifiedImages = evidence.flatMap((item) => {
   const image = verifiedServiceImage(item);
@@ -90,6 +90,9 @@ const active = state === 'succeeded' && applied && !build ? await client.GET('/t
 }).catch(() => null) : undefined;
 const webUrl = deployedWebUrl(active?.data, deploymentId);
 const activePin = supportedRollback && active?.data?.applied;
+const receipt = deploymentReceipt(evidence, team.slug);
+const canUpdate = Boolean(environment === 'production' && canRedeploy && app.kind !== 'starter_template' &&
+  applied?.kind === 'release' && receipt && active?.data && lastProviderDeployment(active.data)?.reference === deploymentId);
 const earlier = activePin && activePin.digest === applied?.digest && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
   params: { path: { teamId: team.id, appId: app.id, environment }, query: { limit: 20 } },
 }).catch(() => null);
@@ -98,11 +101,10 @@ const rollbackTarget = activePin && applied && applied.digest !== activePin.dige
 const viewOperation = blocker && blockerAction?.href === operationPath ? undefined : operationPath;
 const showOptions = canRedeploy || rollbackTarget || viewOperation || buildRun || team.role === 'owner';
 const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
-const receipt = deploymentReceipt(evidence, team.slug);
 const placementEvidence = deploymentPlacement(evidence);
 const serviceChecks = evidence.filter(({ link }) => link?.rel !== 'receipt' && link?.rel !== 'railway-project');
 const receiptHref = deploymentVerified && applied?.kind === 'release' ? receipt?.href : undefined;
-const acquisitions = canStage && await client.GET('/teams/{teamId}/receipts', {
+const acquisitions = (canStage || canUpdate) && await client.GET('/teams/{teamId}/receipts', {
   params: { path: { teamId: team.id }, query: { limit: 100 } },
 }).catch(() => null);
 const stageLifecycle = routes.environment(environment) + '/lifecycle';
@@ -119,16 +121,18 @@ if (Astro.request.method === 'POST') {
   const staging = form?.get('action') === 'stage_release';
   const promote = form?.get('action') === 'promote_release';
   const rollback = form?.get('action') === 'rollback_images';
-  if (staging && !canStage || promote && !mayPromote || rollback && !supportedRollback) return Astro.rewrite('/404');
+  const update = form?.get('action') === 'update';
+  if (staging && !canStage || promote && !mayPromote || rollback && !supportedRollback || update && !canUpdate) return Astro.rewrite('/404');
   const candidateReleaseId = String(form?.get('releaseId') ?? '');
   const restorePointId = String(form?.get('restorePointId') ?? '');
   const body: components['schemas']['LifecyclePlanInput'] = rollback
     ? { action: 'rollback_images', previousDeploymentId: String(form?.get('previousDeploymentId') ?? ''),
       expectedAppliedDigest: String(form?.get('currentDigest') ?? '') }
+    : update ? { action: 'deploy', candidateReleaseId, previousDeploymentId: deploymentId, expectedAppliedDigest: canRedeploy.digest }
     : promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
     expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
     : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId, ...(restorePointId ? { restorePointId } : {}) } : { action: 'redeploy' as const }) };
-  const planner = rollback && Astro.locals.identity.state === 'authenticated'
+  const planner = (rollback || update) && Astro.locals.identity.state === 'authenticated'
     ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
   const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
     body,
@@ -196,8 +200,8 @@ if (Astro.request.method === 'POST') {
       <button type="submit" name="action" value="promote_release" class="button primary">Review production promotion</button>
     </form>
   </section>}
-  {canStage && <section class="workspace-block">
-    <h2>Stage an acquired release</h2>
+  {(canStage || canUpdate) && <section class="workspace-block">
+    <h2>{canStage ? 'Stage an acquired release' : 'Update from an acquired release'}</h2>
     {candidates.length ? <form class="workspace-form" method="post">
       <input type="hidden" name="requestKey" value={randomUUID()} />
       <label>Candidate release
@@ -212,9 +216,10 @@ if (Astro.request.method === 'POST') {
             <option value={id}>{schemaVersion} · {new Date(capturedAt).toISOString().replace('T', ' ').slice(0, 16)} UTC</option>)}
         </select>
       </label>}
-      <p id="stage-checkpoint-help">For a schema upgrade, restore and verify the current release’s checkpoint in <a href={stageLifecycle}>Lifecycle</a> first.</p>
-      <button name="action" value="stage_release" type="submit" class="button primary">Review staging update</button>
-    </form> : <p>Acquire a newer release to prepare a staging update.</p>}
+      {canStage && <p id="stage-checkpoint-help">For a schema upgrade, restore and verify the current release’s checkpoint in <a href={stageLifecycle}>Lifecycle</a> first.</p>}
+      {canUpdate && <p>Keep the current hosting project, storage, configuration, and service connections.</p>}
+      <button name="action" value={canStage ? 'stage_release' : 'update'} type="submit" class="button primary">{canStage ? 'Review staging update' : 'Review image update'}</button>
+    </form> : <p>Acquire a newer release to prepare an update.</p>}
     <a href={acquisitionPath}>Open acquisitions</a>
   </section>}
   {deploymentVerified && <nav class="workspace-actions deployment-actions" aria-label="Deployment actions">
@@ -233,8 +238,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
-    {team.role === 'owner' && deploymentVerified && applied?.sourceTag &&
-      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId })}>Create release</a>}
+    {team.role === 'owner' && deploymentVerified && (applied?.sourceTag || publicationVersionRequired) &&
+      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId, ...(publicationVersionRequired ? { pinned: '1' } : {}) })}>Create release</a>}
     {viewOperation && <a class:list={['button', deploymentVerified ? 'secondary' : 'primary']} href={viewOperation}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}

@@ -9,6 +9,8 @@ const accountName = /^[a-z0-9](?:[a-z0-9-]{0,37}[a-z0-9])?$/i;
 const statePattern = /^[A-Za-z0-9_-]{43}$/;
 const owner = z.object({ account: z.string().regex(accountName), kind: z.enum(['personal', 'organization']) }).strict();
 export type GithubConnectionOwner = z.infer<typeof owner>;
+const organizationIdentity = z.strictObject({ id: z.number().int().positive(), login: z.string().regex(accountName) });
+const organizationConnection = organizationIdentity.extend({ repositoryCreation: z.boolean() });
 export const GithubRegistrationSchema = owner.extend({
   code: z.string().regex(/^[0-9a-f]{20,256}$/i),
   state: z.string().regex(statePattern),
@@ -18,6 +20,7 @@ export const GithubConnectionStatusSchema = z.object({
   status: z.enum(['pending', 'verified', 'expired', 'failed', 'revoked']),
   slug: z.string().regex(accountName).optional(),
   repositories: z.array(z.string().min(1).max(256)).max(100).optional(),
+  organization: organizationConnection.optional(),
 }).strict();
 
 const repositoryName = z.string().regex(/^[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/).max(256);
@@ -74,12 +77,20 @@ export const GithubStarterSourceSchema = z.strictObject({
   materials: MarketplaceSourceMaterialsSchema.optional(),
   repository: repositoryName,
   reviewedAt: z.iso.datetime(),
+  createRepository: z.strictObject({ visibility: z.enum(['private', 'public']) }).optional(),
 });
-export const GithubStarterDestinationSchema = z.strictObject({
+const existingStarterDestination = z.strictObject({
   repository: repositoryName,
   repositoryId: z.number().int().positive(),
   branch: z.string().min(1).max(160),
 });
+const newStarterDestination = z.strictObject({
+  repository: repositoryName,
+  organization: organizationIdentity,
+  installationId: z.number().int().positive(),
+  visibility: z.enum(['private', 'public']),
+});
+export const GithubStarterDestinationSchema = z.union([existingStarterDestination, newStarterDestination]);
 export const GithubStarterPreviewSchema = z.strictObject({
   destination: GithubStarterDestinationSchema,
   commit: z.string().regex(/^[a-f0-9]{40}$/),
@@ -92,6 +103,7 @@ export const GithubStarterPreviewSchema = z.strictObject({
 export const GithubStarterPublishSchema = z.strictObject({
   source: GithubStarterSourceSchema,
   expected: GithubStarterPreviewSchema.omit({ compose: true, overrides: true, workflows: true }),
+  creationKey: z.uuid().optional(),
 });
 export type GithubStarterSource = z.infer<typeof GithubStarterSourceSchema>;
 export type GithubStarterDestination = z.infer<typeof GithubStarterDestinationSchema>;
@@ -111,12 +123,14 @@ export type GithubConnectionStatus = z.infer<typeof GithubConnectionStatusSchema
 export type GithubDisconnectTarget = z.infer<typeof GithubDisconnectTargetSchema>;
 export type GithubDisconnect = z.infer<typeof GithubDisconnectSchema>;
 
-export const GithubAccountSchema = z.object({ login: z.string(), type: z.enum(['User', 'Organization']) });
+export const GithubAccountSchema = z.object({ id: z.number().int().positive().optional(), login: z.string(),
+  type: z.enum(['User', 'Organization']) });
 export const GithubAppIdentitySchema = z.object({ id: z.number().int().positive(), slug: z.string(), name: z.string(),
   owner: GithubAccountSchema, external_url: z.string().url(), public: z.literal(false) });
 export const GithubAppInstallationSchema = z.object({ id: z.number().int().positive(), account: GithubAccountSchema,
   app_id: z.number().int().positive(), repository_selection: z.enum(['all', 'selected']),
-  suspended_at: z.string().nullable(), updated_at: z.string() });
+  suspended_at: z.string().nullable(), updated_at: z.string(),
+  permissions: z.object({ repository_creation: z.enum(['read', 'write']).optional() }).optional() });
 export const GithubAppInstallationsSchema = z.array(GithubAppInstallationSchema);
 export const GithubInstallationRepositoriesSchema = z.object({ total_count: z.number().int().nonnegative(),
   repositories: z.array(z.object({ id: z.number().int().positive(), full_name: repositoryName })).max(100) });
@@ -136,7 +150,8 @@ export function githubConnectionConfig(owner: GithubConnectionOwner, state: stri
     name: githubConnectionName(siteOrigin, state), url: siteOrigin, callbackUrl, setupUrl,
     ...(owner.kind === 'organization' ? { org: owner.account } : {}),
     description: 'Connect approved source repositories to your private Platfolio workspace',
-    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'write' },
+    permissions: { metadata: 'read', contents: 'write', workflows: 'write', actions: 'write',
+      ...(owner.kind === 'organization' ? { repository_creation: 'write' } : {}) },
   };
 }
 

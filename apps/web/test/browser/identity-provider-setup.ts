@@ -75,7 +75,7 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
       assert.ok(!submitted.includes(secret) && !submitted.includes(account.clientId));
     }
     await submit('master', account.clientSecret);
-    await expect(page.getByRole('alert')).toContainText('Verify the application realm');
+    await expect(page.getByRole('alert')).toContainText('Check the application realm');
     await expect(page.getByRole('status')).toContainText('Connect the application realm');
     await submit(account.realm, account.clientSecret);
     await expect(page.getByRole('status')).toContainText('Shared Identity verified and saved');
@@ -84,7 +84,7 @@ export async function verifyIdentityProviderSetup(page: Page, info: TestInfo) {
     await captureLayout(page, info, 'shared-identity-provider-verified');
     await page.getByRole('link', { name: 'Update service account', exact: true }).click();
     await submit(account.realm, 'invalid-local-fixture-client-secret');
-    await expect(page.getByRole('alert')).toContainText('Verify the application realm');
+    await expect(page.getByRole('alert')).toContainText('Check the application realm');
     await expect(page.getByRole('status')).toContainText('Shared Identity is ready');
     await page.getByRole('link', { name: 'Back to provided services', exact: true }).click();
     await expect(page).toHaveURL(dependencies);

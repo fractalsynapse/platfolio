@@ -1,0 +1,109 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { serviceChoice, type Requirement } from './marketplace-setup.ts';
+import WorkspaceHeading from '../account/WorkspaceHeading.astro';
+
+interface Props {
+  step: 'target' | 'services';
+  name: string;
+  environment: string;
+  version: string | undefined;
+  address: string;
+  connections: components['schemas']['Connection'][];
+  connectionId: string | undefined;
+  connectionsHref: string;
+  marketplaceHref: string;
+  releaseHref: string | undefined;
+  dependenciesHref: string;
+  revision: string;
+  requestKey: string;
+  requirements: Requirement[] | undefined;
+  teamId: string;
+  firstAdministrator: string | undefined;
+  fromPlan: string | undefined;
+  error: string | undefined;
+}
+const { step, name, environment, version, address, connections, connectionId, connectionsHref, marketplaceHref, releaseHref, dependenciesHref,
+  revision, requestKey, requirements, teamId, firstAdministrator, fromPlan, error } = Astro.props;
+const title = step === 'target' ? 'App and target' : 'Workspace services';
+const stepHref = (tab: 'target' | 'services') => address + '?setup=' + tab + (fromPlan ? '&fromPlan=' + encodeURIComponent(fromPlan) : '');
+const placementLabel = { bundled: 'Included with this app', managed: 'Provisioned by hosting' };
+const automatic = ({ modes }: Requirement['dependency']) => modes.length === 1 && modes[0] !== 'shared' ? modes[0] : undefined;
+const needsSelection = requirements?.some(({ dependency }) => !automatic(dependency));
+---
+<WorkspaceHeading {title} description={[name, environment, version].filter(Boolean).join(' · ')} />
+<nav class="workspace-actions configuration-sections" aria-label="Deployment setup">
+  <a href={stepHref('target')} aria-current={step === 'target' ? 'step' : undefined}>App and target</a>
+  {connectionId ? <a href={stepHref('services')} aria-current={step === 'services' ? 'step' : undefined}>Workspace services</a>
+    : <span>Workspace services</span>}
+  <span>Review deployment</span>
+</nav>
+{error && <p class="workspace-error" role="alert">{error}</p>}
+<div class="workspace-launch-layout">
+<form class="workspace-form" method="post">
+  <input type="hidden" name="revision" value={revision} />
+  <input type="hidden" name="requestKey" value={requestKey} />
+  {step === 'target' ? <>
+    <section class="panel panel-body">
+      <h2>Hosting</h2>
+      <p><strong>Environment</strong> · {environment}</p>
+      {connections.length ? <label>Hosting connection
+        <select name="connectionId" required>
+          <option value="">Choose a hosting connection</option>
+          {connections.map(({ id, label, integrationId }) =>
+            <option value={id} selected={connectionId === id}>{label ?? integrationId}</option>)}
+        </select>
+      </label> : <p>Connect a hosting provider to deploy {name}.</p>}
+      <p><a href={connectionsHref}>Manage hosting connections</a></p>
+    </section>
+    <button class="button primary" type="submit" disabled={!connections.length}>Continue to workspace services</button>
+  </> : <>
+    {!requirements && <p class="workspace-error" role="status">Workspace services could not be loaded. <a href={stepHref('services')}>Try again</a></p>}
+    {requirements && !needsSelection && <p>This release has no workspace connections to choose. Its included services are set up during deployment.</p>}
+    {requirements?.map(({ dependency, choices, selected }) => {
+        const { id, capability, modes } = dependency;
+        const preset = automatic(dependency);
+        if (preset) return <input type="hidden" name={'dependency-' + id} value={preset} />;
+        const signIn = capability === 'oidc@1';
+        const pending = choices.filter(({ binding }) => binding?.state === 'requested' || binding?.state === 'verifying');
+        return <section class="panel panel-body">
+          <h2>{signIn ? 'Team sign-in' : id.replace(/[-_]/g, ' ')}</h2>
+          <label>Connection
+            <select name={'dependency-' + id} required>
+              <option value="">Choose a service</option>
+              {signIn && modes.includes('shared') && <option value="team-identity" selected={selected === 'team-identity'}>Workspace identity</option>}
+              {modes.flatMap((mode) => mode === 'shared' ? [] :
+                [<option value={mode} selected={selected === mode}>{placementLabel[mode]}</option>])}
+              {choices.map(({ service, binding }) => <option value={serviceChoice(service)} selected={selected === serviceChoice(service)}>
+                {service.name}{binding?.state === 'requested' ? service.workspaceProvider?.teamId === teamId ? ' · approve in review' : ' · approval required'
+                  : binding?.state === 'verifying' ? ' · verifying' : ''}
+              </option>)}
+            </select>
+          </label>
+          {choices.length === 0 && modes.length === 1 && modes[0] === 'shared' && !signIn &&
+            <p>Deploy a compatible service from <a href={marketplaceHref + '&kind=shared_service'}>Shared services</a> and enable it for this workspace.</p>}
+          {signIn && <p>Platfolio registers the app with the selected identity service. People use their existing team accounts.</p>}
+          {pending.map(({ service, binding }) => binding && (binding.state === 'requested' && service.workspaceProvider?.teamId === teamId
+            ? <p>Approve access to {service.name} in the deployment review.</p>
+            : <p><a href={dependenciesHref + '?binding=' + encodeURIComponent(binding.id)}>
+              Check {service.name} {binding.state === 'requested' ? 'approval' : 'connection'}
+            </a></p>))}
+        </section>;
+      })}
+    {firstAdministrator !== undefined && <section class="panel panel-body">
+      <h2>First administrator</h2>
+      <label>Email address <input type="email" name="firstAdministrator" value={firstAdministrator} maxlength="254" autocomplete="off" /></label>
+      <p class="muted">Optional. Invite this person to the app after its deployment is verified.</p>
+    </section>}
+    <div class="workspace-actions">
+      <button class="button primary" type="submit" disabled={!requirements}>Review deployment</button>
+      <a href={stepHref('target')}>Back to app and target</a>
+    </div>
+  </>}
+</form>
+{version && <aside class="panel panel-body">
+  <h2>Selected release</h2>
+  <p>{releaseHref ? <a href={releaseHref}>{version} release notes</a> : version}</p>
+  <a href={marketplaceHref}>Back to Platforms</a>
+</aside>}
+</div>

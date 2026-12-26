@@ -1,3 +1,5 @@
+import type { PublicProposalEditionInput } from './public-proposal-edition.ts';
+import type { StagedSupportFile, SupportFileScope, SupportFileUpload } from './support-attachment.ts';
 import { ProposalMilestoneSchema } from './proposal-delivery.ts';
 import { z } from 'zod';
 
@@ -15,6 +17,7 @@ export const SupportProjectSchema = z.object({
 export const SupportHandoffSchema = z.object({
   origin: z.url().max(256),
   projectId: z.string().min(1).max(63),
+  frameNonce: z.string().regex(/^[A-Za-z0-9_-]{16,120}$/).optional(),
 }).strict();
 export const SupportAttachmentSummarySchema = z.object({
   name: z.string().min(1).max(100),
@@ -94,6 +97,17 @@ export interface SupportReportRecord extends z.infer<typeof SupportSubmissionSch
   history: z.infer<typeof SupportEntrySchema>[];
   revision: number;
   proposalRef: string;
+  stagedAttachments?: StagedSupportFile[];
+  productKind?: 'refactor';
+  reportRequestHash?: string;
+  triageNote?: string;
+  triageActions?: Record<string, string>;
+  duplicateOfReportId?: string;
+  priorityIntentId?: string;
+  priorityPreviousIntentId?: string;
+  severity?: 'critical' | 'high' | 'normal' | 'low';
+  verifiedPriority?: { credits: number; validUntil: string };
+
   proposal?: z.infer<typeof SupportProposalTextSchema>;
   published?: boolean;
 }
@@ -145,9 +159,28 @@ export interface SupportWork {
   distinct?: true;
   approval?: { personId: string; at: string; draftRevision: number };
   draft?: Omit<z.infer<typeof SupportDraftSchema>, 'id' | 'revision' | 'relatedCount'>;
+  productDraft?: {
+    title: string; problem: string; outcome: string; evidenceIds: string[]; feedbackIds: string[];
+    questions?: string[]; existingIssue?: string; duplicateOf?: string;
+  };
+  decision?: { id: string; state: 'approved_local' | 'deferred' | 'closed' | 'published' };
+  draftRequests?: Record<string, string>;
+  publishEdition?: PublicProposalEditionInput;
   conversation?: { id: string; reportId: string; message: string; question: boolean; at: string };
   repositoryReview?: { fingerprint: string; repositoryId: number; review: z.infer<typeof SupportRepositoryReviewSchema> };
   templateDraft?: z.infer<typeof SupportTemplateDraftSchema>;
+}
+
+const supportSeverityOrder = { critical: 0, high: 1, normal: 2, low: 3 };
+
+export function compareSupportQueue(a: SupportReportRecord, b: SupportReportRecord, at: string) {
+  const ready = (report: SupportReportRecord) => {
+    const evidence = report.verifiedPriority;
+    const boost = evidence && evidence.validUntil > at ? Math.min(100, evidence.credits) * 60_000 : 0;
+    return Date.parse(report.submittedAt) - boost;
+  };
+  return supportSeverityOrder[a.severity ?? 'normal'] - supportSeverityOrder[b.severity ?? 'normal'] ||
+    ready(a) - ready(b) || a.submittedAt.localeCompare(b.submittedAt) || a.id.localeCompare(b.id);
 }
 
 export function supportInputId(report: SupportReportRecord) {
@@ -158,6 +191,7 @@ export interface SupportCase {
   projectId: string;
   id: string;
   repositoryId: number;
+  repository?: string;
   marker: string;
   type: SupportReportRecord['type'];
   terms: string[];
@@ -169,10 +203,15 @@ export interface SupportCase {
 }
 
 export interface SupportStore {
+  getSupportEmbedOrigins(projectId: string): Promise<{ revision: number; origins: string[] } | undefined>;
+  saveSupportEmbedOrigins(projectId: string, revision: number, origins: string[]): Promise<boolean>;
   saveSupportGrant(grant: SupportGrant, now: string): Promise<void>;
   readSupportGrant(scope: Pick<SupportGrant, 'digest' | 'projectId' | 'purpose'>, now: string,
     consumeFromOrigin?: string): Promise<SupportGrant | undefined>;
   saveSupportReport(report: SupportReportRecord, previousRevision: number | null): Promise<boolean>;
+  stageSupportFile(scope: SupportFileScope, upload: SupportFileUpload): Promise<StagedSupportFile | 'quota' | 'conflict'>;
+  attachSupportFiles(report: SupportReportRecord, ids: string[]): Promise<SupportReportRecord | 'missing' | 'conflict'>;
+  getSupportFile(projectId: string, reportId: string, attachmentId: string): Promise<{ metadata: StagedSupportFile; content: Uint8Array } | undefined>;
   getSupportReport(projectId: string, reportId: string): Promise<SupportReportRecord | undefined>;
   listSupportReports(projectId: string, reporter?: string): Promise<SupportReportRecord[]>;
   saveSupportProposal(projectId: string, proposal: SupportProposal): Promise<SupportProposal>;

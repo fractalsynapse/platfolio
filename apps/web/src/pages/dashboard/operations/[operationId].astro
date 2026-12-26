@@ -81,13 +81,15 @@ const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
 const handover = operation.action === 'handover_app';
 const publication = operation.action === 'publish_service';
+const developmentRenewal = operation.action === 'review_development_renewal';
 const sellerDecision = operation.action === 'marketplace_listing_visibility' || operation.action === 'marketplace_buyer_coverage';
 const sellerHeading = operation.action === 'marketplace_listing_visibility' ? 'Listing visibility verified' : 'Buyer coverage verified';
 const sellerBack = operation.evidence.find(({ link }) => link?.rel === 'publishing')?.link?.href;
 const releasePublication = operation.action === 'publish_release';
 const appAccessRevocation = operation.action === 'revoke_app_grant';
 const appEnrollment = operation.action === 'change_enrollment';
-const appAccessChange = appAccessRevocation || appEnrollment;
+const accountRecovery = operation.action === 'recover_app_account';
+const appAccessChange = appAccessRevocation || appEnrollment || accountRecovery;
 const retirement = operation.action === 'retire_service';
 const cutover = operation.action === 'switch_service_successor';
 const successor = cutover || operation.action === 'verify_service_successor';
@@ -128,7 +130,7 @@ const restoredBinding = cutover && operation.state === 'cancelled';
 const restoringBinding = cutover && operation.evidence.some(({ reference }) => reference === 'Restoring the previous client');
 // Stable evidence changes refresh the view while an operation is still active.
 const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
-const revision = createHash('sha256').update(JSON.stringify([operation.state, checks, imagePreparation, operation.blockers,
+const revision = createHash('sha256').update(JSON.stringify([operation.state, operation.firstAdministrator, checks, imagePreparation, operation.blockers,
   operation.retryable, operation.cancellable, managed])).digest('hex');
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
@@ -228,6 +230,7 @@ const app = (deployment || build || appDomain || checkpoint || appHealth || hand
 }).catch(() => null);
 const routes = team && app && app.data ? appRoutes(team.slug, app.data.slug) : undefined;
 const environmentPage = operation.scope.environment && routes?.environment(operation.scope.environment);
+const platformSetup = operation.action === 'deploy' && Astro.url.searchParams.get('setup') === 'platform';
 const imageConfiguration = imagePreparation && environmentPage ? environmentPage + '/configuration?hosting=edit' : undefined;
 const fromImagePreparation = Boolean(imageConfiguration && Astro.url.searchParams.get('from') === 'prepare-images');
 const publishingPage = releasePublication ? base + '/publishing' : undefined;
@@ -375,7 +378,8 @@ if (appAccessChange && (!routes || !app || !app.data || !environmentPage || !tea
   return reviewed && reviewed.response.status === 404 ? Astro.rewrite('/404') : sessionUnavailable();
 }
 const publicEnrollment = appEnrollment && reviewed && reviewed.data?.changes[1] === 'public';
-const appAccessTitle = appEnrollment ? ready ? publicEnrollment ? 'Public registration verified' : 'App enrollment verified'
+const appAccessTitle = accountRecovery ? ready ? 'Recovery email requested' : 'Sign-in recovery needs attention'
+  : appEnrollment ? ready ? publicEnrollment ? 'Public registration verified' : 'App enrollment verified'
   : 'App enrollment needs attention' : ready ? 'App access revocation verified' : 'App access revocation needs attention';
 const callback = ready && publicEnrollment && reviewed?.data?.changes[4] ? URL.parse(reviewed.data.changes[4]) : undefined;
 const registration = callback?.protocol === 'https:' && !callback.username && !callback.password ? new URL('/register', callback) : undefined;
@@ -435,6 +439,11 @@ const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ lin
 : releasePublication && team && publishingPage ? <Workspace title="Marketplace publication" {team} teams={teams ?? []} navigationPath={publishingPage}>
   <ReleasePublicationProgress {operation} {working} {revision} {publishingPage} {next} {error} publication={reviewed ? reviewed.data?.publication : undefined} canRetry={canRetry && team.role === 'owner'} />
 </Workspace>
+: developmentRenewal && team ? <Workspace title="Development renewal verified" {team} teams={teams ?? []} navigationPath={base + '/development'}>
+  <WorkspaceHeading title="Development renewal verified" />
+  <p>Stripe confirmed the reviewed renewal settings.</p>
+  <a class="button secondary" href={base + '/development'}>Return to development subscriptions</a>
+</Workspace>
 : sellerDecision && team && reviewed && reviewed.data && sellerBack ? <Workspace title={sellerHeading} {team} teams={teams ?? []} navigationPath={base + '/publishing'}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/publishing'}>Publishing</a> /
     <span aria-current="page">{reviewed.data.changes[0]}</span></nav>
@@ -457,13 +466,14 @@ const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ lin
   {operation.spokePackage && <SpokeInstallerEvidence evidence={operation.spokePackage} />}
 </Workspace> : appAccessChange && team && routes && app && app.data && environmentPage && reviewed && reviewed.data ? <Workspace title={appAccessTitle} {team} teams={teams ?? []} navigationPath={routes.apps}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.data.displayName}</a> /
-    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
+    <a href={environmentPage}>{restoreEnvironment}</a> / <span aria-current="page">{accountRecovery ? 'Sign-in recovery' : appEnrollment ? 'Registration review' : 'App access revocation'}</span></nav>
   <WorkspaceHeading title={appAccessTitle} description={app.data.displayName + ' · ' + restoreEnvironment}>
     <StatusChip slot="status" tone={ready ? 'success' : 'attention'}>{ready ? 'Verified' : 'Needs attention'}</StatusChip>
   </WorkspaceHeading>
   {error && <p class="workspace-error" role="alert">{error}</p>}
   {!appEnrollment && operation.blockers.map(({ message }) => <p class="workspace-error" role="status">{message}</p>)}
-  {appEnrollment ? <AppEnrollmentDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment}
+  {accountRecovery ? <VerificationList observations={operation.evidence} label="Issuer confirmation" />
+    : appEnrollment ? <AppEnrollmentDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment}
     appName={app.data.displayName} blocker={operation.blockers[0]?.message} complete={ready} />
     : <AppAccessRevocationDetails changes={reviewed.data.changes} scope={app.data.displayName + ' · ' + restoreEnvironment} observedAt={revokedAt} />}
   <div class="workspace-actions">
@@ -542,7 +552,18 @@ const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ lin
   {(restore || retained || removing || binding && !successor) && environmentPage && <EnvironmentNavigation path={environmentPage} lifecycle active={binding ? environmentPage + '/dependencies' : lifecyclePage} />}
   <section class:list={['workspace-block', (rollback || restore || retained || removing || removingSpoke || binding) && 'workspace-full']}>
     {error && <p class="workspace-error" role="alert">{error}</p>}
-    <OperationProgress {working} {revision} quiet={successor} {...(next ? { next } : {})} />
+    <OperationProgress {working} {revision} watch={operation.firstAdministrator === 'pending'} quiet={successor} {...(next ? { next } : {})} />
+    {operation.firstAdministrator && <section class="panel panel-body">
+      <h2>First administrator invitation</h2>
+      <p>{({
+        pending: 'Preparing the invitation for the verified deployment.',
+        queued: 'The app recorded the invitation. Platfolio couldn’t confirm email delivery.',
+        sent: 'The mail relay accepted the invitation. The recipient still needs to accept the app role.',
+        failed: 'Platfolio could not send the invitation. Check App access for the current app policy and grants.',
+        unconfirmed: 'Platfolio could not confirm delivery. Check App access before sending another invitation.',
+      })[operation.firstAdministrator]}</p>
+      {environmentPage && <a href={environmentPage + '/configuration?view=app-access'}>Open App access</a>}
+    </section>}
     {imagePreparation && <section class="panel panel-body">
       <h2>Image preparation</h2>
       <ul>{imagePreparation.map(({ service, state, source }) => <li>
@@ -600,6 +621,12 @@ const stagingWorkspaceUpdate = stagingDelivery && operation.evidence.find(({ lin
         <a href={base + '/activity'}>View team activity</a>
       </>}
       {webUrl && <a class="button primary" href={webUrl} target="_blank" rel="noreferrer">Open app</a>}
+      {platformSetup && ready && environmentPage && team?.role === 'owner' && app && app.data?.kind !== 'shared_service' &&
+        <a class="button secondary" href={environmentPage + '/configuration?view=app-access'}>Manage app access</a>}
+      {deployment && ready && routes && app && app.data?.kind === 'starter_template' && operation.scope.environment === 'staging' && team?.role === 'owner' &&
+        <a class="button secondary" href={routes.environment('production') + '/configuration?hosting=edit'}>Configure Production</a>}
+      {platformSetup && !ready && !working && environmentPage &&
+        <a class="button secondary" href={environmentPage + '/configuration?setup=services'}>Review workspace services</a>}
       {!removing && deploymentPage && (!rollback && !restore && !retained || ready) &&
         <a class={restore || retained || webUrl ? undefined : 'button primary'} href={withDeploymentReturn(deploymentPage, returnTo?.href)}>View deployment evidence</a>}
       {returnTo && <a href={returnTo.href}>{returnTo.label}</a>}

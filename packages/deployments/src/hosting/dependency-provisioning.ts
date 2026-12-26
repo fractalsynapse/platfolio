@@ -1,9 +1,13 @@
 import { physicalServiceName, type HostingTarget, type InfraPlan } from '@platfolio/contracts';
+import { appAccessKeyOutput } from '../../../contracts/src/app-access-authority.ts';
 import type { DependencyPlacement } from '../../../contracts/src/deployment-dependency-placement.ts';
 import type { DeploymentDependencyService } from '../../../kernel/src/deployment-dependencies.ts';
 import { teamIdentityIssuer, teamIdentityManager } from '../../../contracts/src/team-identity.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
-import { identityResponse, realmClientManager, verifyRealmManagerGrant } from './keycloak-application-realm.ts';
+import { applicationRealm, identityResponse, realmClientManager, verifyRealmManagerGrant } from './keycloak-application-realm.ts';
+import { realmManagerSlot, type SavedManager } from './customer-identity-provider.ts';
+import { retainManagedRecovery, type RecoveryGrant } from './customer-app-recovery.ts';
+import { publicHttpsRequest } from './public-https.ts';
 
 export interface PreparedDependencies {
   plan: InfraPlan;
@@ -14,8 +18,10 @@ export interface PreparedDependencies {
   complete(): Promise<void>;
 }
 
-export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'>,
+export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'> &
+  { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> & Partial<Pick<ReturnType<typeof customerOpenBao>['identity'], 'write'>> },
   registry: Pick<DeploymentDependencyService, 'adapter' | 'inputs'>, teamIdentity?: { origin: string; secret: string }) {
+  const sharedRealmRequest = publicHttpsRequest(['GET', 'POST']);
   return async (target: HostingTarget, plan: InfraPlan, placements: readonly DependencyPlacement[],
     options: { operatorIssuer?: string; renewal?: string } = {}): Promise<PreparedDependencies> => {
     if (plan.provider !== target.provider || !target.workspaceId || plan.teamId !== target.teamId ||
@@ -83,10 +89,24 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       const { id, capability, placement, inputs } = dependency;
       const receipt = bao.dependency(capability, { appId: target.id, environment: environment.name, id },
         placement.mode === 'shared' ? placement : undefined);
+      const localIdentity = capability === 'oidc@1' && placement.mode === 'shared' ? placement.local : undefined;
+      let recovery: RecoveryGrant | undefined;
       const store = placement.mode === 'team-identity' ? { ...receipt, async authority() {
         const { definitionDigest, consumerOrigin, paths } = dependency.callback!;
         return { issuer: teamIdentityIssuer(options.operatorIssuer!), clientId: teamIdentityManager,
           clientSecret: teamIdentity!.secret, definitionDigest, consumerOrigin, callbackPaths: paths };
+      } } : localIdentity?.identityProvider ? { ...receipt, async authority() {
+        const { appId, environment } = localIdentity.identityProvider!;
+        const saved = await bao.identity?.read<SavedManager>('state', realmManagerSlot(appId), environment);
+        const manager = saved?.grant;
+        const callback = dependency.callback;
+        if (!manager || !callback || !options.operatorIssuer ||
+            applicationRealm(manager.issuer, options.operatorIssuer)?.origin !== localIdentity.origin) return;
+        if (manager.recovery?.issuer === manager.issuer && inputs.some(({ output }) => output === appAccessKeyOutput)) {
+          recovery = manager.recovery;
+        }
+        return { issuer: manager.issuer, clientId: manager.clientId, clientSecret: manager.clientSecret,
+          definitionDigest: callback.definitionDigest, consumerOrigin: callback.consumerOrigin, callbackPaths: callback.paths };
       } } : receipt;
       const prepared = await adapter.prepare({
         target: structuredClone(target), plan: structuredClone(plan), dependency: structuredClone(dependency), store,
@@ -95,7 +115,9 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
           ? { companionHostname: physicalServiceName(placement.service, environment.name) + '.railway.internal' } : {}),
         ...(dependency.callback && options.operatorIssuer ? {
           async identityManager(grant) {
-            const session = await realmClientManager(grant, options.operatorIssuer!, fetch);
+            const localFixture = new URL(grant.issuer).hostname === '127.0.0.1';
+            const request = localIdentity?.identityProvider && !localFixture ? sharedRealmRequest : fetch;
+            const session = await realmClientManager(grant, options.operatorIssuer!, request);
             if (!await verifyRealmManagerGrant(session, grant)) {
               throw new Error('The delegated application realm manager could not be verified.');
             }
@@ -122,6 +144,12 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       }
       refresh ||= Boolean(prepared.refresh);
       if (prepared.complete) completions.push(prepared.complete);
+      const identity = bao.identity;
+      if (recovery && identity?.write) {
+        const grant: RecoveryGrant = recovery;
+        const vault = { read: identity.read, write: identity.write };
+        completions.push(() => retainManagedRecovery(vault, target.id, environment.name, grant));
+      }
     }
     return { plan: { ...plan, environments: [environment] }, values, prerequisites, omittedImages, refresh, async complete() {
       for (const complete of completions) await complete();

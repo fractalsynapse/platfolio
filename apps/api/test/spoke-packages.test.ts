@@ -435,31 +435,17 @@ for (const scenario of ['verified', 'changed', 'mutable', 'private'] as const) {
       body: { action: 'update', spokeId: priorId, expectedReleaseId, packageReleaseId: release.id },
     });
     assert.equal((await reviewUpdate('fixture-stale-update', release.id)).response.status, 409);
-    const missingProject = await reviewUpdate('fixture-needs-project-consent');
-    assert.equal(missingProject.error?.code, 'provider_authorization_required');
-    assert.ok(missingProject.error?.next?.href.endsWith('/spokes/' + priorId));
-    const mcpMissingProject = await mcp.callTool({ name: 'platfolio_plan_spoke_change',
+    const earlierExchanges = exchanges;
+    const mcpUpdate = await mcp.callTool({ name: 'platfolio_plan_spoke_change',
       arguments: { ...path, requestKey: randomUUID(),
         input: { action: 'update', spokeId: priorId, expectedReleaseId: priorReleaseId, packageReleaseId: release.id } } });
-    assert.equal(mcpMissingProject.isError, true);
-    const mcpProblem = (mcpMissingProject.structuredContent as { problem?: typeof missingProject.error } | undefined)?.problem;
-    assert.equal(mcpProblem?.code, 'provider_authorization_required');
-    assert.equal(mcpProblem?.next?.href, missingProject.error?.next?.href);
-    const projectConsent = await rest.POST('/teams/{teamId}/connections', { headers: interactive,
-      params: { path, header: { 'Idempotency-Key': randomUUID() } },
-      body: { integrationId: 'railway', label: 'Railway', continuation: 'workspace-update-' + priorId, resource: 'other-project' } });
-    assert.equal(projectConsent.response.status, 200, JSON.stringify(projectConsent.error));
-    const projectReturn = await fetch(origin + installationAuthorizationCallback +
-      query.replace('provider-fixture-state', 'project-fixture-state'), { redirect: 'manual' });
-    assert.equal(projectReturn.headers.get('location'), missingProject.error?.next?.href + '?railway=connected');
-    const projectRows = await rest.GET('/teams/{teamId}/connections', { headers, params: { path } });
-    const connectedProject = projectRows.data?.items.find(({ railwayProject }) => railwayProject?.spokeId === priorId);
-    assert.deepEqual(connectedProject?.allowedResources, [priorProject]);
+    assert.notEqual(mcpUpdate.isError, true);
     const update = await reviewUpdate('fixture-update-review');
     assert.ok(update.data, JSON.stringify(update.error));
     assert.deepEqual(update.data.expected, priorRelease.pin);
     assert.deepEqual(update.data.proposed, release.pin);
     assert.equal(update.data.scope.spokeId, priorId);
+    assert.equal(exchanges, earlierExchanges, 'preview uses the existing workspace authorization');
     const updatePath = { planId: update.data.id };
     const accepted = await rest.POST('/plans/{planId}/approvals', { headers: interactive,
       params: { path: updatePath, header: { 'Idempotency-Key': 'fixture-update-approval' } }, body: { digest: update.data.digest } });

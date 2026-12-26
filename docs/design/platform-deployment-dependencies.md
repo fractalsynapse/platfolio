@@ -26,11 +26,10 @@ the private worker's scoped Vault. A release names outputs and inputs only.
 Provider addresses, values, and credentials belong to the buyer environment.
 [Cordis seams](10-cordis-kernel-and-extension-seams.md)
 
-| TreeSeed requirement | Placement | Execution |
+| Built-in requirement | Placement | Execution |
 | --- | --- | --- |
 | PostgreSQL | Managed | Provision the logical database for this app environment and map the selected PostgreSQL outputs into the app. Verify the database before the app starts. |
 | OpenID Connect | Shared | Use the spoke's default team application issuer when the environment has no explicit identity-service selection. Register a separate public PKCE client for the app environment and its exact callbacks before startup. An approved identity-service request can override the default. |
-| TreeDX | Shared | Approve the running service for the consumer environment on the same spoke. Allocate and verify the environment's own private repository and scoped credential before startup. |
 
 Apply reserves the final app origin before registering the OIDC callback.
 Shared approval proves that the consumer can receive the scoped credential.
@@ -54,12 +53,11 @@ dependency receipts and placement records so pre-existing apps and releases
 remain usable. When rolling back a deployment, keep dependency ownership
 and retained data until the prior configuration is verified.
 
-The Railway rehearsal exercises default team OIDC and same-spoke TreeDX on
-a disposable paired spoke with managed PostgreSQL and an exact TreeSeed image.
-Verify login through the common issuer, distinct clients and private repositories
-for the consumer environments, exact edition writes and reads, replay, and
-credential renewal and revocation scoped to one consumer. Rehearse the exact packed
-TreeSeed SDK in TeamSeed's cooperative profile before publication.
+Verify default team OIDC and managed PostgreSQL on a private spoke. Verify
+distinct app clients, exact callback registrations and database mappings.
+For an external dependency, check that the selected provider controls its own
+resource provisioning and that the host delivers only the approved outputs
+to the consumer environment.
 
 ## Installer behavior
 
@@ -84,11 +82,12 @@ supply variables for a reviewed private companion. The provider verifies
 the companion before starting consumers. A full-environment redeploy can
 renew a credential without replacing the service or volume.
 
-The spoke API and installation worker both register Platfolio's OIDC and
-TreeDX Cordis adapters. Applications declare capabilities and named inputs in
-Compose. They configure hosting defaults in `.platfolio/hosting.yaml`.
-TreeSeed's Platforms recipe chooses a shared TreeDX deployment. Its
-`@platfolio/treeseed` package supplies Knowledge on the marketplace hub.
+The spoke API and installation worker register Platfolio's team OIDC adapter.
+Applications declare capabilities and named inputs in Compose and hosting
+defaults in `.platfolio/hosting.yaml`. Independently released applications own
+their images, configuration, and resource provisioning behavior. The host
+provides the shared-service review, scoped secret delivery, and output
+mapping through its generic interfaces.
 
 ## Team identity default
 
@@ -100,29 +99,3 @@ omit the explicit OIDC service selection to use this default. The review
 pins its public origin and callback paths. The worker verifies the
 application realm and registers the client's exact callbacks before the
 application starts.
-
-## Same-spoke TreeDX
-
-Deploy TreeDX as a separate shared service with a reachable HTTPS endpoint
-and repository-scoped writable workspaces. Offer the running service to the
-workspace with capability `treedx` and contract version `1.0.0`. Use the same
-request and provider approval operations from the consumer and provider
-environments. The spoke records those decisions locally. Review and apply
-the app deployment with that approved request as its TreeDX selection.
-
-The shared service operator authorizes repository provisioning once per
-service publication. In the spoke's OpenBao KV, store the provider's exact
-HTTPS `origin`, administrative `token`, delegated signing `issuer`,
-`audience`, `kid`, and PKCS#8 `key` under
-`customer-launch/data/integrations/deployment-dependencies/local/<key>`.
-The key is the lowercase SHA-256 of the JSON array
-`["treedx@1", installationId, serviceId, contractVersion, publicationPlanId]`.
-Use owner-controlled Vault access to configure the authority. It is shared
-across approved consumers of this service publication. The worker never
-places that authority in an application. The review and apply checks bind
-the approval to the same publication, provider deployment, consumer and
-environment. Each app environment receives access to its own repository.
-
-Platfolio also retains the generic bundled TreeDX adapter and companion
-image source. A recipe that uses it pins the private companion image and its
-data volume. TreeSeed's hosted recipe selects the separate shared service.

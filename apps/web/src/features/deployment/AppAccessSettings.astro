@@ -4,13 +4,14 @@ import { randomUUID } from 'node:crypto';
 import StatusChip from '../account/StatusChip.astro';
 import WorkspaceFacts from '../account/WorkspaceFacts.astro';
 import type { appInvitationPage } from './app-invitations.ts';
+import { AppRecoveryForm } from './AppRecoveryForm.tsx';
 
 interface Props { policy: components['schemas']['AppAccess']; scopeName: string; dependencies: string; address: string;
   invitations: Exclude<Awaited<ReturnType<typeof appInvitationPage>>, { redirectTo: string }> | undefined }
 const { policy, scopeName, dependencies, address, invitations } = Astro.props;
 const modes = { closed: 'Closed to enrollment', invite_only: 'Invite only', public: 'Public registration' };
 const messages = {
-  unconfigured: 'Connect Shared Identity on Dependencies to check app enrollment.',
+  unconfigured: 'Managed app access requires a verified identity connection and support from the deployed app.',
   unsupported: 'The deployed app does not report its enrollment policy.',
   unverified: 'Platfolio can read the app policy. This deployment has not verified enrollment controls.',
 };
@@ -60,6 +61,11 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
             <input type="hidden" name="grantId" value={grant.id} />
             <button class="button secondary compact" type="submit" name="intent" value="revoke">Review removal</button>
           </form>}
+          {grant.status === 'active' && invitations.recovery?.state === 'ready' && <form method="post" action={address}>
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <input type="hidden" name="grantId" value={grant.id} />
+            <button class="button secondary compact" type="submit" name="intent" value="recover">Review sign-in recovery</button>
+          </form>}
         </li>)}
       </ul> : <p class="panel panel-body">No app users yet</p>}
       {invitations.page.nextCursor && <a href={address + '&cursor=' + encodeURIComponent(invitations.page.nextCursor)}>Next page</a>}
@@ -92,6 +98,22 @@ const delivery = { queued: 'Email queued', sent: 'Sent to mail relay', failed: '
         </StatusChip>
       </dd></div>
     </WorkspaceFacts>
+    {invitations?.recovery && <section class="workspace-block" id="account-recovery">
+      <h2>Account recovery</h2>
+      <p>Recovery applies to the person’s shared sign-in account. Use a separate confidential service account with user management in this identity realm.</p>
+      {invitations.recoveryError && <p class="workspace-error" role="alert">{invitations.recoveryError}</p>}
+      {invitations.recoveryEditing ? <AppRecoveryForm client:load delegation={invitations.recovery} scope={invitations.path} {address} requestKey={randomUUID()} />
+        : <div class="workspace-actions">
+          <a href={address + '&configureRecovery=1#account-recovery'}>
+            {invitations.recovery.state === 'unconfigured' ? 'Connect recovery delegation' : 'Update recovery delegation'}
+          </a>
+          {invitations.recovery.state !== 'unconfigured' && <form method="post" action={address}>
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <input type="hidden" name="recoveryRevision" value={invitations.recovery.revision} />
+            <button class="button secondary compact" type="submit" name="intent" value="disconnect-recovery">Disconnect recovery</button>
+          </form>}
+        </div>}
+    </section>}
   </section>
 </div>
 

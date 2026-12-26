@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { promisify } from 'node:util';
 import type { KernelContext } from '@platfolio/kernel';
-import { githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
+import { githubFixtureCreatedRepo, githubFixtureRepo } from '../../../control-plane/test/fixtures-github-connection.ts';
 import { draftCompose } from './compose-draft.ts';
 
 const execute = promisify(execFile);
@@ -17,6 +17,7 @@ const workflowText = 'name: Build\non: workflow_dispatch\njobs:\n  check:\n    r
 export async function starterRepositoryFixture(directory: string, store: KernelContext['store'], teamId: string) {
   const source = join(directory, 'starter-source');
   const target = join(directory, 'starter-target');
+  const organizationTarget = join(directory, 'organization-starter-target');
   const bin = join(directory, 'starter-bin');
   const env = { PATH: process.env.PATH, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: '/dev/null',
     GIT_AUTHOR_NAME: 'Fixture', GIT_AUTHOR_EMAIL: 'owner@fixture.test', GIT_COMMITTER_NAME: 'Fixture',
@@ -31,8 +32,9 @@ export async function starterRepositoryFixture(directory: string, store: KernelC
   await git(source, 'commit', '-qm', 'Released starter');
   const commit = (await git(source, 'rev-parse', 'HEAD')).trim();
   await git(directory, 'init', '-q', '--bare', target);
+  await git(directory, 'init', '-q', '--bare', organizationTarget);
   // Exercise the real Git adapter against bare repositories without accessing GitHub.
-  const remotes = Object.fromEntries([[sourceRepo, source], [githubFixtureRepo, target]]
+  const remotes = Object.fromEntries([[sourceRepo, source], [githubFixtureRepo, target], [githubFixtureCreatedRepo, organizationTarget]]
     .map(([repo, path]) => ['https://github.com/' + repo + '.git', pathToFileURL(path!).href]));
   await writeFile(join(bin, 'git'), '#!' + process.execPath + '\n' +
     'const { spawnSync } = require("node:child_process");\n' +
@@ -61,10 +63,12 @@ export async function starterRepositoryFixture(directory: string, store: KernelC
     path: bin + ':' + process.env.PATH,
     async verify() {
       const ref = 'refs/heads/main';
-      assert.equal((await git(target, 'rev-parse', ref + '^{tree}')).trim(), (await git(source, 'rev-parse', commit + '^{tree}')).trim());
-      assert.equal(await git(target, 'show', ref + ':compose.yaml'), draftCompose);
-      assert.equal(await git(target, 'show', ref + ':' + workflow), workflowText);
-      assert.equal((await git(target, 'rev-list', '--count', ref)).trim(), '1');
+      for (const repo of [target, organizationTarget]) {
+        assert.equal((await git(repo, 'rev-parse', ref + '^{tree}')).trim(), (await git(source, 'rev-parse', commit + '^{tree}')).trim());
+        assert.equal(await git(repo, 'show', ref + ':compose.yaml'), draftCompose);
+        assert.equal(await git(repo, 'show', ref + ':' + workflow), workflowText);
+        assert.equal((await git(repo, 'rev-list', '--count', ref)).trim(), '1');
+      }
     },
   };
 }

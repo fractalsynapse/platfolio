@@ -17,6 +17,8 @@ interface Props {
 const { setup, page, teamId, appId, environment, requestKey, saved, error } = Astro.props;
 const ready = setup?.state === 'ready';
 const updating = Astro.url.searchParams.has('update');
+const manual = Astro.url.searchParams.has('manual');
+const provision = Boolean(setup?.canProvision && !manual && (!ready || setup.managed));
 const workerKey = setup?.workerPublicKey;
 const deploymentId = setup?.deploymentId;
 const realm = setup?.issuer?.split('/').at(-1);
@@ -31,6 +33,7 @@ const notice = ready ? saved ? 'Shared Identity verified and saved' : 'Shared Id
     <strong>{notice}</strong><br />
     {setup?.state === 'needs_deployment' ? 'Verify the running Keycloak service and its HTTPS address, then return here.'
       : ready ? 'Platfolio can register clients for approved app environments.'
+      : provision ? 'Platfolio creates a dedicated realm and keeps its client registration and recovery credentials in this workspace’s Vault.'
       : setup?.origin ? 'Use a confidential service account with client management in this realm only.' : 'Check the private worker and Vault before trying again.'}
   </p>
   {setup?.origin && <WorkspaceFacts stacked>
@@ -39,10 +42,13 @@ const notice = ready ? saved ? 'Shared Identity verified and saved' : 'Shared Id
     {setup.verifiedAt && <div><dt>Last verified</dt><dd><ObservationTime value={setup.verifiedAt} /></dd></div>}
   </WorkspaceFacts>}
   {workerKey && deploymentId && (!ready || updating) ?
-    <IdentityProviderForm client:load {workerKey} {teamId} {appId} {environment}
-      {deploymentId} {requestKey} back={page} {...(realm ? { savedRealm: realm } : {})} /> :
+    <>
+      <IdentityProviderForm client:load {workerKey} {teamId} {appId} {environment} {provision}
+        {deploymentId} {requestKey} back={page} {...(realm ? { savedRealm: realm } : {})} />
+      {provision && !setup?.managed && <a href={page + '?identity=1&manual=1'}>Connect an existing realm</a>}
+    </> :
   <div class="workspace-actions">
-    {ready && !updating && <a class="button secondary" href={page + '?identity=1&update=1'}>Update service account</a>}
+    {ready && !updating && <a class="button secondary" href={page + '?identity=1&update=1'}>{provision ? 'Update realm mail relay' : 'Update service account'}</a>}
     <a href={page}>Back to provided services</a>
   </div>}
 </section>

@@ -1,0 +1,14 @@
+---
+import Widget from '../../../../features/feedback/Widget.astro';
+import { feedbackProject } from '../../../../server/feedback.ts';
+
+const project = await feedbackProject(Astro.request);
+const origin = Astro.url.searchParams.get('origin') ?? Astro.locals.browserOrigin;
+if (project?.role !== 'private' || project.id !== Astro.params.projectId ||
+    project.intakeOrigin !== Astro.locals.browserOrigin || !project.allowedOrigins.includes(origin)) {
+  return Astro.rewrite('/404');
+}
+Astro.response.headers.set('Content-Security-Policy', 'frame-ancestors ' + origin);
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+---
+<Widget {project} {origin} />

@@ -1,0 +1,108 @@
+{
+  "workspace": {
+    "default": "^dashboard/(?:light|dark|compact-light|compact-dark)\\.webp$",
+    "1.3": "^dashboard/",
+    "1.4": "^dashboard/",
+    "2.1": "^dashboard/(?:private-workspace/|[^/]+$)",
+    "4.1": "^dashboard/(?:private-workspace/|[^/]+$)",
+    "10.1": "^dashboard/(?:private-workspace/|workspace-switcher/|[^/]+$)"
+  },
+  "team": {
+    "default": "^dashboard/teams/(?:fractalsynapse|product-engineering)/[^/]+$",
+    "1.4": "^dashboard/teams/[^/]+/[^/]+$",
+    "7.6": "/workspace-retired/"
+  },
+  "app": {
+    "default": "/apps/workbench/",
+    "3.1": "/studio-web/source-ready/",
+    "3.2": "/studio-web/source-ready/",
+    "3.3": "/studio-workbench/",
+    "3.4": "/(?:studio-web/source-ready|studio-workbench)/",
+    "6.1": "/studio-web/source-ready/",
+    "8.1": "/(?:studio-web/source-ready|studio-workbench)/"
+  },
+  "environment": {
+    "default": "/apps/workbench/environments/staging/[^/]+$",
+    "1.4": "/invitation-accepted/",
+    "3.4": "/(?:field-notes|studio-workbench)/environments/staging/",
+    "4.1": "/apps/workbench/environments/(?:staging|production)/",
+    "4.2": "/(?:after-cold-redeploy|health-unconfirmed)/",
+    "4.4": "/app-header-verified/",
+    "4.5": "/(?:health-unconfirmed|workbench/environments/staging)/",
+    "6.5": "/(?:field-notes/environments/staging|workbench/environments/production)/[^/]+$",
+    "7.1": "/field-notes-paid/environments/production/degraded/",
+    "8.1": "/(?:field-notes|studio-workbench)/environments/staging/",
+    "10.1": "/(?:workbench/environments/(?:staging|production)|after-cold-redeploy)/[^/]+$",
+    "10.2": "/studio-web/environments/staging/after-cold-redeploy/"
+  },
+  "deployments": {
+    "default": "/apps/workbench/",
+    "6.5": "/apps/workbench/",
+    "7.1": "/field-notes-paid/environments/production/"
+  },
+  "deployment": {
+    "default": "/workbench/environments/staging/deployments/example-build/[^/]+$",
+    "1.4": "/studio-workbench/.+/first-deploy/",
+    "3.1": "/(?:build-88db17a|first-deployment)/",
+    "3.2": "/(?:build-88db17a|first-deployment)/",
+    "3.3": "/(?:field-notes-paid|studio-workbench)/.+/first-deploy/",
+    "3.4": "/(?:first-deploy|first-deployment)/[^/]+$",
+    "4.1": "/(?:from-team-deployments|example-build)/[^/]+$",
+    "4.2": "/(?:build-9c1f4c2|retry-9c1f4c2|applied-9c1f4c2|source-history|example-build|cold-redeploy-9c1f4c2)/",
+    "6.1": "/(?:build-88db17a|build-9c1f4c2|retry-9c1f4c2|source-history|example-build)/",
+    "6.4": "/staging/deployments/field-notes-022/",
+    "6.5": "/deployments/field-notes-022/",
+    "7.1": "/field-notes-021-rollback/",
+    "7.4": "/resume-retained/",
+    "8.1": "/(?:first-deploy|first-deployment)/[^/]+$",
+    "8.2": "/publishing-entry/",
+    "10.1": "/(?:from-team-deployments|example-build)/[^/]+$",
+    "10.2": "/mcp-redeploy-9c1f4c2/"
+  },
+  "connection": {
+    "default": "/connections/(?:railway|spoke)/[^/]+$",
+    "2.1": "/connections/(?:railway|integration-enable-needed|integration-readiness|server)/",
+    "2.3": "/connections/marketplace/",
+    "2.4": "/connections/",
+    "2.5": "/connections/",
+    "3.1": "/connections/github/",
+    "3.2": "/connections/github/",
+    "4.2": "/connections/github/",
+    "6.1": "/connections/github/",
+    "3.5": "(?!)"
+  },
+  "order": {
+    "9.3": "/orders/development-"
+  },
+  "spoke": {
+    "default": "/spokes/studio-sandbox/(?:active/)?[^/]+$",
+    "2.1": "/spokes/(?:product-engineering/integration-launch-verified|studio-sandbox/(?:access|blocked|first-sign-in|reconnect|resume)/|studio-sandbox/[^/]+$)",
+    "2.2": "/spokes/studio-sandbox/(?:access/|first-sign-in/|[^/]+$)",
+    "2.6": "/(?:integration-update-review|integration-update-verified|server-runner-update|updated)/",
+    "7.6": "/(?:active|removal-pending|retired)/"
+  },
+  "team-marketplace": {
+    "3.5": "(?!)"
+  },
+  "app-new": {
+    "3.5": "(?!)"
+  },
+  "configuration": {
+    "3.5": "(?!)"
+  },
+  "dependencies": {
+    "3.5": "(?!)"
+  },
+  "app-user-identity": {
+    "3.5": "(?!)"
+  },
+  "marketplace-listing": {
+    "3.5": "(?!)"
+  },
+  "marketplace-releases": {
+    "3.5": "(?!)"
+  },
+  "marketplace-release": {
+    "3.5": "(?!)"
+  }
+}

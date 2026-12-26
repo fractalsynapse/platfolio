@@ -9,10 +9,12 @@ import { resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createIdentityFixture, signToken } from '../packages/contracts/src/index.ts';
 import { SHARED_IDENTITY_RELEASE, templateCatalogEntry } from '../packages/manifest/src/index.ts';
+import { brandedSharedIdentityImage } from '../packages/manifest/src/shared-identity-release.ts';
 import { openBaoConfig, openBaoData, openBaoImage } from '../packages/workspaces/src/installation-topology.ts';
 import { createServiceRelayKey, openServiceBindingCredential } from '../packages/contracts/src/service-relay-crypto.ts';
 import { verifyStarterWebIdentity } from './shared-identity-app-smoke.ts';
-import { realmManagerSlot } from '../packages/deployments/src/hosting/customer-identity-provider.ts';
+import { customerIdentityProvider, realmManagerSlot, type SavedManager } from '../packages/deployments/src/hosting/customer-identity-provider.ts';
+import { recoverySession, retainManagedRecovery, type RecoveryGrant } from '../packages/deployments/src/hosting/customer-app-recovery.ts';
 import { verifyRealmManager } from '../packages/deployments/src/hosting/keycloak-application-realm.ts';
 import { ServiceBindingCredentialSchema, ServiceBindingPeerResultSchema } from '../packages/contracts/src/service-binding-peer.ts';
 import { AppAccessWorkerCommandSchema } from '../packages/contracts/src/customer-hosting-commands.ts';
@@ -142,6 +144,7 @@ async function runSmoke() {
   const mount = 'customer-launch/data/identity/';
   const setPlacementAllowed = (allowed: boolean) => vaultPut('sys/policies/acl/platfolio-launcher', { policy: [
     'path "customer-launch/data/marketplace" { capabilities = ["read"] }',
+    'path "customer-launch/data/app-secrets/*" { capabilities = ["create", "read", "update"] }',
     `path "${mount}inputs/*" { capabilities = ["read"] }`,
     `path "${mount}state/*" { capabilities = ["create", "read", "update"] }`,
     `path "${mount}clients/*" { capabilities = [${allowed ? '"create", "read", "update"' : '"read"'}] }`,
@@ -177,6 +180,82 @@ async function runSmoke() {
     body: JSON.stringify({ action, body }),
   });
   const controlPlaneIdentity = createIdentityFixture();
+  stage = 'provision a managed application realm from the deployment credential in OpenBao';
+  const managedOrigin = 'https://managed-identity.fixture.test';
+  const managedKeycloak = run(brandedSharedIdentityImage, 8080, {
+    KC_BOOTSTRAP_ADMIN_USERNAME: 'fixture-admin', KC_BOOTSTRAP_ADMIN_PASSWORD: kcAdminPassword,
+  }, 'start-dev', '--hostname=' + managedOrigin, '--proxy-headers=xforwarded');
+  await waitFor(managedKeycloak + '/realms/master', 'managed Keycloak');
+  const managedRequest: typeof fetch = (input, init) => {
+    const url = new URL(String(input));
+    assert.equal(url.origin, managedOrigin);
+    const headers = new Headers(init?.headers);
+    headers.set('x-forwarded-proto', 'https');
+    headers.set('x-forwarded-port', '443');
+    return fetch(managedKeycloak + url.pathname + url.search, { ...init, headers });
+  };
+  const managedApp = { teamId, appId: randomUUID(), deploymentId: randomUUID(), environment: 'production' as const,
+    origin: managedOrigin, bootstrapUser: 'fixture-admin', controlPlaneIssuer: controlPlaneIdentity.issuer };
+  const managedVault = customerOpenBao(bao, baoWorkerSecret, workDir);
+  await managedVault.appSecrets.save({ appId: managedApp.appId, environment: managedApp.environment, name: 'KC_BOOTSTRAP_ADMIN_PASSWORD' },
+    { services: ['keycloak'], value: kcAdminPassword });
+  const readManaged = { ...managedApp, action: 'read' as const };
+  const readiness = (await customerIdentityProvider(teamId, managedVault, managedRequest)(readManaged)).body;
+  assert.ok(readiness && 'canProvision' in readiness && readiness.canProvision);
+  const provision = { ...managedApp, action: 'provision' as const, realm: 'managed-apps', requestKey: randomUUID() };
+  const provisioned = await customerIdentityProvider(teamId, managedVault, managedRequest)(provision);
+  assert.equal(provisioned.status, 200, 'Provision the Keycloak realm without opening its admin console');
+  assert.equal(provisioned.body?.state, 'ready');
+  assert.equal(provisioned.body?.managed, true);
+  assert.equal(JSON.stringify(provisioned).includes('clientSecret'), false);
+  const nextVault = customerOpenBao(bao, baoWorkerSecret, workDir);
+  assert.equal((await customerIdentityProvider(teamId, nextVault, managedRequest)(provision)).status, 200);
+  const managed = await nextVault.identity.read<SavedManager>('state', realmManagerSlot(managedApp.appId), 'production');
+  assert.equal(managed.version, 1, 'Replay did not replace the retained grants');
+  assert.ok(managed.grant?.recovery);
+  assert.notEqual(managed.grant.clientId, managed.grant.recovery.clientId);
+  assert.equal(await verifyRealmManager(managed.grant.recovery, controlPlaneIdentity.issuer, managedRequest).catch(() => false), false);
+  assert.equal(await recoverySession(managed.grant, controlPlaneIdentity.issuer, managedRequest), undefined);
+  assert.ok(await recoverySession(managed.grant.recovery, controlPlaneIdentity.issuer, managedRequest));
+  const themed = { ...provision, branded: true as const, requestKey: randomUUID() };
+  assert.equal((await customerIdentityProvider(teamId, nextVault, managedRequest)(themed)).status, 200,
+    'Apply the verified theme to the existing managed realm');
+  const upgraded = await nextVault.identity.read<SavedManager>('state', realmManagerSlot(managedApp.appId), 'production');
+  assert.equal(upgraded.version, 2);
+  assert.deepEqual(upgraded.grant?.recovery, managed.grant.recovery, 'Installing the theme preserved the recovery grant');
+  assert.equal(upgraded.grant?.clientSecret, managed.grant.clientSecret, 'Installing the theme preserved the client-management grant');
+  const bootstrap = await requireStatus(await managedRequest(managedOrigin + '/realms/master/protocol/openid-connect/token', {
+    method: 'POST', body: new URLSearchParams({ grant_type: 'password', client_id: 'admin-cli',
+      username: managedApp.bootstrapUser, password: kcAdminPassword }),
+  }), 200, 'open the isolated themed identity fixture');
+  const { access_token } = await bootstrap.json() as { access_token: string };
+  const themeCallback = 'https://starter.fixture.test/auth/callback';
+  await requireStatus(await managedRequest(managedOrigin + '/admin/realms/managed-apps/clients', {
+    method: 'POST', headers: { authorization: 'Bearer ' + access_token, 'content-type': 'application/json' },
+    body: JSON.stringify({ clientId: 'theme-check', enabled: true, publicClient: true, standardFlowEnabled: true,
+      redirectUris: [themeCallback] }),
+  }), 201, 'register the isolated sign-in check');
+  for (const prompt of ['login', 'create']) {
+    const query = new URLSearchParams({ client_id: 'theme-check', redirect_uri: themeCallback,
+      response_type: 'code', scope: 'openid', prompt });
+    let screen = await managedRequest(themed.origin + '/realms/managed-apps/protocol/openid-connect/auth?' + query, { redirect: 'manual' });
+    if (screen.status === 302) {
+      const next = new URL(screen.headers.get('location')!, themed.origin);
+      const cookie = screen.headers.getSetCookie().map(value => value.split(';')[0]).join('; ');
+      await screen.body?.cancel();
+      screen = await managedRequest(next, { headers: { cookie }, redirect: 'error' });
+    }
+    await requireStatus(screen, 200, 'render themed ' + prompt);
+    assert.match(await screen.text(), /\/login\/platfolio\/css\/auth-[a-f0-9]+\.css/);
+  }
+  const consumingApp = randomUUID();
+  await retainManagedRecovery(nextVault.identity, consumingApp, 'staging', managed.grant.recovery);
+  assert.equal((await nextVault.identity.read<RecoveryGrant>('state', 'app-recovery-' + consumingApp, 'staging')).grant?.clientId,
+    managed.grant.recovery.clientId);
+  assert.equal((await nextVault.identity.read<RecoveryGrant>('state', 'app-recovery-' + consumingApp, 'production')).grant, undefined);
+  assert.equal((await customerIdentityProvider(teamId, nextVault, managedRequest)({ ...provision, teamId: 'unrelated-team' })).status, 404);
+  console.log('Provisioned and replayed a managed realm with real Keycloak and OpenBao. Branded sign-in and registration retained the separate grants.');
+
   stage = 'check the assembled successor worker boundary';
   const successorCommand = { mode: 'observe', planId: randomUUID(), deploymentId: randomUUID(), installationId: 'local-fixture',
     approvalId: randomUUID(), requestId: randomUUID(), providerApiOrigin: 'https://next-provider.fixture.test', operationKey: 'successor-test-scope-only',

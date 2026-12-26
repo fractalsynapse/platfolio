@@ -3,7 +3,10 @@ import ListingLayout from '../../../../features/public/ListingLayout.astro';
 import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
 import InboxReturn from '../../../../features/notifications/InboxReturn.astro';
 import { readMarketplaceRelease } from '../../../../server/marketplace-deployment.ts';
+import { readWorkspaceTeams } from '../../../../server/team.ts';
+import PaidOffers from '../../../../features/commerce/PaidOffers.astro';
 import { productClient } from '../../../../server/product.ts';
+import { kindLabel, listingHref, releaseHref } from '../../../../features/public/catalog.ts';
 
 const listingId = Astro.params.listingId!;
 const releaseId = Astro.params.releaseId!;
@@ -14,8 +17,33 @@ if (selection.state !== 'ready') {
   return Astro.rewrite('/404');
 }
 const { listing, release } = selection;
+const [directory, teams] = await Promise.all([
+  Astro.locals.gateway.role === 'hub' ? sdk.GET('/platforms/{listingId}/offers', { params: { path: { listingId } } }).catch(() => undefined) : undefined,
+  Astro.locals.identity.state === 'authenticated'
+    ? readWorkspaceTeams(productClient(Astro.request, Astro.locals.identity.access)) : undefined,
+]);
+const offers = directory?.data?.items.filter(offer => offer.releaseId === release.id) ?? [];
+const owners = teams?.filter(team => team.role === 'owner') ?? [];
+
 ---
-<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedReleaseId={release.id}>
+<ListingLayout {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
   <InboxReturn />
-  <ReleaseEntry {listing} {release} detail />
+  <div class="listing-columns">
+    <div class="listing-primary">
+      <ReleaseEntry {listing} {release} detail releaseHeading />
+      <PaidOffers {offers} {owners} />
+    </div>
+    <aside class="listing-aside">
+      <section>
+        <h2>About this release</h2>
+        <p>{kindLabel[release.kind]}</p>
+        {listing.summary && <p>{listing.summary}</p>}
+        {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
+        <a href={listingHref(listing.id) + '/releases'}>View changelog</a>
+      </section>
+      {release.id !== listing.latestReleaseId && listing.latestReleaseId && <section>
+        <a href={releaseHref(listing.id, listing.latestReleaseId)}>View latest release</a>
+      </section>}
+    </aside>
+  </div>
 </ListingLayout>

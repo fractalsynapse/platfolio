@@ -155,7 +155,20 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       store.notificationInbox.availability(address), current.action === 'stop_keep_data' ? undefined : store.latestAppHealthExecution(address, current.id)]);
     const review = recorded?.review as DeploymentReview | undefined;
     const applied = review?.plan.proposed;
-    if (review?.kind !== 'deployment' || !applied) return result;
+    if (review?.kind !== 'deployment') return result;
+    if (!applied) {
+      const plan = review.providerPlan;
+      const environment = plan?.environments.find(({ name }) => name === address.environment);
+      const observed = current.observed;
+      // A verified image in an uploaded Compose definition may predate release pins.
+      // Expose the journal entry so a review can target this deployment precisely.
+      if (current.action === 'stop_keep_data' || !current.projectId || plan?.provider !== 'railway' ||
+          plan.instanceId !== address.appId || plan.teamId !== address.teamId || !environment ||
+          environment.services.length !== observed.length || !environment.services.every(({ name, digest }) =>
+            observed.some((service) => service.service === name && service.digest === digest))) return result;
+      return { ...result, state: 'unknown', evidence: [{ source: 'provider', freshness: 'stale',
+        observedAt: current.updatedAt, result: 'verified', reference: current.id }] };
+    }
     const now = Date.now();
     const workloadAt = workloadObservedAt(availability);
     const age = workloadAt ? now - Date.parse(workloadAt) : Infinity;
@@ -200,7 +213,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
       }
     }
     const hostname = review.providerPlan?.provider === 'server' ? current.serverHostname : current.providerHostname;
+    const renewableDependencies = state !== 'stopped' && current.state === 'succeeded' && review.providerPlan?.provider === 'railway'
+      ? review.dependencyPlacements?.filter(({ renewable }) => renewable).map(({ id }) => id) : undefined;
     return { ...result, state, applied,
+      ...(renewableDependencies?.length ? { renewableDependencies } : {}),
       ...(plan.targetConnection ? { hostingConnectionId: plan.targetConnection } : {}),
       ...(state !== 'stopped' && hostname ? { webUrl: 'https://' + hostname } : {}),
       ...(processing ? { workerProcessing: processing } : {}),
@@ -267,6 +283,9 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
     if (!source) return { status: 404 } as const;
     const creating = 'name' in input;
     const name = creating ? input.name : target!.environment;
+    if (creating && source.deploymentEnvironments && !source.deploymentEnvironments.some((environment) => environment === name)) {
+      return { status: 422, reason: 'Choose an environment enabled by the acquired release.' } as const;
+    }
     const app = source.hostingDefaults ? await store.findAppDefinition(address.teamId, address.appId, source.definitionDigest) : undefined;
     const defaults = maintainerHosting(app, name);
     const selected = AppHostingMappingsSchema.safeParse(creating ? { definitionDigest: source.definitionDigest, services: defaults?.services ?? [],

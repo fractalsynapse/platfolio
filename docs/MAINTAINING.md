@@ -519,6 +519,16 @@ and `PLATFOLIO_ARTIFACT_BACKEND=http://artifact-backend:5000`. Local Compose
 selects `PLATFOLIO_DEPLOY_PROFILE=hub` by default for marketplace development.
 Set it to `spoke` when exercising spoke capabilities or the optional support worker.
 
+For hosted staging acceptance, use the `support-sha-<commit>` image and digest
+from the Integration job's published image summary. Add the worker only to the
+approved publisher spoke as `support-worker-<environment>`, with a private
+address and a `/healthz` health check. Supply the spoke database and support
+project settings, a repository-scoped GitHub App, and the matching private
+worker connection key on the API. Use the Support Agent page to authorize
+the maintainer account after explicitly enabling redacted-text processing.
+The staging pilot's Stripe clock selects the team's funding period. Report
+timestamps, the approval deadline, and response evidence use UTC wall time.
+
 ## Hosted verification costs
 
 Run routine verification with local Compose and the CI test services. Use the named
@@ -581,6 +591,14 @@ This uses the protected staging hub environment and the normal deployment
 verification. The dispatch keeps the current Server installer inventory and
 skips Server workspace publication and Server candidate delivery.
 
+The official hub deploy records the applied plan before the public HTTPS checks.
+If a check times out, retry the same deployment job with the original image
+candidate and configuration. The retry reads Railway and finishes verification
+without resubmitting service deployments. A fresh dispatch can build a different
+candidate. Keep the approved sandbox seller in `PLATFOLIO_STRIPE_CONNECT_PILOT`
+in the protected staging hub environment so the deploy and the payout listener
+use the same account while checkout is paused.
+
 For a staging spoke update that uses the already approved Server fleet, add
 `-f publish-workspace=true` to the same dispatch. The workflow signs and
 publishes the matching Server workspace installer. Open the rehearsal spoke in
@@ -602,6 +620,14 @@ an ancestor of staging. The tag run checks, builds, and
 Admit it to the rehearsal team and update the named spoke through the hub.
 The rehearsal tag leaves hub deployment and Server candidate delivery to their
 existing staging push workflow.
+
+A staging hub with an existing Railway CI workspace token can keep one reviewed
+spoke eligible for updates after the hub restarts. Set
+`PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE` on the protected `staging-hub` environment
+to JSON with `teamId`, `workspaceId`, `projectId`, and `spokeId`. Use the recorded
+hub team and placement IDs. The staging deployment validates and reuses its
+existing `RAILWAY_TOKEN` as a secret on the hub API. Clear the scope and redeploy
+to disable this path. Launch and removal continue through their own reviews.
 
 On the Platfolio repository, the GitHub environment names can remain
 `staging-hub` and `production-hub` so their existing settings and secrets stay in place.
@@ -662,6 +688,50 @@ that registration is available over HTTPS.
 On an installed hub, the initial owner can configure the relay in
 **Administration → Mail** before verifying their email. Once the relay is
 verified, request email verification under **Account → Emails**.
+
+### Rehearse a private Platform release on preview
+
+The staging hub accepts an exact OCI bundle from the protected `staging-hub`
+environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
+the staging API origin and `spokeId` to the enrolled rehearsal workspace.
+Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
+team, original source commit, Compose, environment inventory and service
+image pins. The bundle must be free and use the portable `retained-compose@1`
+installer. Review the setting and dispatch the staging hub workflow with
+`publish-workspace=false` to reserve the private draft. For an image that needs
+uploading, generate a random 32-byte base64url credential and add the hex SHA-256
+of its text to the candidate as `intakeKeyDigest`. Keep the credential with
+the release operator. Send it as a Bearer credential in a `POST` to
+`/api/v2/staging/platforms/intake` for the standard registry upload grant, then
+upload the exact image to `releases/<listing>/<version>/<service>`.
+Send `PUT` to the same endpoint to verify the retained image and activate the
+private draft. A retry returns the same release pin. Remove the intake digest
+on the next staging deployment to close the upload endpoint.
+
+A signed-in member sees the candidate in Platforms. Use the normal release
+selection, acquisition and deployment review on the designated updated
+spoke. An unpaired spoke, an anonymous request and the public MCP catalog
+cannot see or acquire the candidate. The release stays a staging draft in
+the database. Clearing the setting and redeploying ends candidate discovery
+and new acquisitions. An existing receipt can still resolve the exact
+artifacts through the same current spoke connection.
+
+For a one-time paid staging rehearsal, use a separate listing and exact
+maintenance bundle. Keep it in the private staging slot. The sandbox release
+pilot supplies the buyer and seller teams, exact offer ID, revision 1 and USD
+amount. The designated rehearsal spoke must be connected to the buyer team.
+The same scoped intake verifies the image before making the offer available.
+Open **Orders** on the buyer team using the approved offer ID and review the
+exact price and release before continuing to Stripe. Pause checkout after the
+purchase and leave provider intake enabled for settlement.
+
+For the Platfolio priority-credit pilot, configure a sandbox monthly unit
+price of $0.50 and an explicit team and UTC cutover month in the development
+billing configuration. The staging hub enrolls the chosen team. Other teams
+keep read-back and cancellation for existing subscriptions. New checkout in the
+limited pilot is restricted to the configured app offer and the designated
+team's unit-priced development subscription. Test-clock access remains
+independently scoped to its configured team.
 
 ## Stripe Checkout on a local hub
 
@@ -826,6 +896,9 @@ The staging deployment attests the Server workspace manifest from the same
 candidate and Railway recipe using the staging GitHub Actions identity. It
 publishes the manifest and Sigstore bundle on `server-workspace-artifacts-staging`,
 verifies the commit-addressed HTTPS bytes and registers the exact installer pin.
+The read-back requests cache revalidation at the same URL and retries temporary
+GitHub errors with bounded backoff. A permanent HTTP failure reports the status
+and GitHub request ID when available. Different bytes stop publication.
 Compatible Server runners verify the attestation offline before applying Compose.
 Existing signed inventory entries can still be supplied through
 `PLATFOLIO_SERVER_RUNNER_INSTALLERS`. Native packages retain their signed release
@@ -984,7 +1057,10 @@ The Production candidate exercises the packaged API and both worker apps with
 fresh PostgreSQL, Keycloak and OpenBao on an isolated Compose network. The smoke test
 checks that each worker rejects the other’s credential and shuts down cleanly.
 
-For design work, review linked routes, anchors, mockup assets and claims.
+For design work, review linked routes, anchors, mockup assets and claims. Install Chromium
+with `pnpm exec playwright install --with-deps chromium` before running the repository gate.
+`pnpm run mockups:verify` runs the mockup gate on its own and writes comparison reports
+to `test-results/mockup-viewer/`. CI retains these reports. [Mockup viewer audit](design/mockups/assets/mockup-viewer/audit.md)
 For backend work, verify normal runtime construction and preserve scope,
 credential custody, database readiness and provider read-back. Exercise fresh
 startup and restart against the [rebuild database baseline](../db/migrations/README.md). Use the

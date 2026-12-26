@@ -30,7 +30,7 @@ export function agentConfiguration(store: AgentJournal, projectId: string, regis
 
   async function view() {
     const { current, config } = await read();
-    return { ...current, ...registry.catalog, concurrency: config.concurrency, runs: await store.listAgentRuns(projectId) };
+    return { ...current, ...registry.catalog, settings: config, concurrency: config.concurrency, runs: await store.listAgentRuns(projectId) };
   }
 
   return {

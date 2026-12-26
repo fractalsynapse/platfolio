@@ -13,6 +13,10 @@ const origin = z.string().refine(value => {
   }
 });
 
+const paidThreshold = z.number().int().positive().max(2_147_483_647);
+const contributorThresholds = z.tuple([paidThreshold, paidThreshold, paidThreshold])
+  .refine(([first, second, third]) => first < second && second < third);
+
 const project = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,62}$/),
   title: z.string().trim().min(1).max(100),
@@ -21,6 +25,7 @@ const project = z.object({
   hubOrigin: origin,
   hubApiOrigin: origin,
   allowedOrigins: z.array(origin).min(1).max(24),
+  contributorThresholds: contributorThresholds.optional(),
 }).strict();
 
 export type SupportConfig = z.infer<typeof project> & { rehearsal?: boolean } & (

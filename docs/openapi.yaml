@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.62
+  version: 0.1.74
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5283,7 +5283,7 @@ paths:
       description: Save draft mappings against the exact Compose or acquired recipe digest and revision. Validate each
         service, named input, scoped connection, and dependency choice. This operation only saves the draft. For a
         recipe declaring shared OIDC, omitting an explicit
-        OIDC service selection uses the spoke's configured team application issuer. A shared TreeDX selection names an
+        OIDC service selection uses the spoke's configured team application issuer. A shared service selection names an
         approved service request for this consumer environment. Reviewed execution rechecks the approval and provider
         deployment before provisioning or delivering credentials.
       tags: [ Apps ]
@@ -5434,6 +5434,85 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/apps/{appId}/environments/{environment}/app-access/recovery:
+    parameters:
+      - in: path
+        name: teamId
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - in: path
+        name: appId
+        required: true
+        schema: { $ref: "#/components/schemas/Id" }
+      - in: path
+        name: environment
+        required: true
+        schema: { $ref: "#/components/schemas/Slug" }
+    get:
+      operationId: getAppRecoveryDelegation
+      summary: Read the verified issuer recovery delegation for this app environment
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:read, effect: read }
+      responses:
+        "200":
+          description: Verified delegation state and worker public key
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppRecoveryDelegation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+    put:
+      operationId: setAppRecoveryDelegation
+      summary: Configure or remove a spoke-local issuer recovery delegation
+      tags: [ Apps ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: apps:write, effect: record }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [ action, revision, encryptedHandoff ]
+                  properties:
+                    action: { const: configure }
+                    revision: { type: integer, minimum: 0 }
+                    encryptedHandoff: { type: string, minLength: 1, maxLength: 4096 }
+                - type: object
+                  additionalProperties: false
+                  required: [ action, revision ]
+                  properties:
+                    action: { const: disconnect }
+                    revision: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AppRecoveryDelegation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -5724,7 +5803,9 @@ paths:
         checkpoint of its staging data. Only a candidate declaring the current schema as its
         predecessor can qualify. Preview the transition and checkpoint in the same review. After
         approval, verify the retained image, placement, new schema, and original data before recording
-        the candidate as applied. Use a separate approved restore if recovery is needed.
+        the candidate as applied. Use a separate approved restore if recovery is needed. A file-based
+        staging update can replace exact private images on the same Server fleet when its reviewed hosting
+        recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
       x-installation: spoke
       security:
         - Operator: []
@@ -8585,6 +8666,37 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /plans/{planId}/app-access-recipient:
+    get:
+      operationId: getAppReviewRecipient
+      summary: Read the private invitation or recovery recipient of this review
+      description: Only the plan creator can read the exact recipient in a spoke owner browser session.
+      tags: [ Change journal ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: interactive_team_owner, scope: environment, capability: deployment:plan, effect: read }
+      parameters:
+        - in: path
+          name: planId
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: The exact reviewed mailbox, if supplied
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                properties:
+                  address: { type: string, format: email, maxLength: 254 }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /plans/{planId}/approvals:
     post:
       operationId: approvePlan
@@ -8865,6 +8977,8 @@ paths:
       description: Search title, summary, and publisher. The free filter includes a listing with a current
         free release. Newest orders by first public listing date. Popular orders by completed acquisitions
         across distinct teams. Use stable tie breakers and preserve filters in the cursor.
+        A signed-in member of the designated preview team can also read its private staging
+        candidate on the preview hub or paired spoke. Public and MCP reads stay public.
       tags: [ Catalog ]
       x-installation: both
       security: []
@@ -9366,8 +9480,10 @@ paths:
       operationId: draftRelease
       summary: Prepare the exact reviewed source revision or OCI digest set
       description: For a hosted Compose release, derive the version, pin and portable recipe from the named
-        verified deployment in this team. The caller supplies listing, delivery and notes. Save the draft
-        entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+        verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft
+        entirely on the spoke and return the resolved pin. For verified private images deployed to a Server
+        fleet from a Compose file, supply a version and retain all images at the hub. Source starters
+        use their tagged source draft.
       tags: [ Publishing ]
       x-installation: spoke
       security:
@@ -9614,6 +9730,58 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/extensions/staging-platforms/catalog:
+    post:
+      operationId: readStagingPlatformCatalog
+      summary: Read the Platforms catalog for the designated staging spoke
+      description: >-
+        Verify a short-lived installation proof covering the exact request and verify the
+        current marketplace link. Return the ordinary platform view with the active private
+        staging candidate included. Hide the operation for all other installations.
+      tags: [ Installation bridge ]
+      x-installation: hub
+      security:
+        - InstallationGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read }
+      parameters:
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [operation, path, query]
+              additionalProperties: false
+              properties:
+                operation:
+                  type: string
+                  enum: [listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease]
+                path:
+                  type: object
+                  additionalProperties: false
+                  properties:
+                    listingId: { $ref: "#/components/schemas/Id" }
+                    releaseId: { $ref: "#/components/schemas/Id" }
+                query:
+                  type: object
+                  additionalProperties:
+                    oneOf: [{ type: string, maxLength: 2048 }, { type: integer }]
+      responses:
+        "200":
+          description: The matching ordinary Platforms response
+          content:
+            application/json:
+              schema:
+                anyOf:
+                  - { $ref: "#/components/schemas/ListingPage" }
+                  - { $ref: "#/components/schemas/Listing" }
+                  - { $ref: "#/components/schemas/ReleasePage" }
+                  - { $ref: "#/components/schemas/Release" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /bridge/marketplace/acquisitions:
     post:
       operationId: issueSpokeReceipt
@@ -9652,6 +9820,7 @@ paths:
         the approved transfer. Finalize verifies the exact projection and available OCI content, then atomically
         registers the release. Reject altered, expired, cross-team or unapproved submissions before intake.
         Equivalent retries reconcile to the same intake or release, with the existing release unchanged.
+        Only the configured first-party publisher can publish an approved maintenance release.
       tags: [ Installation bridge ]
       x-installation: hub
       security:
@@ -9685,6 +9854,10 @@ paths:
     put:
       operationId: receiveProposal
       summary: Accept only the publisher’s reviewed public proposal projection
+      description: >-
+        Accept an edition only from the authorized publisher’s reviewed plan. Store immutable reviewed text
+        and its approved change note. Progress-only updates retain the current edition. A repeated edition
+        ID with different content is a conflict.
       tags: [ Installation bridge ]
       x-installation: hub
       security:
@@ -9811,7 +9984,8 @@ paths:
       operationId: quoteOffer
       summary: Read the exact offer revision, eligibility, and price for the buyer team
       description: For platform update coverage, quote the current published release as the exact
-        initial release. An offer is priced for the listing and can remain active across releases.
+        initial release. An offer is priced for the listing and can remain active across releases. For a development credit offer, require paidCreditQuantity
+        and return the exact monthly charge and first eligible billing period.
       tags: [ Commerce ]
       x-installation: hub
       security:
@@ -9832,6 +10006,9 @@ paths:
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
+        - name: paidCreditQuantity
+          in: query
+          schema: { $ref: "#/components/schemas/PaidCreditQuantity" }
       responses:
         "200":
           description: Result
@@ -10009,6 +10186,7 @@ paths:
       description: Verify owner consent, offer revision, current eligibility and charge amount. Reuse the existing
         open order, then hand off to Stripe-hosted Checkout. If the quoted initial release changed before
         placing the order, require a new review. Store the reviewed release and terms on the order.
+        For a unit-priced development offer, require the reviewed paid credit quantity, total and effective period.
         Fulfill only after verified paid provider evidence. Deduplicate by order and, for recurring payments,
         by provider account and invoice. Never change an acquired release or deployment pin when coverage renews.
       x-installation: hub
@@ -10241,6 +10419,10 @@ paths:
       operationId: planSubscription
       summary: Review capacity change or renewal cancellation
       tags: [ Commerce ]
+      description: >-
+        Preview exact next-cycle quantity, unit price, total, effective date and subscription revision.
+        An approved change keeps the active budget and billing anchor. Stop renewal at the end of the
+        current period. A finalized invoice retains its terms and requires a fresh review for a later date.
       x-installation: hub
       security:
         - Operator: []
@@ -10685,31 +10867,173 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /bridge/priority-credit-reservations:
+  /bridge/priority-credit-intents:
     post:
-      operationId: reserveCredits
-      summary: Reserve an authorized reporter’s credits without relaying their report
+      operationId: registerFeedbackCreditIntent
+      summary: Register an opaque project-scoped support credit intent
       tags: [ Installation bridge ]
+      description: >-
+        Require the project’s current publisher grant. Bind the intent to the publisher, project, reporter’s current hub identity, report alias, exact units, and a ten-minute expiry. Resolve the return from the registered spoke origin and its opaque continuation. Record only scoped identifiers.
       x-installation: hub
       security:
-        - InstallationGrant: []
-      x-policy:
-        actor: installation
-        scope: installation_grant
-        capability: bridge:write
-        effect: record
-        feature: priority_credits
-        availability: feature_flag
+        - SupportPublisherGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:write, effect: record, feature: priority_credits, availability: feature_flag }
       parameters:
         - { $ref: "#/components/parameters/Idempotency" }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/FeedbackCreditWrite" }
+            schema: { $ref: "#/components/schemas/FeedbackCreditIntentWrite" }
       responses:
         "200":
-          description: Result
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackCreditIntent" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/priority-credit-intents/{intentId}:
+    get:
+      operationId: readFeedbackCreditIntent
+      summary: Read the verified outcome of the publisher’s intent
+      tags: [ Installation bridge ]
+      description: >-
+        Read only the issuing publisher’s intent. Return the verified reservation and safe status without buyer identity or billing records.
+      x-installation: hub
+      security:
+        - SupportPublisherGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: intentId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackCreditIntent" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /priority-credits/feedback/{intentId}:
+    get:
+      operationId: getFeedbackCreditReview
+      summary: Read the support priority review for the intended reporter
+      tags: [ Feedback ]
+      description: >-
+        Require the intended verified reporter’s hub session and an active intent. Show only current eligible teams the reporter owns and their budget for this project. Withdrawals use the original funding team.
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: person, capability: feedback:read, effect: read, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: intentId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+      responses:
+        "200":
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackCreditReview" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /priority-credits/feedback/{intentId}/approval:
+    post:
+      operationId: approveFeedbackCredit
+      summary: Approve the exact team allocation or withdrawal in the browser
+      tags: [ Feedback ]
+      description: >-
+        Require the intended interactive reporter, current funding team ownership, and the digest of the intent, team, period, amount, reservation and budget revision. Allow one active funding team per report and period. Debit or return in one transaction, then return the saved continuation. Equivalent retries return the original outcome.
+      x-installation: hub
+      security:
+        - InteractiveOperator: []
+      x-policy: { actor: interactive_team_owner, scope: team, capability: feedback:write, effect: handoff, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: intentId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FeedbackCreditApproval" }
+      responses:
+        "200":
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FeedbackCreditIntent" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
+        "422": { $ref: "#/components/responses/Semantic" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /bridge/priority-credit-reservations/{reservationId}:
+    get:
+      operationId: readCreditReservation
+      summary: Read the issuing publisher’s reservation status
+      tags: [ Installation bridge ]
+      description: >-
+        Resolve the publisher and project from the grant. Return the reservation version and effective boost after release, expiry, or funding reversal.
+      x-installation: hub
+      security:
+        - SupportPublisherGrant: []
+      x-policy: { actor: installation, scope: installation_grant, capability: bridge:read, effect: read, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: reservationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/CreditReservation" }
@@ -10718,19 +11042,20 @@ paths:
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /bridge/priority-credit-reservations/{reservationId}:
     put:
       operationId: settleCredits
-      summary: Convert or release a reservation once under the publisher grant
+      summary: Record response use, convert or release a scoped reservation
       tags: [ Installation bridge ]
-      description: Conversion targets the canonical approved proposal for this project. Use only an active period
-        and convert once. Preserve the original reservation record.
+      description: Verify the current reservation revision and scoped response evidence or approved canonical proposal.
+        Consume the boost once after a substantive response, convert the same units at most once in the
+        active period, or release an unused reservation. Preserve outcomes and original attribution.
       x-installation: hub
       security:
-        - InstallationGrant: []
+        - SupportPublisherGrant: []
       x-policy:
         actor: installation
         scope: installation_grant
@@ -10769,8 +11094,12 @@ paths:
       summary: Read public proposals and rank with separate votes and feedback credits
       tags: [ Proposals ]
       description: Priority puts proposals eligible for voting or technical review first, ordered by their
-        active credit totals. Other sorts are publication time and distinct active supporters. Use a stable
-        tie breaker. Only approved public text is searchable.
+        active credit totals. Also sort by publication time, distinct active supporting teams, last public
+        revision, or fewest credits among open proposals. Apply topic, state, publication-change and
+        voting eligibility filters before paging. Use a stable tie breaker. Search approved titles,
+        summaries and public documents. Apply the delivery group along with other filters before
+        counting and paging. Bind the cursor to the group, filters and sort. Results are empty if the
+        group and exact state do not intersect. Omitting delivery preserves the full public list.
       x-installation: hub
       security: []
       x-policy: { actor: public, scope: public, capability: proposals:read, effect: read }
@@ -10781,6 +11110,10 @@ paths:
           name: projectId
           required: false
           schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: delivery
+          description: Public delivery tracking group. The browser tracker always supplies a group.
+          schema: { $ref: "#/components/schemas/ProposalDeliveryGroup" }
         - in: query
           name: state
           required: false
@@ -10793,6 +11126,15 @@ paths:
         - in: query
           name: sort
           schema: { $ref: "#/components/schemas/ProposalSort" }
+        - in: query
+          name: topic
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: changedSince
+          schema: { $ref: "#/components/schemas/Timestamp" }
+        - in: query
+          name: votable
+          schema: { type: boolean }
       responses:
         "200":
           description: Result
@@ -10809,7 +11151,9 @@ paths:
       summary: Read proposal status, canonical link, rank and published delivery
       tags: [ Proposals ]
       description: Include the reviewed Markdown document and explicitly public progress. Private reports,
-        attachments, ballot owners, and internal review evidence are excluded.
+        attachments, ballot owners, and internal review evidence are excluded. An optional public edition
+        selects the exact reviewed title, summary and document. Voting metrics always describe the named
+        current period and are never attributed to the historical edition.
       x-installation: hub
       security: []
       x-policy: { actor: public, scope: public, capability: proposals:read, effect: read }
@@ -10817,6 +11161,9 @@ paths:
         - name: proposalId
           in: path
           required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: revisionId
           schema: { $ref: "#/components/schemas/Id" }
       responses:
         "200":
@@ -10828,32 +11175,92 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /account/projects/{projectId}/credits:
+  /proposals/{proposalId}/revisions:
     get:
-      operationId: getPersonalCredits
-      summary: Read your single personal credit budget for the active project period
+      operationId: listProposalRevisions
+      summary: Read the published editions and change notes for a proposal
       tags: [ Proposals ]
+      description: >-
+        List verified public editions in descending revision order. Keep earlier published documents
+        available through getProposal with the revision ID. Exclude private drafts, review notes,
+        reporter evidence and private identity. Preserve the original proposal on merge.
+      x-installation: hub
+      security: []
+      x-policy: { actor: public, scope: public, capability: proposals:read, effect: read }
+      parameters:
+        - name: proposalId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+      responses:
+        "200":
+          description: Published revision page
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PublicProposalEditionPage" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /teams/{teamId}/projects/{projectId}/proposals:
+    get:
+      operationId: listTeamPriorityProposals
+      summary: Find proposals or browse the current team’s shortlist
+      tags: [ Proposals ]
+      description: >-
+        Require current ownership of the addressed eligible team. Search the complete project history
+        with the public proposal filters and stable sort. Return compact public rows, current scope,
+        total counts, project topics, and only this team’s shortlist and allocation facts. Shortlisted
+        includes zero-credit and archived rows. Cursors bind team, project, view, filter, sort and the
+        relevant data revision. Per-row team metrics describe the current cycle, including direct
+        allocation and counted report credits.
       x-installation: hub
       security:
         - Operator: []
-      x-policy:
-        actor: session
-        scope: person
-        capability: proposals:read
-        effect: read
-        feature: priority_credits
-        availability: feature_flag
+      x-policy: { actor: owner, scope: team, capability: proposals:read, effect: read, feature: priority_credits, availability: feature_flag }
       parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
         - name: projectId
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Cursor" }
+        - { $ref: "#/components/parameters/Limit" }
+        - in: query
+          name: view
+          schema: { type: string, enum: [ all, shortlisted ], default: all }
+        - in: query
+          name: q
+          schema: { type: string, minLength: 1, maxLength: 140 }
+        - in: query
+          name: state
+          schema: { $ref: "#/components/schemas/ProposalState" }
+        - in: query
+          name: sort
+          schema: { $ref: "#/components/schemas/ProposalSort" }
+        - in: query
+          name: topic
+          schema: { $ref: "#/components/schemas/Id" }
+        - in: query
+          name: changedSince
+          schema: { $ref: "#/components/schemas/Timestamp" }
+        - in: query
+          name: votable
+          schema: { type: boolean }
       responses:
         "200":
-          description: Result
+          description: Scoped proposal directory
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Credits" }
+              schema: { $ref: "#/components/schemas/TeamPriorityProposalPage" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -10863,7 +11270,7 @@ paths:
   /teams/{teamId}/projects/{projectId}/credits:
     get:
       operationId: getTeamCredits
-      summary: Read available, reserved and allocated credits from verified invoice periods
+      summary: Read free and invoice-funded team credits for the active project period
       tags: [ Proposals ]
       x-installation: hub
       security:
@@ -10896,156 +11303,94 @@ paths:
         "404": { $ref: "#/components/responses/Hidden" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /account/proposals/{proposalId}/vote:
+  /teams/{teamId}/projects/{projectId}/ballot:
     get:
-      operationId: getPersonalVote
-      summary: Read the actor’s current personal allocation for a proposal
+      operationId: getTeamBallot
+      summary: Read the team’s shortlist summary, direct allocations and balance
       tags: [ Proposals ]
+      description: >-
+        Resolve the current eligible team and project. Return the effective period, direct allocations, shortlist count and shared revision.
       x-installation: hub
       security:
         - Operator: []
-      x-policy:
-        actor: session
-        scope: person
-        capability: proposals:read
-        effect: read
-        feature: priority_credits
-        availability: feature_flag
+      x-policy: { actor: owner, scope: team, capability: proposals:read, effect: read, feature: priority_credits, availability: feature_flag }
       parameters:
-        - name: proposalId
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: projectId
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
       responses:
         "200":
-          description: Result
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+            ETag:
+              schema: { type: string }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Ballot" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
-    put:
-      operationId: setPersonalVote
-      summary: Set the actor’s current personal vote for the active period
-      tags: [ Proposals ]
-      x-installation: hub
-      security:
-        - Operator: []
-      x-policy:
-        actor: session
-        scope: person
-        capability: proposals:write
-        effect: record
-        feature: priority_credits
-        availability: feature_flag
-      parameters:
-        - name: proposalId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
-        - { $ref: "#/components/parameters/Idempotency" }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: { $ref: "#/components/schemas/VoteWrite" }
-      responses:
-        "200":
-          description: Result
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Ballot" }
+              schema: { $ref: "#/components/schemas/TeamBallot" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/proposals/{proposalId}/vote:
-    get:
-      operationId: getTeamVote
-      summary: Read the team’s current allocation for a proposal
-      tags: [ Proposals ]
-      x-installation: hub
-      security:
-        - Operator: []
-      x-policy:
-        actor: owner
-        scope: team
-        capability: proposals:read
-        effect: read
-        feature: priority_credits
-        availability: feature_flag
-      parameters:
-        - name: teamId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
-        - name: proposalId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
-      responses:
-        "200":
-          description: Result
-          content:
-            application/json:
-              schema: { $ref: "#/components/schemas/Ballot" }
-        "400": { $ref: "#/components/responses/Invalid" }
-        "401": { $ref: "#/components/responses/Unauthorized" }
-        "403": { $ref: "#/components/responses/Forbidden" }
-        "404": { $ref: "#/components/responses/Hidden" }
-        "429": { $ref: "#/components/responses/Throttled" }
-        "503": { $ref: "#/components/responses/Unavailable" }
     put:
-      operationId: setTeamVote
-      summary: Set the team’s vote once within its active project budget
+      operationId: setTeamBallot
+      summary: Save shortlist and direct proposal allocation changes together
       tags: [ Proposals ]
-      description: Atomically enforce the project and invoice cycle budget. Allocations for the same actor,
-        project, period and proposal replace earlier values. Zero removes the allocation. A purchase is not
-        required for a personal vote.
+      description: >-
+        Validate the period and matching If-Match revision for the team and project. Apply optional shortlist
+        changes and replace the direct ballot in one budget transaction. A shortlisted proposal may have zero
+        direct credits. Removing a shortlisted proposal requires clearing its direct allocation in the same
+        request. Counted feedback credits retain their original funding and settlement. Unspecified shortlist
+        entries retain their state. Keep interest across cycles. Canonicalize merged targets and reject duplicate
+        canonical targets. A conflicting write changes neither collection.
       x-installation: hub
       security:
         - Operator: []
-      x-policy:
-        actor: owner
-        scope: team
-        capability: proposals:write
-        effect: record
-        feature: priority_credits
-        availability: feature_flag
+      x-policy: { actor: owner, scope: team, capability: proposals:write, effect: record, feature: priority_credits, availability: feature_flag }
       parameters:
         - name: teamId
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
-        - name: proposalId
+        - name: projectId
           in: path
           required: true
           schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Revision" }
         - { $ref: "#/components/parameters/Idempotency" }
       requestBody:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/VoteWrite" }
+            schema: { $ref: "#/components/schemas/TeamBallotWrite" }
       responses:
         "200":
-          description: Result
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
+            ETag:
+              schema: { type: string }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Ballot" }
+              schema: { $ref: "#/components/schemas/TeamBallot" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -11087,9 +11432,39 @@ paths:
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
   /teams/{teamId}/projects/{projectId}/contributor:
+    get:
+      operationId: getContributorPreference
+      summary: Read the team’s contributor visibility and published profile
+      tags: [ Proposals ]
+      x-installation: hub
+      security:
+        - Operator: []
+      x-policy: { actor: owner, scope: team, capability: proposals:read, effect: read, feature: priority_credits, availability: feature_flag }
+      parameters:
+        - name: teamId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - name: projectId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+      responses:
+        "200":
+          description: Current owner preference
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ContributorWrite" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: setContributor
       summary: Opt in or withdraw the public supporter profile
+      description: Return the current preference independently of whether paid credits qualify for a public tier.
       tags: [ Proposals ]
       x-installation: hub
       security:
@@ -11121,7 +11496,7 @@ paths:
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Contributor" }
+              schema: { $ref: "#/components/schemas/ContributorWrite" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11162,7 +11537,8 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: configureEmbed
-      summary: Configure allowed host origins and reporter account policy
+      summary: Select feedback host origins from the approved deployment list
+      description: Keep signed-in reporter admission and the hub and intake origins. Reject stale revisions.
       tags: [ Feedback ]
       x-installation: spoke
       security:
@@ -11197,20 +11573,20 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /teams/{teamId}/support/projects/{projectId}/embed/handoffs:
+  /support/projects/{projectId}/embed/handoffs:
     post:
       operationId: beginFeedbackHandoff
-      summary: Create an origin-bound feedback sign-in handoff
+      summary: Create an origin-bound reporter sign-in handoff
       tags: [ Feedback ]
+      description: >-
+        Use the configured reporter identity policy and verified site origin. Bind a one-time proof to
+        the reporter, project, exact host and frame origins and frame nonce. Reject unused proofs after two minutes. Reporter admission and team spending
+        are separate authorizations.
       x-installation: spoke
       security:
-        - InteractiveOperator: []
-      x-policy: { actor: interactive_team_owner, scope: team, capability: feedback:write, effect: handoff }
+        - Operator: []
+      x-policy: { actor: session, scope: person, capability: feedback:write, effect: handoff }
       parameters:
-        - name: teamId
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/Id" }
         - name: projectId
           in: path
           required: true
@@ -11229,7 +11605,7 @@ paths:
               schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BrowserFlow" }
+              schema: { $ref: "#/components/schemas/FeedbackHandoffFlow" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11260,11 +11636,14 @@ paths:
           application/json:
             schema: { $ref: "#/components/schemas/EmbedSessionRequest" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Report-only session credential for the authorized iframe
           headers:
             Cache-Control:
               schema: { const: no-store }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReporterSession" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/Hidden" }
@@ -11277,6 +11656,9 @@ paths:
       operationId: uploadFeedbackAttachment
       summary: Stage an attachment or reviewed redacted screenshot for this reporter
       tags: [ Feedback ]
+      description: The dock stages files against the reporter and project. For an in-product
+        capture, upload only the flattened redacted image after the reporter reviews and accepts it.
+        Keep the original image local. Treat normal user-selected files as ordinary attachments.
       x-installation: spoke
       security:
         - Reporter: []
@@ -11297,7 +11679,9 @@ paths:
               required: [ file ]
               properties:
                 file: { type: string, format: binary }
-                screenshotRedacted: { type: boolean }
+                screenshotRedacted:
+                  type: boolean
+                  description: Set to true only for a reviewed screenshot with redactions already burned into the image.
       responses:
         "201":
           description: Created review or resource
@@ -11488,21 +11872,17 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
-  /support/projects/{projectId}/reports/{reportId}/credits:
-    put:
-      operationId: setFeedbackCredits
-      summary: Reserve or update credits for the reporter’s own feedback
+  /support/projects/{projectId}/reports/{reportId}/credit-reviews:
+    post:
+      operationId: beginFeedbackCreditReview
+      summary: Start a browser review of an allocation to the reporter’s own thread
       tags: [ Feedback ]
+      description: >-
+        Confirm report access and eligibility on the publisher spoke. Register a short-lived intent with the hub through the publisher grant. Bind the authenticated reporter’s hub identity and opaque report slot to the original return. A zero quantity requests withdrawal of an unused reservation.
       x-installation: spoke
       security:
         - Reporter: []
-      x-policy:
-        actor: reporter
-        scope: reporter_project
-        capability: feedback:write
-        effect: record
-        feature: priority_credits
-        availability: feature_flag
+      x-policy: { actor: reporter, scope: reporter_project, capability: feedback:write, effect: handoff, feature: priority_credits, availability: feature_flag }
       parameters:
         - name: projectId
           in: path
@@ -11517,18 +11897,22 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/VoteWrite" }
+            schema: { $ref: "#/components/schemas/FeedbackCreditRequest" }
       responses:
         "200":
-          description: Result
+          description: Scoped result
+          headers:
+            Cache-Control:
+              schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/CreditReservation" }
+              schema: { $ref: "#/components/schemas/BrowserFlow" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
         "404": { $ref: "#/components/responses/Hidden" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "412": { $ref: "#/components/responses/Precondition" }
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
@@ -11555,8 +11939,8 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/Id" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Scoped file bytes returned as an attachment
           headers:
             Cache-Control:
               schema: { const: no-store }
@@ -11574,6 +11958,11 @@ paths:
       operationId: listTriageReports
       summary: Read the publisher’s authorized feedback backlog
       tags: [ Feedback ]
+      description: >-
+        Return publisher-scoped reports in severity and effective ready-time order. Advance ready time by
+        one minute per active reserved credit, capped at 100 minutes per report. Sort ties by original ready
+        time and stable report ID. Reports waiting on the reporter do not enter the ready queue. Use
+        ordinary severity and age when current boost evidence is unavailable or older than two minutes.
       x-installation: spoke
       security:
         - Operator: []
@@ -11600,7 +11989,7 @@ paths:
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/FeedbackPage" }
+              schema: { $ref: "#/components/schemas/SupportQueuePage" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11634,7 +12023,7 @@ paths:
           description: Result
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Feedback" }
+              schema: { $ref: "#/components/schemas/TriageReport" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -11679,7 +12068,7 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     post:
       operationId: sendClarification
-      summary: Ask or answer a question in the reporter’s private thread
+      summary: Send a clarification or substantive maintainer response
       tags: [ Feedback ]
       x-installation: spoke
       security:
@@ -11703,7 +12092,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/MessageWrite" }
+            schema: { $ref: "#/components/schemas/SupportMaintainerMessage" }
       responses:
         "201":
           description: Created review or resource
@@ -11749,8 +12138,8 @@ paths:
           required: true
           schema: { $ref: "#/components/schemas/Id" }
       responses:
-        "204":
-          description: Completed without a response body
+        "200":
+          description: Scoped file bytes returned as an attachment
           headers:
             Cache-Control:
               schema: { const: no-store }
@@ -11931,7 +12320,7 @@ paths:
               schema: { const: no-store }
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/BrowserFlow" }
+              schema: { $ref: "#/components/schemas/SupportAgentLogin" }
         "400": { $ref: "#/components/responses/Invalid" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "403": { $ref: "#/components/responses/Forbidden" }
@@ -12136,7 +12525,7 @@ paths:
   /teams/{teamId}/support/projects/{projectId}/proposal-decision-plans:
     post:
       operationId: planProposalDecision
-      summary: Review local approval, hub voting publication, or duplicate resolution
+      summary: Review local approval, public publication or revision, or duplicate resolution
       tags: [ Support agent ]
       description: An authorized human reviews the precise draft revision and public projection. Use the same
         existing GitHub issue and proposal mapping on retry. Local prioritization never relays private issue
@@ -12416,7 +12805,10 @@ paths:
   /teams/{teamId}/support/projects/{projectId}/worker/intake:
     get:
       operationId: readSupportIntake
-      summary: Read minimized inputs already assigned to this configured worker
+      summary: Read assigned minimized inputs in the spoke’s priority order
+      description: >-
+        Apply the same severity, effective ready time and deterministic tie breaks as the owner queue.
+        Include only observation freshness and the authorized priority reason alongside minimized context.
       tags: [ Worker ingress ]
       x-installation: spoke
       security:
@@ -12502,7 +12894,11 @@ paths:
   /teams/{teamId}/support/projects/{projectId}/worker/reports/{reportId}/messages:
     post:
       operationId: sendSupportAgentMessage
-      summary: Send a permitted clarification message as the support worker
+      summary: Send a permitted clarification or approved answer on an assigned thread
+      description: >-
+        Resolve approved answers in the configured publisher project. Verify the run and report assignment.
+        A recorded substantive delivery settles an active support boost at most once. Clarifications leave
+        the boost held.
       tags: [ Worker ingress ]
       x-installation: spoke
       security:
@@ -12532,7 +12928,7 @@ paths:
         required: true
         content:
           application/json:
-            schema: { $ref: "#/components/schemas/MessageWrite" }
+            schema: { $ref: "#/components/schemas/SupportWorkerMessage" }
       responses:
         "201":
           description: Created review or resource
@@ -12870,9 +13266,10 @@ paths:
         "503": { $ref: "#/components/responses/Unavailable" }
     put:
       operationId: configureIdentityProvider
-      summary: Verify and save an application realm credential to the provider spoke
-      description: The owner encrypts the credential to the provider worker. Only the worker can read it.
-        Bind the handoff to the named app, environment, realm, current deployment and request key.
+      summary: Provision or connect an application realm on the provider spoke
+      description: For a supported deployment, the worker uses the provider's deployment credential from Vault to
+        provision the application realm and scoped service accounts. An owner can also connect an existing realm
+        by encrypting a credential for the worker. Bind any handoff to the app, environment, realm, deployment and request key.
       tags: [ Bindings ]
       x-installation: spoke
       security:
@@ -13399,6 +13796,10 @@ components:
         bearerFormat: JWT,
         description: "Revocable bilateral hub–spoke grant tied to the spoke, team, operation class and resource."
       }
+    SupportPublisherGrant:
+      type: http
+      scheme: bearer
+      description: Opaque credential restricted to the configured publisher and feedback project. The hub validates it against the active project binding.
     ServerRunnerEnrollmentCode:
       type: http
       scheme: bearer
@@ -17010,6 +17411,15 @@ components:
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 256 }
         approvedBy: { $ref: "#/components/schemas/Id" }
+        githubOrganization:
+          type: object
+          additionalProperties: false
+          required: [ id, login, repositoryCreation ]
+          description: Verified organization on this team's GitHub installation. The creation grant is opt-in.
+          properties:
+            id: { type: integer, minimum: 1 }
+            login: { type: string, pattern: '^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$' }
+            repositoryCreation: { type: boolean }
         railwayAccess:
           type: object
           additionalProperties: false
@@ -17282,6 +17692,13 @@ components:
         releaseId: { $ref: "#/components/schemas/Id" }
         repository: { type: string, minLength: 1, maxLength: 256 }
         connectionId: { $ref: "#/components/schemas/Id" }
+        createRepository:
+          type: object
+          additionalProperties: false
+          required: [ visibility ]
+          description: Create the named repository in the team's verified organization on application of the reviewed plan.
+          properties:
+            visibility: { type: string, enum: [ private, public ] }
     AcquiredInput:
       type: object
       additionalProperties: false
@@ -17400,6 +17817,15 @@ components:
           uniqueItems: true
           items: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$' }
         releaseId: { $ref: "#/components/schemas/Id" }
+        listingId:
+          $ref: "#/components/schemas/Id"
+          description: Listing that supplied the exact acquired recipe.
+        deploymentEnvironments:
+          description: Canonical environments enabled by the exact acquired recipe.
+          type: array
+          maxItems: 2
+          uniqueItems: true
+          items: { type: string, enum: [ production, staging ] }
         dependencies:
           type: array
           maxItems: 32
@@ -17825,6 +18251,11 @@ components:
           type: string
           enum: [ unconfigured, ready, applying, healthy, degraded, stopped, unknown ]
         applied: { $ref: "#/components/schemas/Pin" }
+        renewableDependencies:
+          description: Names of applied dependencies whose worker adapters can renew scoped credentials.
+          type: array
+          maxItems: 32
+          items: { $ref: "#/components/schemas/AppDependencyId" }
         desired: { $ref: "#/components/schemas/Pin" }
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         evidence:
@@ -17874,6 +18305,9 @@ components:
         desired: { $ref: "#/components/schemas/Pin" }
         applied: { $ref: "#/components/schemas/Pin" }
         definitionDigest: { $ref: "#/components/schemas/Digest" }
+        publicationVersionRequired:
+          type: boolean
+          description: A verified file-based Fleet staging deployment can be published with its exact private images and an explicit release version.
         operationId: { $ref: "#/components/schemas/Id" }
         summary: { $ref: "#/components/schemas/DeploymentHistorySummary" }
         review: { $ref: "#/components/schemas/DeploymentHistoryReview" }
@@ -17953,6 +18387,16 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/AppAccessGrant" }
         nextCursor: { $ref: "#/components/schemas/Cursor" }
+    AppRecoveryDelegation:
+      type: object
+      additionalProperties: false
+      required: [ state, issuer, revision, deploymentId, workerPublicKey ]
+      properties:
+        state: { type: string, enum: [ ready, unconfigured, unavailable ] }
+        issuer: { $ref: "#/components/schemas/WebUrl" }
+        revision: { type: integer, minimum: 0 }
+        deploymentId: { $ref: "#/components/schemas/Id" }
+        workerPublicKey: { type: string, minLength: 1, maxLength: 4096 }
     AppAccessChange:
       oneOf:
         - type: object
@@ -17974,6 +18418,12 @@ components:
           required: [ action, grantId ]
           properties:
             action: { const: revoke_app_grant }
+            grantId: { $ref: "#/components/schemas/Id" }
+        - type: object
+          additionalProperties: false
+          required: [ action, grantId ]
+          properties:
+            action: { const: recover_app_account }
             grantId: { $ref: "#/components/schemas/Id" }
     SecretPresence:
       type: object
@@ -18101,6 +18551,9 @@ components:
           maxItems: 100
           items: { type: string, minLength: 1, maxLength: 180 }
         releaseId: { $ref: "#/components/schemas/Id" }
+        workspaceProvider:
+          description: Provider app environment for a workspace-only offer visible on its own spoke.
+          $ref: "#/components/schemas/Scope"
     ServiceWrite:
       type: object
       additionalProperties: false
@@ -18128,6 +18581,11 @@ components:
         id: { $ref: "#/components/schemas/Id" }
         consumer: { $ref: "#/components/schemas/Scope" }
         serviceId: { $ref: "#/components/schemas/Id" }
+        contractVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: Exact provider contract version approved for this consumer.
         state:
           type: string
           enum: [ requested, approved, verifying, ready, revoked, failed ]
@@ -18252,15 +18710,41 @@ components:
       required: [ action ]
       properties:
         action: { $ref: "#/components/schemas/LifecycleKind" }
-        candidateReleaseId: { $ref: "#/components/schemas/Id" }
+        firstAdministrator:
+          type: string
+          format: email
+          maxLength: 254
+          description: Browser-only recipient of the first administrator invitation after verified deployment.
+        approveWorkspaceRequests:
+          description: Exact pending local requests to review together with the deployment.
+          type: array
+          uniqueItems: true
+          maxItems: 32
+          items: { $ref: "#/components/schemas/Id" }
+        candidateReleaseId:
+          $ref: "#/components/schemas/Id"
+          description: For a reviewed deploy with a previous deployment, select an exact newer acquired release of the same platform and variant.
         stagingDeploymentId: { $ref: "#/components/schemas/Id" }
-        expectedAppliedDigest: { $ref: "#/components/schemas/Digest" }
+        expectedAppliedDigest:
+          $ref: "#/components/schemas/Digest"
+          description: For deploy to an existing staging environment, require the current digest for a verified
+            Git build or a file-based update of pinned private images on the same Server fleet. For an
+            in-place Railway update with a previous deployment, supply the applied digest when one was recorded.
         restorePointId:
           $ref: "#/components/schemas/Id"
           description: Required for restore. For stage_release, supply only for a schema transition in staging.
             Use a verified checkpoint of the currently applied release in the same app environment.
         service: { $ref: "#/components/schemas/Slug" }
-        previousDeploymentId: { $ref: "#/components/schemas/Id" }
+        renewDependencyId:
+          $ref: "#/components/schemas/AppDependencyId"
+          description: Renew only this applied dependency in a browser-reviewed redeploy.
+        memoryMiB:
+          type: integer
+          minimum: 1
+          description: Set a single Railway container's memory limit per replica through a reviewed redeploy.
+        previousDeploymentId:
+          $ref: "#/components/schemas/Id"
+          description: Identify the current verified Railway deployment for an image-only update or a reviewed service resize.
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         configurationName:
           description: Name of the saved nonsensitive configuration setting to apply.
@@ -18281,6 +18765,18 @@ components:
                 - { required: [ restorePointId ] }
           else:
             not: { required: [ configurationName ] }
+        - if:
+            required: [ memoryMiB ]
+          then:
+            required: [ service, previousDeploymentId ]
+            properties:
+              action: { const: redeploy }
+            not:
+              anyOf:
+                - { required: [ renewDependencyId ] }
+                - { required: [ candidateReleaseId ] }
+                - { required: [ stagingDeploymentId ] }
+                - { required: [ restorePointId ] }
         - if:
             properties:
               action: { const: restart_service }
@@ -18607,6 +19103,7 @@ components:
           type: string
           enum: [ human, human_step_up ]
         expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        firstAdministratorRequested: { type: boolean }
         blockers:
           type: array
           maxItems: 100
@@ -18619,11 +19116,30 @@ components:
         expected: { $ref: "#/components/schemas/Pin" }
         proposed: { $ref: "#/components/schemas/Pin" }
         configurationChange: { $ref: "#/components/schemas/PlannedConfigurationChange" }
+        serviceMemoryChange:
+          type: object
+          additionalProperties: false
+          required: [ service, previousMemoryMiB, memoryMiB ]
+          properties:
+            service: { $ref: "#/components/schemas/Slug" }
+            previousMemoryMiB:
+              type: integer
+              minimum: 1
+              description: Limit recorded in the applied deployment plan.
+            memoryMiB: { type: integer, minimum: 1 }
         stagingSchemaUpgrade:
           $ref: "#/components/schemas/PlannedStagingSchemaUpgrade"
           description: Present on a reviewed staging schema transition. The same plan binds its restorePointId,
             original pin, and proposed pin. The worker also verifies the saved provider placement and data.
         publication: { $ref: "#/components/schemas/ReleasePublicationProjection" }
+        proposalDecision: { $ref: "#/components/schemas/ProposalDecision" }
+        sellerOfferReview:
+          type: object
+          additionalProperties: false
+          required: [ offer ]
+          properties:
+            offer: { $ref: "#/components/schemas/Offer" }
+            serviceDelivery: { $ref: "#/components/schemas/Link" }
         handover: { $ref: "#/components/schemas/AppHandoverDetails" }
         targetConnection: { $ref: "#/components/schemas/Id" }
         services:
@@ -18739,6 +19255,9 @@ components:
         state: { $ref: "#/components/schemas/OperationState" }
         createdAt: { $ref: "#/components/schemas/Timestamp" }
         updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        firstAdministrator:
+          type: string
+          enum: [ pending, queued, sent, failed, unconfirmed ]
         planId: { $ref: "#/components/schemas/Id" }
         blockers:
           type: array
@@ -18919,12 +19438,19 @@ components:
             listingId: { $ref: "#/components/schemas/Id" }
             deploymentId:
               $ref: "#/components/schemas/Id"
-              description: An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing.
+              description: An authorized verified deployment of the listed app. Derive its inspected definition and exact service images on the spoke.
+            version:
+              type: string
+              minLength: 1
+              maxLength: 80
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+              description: Set the release version for a verified file-based Fleet deployment. The version for a Git-tagged deployment comes from its verified tag.
             delivery:
               type: string
               enum: [ hub_registry, public_upstream, private_proxy, mixed ]
               description: Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
             visibility: { type: string, enum: [ published, unlisted ] }
+            offer: { $ref: "#/components/schemas/ReleaseAccess" }
             upstreamConnectionId:
               $ref: "#/components/schemas/Id"
               description: Saved scoped spoke connection when needed for eligibility checks. This identifier never goes to the hub.
@@ -18942,6 +19468,10 @@ components:
             publicationWorkflow:
               $ref: "#/components/schemas/SourceWorkflowPath"
               description: Select an eligible publisher workflow from the tagged tree when more than one is available. Otherwise use the single eligible workflow.
+    ReleaseAccess:
+      type: string
+      enum: [ free, maintenance ]
+      description: Access to a hosted release. Omission preserves free access. Maintenance requires a separate eligible offer.
     PublicationPlan:
       type: object
       additionalProperties: false
@@ -19058,7 +19588,12 @@ components:
         interval:
           type: string
           enum: [ once, month ]
-        creditCapacity: { type: integer, minimum: 0, maximum: 2147483647 }
+        creditPricing: { $ref: "#/components/schemas/DevelopmentCreditPrice" }
+        creditCapacity:
+          description: Legacy fixed bundle capacity, retained on existing terms.
+          type: integer
+          minimum: 0
+          maximum: 2147483647
         coverageDays: { type: integer, minimum: 1, maximum: 3660 }
     Offer:
       allOf:
@@ -19089,12 +19624,12 @@ components:
                 interval: { const: once }
               required: [ releaseId ]
               not:
-                anyOf: [ { required: [ coverageDays ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] } ]
+                anyOf: [ { required: [ coverageDays ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] }, { required: [ creditPricing ] } ]
             - properties:
                 kind: { const: release }
                 benefit: { const: maintenance_coverage }
               not:
-                anyOf: [ { required: [ releaseId ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] } ]
+                anyOf: [ { required: [ releaseId ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] }, { required: [ creditPricing ] } ]
               if:
                 properties:
                   interval: { const: once }
@@ -19108,14 +19643,14 @@ components:
                 interval: { const: once }
               required: [ serviceDelivery ]
               not:
-                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ creditCapacity ] } ]
+                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ creditCapacity ] }, { required: [ creditPricing ] } ]
             - properties:
                 kind: { const: service }
                 benefit: { const: development_subscription }
                 interval: { const: month }
-              required: [ creditCapacity ]
+              required: [ creditPricing ]
               not:
-                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ serviceDelivery ] } ]
+                anyOf: [ { required: [ releaseId ] }, { required: [ coverageDays ] }, { required: [ serviceDelivery ] }, { required: [ creditCapacity ] } ]
       unevaluatedProperties: false
     OfferPlan:
       type: object
@@ -19137,6 +19672,9 @@ components:
         expectedPrice: { $ref: "#/components/schemas/Price" }
         initialReleaseId: { $ref: "#/components/schemas/Id" }
         renewOrderId: { $ref: "#/components/schemas/Id" }
+        paidCreditQuantity: { $ref: "#/components/schemas/PaidCreditQuantity" }
+        expectedCreditPeriodStart: { $ref: "#/components/schemas/Timestamp" }
+      dependentRequired: { paidCreditQuantity: [ expectedCreditPeriodStart ], expectedCreditPeriodStart: [ paidCreditQuantity ] }
     Order:
       type: object
       additionalProperties: false
@@ -19168,6 +19706,7 @@ components:
         creditCycleId: { $ref: "#/components/schemas/Id" }
         evidence: { $ref: "#/components/schemas/Observation" }
         checkout: { $ref: "#/components/schemas/Link" }
+        developmentCredits: { $ref: "#/components/schemas/DevelopmentCreditQuote" }
     CoverageRenewal:
       type: object
       additionalProperties: false
@@ -19218,6 +19757,10 @@ components:
         nextCapacity: { type: integer, minimum: 0, maximum: 2147483647 }
         renewsAt: { $ref: "#/components/schemas/Timestamp" }
         cycleId: { $ref: "#/components/schemas/Id" }
+        currentCreditTerms: { $ref: "#/components/schemas/DevelopmentCreditQuote" }
+        nextCreditTerms: { $ref: "#/components/schemas/DevelopmentCreditQuote" }
+        outstandingInvoice: { $ref: "#/components/schemas/OrderInvoice" }
+        revision: { type: integer, minimum: 0 }
     SubscriptionChange:
       type: object
       additionalProperties: false
@@ -19225,10 +19768,19 @@ components:
       properties:
         action:
           type: string
-          enum: [ change_next_capacity, stop_renewal, resume_renewal ]
+          enum: [ change_next_quantity, stop_renewal, resume_renewal ]
         offerId: { $ref: "#/components/schemas/Id" }
         offerRevision: { type: integer, minimum: 0, maximum: 2147483647 }
-        capacity: { type: integer, minimum: 0, maximum: 2147483647 }
+        paidCreditQuantity: { $ref: "#/components/schemas/PaidCreditQuantity" }
+        expectedPrice: { $ref: "#/components/schemas/Price" }
+        effectiveAt: { $ref: "#/components/schemas/Timestamp" }
+        expectedRevision: { type: integer, minimum: 0 }
+      allOf:
+        - if: { properties: { action: { enum: [ change_next_quantity, resume_renewal ] } } }
+          then:
+            required: [ offerId, offerRevision, paidCreditQuantity, expectedPrice, effectiveAt, expectedRevision ]
+          else:
+            required: [ effectiveAt, expectedRevision ]
     RefundPlan:
       type: object
       additionalProperties: false
@@ -19429,12 +19981,15 @@ components:
           allOf:
             - { $ref: "#/components/schemas/GithubTagName" }
             - { maxLength: 80 }
-          description: Exact verified tag within the marketplace's version limit.
+          description: Verified Git tag or the approved version for a retained Compose deployment.
         visibility: { type: string, enum: [ published, unlisted ] }
         delivery:
           type: string
           enum: [ source, hub_registry, public_upstream, private_proxy, mixed ]
           description: Matches the image delivery mode when uniform. Mixed requires more than one image delivery mode.
+        offer:
+          $ref: "#/components/schemas/ReleaseAccess"
+          description: Included in the approval digest. The receiving hub checks the enrolled first-party publisher for maintenance.
         sourceMaterials:
           $ref: "#/components/schemas/SourceReleaseMaterials"
           description: Exact public source metadata from the approved spoke plan. The version is the Git tag. Derive the display link from the public repository and selected tag.
@@ -19456,6 +20011,7 @@ components:
               anyOf:
                 - required: [ recipe ]
                 - required: [ images ]
+                - required: [ offer ]
           else:
             required: [ recipe, images ]
             not: { required: [ sourceMaterials ] }
@@ -19587,7 +20143,7 @@ components:
     EmbedConfig:
       type: object
       additionalProperties: false
-      required: [ projectId, embedUrl, allowedOrigins ]
+      required: [ projectId, embedUrl, allowedOrigins, revision ]
       properties:
         projectId: { $ref: "#/components/schemas/Id" }
         embedUrl: { $ref: "#/components/schemas/WebUrl" }
@@ -19595,17 +20151,27 @@ components:
           type: array
           maxItems: 30
           items: { $ref: "#/components/schemas/WebUrl" }
-        registrationRequired: { type: boolean }
+        approvedOrigins:
+          type: array
+          maxItems: 30
+          items: { $ref: "#/components/schemas/WebUrl" }
+        requiredOrigins:
+          type: array
+          maxItems: 2
+          items: { $ref: "#/components/schemas/WebUrl" }
+        registrationRequired: { const: true }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
     EmbedSettings:
       type: object
       additionalProperties: false
-      required: [ allowedOrigins, registrationRequired ]
+      required: [ allowedOrigins, registrationRequired, revision ]
       properties:
         allowedOrigins:
           type: array
           maxItems: 30
           items: { $ref: "#/components/schemas/WebUrl" }
-        registrationRequired: { type: boolean }
+        registrationRequired: { const: true }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
     FeedbackContext:
       type: object
       additionalProperties: false
@@ -19671,6 +20237,7 @@ components:
           items: { $ref: "#/components/schemas/Attachment" }
         proposalId: { $ref: "#/components/schemas/Id" }
         threadLastUpdatedAt: { $ref: "#/components/schemas/Timestamp" }
+        priorityCredits: { $ref: "#/components/schemas/CreditReservation" }
     MessageWrite:
       type: object
       additionalProperties: false
@@ -19722,6 +20289,8 @@ components:
           items: { type: string, minLength: 1, maxLength: 96 }
         maxConcurrent: { type: integer, minimum: 1, maximum: 20 }
         cadenceMinutes: { type: integer, minimum: 1, maximum: 1440 }
+        yaml: { type: string, minLength: 1, maxLength: 24000 }
+        revision: { type: integer, minimum: 0, maximum: 2147483647 }
         repositoryConnectionId: { $ref: "#/components/schemas/Id" }
     AgentStatus:
       type: object
@@ -19732,10 +20301,26 @@ components:
           type: string
           enum: [ disabled, awaiting_auth, ready, busy, failed ]
         config: { $ref: "#/components/schemas/AgentConfig" }
+        tools:
+          type: array
+          maxItems: 80
+          items: { type: string, minLength: 1, maxLength: 96 }
+        sources:
+          type: array
+          maxItems: 24
+          items: { type: string, minLength: 1, maxLength: 96 }
         queued: { type: integer, minimum: 0, maximum: 2147483647 }
         active: { type: integer, minimum: 0, maximum: 2147483647 }
         lastObservedAt: { $ref: "#/components/schemas/Timestamp" }
         evidence: { $ref: "#/components/schemas/Observation" }
+    SupportAgentLogin:
+      type: object
+      additionalProperties: false
+      required: [ id, href, userCode ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        href: { $ref: "#/components/schemas/WebUrl" }
+        userCode: { type: string, minLength: 1, maxLength: 64 }
     ProposalWrite:
       type: object
       additionalProperties: false
@@ -19794,18 +20379,29 @@ components:
         revision: { type: integer, minimum: 0, maximum: 2147483647 }
         disposition:
           type: string
-          enum: [ approve_local, publish_for_voting, defer, close, merge ]
+          enum: [ approve_local, publish_for_voting, defer, close, merge, revise_public ]
         publicSummary: { type: string, minLength: 1, maxLength: 4000 }
         publicDocument: { $ref: "#/components/schemas/PublicProposalDocument" }
+        publicTopic: { $ref: "#/components/schemas/Id" }
+        publicChangeNote: { type: string, minLength: 1, maxLength: 500 }
+        expectedPublicEditionId: { $ref: "#/components/schemas/Id" }
         canonicalProposalId: { $ref: "#/components/schemas/Id" }
-      if:
-        properties:
-          disposition: { const: publish_for_voting }
-      then:
-        required: [ publicSummary, publicDocument ]
+      allOf:
+        - if: { properties: { disposition: { enum: [ publish_for_voting, revise_public ] } } }
+          then: { required: [ publicSummary, publicDocument, publicTopic, publicChangeNote ] }
+        - if: { properties: { disposition: { const: revise_public } } }
+          then: { required: [ canonicalProposalId, expectedPublicEditionId ] }
+    ProposalState:
+      type: string
+      enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
+    ProposalDeliveryGroup:
+      type: string
+      enum: [ active, delivered ]
+      description: Active includes accepted, implementing and staging. Delivered requires a
+        verified public release recorded on a proposal in the delivered state.
     ProposalSort:
       type: string
-      enum: [ priority, newest, most_supporters ]
+      enum: [ priority, newest, most_supporters, updated, fewest_credits ]
       default: priority
     PublicProposalDocument:
       type: string
@@ -19839,16 +20435,39 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/PublicProposalProgress" }
-        state:
-          type: string
-          enum: [ voting, in_review, accepted, implementing, staging, delivered, deferred, merged, closed ]
+        state: { $ref: "#/components/schemas/ProposalState" }
+        topic: { $ref: "#/components/schemas/Id" }
+        topicLabel: { type: string, minLength: 1, maxLength: 100 }
+        updatedAt: { $ref: "#/components/schemas/Timestamp" }
+        edition: { $ref: "#/components/schemas/PublicProposalEdition" }
+        currentEditionId: { $ref: "#/components/schemas/Id" }
         publicIssueUrl: { $ref: "#/components/schemas/WebUrl" }
         releasedVersion: { type: string, minLength: 1, maxLength: 80 }
         releaseLink: { $ref: "#/components/schemas/Link" }
-        rank: { type: integer, minimum: 0, maximum: 2147483647 }
-        supporters: { type: integer, minimum: 0, maximum: 2147483647 }
-        voteCredits: { type: integer, minimum: 0, maximum: 2147483647 }
-        feedbackCredits: { type: integer, minimum: 0, maximum: 2147483647 }
+        rank:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          description: Current one-based project rank among eligible proposals in the named cycle.
+        supporters:
+          description: Distinct teams with active direct or converted credits.
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+        totalCredits:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Active direct votes plus converted report reservations. Feedback credits are included once.
+        voteCredits: { type: integer, minimum: 0, maximum: 2147483647, description: Direct team ballot credits. }
+        feedbackCredits:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+          description: Converted private report reservations already included in totalCredits.
+        priorityPeriodId: { $ref: "#/components/schemas/Id" }
+        priorityObservedAt: { $ref: "#/components/schemas/Timestamp" }
+        votingOpen: { type: boolean }
         canonicalProposalId: { $ref: "#/components/schemas/Id" }
     ProposalRelay:
       type: object
@@ -19860,6 +20479,8 @@ components:
         revision: { type: integer, minimum: 0, maximum: 2147483647 }
         title: { type: string, minLength: 1, maxLength: 160 }
         summary: { type: string, minLength: 1, maxLength: 4000 }
+        edition: { $ref: "#/components/schemas/PublicProposalEdition" }
+        topic: { $ref: "#/components/schemas/Id" }
         document: { $ref: "#/components/schemas/PublicProposalDocument" }
         progress:
           type: array
@@ -19872,25 +20493,133 @@ components:
         releasedVersion: { type: string, minLength: 1, maxLength: 80 }
         releaseLink: { $ref: "#/components/schemas/Link" }
         evidenceReference: { type: string, minLength: 1, maxLength: 180 }
+    PaidCreditQuantity:
+      type: integer
+      minimum: 1
+      maximum: 1000
+      description: Whole paid monthly credits. Use stop_renewal for zero paid credits.
+    DevelopmentCreditPrice:
+      type: object
+      additionalProperties: false
+      required: [ unitAmountMinor, currency, minQuantity, maxQuantity ]
+      properties:
+        unitAmountMinor: { const: 50 }
+        currency: { const: usd }
+        minQuantity: { const: 1 }
+        maxQuantity: { $ref: "#/components/schemas/PaidCreditQuantity" }
+    DevelopmentCreditQuote:
+      type: object
+      additionalProperties: false
+      required: [ paidCreditQuantity, unitAmountMinor, monthlyPrice, effectiveAt ]
+      properties:
+        paidCreditQuantity: { $ref: "#/components/schemas/PaidCreditQuantity" }
+        unitAmountMinor: { const: 50 }
+        monthlyPrice: { $ref: "#/components/schemas/Price" }
+        effectiveAt: { $ref: "#/components/schemas/Timestamp" }
     Credits:
       type: object
       additionalProperties: false
-      required: [ periodId, projectId, usable, allocated, reserved, startsAt, endsAt ]
+      required: [ periodId, projectId, freeCredits, paidCredits, usable, allocated, reserved, supportUsed, revision, startsAt, endsAt ]
       properties:
         periodId: { $ref: "#/components/schemas/Id" }
         projectId: { $ref: "#/components/schemas/Id" }
+        freeCredits: { const: 100 }
+        paidCredits: { type: integer, minimum: 0, maximum: 2147483647 }
         usable: { type: integer, minimum: 0, maximum: 2147483647 }
-        allocated: { type: integer, minimum: 0, maximum: 2147483647 }
+        allocated: { type: integer, minimum: 0, maximum: 2147483647, description: Active direct and converted votes. }
         reserved: { type: integer, minimum: 0, maximum: 2147483647 }
+        supportUsed: { type: integer, minimum: 0, maximum: 2147483647, description: Used for support and still unconverted. }
+        revision: { type: integer, minimum: 0 }
         startsAt: { $ref: "#/components/schemas/Timestamp" }
         endsAt: { $ref: "#/components/schemas/Timestamp" }
-    VoteWrite:
+    TeamBallotAllocation:
       type: object
       additionalProperties: false
-      required: [ credits, periodId ]
+      required: [ proposalId, credits ]
       properties:
-        credits: { type: integer, minimum: 0, maximum: 2147483647 }
+        proposalId: { $ref: "#/components/schemas/Id" }
+        credits: { type: integer, minimum: 1, maximum: 2147483647 }
+    TeamShortlistChange:
+      type: object
+      additionalProperties: false
+      required: [ proposalId, shortlisted ]
+      properties:
+        proposalId: { $ref: "#/components/schemas/Id" }
+        shortlisted: { type: boolean }
+    TeamBallotWrite:
+      type: object
+      additionalProperties: false
+      required: [ periodId, allocations ]
+      properties:
         periodId: { $ref: "#/components/schemas/Id" }
+        allocations:
+          type: array
+          maxItems: 1100
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TeamBallotAllocation" }
+        shortlistChanges:
+          type: array
+          maxItems: 1000
+          uniqueItems: true
+          items: { $ref: "#/components/schemas/TeamShortlistChange" }
+    TeamBallot:
+      type: object
+      additionalProperties: false
+      required: [ budget, allocations, shortlistedCount ]
+      properties:
+        shortlistedCount: { type: integer, minimum: 0 }
+        budget: { $ref: "#/components/schemas/Credits" }
+        allocations:
+          type: array
+          maxItems: 1100
+          items: { $ref: "#/components/schemas/TeamBallotAllocation" }
+    TriageReport:
+      type: object
+      additionalProperties: false
+      required: [ report ]
+      properties:
+        report: { $ref: "#/components/schemas/Feedback" }
+        priority: { $ref: "#/components/schemas/SupportQueuePriority" }
+    SupportQueuePage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/TriageReport" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    SupportQueuePriority:
+      type: object
+      additionalProperties: false
+      required: [ severity, reason, readySince, observedAt ]
+      properties:
+        severity: { type: string, enum: [ critical, high, normal, low ] }
+        reason: { type: string, enum: [ severity, age, team_boost, priority_unavailable ] }
+        readySince: { $ref: "#/components/schemas/Timestamp" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
+    SupportMaintainerMessage:
+      type: object
+      additionalProperties: false
+      required: [ message, kind ]
+      properties:
+        message: { type: string, minLength: 1, maxLength: 4000 }
+        kind: { type: string, enum: [ clarification, substantive ] }
+    SupportWorkerMessage:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [ kind, message ]
+          properties:
+            kind: { const: clarification }
+            message: { type: string, minLength: 1, maxLength: 8000 }
+        - type: object
+          additionalProperties: false
+          required: [ kind, approvedAnswerId ]
+          properties:
+            kind: { const: approved_answer }
+            approvedAnswerId: { $ref: "#/components/schemas/Id" }
     ReviewItem:
       type: object
       additionalProperties: false
@@ -19912,12 +20641,18 @@ components:
     ReviewWrite:
       type: object
       additionalProperties: false
-      required: [ decision, rationale ]
+      required: [ decision, rationale, feasibility, cost, risk ]
       properties:
         decision:
           type: string
           enum: [ under_review, accepted, deferred, closed ]
-        rationale: { type: string, minLength: 1, maxLength: 4000 }
+        rationale: { type: string, minLength: 1, maxLength: 2000 }
+        feasibility: { type: string, minLength: 1, maxLength: 2000 }
+        cost: { type: string, minLength: 1, maxLength: 2000 }
+        risk: { type: string, minLength: 1, maxLength: 2000 }
+        activeCreditsConsidered: { type: integer, minimum: 0 }
+        supportingTeamsConsidered: { type: integer, minimum: 0 }
+        rankingObservedAt: { $ref: "#/components/schemas/Timestamp" }
         rankConsidered: { type: integer, minimum: 0, maximum: 2147483647 }
     DeliveryWrite:
       type: object
@@ -19926,11 +20661,13 @@ components:
       properties:
         state:
           type: string
-          enum: [ implementing, staging, return_for_revision, delivered ]
+          enum: [ implementing, staging, approve_candidate, return_for_revision, delivered ]
         issue: { $ref: "#/components/schemas/WebUrl" }
         pullRequest: { $ref: "#/components/schemas/WebUrl" }
         candidateDeploymentId: { $ref: "#/components/schemas/Id" }
         releaseId: { $ref: "#/components/schemas/Id" }
+        listingId: { $ref: "#/components/schemas/Id" }
+        reason: { type: string, minLength: 1, maxLength: 1000 }
     Contributor:
       type: object
       additionalProperties: false
@@ -20028,20 +20765,38 @@ components:
     SupportHandoff:
       type: object
       additionalProperties: false
-      required: [ projectId, origin ]
+      required: [ projectId, origin, frameNonce ]
       properties:
         projectId: { $ref: "#/components/schemas/Id" }
         origin: { $ref: "#/components/schemas/WebUrl" }
+        frameNonce: { type: string, minLength: 32, maxLength: 128 }
+    FeedbackHandoffFlow:
+      type: object
+      additionalProperties: false
+      required: [ code, expiresAt ]
+      properties:
+        code: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+    ReporterSession:
+      type: object
+      additionalProperties: false
+      required: [ sessionCredential, expiresAt ]
+      properties:
+        sessionCredential: { type: string, pattern: '^[A-Za-z0-9_-]{43}$' }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
     EmbedSessionRequest:
       type: object
       additionalProperties: false
-      required: [ handoff ]
+      required: [ handoff, frameNonce, origin, issuer ]
       properties:
-        handoff: { type: string, minLength: 1, maxLength: 4096, writeOnly: true }
+        handoff: { type: string, pattern: '^[A-Za-z0-9_-]{43}$', writeOnly: true }
+        frameNonce: { type: string, pattern: '^[A-Za-z0-9_-]{32,120}$' }
+        origin: { $ref: "#/components/schemas/WebUrl" }
+        issuer: { type: string, enum: [ private, hub ] }
     SupportIntake:
       type: object
       additionalProperties: false
-      required: [ reportId, kind, excerpt, recordedAt ]
+      required: [ reportId, kind, excerpt, recordedAt, priority ]
       properties:
         reportId: { $ref: "#/components/schemas/Id" }
         kind:
@@ -20050,6 +20805,7 @@ components:
         excerpt: { type: string, minLength: 1, maxLength: 1600 }
         recordedAt: { $ref: "#/components/schemas/Timestamp" }
         existingDraftId: { $ref: "#/components/schemas/Id" }
+        priority: { $ref: "#/components/schemas/SupportQueuePriority" }
     SupportDraftIssueEvidence:
       type: object
       additionalProperties: false
@@ -20095,6 +20851,7 @@ components:
         offerRevision: { type: integer, minimum: 0, maximum: 2147483647 }
         teamId: { $ref: "#/components/schemas/Id" }
         price: { $ref: "#/components/schemas/Price" }
+        billingInterval: { type: string, enum: [ once, month ] }
         initialReleaseId: { $ref: "#/components/schemas/Id" }
         eligibility:
           type: string
@@ -20103,6 +20860,7 @@ components:
           type: array
           maxItems: 100
           items: { $ref: "#/components/schemas/Issue" }
+        developmentCredits: { $ref: "#/components/schemas/DevelopmentCreditQuote" }
     AgentGrantPage:
       type: object
       additionalProperties: false
@@ -20483,46 +21241,149 @@ components:
           maxItems: 100
           items: { $ref: "#/components/schemas/Id" }
         releaseId: { $ref: "#/components/schemas/Id" }
-    FeedbackCreditWrite:
+    FeedbackCreditRequest:
       type: object
       additionalProperties: false
-      required: [ periodId, credits, projectId, hubGrantId ]
+      required: [ credits ]
       properties:
-        periodId: { $ref: "#/components/schemas/Id" }
-        credits: { type: integer, minimum: 0, maximum: 2147483647 }
+        credits: { type: integer, minimum: 0, maximum: 100 }
+    FeedbackCreditIntentWrite:
+      type: object
+      additionalProperties: false
+      required: [ projectId, reportAlias, reporterLinkId, credits, returnContinuationId ]
+      properties:
         projectId: { $ref: "#/components/schemas/Id" }
-        hubGrantId: { $ref: "#/components/schemas/Id" }
+        reportAlias: { $ref: "#/components/schemas/Id" }
+        reporterLinkId:
+          $ref: "#/components/schemas/Id"
+          description: Opaque existing hub reporter binding issued by reporter sign-in.
+        credits: { type: integer, minimum: 0, maximum: 100 }
+        returnContinuationId: { $ref: "#/components/schemas/Id" }
+        priorReservationId: { $ref: "#/components/schemas/Id" }
+    FeedbackCreditIntent:
+      type: object
+      additionalProperties: false
+      required: [ id, state, expiresAt ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        state: { type: string, enum: [ pending, confirmed, expired ] }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        requestedCredits: { type: integer, minimum: 0, maximum: 100 }
+        continuation: { $ref: "#/components/schemas/Link" }
+        reservation: { $ref: "#/components/schemas/CreditReservation" }
+    FeedbackCreditReview:
+      type: object
+      additionalProperties: false
+      required: [ id, projectId, credits, expiresAt, teams ]
+      properties:
+        id: { $ref: "#/components/schemas/Id" }
+        projectId: { $ref: "#/components/schemas/Id" }
+        credits: { type: integer, minimum: 0, maximum: 100 }
+        expiresAt: { $ref: "#/components/schemas/Timestamp" }
+        teams:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, slug, name, budget, reviewDigest ]
+            properties:
+              id: { $ref: "#/components/schemas/Id" }
+              slug: { $ref: "#/components/schemas/Id" }
+              name: { type: string, minLength: 1, maxLength: 160 }
+              budget: { $ref: "#/components/schemas/Credits" }
+              reviewDigest: { $ref: "#/components/schemas/Digest" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    FeedbackCreditApproval:
+      type: object
+      additionalProperties: false
+      required: [ teamId, reviewDigest ]
+      properties:
+        teamId: { $ref: "#/components/schemas/Id" }
+        reviewDigest: { $ref: "#/components/schemas/Digest" }
     CreditReservation:
       type: object
       additionalProperties: false
-      required: [ id, periodId, credits, state ]
+      required: [ id, periodId, credits, activeCredits, state, revision, observedAt, reservedAt ]
       properties:
         id: { $ref: "#/components/schemas/Id" }
         periodId: { $ref: "#/components/schemas/Id" }
-        credits: { type: integer, minimum: 0, maximum: 2147483647 }
-        state:
-          type: string
-          enum: [ reserved, converted, released, expired ]
+        credits: { type: integer, minimum: 0, maximum: 100, description: Originally authorized units. }
+        activeCredits: { type: integer, minimum: 0, maximum: 100, description: Units remaining after any reversal. }
+        state: { type: string, enum: [ reserved, support_used, converted, released, expired, funding_reversed ] }
         proposalId: { $ref: "#/components/schemas/Id" }
+        supportUsedAt: { $ref: "#/components/schemas/Timestamp" }
+        revision: { type: integer, minimum: 0 }
+        reservedAt: { $ref: "#/components/schemas/Timestamp" }
+        observedAt: { $ref: "#/components/schemas/Timestamp" }
     CreditSettlement:
       type: object
       additionalProperties: false
-      required: [ action ]
+      required: [ action, revision ]
       properties:
-        action:
-          type: string
-          enum: [ convert, release ]
+        action: { type: string, enum: [ use_for_support, convert, release ] }
         proposalId: { $ref: "#/components/schemas/Id" }
-    Ballot:
+        responseEvidenceId: { $ref: "#/components/schemas/Id" }
+        revision: { type: integer, minimum: 0 }
+      allOf:
+        - if: { properties: { action: { const: use_for_support } } }
+          then: { required: [ responseEvidenceId ] }
+          else: { not: { required: [ responseEvidenceId ] } }
+        - if: { properties: { action: { const: convert } } }
+          then: { required: [ proposalId ] }
+          else: { not: { required: [ proposalId ] } }
+    PublicProposalEdition:
       type: object
       additionalProperties: false
-      required: [ projectId, periodId, proposalId, credits, remaining ]
+      required: [ id, revision, publishedAt, changeNote ]
       properties:
-        projectId: { $ref: "#/components/schemas/Id" }
-        periodId: { $ref: "#/components/schemas/Id" }
-        proposalId: { $ref: "#/components/schemas/Id" }
-        credits: { type: integer, minimum: 0, maximum: 2147483647 }
-        remaining: { type: integer, minimum: 0, maximum: 2147483647 }
+        id: { $ref: "#/components/schemas/Id" }
+        revision: { type: integer, minimum: 1 }
+        publishedAt: { $ref: "#/components/schemas/Timestamp" }
+        changeNote: { type: string, minLength: 1, maxLength: 500 }
+    PublicProposalEditionPage:
+      type: object
+      additionalProperties: false
+      required: [ items ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/PublicProposalEdition" }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
+    TeamPriorityProposalPage:
+      type: object
+      additionalProperties: false
+      required: [ items, matchingCount, projectCount, topics ]
+      properties:
+        items:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ proposal, shortlisted, directCredits, convertedCredits ]
+            properties:
+              proposal:
+                allOf:
+                  - { $ref: "#/components/schemas/Proposal" }
+                  - required: [ votingOpen, updatedAt, topic, topicLabel, totalCredits, priorityPeriodId, priorityObservedAt ]
+              shortlisted: { type: boolean }
+              directCredits: { type: integer, minimum: 0 }
+              convertedCredits: { type: integer, minimum: 0 }
+        matchingCount: { type: integer, minimum: 0 }
+        projectCount: { type: integer, minimum: 0 }
+        topics:
+          type: array
+          maxItems: 100
+          items:
+            type: object
+            additionalProperties: false
+            required: [ id, label ]
+            properties:
+              id: { $ref: "#/components/schemas/Id" }
+              label: { type: string, minLength: 1, maxLength: 100 }
+        nextCursor: { $ref: "#/components/schemas/Cursor" }
     ProposalPage:
       type: object
       additionalProperties: false
@@ -20703,16 +21564,25 @@ components:
         deploymentId: { $ref: "#/components/schemas/Id" }
         origin: { $ref: "#/components/schemas/WebUrl" }
         issuer: { $ref: "#/components/schemas/WebUrl" }
+        canProvision: { type: boolean, description: The supported running deployment has its bootstrap credential in the spoke Vault. }
+        managed: { type: boolean, description: The spoke worker provisioned this application realm. }
         verifiedAt: { $ref: "#/components/schemas/Timestamp" }
         workerPublicKey: { type: string, minLength: 1, maxLength: 2048, pattern: "^[A-Za-z0-9+/=]+$" }
     IdentityProviderSetupWrite:
       type: object
       additionalProperties: false
-      required: [ deploymentId, realm, encryptedHandoff ]
+      required: [ deploymentId, realm ]
+      oneOf:
+        - required: [ encryptedHandoff ]
+          not: { anyOf: [ { required: [ provision ] }, { required: [ smtpHandoff ] } ] }
+        - required: [ provision ]
+          not: { required: [ encryptedHandoff ] }
       properties:
         deploymentId: { $ref: "#/components/schemas/Id" }
         realm: { type: string, minLength: 1, maxLength: 100, pattern: "^[A-Za-z0-9_-]+$" }
         encryptedHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }
+        provision: { const: true }
+        smtpHandoff: { type: string, minLength: 40, maxLength: 8192, pattern: '^v1\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+\.[A-Za-z0-9+/=]+$' }
 
     MarketplaceListingDecisionRevision:
       type: string

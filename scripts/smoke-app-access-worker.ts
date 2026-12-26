@@ -20,7 +20,7 @@ export async function verifyAppAccessWorker(input: {
   await vault.write('state', requestId, environment, { scope: customerBindingScope(command), state: 'placed', clientId: configuration.OIDC_CLIENT_ID }, 0);
   const authority = new URL(appAccessAuthorityPath, command.callback).href;
   let requests = 0;
-  const execute = customerAppAccessAuthority(command.target.teamId, vault, async (target, environment, callback) => {
+  const execute = customerAppAccessAuthority(command.target.teamId, { identity: vault }, async (target, environment, callback) => {
     assert.deepEqual(target, command.target);
     assert.equal(environment, command.environment);
     assert.equal(callback, command.callback);

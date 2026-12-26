@@ -50,6 +50,7 @@ test('marketplace filters keep the exact release through the listing and changel
   await page.getByRole('link', { name: 'View changelog', exact: true }).click();
   await page.getByRole('link', { name: '0.1.0', exact: true }).click();
   await expect(page).toHaveURL(/\/marketplace\/starter-web\/releases\/0\.1\.0$/);
+  await page.getByText('Release verification details', { exact: true }).click();
   await expect(page.getByText('Release pin', { exact: true })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Deploy', exact: true })).toHaveAttribute('href', '/marketplace/starter-web/releases/0.1.0/deploy');
 

@@ -130,3 +130,43 @@ export async function verifyReviewedEnrollment(buyer: Buyer) {
   assert.equal((await apply(close, (await approve(close)).data!.id)).data?.state, 'succeeded');
   assert.equal(buyer.grants.policy().mode, 'closed');
 }
+
+export async function verifyAppAccessRecovery(buyer: Buyer & { recoveryDispatches: string[] }, grantId: string, address: string) {
+  const header = () => ({ 'Idempotency-Key': randomUUID() });
+  const preview = (actor = 'owner', client = 'platfolio-web') =>
+    buyer.client().POST('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/plans', {
+      headers: buyer.auth(actor, client), params: { path: buyer.path, header: header() },
+      body: { action: 'recover_app_account', grantId },
+    });
+  assert.equal((await preview()).response.status, 409);
+  buyer.grants.active(grantId, randomUUID());
+  assert.equal((await preview('member')).response.status, 403);
+  assert.equal((await preview('owner', 'automation-client')).response.status, 403);
+  const planned = await preview();
+  assert.equal(planned.response.status, 201, JSON.stringify(planned.error));
+  const plan = planned.data!;
+  assert.equal(plan.action, 'recover_app_account');
+  assert.ok(!JSON.stringify(plan).includes(address));
+  const path = { planId: plan.id };
+  const recipient = (actor = 'owner', client = 'platfolio-web') => buyer.client().GET('/plans/{planId}/app-access-recipient', {
+    headers: buyer.auth(actor, client), params: { path },
+  });
+  assert.deepEqual((await recipient()).data, { address });
+  assert.equal((await recipient('member')).response.status, 404);
+  assert.equal((await recipient('owner', 'automation-client')).response.status, 403);
+  assert.deepEqual(buyer.recoveryDispatches, []);
+  const approval = await buyer.client().POST('/plans/{planId}/approvals', {
+    headers: buyer.auth(), params: { path, header: header() }, body: { digest: plan.digest },
+  });
+  assert.equal(approval.response.status, 200, JSON.stringify(approval.error));
+  const apply = () => buyer.client().POST('/plans/{planId}/applications', {
+    headers: buyer.auth(), params: { path, header: header() }, body: { digest: plan.digest, approvalId: approval.data!.id },
+  });
+  const sent = await apply();
+  assert.equal(sent.response.status, 202, JSON.stringify(sent.error));
+  assert.equal(sent.data?.state, 'succeeded');
+  assert.ok(!JSON.stringify(sent.data).includes(address));
+  assert.deepEqual((await apply()).data, sent.data);
+  assert.deepEqual(buyer.recoveryDispatches, [plan.id]);
+  await verifyPrivateOperation(buyer, plan.id, [address]);
+}

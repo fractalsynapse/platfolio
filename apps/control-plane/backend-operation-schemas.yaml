@@ -3505,12 +3505,19 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              additionalProperties: false
-              required: [planId, requestId]
-              properties:
-                planId: { type: string, minLength: 1, maxLength: 100 }
-                requestId: { type: string, format: uuid }
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  required: [requestId, planId]
+                  properties:
+                    requestId: { type: string, format: uuid }
+                    planId: { type: string, minLength: 1, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [requestId, paidCreditQuantity]
+                  properties:
+                    requestId: { type: string, format: uuid }
+                    paidCreditQuantity: { type: integer, minimum: 1, maximum: 1000 }
       responses:
         '200':
           description: Subscription checkout state and the verified Checkout URL when open.
@@ -3541,6 +3548,12 @@ paths:
                   properties:
                     action: { const: change-plan }
                     planId: { type: string, minLength: 1, maxLength: 100 }
+                - type: object
+                  additionalProperties: false
+                  required: [action, paidCreditQuantity]
+                  properties:
+                    action: { const: change-quantity }
+                    paidCreditQuantity: { type: integer, minimum: 1, maximum: 1000 }
                 - type: object
                   additionalProperties: false
                   required: [action]
@@ -4870,6 +4883,7 @@ paths:
   /api/v1/support/project:
     get:
       operationId: getSupportProject
+      x-platfolio-ingress: true
       x-platfolio-role: shared
       summary: Read the configured feedback project and iframe destination
       security: []
@@ -4884,6 +4898,7 @@ paths:
   /api/v1/support/handoffs:
     post:
       operationId: issueSupportHandoff
+      x-platfolio-ingress: true
       x-platfolio-role: shared
       summary: Issue one short-lived feedback handoff for a signed-in person
       security: [{ bearerJwt: [] }]
@@ -4897,6 +4912,7 @@ paths:
               required: [origin]
               properties:
                 origin: { type: string, format: uri, maxLength: 256 }
+                frameNonce: { type: string, pattern: '^[A-Za-z0-9_-]{16,120}$' }
       responses:
         '200':
           description: A single-use code scoped to this project and embed origin.
@@ -4944,6 +4960,7 @@ paths:
   /api/v1/support/session:
     post:
       operationId: exchangeSupportHandoff
+      x-platfolio-ingress: true
       x-platfolio-role: private
       summary: Exchange one feedback handoff for an intake-only session
       security: [{ supportHandoffBearer: [] }]
@@ -4957,6 +4974,7 @@ paths:
               required: [origin, issuer]
               properties:
                 origin: { type: string, format: uri, maxLength: 256 }
+                frameNonce: { type: string, pattern: '^[A-Za-z0-9_-]{16,120}$' }
                 issuer: { enum: [hub, private] }
       responses:
         '200':
@@ -5573,6 +5591,61 @@ paths:
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { $ref: '#/components/responses/Conflict' }
 
+  /api/v1/teams/{teamId}/support/proposals/{proposalId}/editions:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: publishSupportProposalEdition
+      x-platfolio-ingress: true
+      x-platfolio-role: private
+      summary: Record the exact reviewed public proposal edition
+      security: [{ bearerJwt: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicProposalEditionInput' }
+      responses:
+        '200':
+          description: Verified public edition metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicProposalEditionReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
+  /api/v1/support/proposals/{proposalId}/editions:
+    parameters:
+      - { name: proposalId, in: path, required: true, schema: { type: string, format: uuid } }
+    put:
+      operationId: receiveSupportProposalEdition
+      x-platfolio-ingress: true
+      x-platfolio-role: hub
+      summary: Record the exact reviewed public proposal edition
+      security: [{ supportPublisher: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/PublicProposalEditionInput' }
+      responses:
+        '200':
+          description: Verified public edition metadata.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PublicProposalEditionReceipt' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '503': { $ref: '#/components/responses/ServiceUnavailable' }
+
   /api/v1/support/reports/{reportId}/attachments/{index}:
     parameters:
       - { name: reportId, in: path, required: true, schema: { type: string, format: uuid } }
@@ -5736,6 +5809,7 @@ components:
       properties:
         origin: { type: string, format: uri, maxLength: 256 }
         projectId: { type: string, minLength: 1, maxLength: 63 }
+        frameNonce: { type: string, pattern: '^[A-Za-z0-9_-]{16,120}$' }
       additionalProperties: false
     SupportAttachment:
       # GENERATED by scripts/gen-api-spec.ts from SupportAttachmentSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -5860,6 +5934,11 @@ components:
               type: string
               format: date-time
               pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            phase: { type: string, enum: [implementing, staging] }
+            phaseAt:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
             release:
               type: object
               required: [kind, version, notesUrl]
@@ -5927,6 +6006,59 @@ components:
       properties:
         revision: { type: integer, minimum: 0, maximum: 9007199254740991 }
         yaml: { type: string, minLength: 1, maxLength: 24000 }
+        settings:
+          type: object
+          required: [concurrency, agents]
+          properties:
+            concurrency: { type: integer, default: 3, minimum: 1, maximum: 8 }
+            agents:
+              type: array
+              maxItems: 12
+              items:
+                type: object
+                required: [id, persona, objectives, goals, measures, constraints, enabled, intervalMinutes, sources, tools]
+                properties:
+                  id: { type: string, pattern: '^[a-z][a-z0-9-]{0,47}$' }
+                  persona: { type: string, minLength: 1, maxLength: 1000 }
+                  objectives:
+                    type: array
+                    minItems: 1
+                    maxItems: 8
+                    items: { type: string, minLength: 1, maxLength: 1000 }
+                  goals:
+                    type: array
+                    default: []
+                    maxItems: 8
+                    items: { type: string, minLength: 1, maxLength: 1000 }
+                  measures:
+                    type: array
+                    minItems: 1
+                    maxItems: 8
+                    items: { type: string, minLength: 1, maxLength: 1000 }
+                  constraints:
+                    type: array
+                    maxItems: 8
+                    items: { type: string, minLength: 1, maxLength: 1000 }
+                  enabled: { type: boolean, default: true }
+                  intervalMinutes: { type: integer, default: 10, minimum: 1, maximum: 1440 }
+                  sources:
+                    type: array
+                    minItems: 1
+                    maxItems: 6
+                    items:
+                      type: object
+                      required: [name]
+                      properties:
+                        name: { type: string, pattern: '^[a-z][a-z0-9-]{0,47}$' }
+                        filter: { type: string, pattern: '^[a-z][a-z0-9-]{0,47}$' }
+                      additionalProperties: false
+                  tools:
+                    type: array
+                    minItems: 1
+                    maxItems: 40
+                    items: { type: string, pattern: '^[a-z][a-z0-9_]{0,63}$' }
+                additionalProperties: false
+          additionalProperties: false
         concurrency: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
         tools:
           type: array
@@ -6080,6 +6212,11 @@ components:
               pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
             state: { type: string, enum: [in-progress, delivered] }
             at:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            phase: { type: string, enum: [implementing, staging] }
+            phaseAt:
               type: string
               format: date-time
               pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
@@ -6307,6 +6444,11 @@ components:
           type: string
           format: date-time
           pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+        phase: { type: string, enum: [implementing, staging] }
+        phaseAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
         release:
           type: object
           required: [kind, version, notesUrl]
@@ -6424,6 +6566,11 @@ components:
                     type: string
                     format: date-time
                     pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  phase: { type: string, enum: [implementing, staging] }
+                  phaseAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
                   release:
                     type: object
                     required: [kind, version, notesUrl]
@@ -6523,6 +6670,11 @@ components:
                     type: string
                     format: date-time
                     pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                  phase: { type: string, enum: [implementing, staging] }
+                  phaseAt:
+                    type: string
+                    format: date-time
+                    pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
                   release:
                     type: object
                     required: [kind, version, notesUrl]
@@ -6561,6 +6713,38 @@ components:
                     pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
                 additionalProperties: false
             additionalProperties: false
+      additionalProperties: false
+    PublicProposalEditionInput:
+      # GENERATED by scripts/gen-api-spec.ts from PublicProposalEditionInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, expectedRevision, title, summary, document, changeNote]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        expectedRevision: { type: integer, minimum: 0, maximum: 2147483646 }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        summary: { type: string, minLength: 1, maxLength: 4000 }
+        topic: { type: string, pattern: '^[a-z0-9][a-z0-9-]{0,62}$' }
+        document: { type: string, minLength: 1, maxLength: 24000 }
+        changeNote: { type: string, minLength: 1, maxLength: 500 }
+      additionalProperties: false
+    PublicProposalEditionReceipt:
+      # GENERATED by scripts/gen-api-spec.ts from PublicProposalEditionReceiptSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
+      type: object
+      required: [id, changeNote, revision, publishedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+          pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
+        changeNote: { type: string, minLength: 1, maxLength: 500 }
+        revision: { type: integer, minimum: 1, maximum: 2147483647 }
+        publishedAt:
+          type: string
+          format: date-time
+          pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
       additionalProperties: false
     SupportProposalText:
       # GENERATED by scripts/gen-api-spec.ts from SupportProposalTextSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -6602,6 +6786,26 @@ components:
           pattern: '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$'
         revision: { type: integer, minimum: 1, maximum: 2147483647 }
         purpose: { type: string, enum: [purchase, renew-maintenance] }
+        expectedTerms:
+          type: object
+          required: [price]
+          properties:
+            price:
+              type: object
+              required: [amountMinor, currency]
+              properties:
+                amountMinor: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
+                currency: { type: string, pattern: '^[A-Z]{3}$' }
+              additionalProperties: false
+            release:
+              type: object
+              required: [platformId, version, descriptorDigest]
+              properties:
+                platformId: { type: string, minLength: 1, maxLength: 128 }
+                version: { type: string, pattern: '^[A-Za-z0-9][A-Za-z0-9._/-]*$', minLength: 1, maxLength: 80 }
+                descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
+              additionalProperties: false
+          additionalProperties: false
       additionalProperties: false
     MarketplaceCheckout:
       # GENERATED by scripts/gen-api-spec.ts from MarketplaceCheckoutSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -6643,6 +6847,8 @@ components:
                                     currency: { type: string, pattern: '^[A-Z]{3}$' }
                                   additionalProperties: false
                                 available: { type: boolean }
+                                description: { type: string, minLength: 1, maxLength: 8000 }
+                                sellerRevisionState: { type: string, enum: [draft, inactive] }
                                 kind: { type: string, const: release }
                                 release:
                                   type: object
@@ -6653,6 +6859,8 @@ components:
                                     descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
                                   additionalProperties: false
                                 maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                                releaseAccessOnly: { type: boolean, const: true }
+                                coverageInterval: { type: string, const: month }
                                 connectedSeller:
                                   type: object
                                   required: [name, supportUrl]
@@ -6673,10 +6881,37 @@ components:
                                     currency: { type: string, pattern: '^[A-Z]{3}$' }
                                   additionalProperties: false
                                 available: { type: boolean }
+                                description: { type: string, minLength: 1, maxLength: 8000 }
+                                sellerRevisionState: { type: string, enum: [draft, inactive] }
                                 kind: { type: string, const: service }
                                 projectId: { type: string, minLength: 1, maxLength: 128 }
                                 service: { type: string, const: development-participation }
                                 monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                              additionalProperties: false
+                            - type: object
+                              required: [title, price, available, kind, projectId, deliveryUrl, connectedSeller]
+                              properties:
+                                title: { type: string, minLength: 1, maxLength: 160 }
+                                price:
+                                  type: object
+                                  required: [amountMinor, currency]
+                                  properties:
+                                    amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                                    currency: { type: string, pattern: '^[A-Z]{3}$' }
+                                  additionalProperties: false
+                                available: { type: boolean }
+                                description: { type: string, minLength: 1, maxLength: 8000 }
+                                sellerRevisionState: { type: string, enum: [draft, inactive] }
+                                kind: { type: string, const: service-delivery }
+                                projectId: { type: string, minLength: 1, maxLength: 128 }
+                                deliveryUrl: { type: string, format: uri }
+                                connectedSeller:
+                                  type: object
+                                  required: [name, supportUrl]
+                                  properties:
+                                    name: { type: string, minLength: 1, maxLength: 160 }
+                                    supportUrl: { type: string, format: uri }
+                                  additionalProperties: false
                               additionalProperties: false
                     additionalProperties: false
                   purpose: { type: string, enum: [purchase, renew-maintenance] }
@@ -6724,6 +6959,21 @@ components:
                               additionalProperties: false
                           additionalProperties: false
                   connectFeeMinor: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
+                  renewal:
+                    type: object
+                    required: [subscriptionRef, state]
+                    properties:
+                      subscriptionRef: { type: string, pattern: '^sub_[A-Za-z0-9]+$' }
+                      state: { type: string, enum: [pending, renewing, past_due, ending, ended] }
+                      nextChargeAt:
+                        type: string
+                        format: date-time
+                        pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                      paidThrough:
+                        type: string
+                        format: date-time
+                        pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+                    additionalProperties: false
                 additionalProperties: false
               checkoutUrl: { type: string, format: uri }
             additionalProperties: false
@@ -6863,6 +7113,8 @@ components:
                           currency: { type: string, pattern: '^[A-Z]{3}$' }
                         additionalProperties: false
                       available: { type: boolean }
+                      description: { type: string, minLength: 1, maxLength: 8000 }
+                      sellerRevisionState: { type: string, enum: [draft, inactive] }
                       kind: { type: string, const: release }
                       release:
                         type: object
@@ -6873,6 +7125,8 @@ components:
                           descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
                         additionalProperties: false
                       maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                      releaseAccessOnly: { type: boolean, const: true }
+                      coverageInterval: { type: string, const: month }
                       connectedSeller:
                         type: object
                         required: [name, supportUrl]
@@ -6893,10 +7147,37 @@ components:
                           currency: { type: string, pattern: '^[A-Z]{3}$' }
                         additionalProperties: false
                       available: { type: boolean }
+                      description: { type: string, minLength: 1, maxLength: 8000 }
+                      sellerRevisionState: { type: string, enum: [draft, inactive] }
                       kind: { type: string, const: service }
                       projectId: { type: string, minLength: 1, maxLength: 128 }
                       service: { type: string, const: development-participation }
                       monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                    additionalProperties: false
+                  - type: object
+                    required: [title, price, available, kind, projectId, deliveryUrl, connectedSeller]
+                    properties:
+                      title: { type: string, minLength: 1, maxLength: 160 }
+                      price:
+                        type: object
+                        required: [amountMinor, currency]
+                        properties:
+                          amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                          currency: { type: string, pattern: '^[A-Z]{3}$' }
+                        additionalProperties: false
+                      available: { type: boolean }
+                      description: { type: string, minLength: 1, maxLength: 8000 }
+                      sellerRevisionState: { type: string, enum: [draft, inactive] }
+                      kind: { type: string, const: service-delivery }
+                      projectId: { type: string, minLength: 1, maxLength: 128 }
+                      deliveryUrl: { type: string, format: uri }
+                      connectedSeller:
+                        type: object
+                        required: [name, supportUrl]
+                        properties:
+                          name: { type: string, minLength: 1, maxLength: 160 }
+                          supportUrl: { type: string, format: uri }
+                        additionalProperties: false
                     additionalProperties: false
           additionalProperties: false
         purpose: { type: string, enum: [purchase, renew-maintenance] }
@@ -6944,6 +7225,21 @@ components:
                     additionalProperties: false
                 additionalProperties: false
         connectFeeMinor: { type: integer, maximum: 9007199254740991, exclusiveMinimum: 0 }
+        renewal:
+          type: object
+          required: [subscriptionRef, state]
+          properties:
+            subscriptionRef: { type: string, pattern: '^sub_[A-Za-z0-9]+$' }
+            state: { type: string, enum: [pending, renewing, past_due, ending, ended] }
+            nextChargeAt:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+            paidThrough:
+              type: string
+              format: date-time
+              pattern: '^(?:(?:\d\d[2468][048]|\d\d[13579][26]|\d\d0[48]|[02468][048]00|[13579][26]00)-02-29|\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\d|30)|(?:02)-(?:0[1-9]|1\d|2[0-8])))T(?:(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d+)?(?:Z))$'
+          additionalProperties: false
       additionalProperties: false
     MarketplaceOfferInput:
       # GENERATED by scripts/gen-api-spec.ts from MarketplaceOfferInputSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -6960,6 +7256,8 @@ components:
                   currency: { type: string, pattern: '^[A-Z]{3}$' }
                 additionalProperties: false
               available: { type: boolean }
+              description: { type: string, minLength: 1, maxLength: 8000 }
+              sellerRevisionState: { type: string, enum: [draft, inactive] }
               kind: { type: string, const: release }
               release:
                 type: object
@@ -6970,6 +7268,8 @@ components:
                   descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
                 additionalProperties: false
               maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+              releaseAccessOnly: { type: boolean, const: true }
+              coverageInterval: { type: string, const: month }
               connectedSeller:
                 type: object
                 required: [name, supportUrl]
@@ -6990,10 +7290,37 @@ components:
                   currency: { type: string, pattern: '^[A-Z]{3}$' }
                 additionalProperties: false
               available: { type: boolean }
+              description: { type: string, minLength: 1, maxLength: 8000 }
+              sellerRevisionState: { type: string, enum: [draft, inactive] }
               kind: { type: string, const: service }
               projectId: { type: string, minLength: 1, maxLength: 128 }
               service: { type: string, const: development-participation }
               monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+            additionalProperties: false
+          - type: object
+            required: [title, price, available, kind, projectId, deliveryUrl, connectedSeller]
+            properties:
+              title: { type: string, minLength: 1, maxLength: 160 }
+              price:
+                type: object
+                required: [amountMinor, currency]
+                properties:
+                  amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                  currency: { type: string, pattern: '^[A-Z]{3}$' }
+                additionalProperties: false
+              available: { type: boolean }
+              description: { type: string, minLength: 1, maxLength: 8000 }
+              sellerRevisionState: { type: string, enum: [draft, inactive] }
+              kind: { type: string, const: service-delivery }
+              projectId: { type: string, minLength: 1, maxLength: 128 }
+              deliveryUrl: { type: string, format: uri }
+              connectedSeller:
+                type: object
+                required: [name, supportUrl]
+                properties:
+                  name: { type: string, minLength: 1, maxLength: 160 }
+                  supportUrl: { type: string, format: uri }
+                additionalProperties: false
             additionalProperties: false
     DevelopmentPlan:
       # GENERATED by scripts/gen-api-spec.ts from DevelopmentPlanSchema (packages/contracts). Do not hand-edit: pnpm run spec:check fails on a difference, and the prose lives in packages/api-contract/src/spec-annotations.ts.
@@ -7117,6 +7444,8 @@ components:
                       currency: { type: string, pattern: '^[A-Z]{3}$' }
                     additionalProperties: false
                   available: { type: boolean }
+                  description: { type: string, minLength: 1, maxLength: 8000 }
+                  sellerRevisionState: { type: string, enum: [draft, inactive] }
                   kind: { type: string, const: release }
                   release:
                     type: object
@@ -7127,6 +7456,8 @@ components:
                       descriptorDigest: { type: string, pattern: '^[a-f0-9]{64}$' }
                     additionalProperties: false
                   maintenanceDays: { type: integer, minimum: 1, maximum: 3650 }
+                  releaseAccessOnly: { type: boolean, const: true }
+                  coverageInterval: { type: string, const: month }
                   connectedSeller:
                     type: object
                     required: [name, supportUrl]
@@ -7147,10 +7478,37 @@ components:
                       currency: { type: string, pattern: '^[A-Z]{3}$' }
                     additionalProperties: false
                   available: { type: boolean }
+                  description: { type: string, minLength: 1, maxLength: 8000 }
+                  sellerRevisionState: { type: string, enum: [draft, inactive] }
                   kind: { type: string, const: service }
                   projectId: { type: string, minLength: 1, maxLength: 128 }
                   service: { type: string, const: development-participation }
                   monthlyPriorityCredits: { type: integer, minimum: 1, maximum: 2147483647 }
+                additionalProperties: false
+              - type: object
+                required: [title, price, available, kind, projectId, deliveryUrl, connectedSeller]
+                properties:
+                  title: { type: string, minLength: 1, maxLength: 160 }
+                  price:
+                    type: object
+                    required: [amountMinor, currency]
+                    properties:
+                      amountMinor: { type: integer, minimum: 1, maximum: 99999999 }
+                      currency: { type: string, pattern: '^[A-Z]{3}$' }
+                    additionalProperties: false
+                  available: { type: boolean }
+                  description: { type: string, minLength: 1, maxLength: 8000 }
+                  sellerRevisionState: { type: string, enum: [draft, inactive] }
+                  kind: { type: string, const: service-delivery }
+                  projectId: { type: string, minLength: 1, maxLength: 128 }
+                  deliveryUrl: { type: string, format: uri }
+                  connectedSeller:
+                    type: object
+                    required: [name, supportUrl]
+                    properties:
+                      name: { type: string, minLength: 1, maxLength: 160 }
+                      supportUrl: { type: string, format: uri }
+                    additionalProperties: false
                 additionalProperties: false
       additionalProperties: false
     AccountEmails:

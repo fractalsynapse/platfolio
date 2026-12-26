@@ -6,10 +6,12 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { boundedBody } from '../packages/integration-marketplace/src/response-body.ts';
 import { setTimeout as delay } from 'node:timers/promises';
-import type { Bundle } from '../integrations/server/src/runner/compose.ts';
+import { validWorkspaceArtifactOrigin, type Bundle } from '../integrations/server/src/runner/compose.ts';
 import { stagingWorkspaceApi, stagingWorkspaceRef, verifyWorkspaceAttestation, type WorkspaceAttestation } from '../integrations/server/src/runner/workspace-provenance.ts';
 import { runnerDigest, runnerNativeTrust, runnerPublicKey, type RunnerSchemas } from '../integrations/server/src/fleet/server-runner-wire.ts';
 import type { renderRailwayInstaller } from '../packages/deployments/src/hosting/railway-installer.ts';
+import { customerInstallationNames } from '../packages/contracts/src/customer-installation-services.ts';
+import { templateResourceId } from '../packages/contracts/src/railway-template-service.ts';
 import { digestOnlySpokePin } from '../packages/workspaces/src/spoke-pin.ts';
 import { spokePackage } from '../packages/workspaces/src/spoke-package.ts';
 
@@ -35,12 +37,21 @@ export function serverWorkspaceRelease(railway: RailwayInstaller, profileDigest:
     if (!image?.repository || !digestPattern.test(image.digest)) throw new Error('The Railway installer is missing the pinned ' + role + ' image.');
     images[name] = image.repository + '@' + image.digest;
   }
-  return { format: 1, release: release.id, profileDigest, pin, images };
+  const { api, worker } = customerInstallationNames('staging');
+  const artifactOrigin = (name: string) =>
+    railway.serializedConfig.services[templateResourceId(name)]?.variables?.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN?.defaultValue;
+  const marketplaceArtifactOrigin = artifactOrigin(api);
+  if (marketplaceArtifactOrigin !== artifactOrigin(worker) || !validWorkspaceArtifactOrigin(marketplaceArtifactOrigin)) {
+    throw new Error('Use the same exact HTTPS artifact registry origin for the workspace API and worker.');
+  }
+  return { format: 1, release: release.id, profileDigest, pin, images,
+    ...(marketplaceArtifactOrigin ? { marketplaceArtifactOrigin } : {}) };
 }
 
 export function signServerWorkspacePayload(payload: Buffer, pem: string) {
   const bundle = JSON.parse(payload.toString('utf8')) as Bundle;
   if (bundle.format !== 1 || bundle.pin.releaseId !== bundle.release || !digestPattern.test(bundle.profileDigest) ||
+      !validWorkspaceArtifactOrigin(bundle.marketplaceArtifactOrigin) ||
       Object.keys(bundle.images).length !== Object.keys(imageRoles).length) {
     throw new Error('Use the reviewed, digest-pinned Server workspace manifest.');
   }
@@ -196,12 +207,34 @@ export async function publishStagingServerWorkspace(bundle: Bundle, payload: Buf
     await Promise.all(retainedAttestations.slice(offset, offset + 5).map(({ payload, bundle, sourceCommit }) =>
       verifyWorkspaceAttestation(payload, bundle, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot)));
   }
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt) await delay(1000);
-    const response = await read(published.artifact, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
-    if (response.ok && (await boundedBody(response, 256 * 1024, 'GitHub')).equals(bytes)) return { published, inventory };
+  await verifyPublishedWorkspaceManifest(published.artifact, bytes, read);
+  return { published, inventory };
+}
+
+export async function verifyPublishedWorkspaceManifest(artifact: string, bytes: Buffer, read = fetch,
+  pause: (milliseconds: number) => Promise<void> = delay): Promise<void> {
+  const retryDelays = [1000, 2000, 4000, 8000, 16_000, 30_000, 60_000];
+  for (let attempt = 0; ; attempt++) {
+    const response = await read(artifact, {
+      redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { 'cache-control': 'no-cache' },
+    });
+    if (response.ok) {
+      const received = await boundedBody(response, 256 * 1024, 'GitHub');
+      if (received.equals(bytes)) return;
+      throw new Error('The published Server workspace manifest bytes do not match at ' + artifact +
+        ' (expected ' + runnerDigest(bytes) + ', received ' + runnerDigest(received) + ').');
+    }
     await response.body?.cancel().catch(() => undefined);
-    if (response.status !== 404) break;
+
+    const { status } = response;
+    const retryDelay = retryDelays[attempt];
+    const transient = [404, 408, 429].includes(status) || (status >= 500 && status < 600);
+    if (!transient || retryDelay === undefined) {
+      const id = response.headers.get('x-github-request-id');
+      const request = id && /^[a-z0-9:_-]{1,80}$/i.test(id) ? ', GitHub request ' + id : '';
+      throw new Error('Could not verify the published Server workspace manifest at ' + artifact +
+        ' (HTTP ' + status + ', attempts ' + (attempt + 1) + request + ').');
+    }
+    await pause(retryDelay);
   }
-  throw new Error('The published Server workspace manifest could not be verified at its exact HTTPS address.');
 }

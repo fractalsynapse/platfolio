@@ -1,6 +1,8 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import type { DeploymentDependencyAdapter } from '../../../plugin-sdk/src/deployment-dependency.ts';
+import { appAccessKeyOutput, AppAccessDependencyCredentialSchema } from '../../../contracts/src/app-access-authority.ts';
+import { bindingCallback } from '../../../contracts/src/service-binding-peer.ts';
 
 const authority = z.strictObject({
   issuer: z.string().url(),
@@ -23,7 +25,7 @@ export const oidcHosting: DeploymentDependencyAdapter = {
   capability: 'oidc@1',
   providers: ['railway'],
   modes: ['shared'],
-  outputs: { 'consumer-origin': 'value', 'identity-origin': 'value', issuer: 'value', 'client-id': 'value' },
+  outputs: { 'consumer-origin': 'value', 'identity-origin': 'value', issuer: 'value', 'client-id': 'value', [appAccessKeyOutput]: 'secret' },
   callback: true,
   defaultShared: true,
   async prepare({ target, plan, dependency: { id, callback, inputs, placement }, store, identityManager }) {
@@ -50,11 +52,15 @@ export const oidcHosting: DeploymentDependencyAdapter = {
       throw new Error('The delegated realm authority does not cover the reviewed definition and callbacks.');
     }
     const redirectUris = callbackPaths.map(path => consumerOrigin + path);
+    const wantsAppAccess = inputs.some(({ output }) => output === appAccessKeyOutput);
+    const accessCallback = redirectUris.find(uri => bindingCallback(uri)?.protocol === 'https:');
+    if (wantsAppAccess && !accessCallback) throw new Error('App access requires the declared HTTPS app callback.');
     const checkpoint = digest([target.teamId, target.id, environment.name, id, placement, manager.issuer,
       ...(placement.mode === 'shared' ? [definitionDigest] : []), redirectUris]);
     const { grant, version } = await store.read();
-    const stored = grant === undefined ? undefined :
-      z.strictObject({ checkpoint: z.string(), verified: z.literal(true).optional() }).parse(grant);
+    const stored = grant === undefined ? undefined : z.strictObject({
+      checkpoint: z.string(), verified: z.literal(true).optional(), access: AppAccessDependencyCredentialSchema.optional(),
+    }).parse(grant);
     if (stored && stored.checkpoint !== checkpoint) throw new Error('The installed OIDC binding changed.');
 
     const session = await identityManager(manager);
@@ -88,9 +94,15 @@ export const oidcHosting: DeploymentDependencyAdapter = {
         !sameSet(client.redirectUris, redirectUris) || !sameSet(client.webOrigins, representation.webOrigins)) {
       throw new Error('The Keycloak client does not match the approved public PKCE registration.');
     }
-    if (!stored?.verified) {
-      await store.write({ checkpoint, verified: true }, version + (stored ? 0 : 1));
+    const access = wantsAppAccess && accessCallback ? stored?.access ??
+      { key: randomBytes(32).toString('base64url'), issuer: session.issuer, clientId, callback: accessCallback } : undefined;
+    if (access && (access.callback !== accessCallback || access.clientId !== clientId || access.issuer !== session.issuer)) {
+      throw new Error('The app access credential does not match the verified identity placement.');
     }
-    return { outputs: { 'consumer-origin': consumerOrigin, 'identity-origin': session.origin, issuer: session.issuer, 'client-id': clientId } };
+    if (!stored?.verified || access && !stored.access) {
+      await store.write({ checkpoint, verified: true, ...(access ? { access } : {}) }, version + (stored ? 0 : 1));
+    }
+    return { outputs: { 'consumer-origin': consumerOrigin, 'identity-origin': session.origin, issuer: session.issuer, 'client-id': clientId,
+      ...(access ? { [appAccessKeyOutput]: access.key } : {}) } };
   },
 };

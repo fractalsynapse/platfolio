@@ -106,16 +106,22 @@ export async function verifyServiceDrafts(client: ReturnType<typeof createProduc
   assert.equal(localRequests.response.status, 200, JSON.stringify(localRequests.error));
   assert.equal(localRequests.data?.items.length, 1);
   const requestId = localRequests.data!.items[0]!.id;
-  const approvedLocal = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
-    params: { path: { ...scope, serviceId, requestId }, header: { 'Idempotency-Key': randomUUID() } },
-    headers: auth('draft-owner'), body: { decision: 'approve' },
-  });
-  assert.equal(approvedLocal.response.status, 200, JSON.stringify(approvedLocal.error));
-  assert.equal(approvedLocal.data?.state, 'approved');
-  const localBindings = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
+  const decideLocal = (decision: 'approve' | 'deny') => client.POST(
+    '/teams/{teamId}/apps/{appId}/environments/{environment}/services/{serviceId}/requests/{requestId}/decision', {
+      params: { path: { ...scope, serviceId, requestId }, header: { 'Idempotency-Key': randomUUID() } },
+      headers: auth('draft-owner'), body: { decision },
+    });
+  const localBindings = () => client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings', {
     params: { path: consumer }, headers: auth('draft-owner'),
   });
-  assert.equal(localBindings.data?.items.find(({ id }) => id === requested.data?.id)?.state, 'approved');
+  // The deployed fixture has no verified Keycloak application realm.
+  assert.equal((await decideLocal('approve')).response.status, 409);
+  assert.deepEqual((await localBindings()).data?.items.find(({ id }) => id === requested.data?.id), requested.data);
+  const deniedLocal = await decideLocal('deny');
+  assert.equal(deniedLocal.response.status, 200, JSON.stringify(deniedLocal.error));
+  assert.equal(deniedLocal.data?.state, 'denied');
+  assert.deepEqual((await decideLocal('deny')).data, deniedLocal.data);
+  assert.equal((await localBindings()).data?.items.find(({ id }) => id === requested.data?.id)?.state, 'failed');
   assert.deepEqual(submissions, []);
 
   const advertised: components['schemas']['ServiceContract'] = { id: 'advertised-identity', name: 'Advertised Identity',

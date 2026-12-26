@@ -12,8 +12,16 @@ export type DevelopmentPlan = z.infer<typeof DevelopmentPlanSchema>;
 export const DevelopmentPriceSchema = z.object({
   plan: DevelopmentPlanSchema,
   stripePriceId: z.string().regex(/^price_[A-Za-z0-9]+$/),
-}).strict();
+  unitQuantity: z.number().int().min(1).max(1000).optional(),
+}).strict().refine(value => value.unitQuantity === undefined ||
+  (value.plan.monthlyCredits === value.unitQuantity && value.plan.amountMinor === 50 * value.unitQuantity));
 export type DevelopmentPrice = z.infer<typeof DevelopmentPriceSchema>;
+
+export function developmentUnitPrice(base: DevelopmentPrice, quantity: number) {
+  if (base.unitQuantity === undefined) throw new Error('The development price is a fixed bundle.');
+  return DevelopmentPriceSchema.parse({ ...base, unitQuantity: quantity,
+    plan: { ...base.plan, amountMinor: 50 * quantity, monthlyCredits: quantity } });
+}
 
 const LogoUrlSchema = z.url().max(512).refine((value) => {
   if (!URL.canParse(value)) return false;
@@ -38,6 +46,11 @@ export const DevelopmentSubscriptionSchema = z.object({
   next: DevelopmentPriceSchema,
   sessionRef: z.string().optional(),
   subscriptionRef: z.string().optional(),
+  renewalRevision: z.number().int().nonnegative().optional(),
+  pendingRenewal: z.object({ id: z.uuid(), effectiveAt: z.iso.datetime(), quantity: z.number().int().min(0).max(1000),
+    expectedRevision: z.number().int().nonnegative() }).strict().optional(),
+  appliedRenewalId: z.uuid().optional(),
+  quantityTerms: z.array(z.object({ startsAt: z.iso.datetime(), quantity: z.number().int().min(1).max(1000) }).strict()).optional(),
 }).strict();
 export type DevelopmentSubscription = z.infer<typeof DevelopmentSubscriptionSchema>;
 
@@ -48,6 +61,7 @@ export const DevelopmentPeriodSchema = z.object({
   cycleStart: z.iso.datetime(),
   cycleEnd: z.iso.datetime(),
   payment: z.enum(['unpaid', 'paid', 'refunded']),
+  netPaidCredits: z.number().int().min(0).max(1000).optional(),
   price: DevelopmentPriceSchema,
 }).strict();
 export type DevelopmentPeriod = z.infer<typeof DevelopmentPeriodSchema>;

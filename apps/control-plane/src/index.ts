@@ -1,9 +1,10 @@
+import { stripeCoverage } from './stripe-coverage.ts';
 import type { InstallationReconciler } from '@platfolio/contracts/installation-deployment';
 import { gatewayProfile } from '@platfolio/kernel/gateway-profile-node';
 import { configuredInstallationRole } from '@platfolio/contracts/installation-runtime';
 import { railwayTemplateDigest, type RailwayTemplateConfig } from '../../../packages/contracts/src/railway-template.ts';
 import { createKernel, disposeKernel, type KernelContext } from '@platfolio/kernel';
-import { railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
+import { railwayInstallationAccess, railwayInstallationProvider, type RailwayInstallationConfig } from '../../../packages/contracts/src/railway-installation.ts';
 import { installationAuthorizationCallback } from './installation-launch.ts';
 import type { InstallationProvider } from '../../../packages/contracts/src/installation-provider.ts';
 import { CONTRACT_VERSION, EndpointKeySource, IdentityConfigSchema, redactCredentialShaped, type HubSignInTrust } from '@platfolio/contracts';
@@ -284,12 +285,17 @@ export async function boot(config: BootConfig, fetchImpl: typeof fetch = fetch,
 function hubInstallationProvider(config: BootConfig, fetchImpl: typeof fetch) {
   if (config.installationProvider) {
     const installed = config.installationProvider;
-    return { id: installed.provider.id, returnTo: installed.returnTo, bind: () => installed.provider };
+    return { id: installed.provider.id, returnTo: installed.returnTo, bind: () => installed.provider, bindWorkspace: undefined };
   }
   if (config.installation) {
     const { configuration, returnTo } = config.installation;
-    return { id: 'railway', returnTo, bind: (reconciler: InstallationReconciler) =>
-      railwayInstallationProvider(configuration, fetchImpl, undefined, undefined, reconciler) };
+    return { id: 'railway', returnTo,
+      bind: (reconciler: InstallationReconciler) => railwayInstallationProvider(configuration, fetchImpl, undefined, undefined, reconciler),
+      bindWorkspace: (reconciler: InstallationReconciler) => {
+        const connect = railwayInstallationAccess(configuration, fetchImpl, undefined, undefined, reconciler);
+        return (token: string, workspaceId: string) => connect(token, undefined, workspaceId);
+      },
+    };
   }
 }
 
@@ -332,6 +338,13 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     throw new Error('Project feedback requires its configured installation role and persistent storage.');
   }
   if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
+  if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.coveragePilot) {
+    throw new Error('Coverage checkout pilot requires Stripe sandbox mode.');
+  }
+  if (config.stripeCheckout?.checkout?.connectPilot &&
+      (config.stripeCheckout.mode !== 'sandbox' || config.stripeCheckout.checkout.connectPilot.sellerTeamId !== config.stripeCheckout.connect?.teamId)) {
+    throw new Error('The sandbox Connect checkout pilot requires the configured Connect seller.');
+  }
   if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
     throw new Error('Opening live Stripe checkout requires an approved release pilot.');
   }
@@ -395,7 +408,8 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
       ...config.plugins?.installation ?? [],
       ...installation ? [(reconciler: InstallationReconciler) => {
         const workspace = installation.bind(reconciler);
-        return { id: workspace.id, contract: CONTRACT_VERSION, workspace };
+        return { id: workspace.id, contract: CONTRACT_VERSION, workspace,
+          ...(installation.bindWorkspace ? { bindWorkspace: installation.bindWorkspace(reconciler) } : {}) };
       }] : [],
     ] },
     custody: 'strict',
@@ -447,6 +461,7 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
         ...(config.stripeCheckout ? { marketplaceCheckout: stripeCheckout(config.stripeCheckout, fetchImpl),
           marketplaceCheckoutPolicy: config.stripeCheckout.checkout ?? { paused: config.stripeCheckout.mode === 'live' } } : {}),
         ...(connectedSeller ? { marketplaceConnect: connectedSeller } : {}),
+        ...(config.stripeCheckout?.mode === 'sandbox' ? { marketplaceCoverage: stripeCoverage(config.stripeCheckout, fetchImpl)! } : {}),
         ...(config.stripeCheckout?.development ? { developmentSubscriptions: stripeDevelopment(config.stripeCheckout, fetchImpl) } : {}),
         ...(config.artifacts ? { artifacts: config.artifacts } : {}),
         ...(config.marketplacePublisherTeam ? { marketplacePublisherTeam: config.marketplacePublisherTeam } : {}),

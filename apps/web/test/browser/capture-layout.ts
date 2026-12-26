@@ -15,10 +15,12 @@ export async function captureLayout(page: Page, info: TestInfo, name: string,
       const useThemeMenu = !options.prepare && await themeMenu.isVisible() && !(await page.locator('dialog[open]').count());
       for (const theme of ['light', 'dark']) {
         if (useThemeMenu) {
-          await themeMenu.click();
-          await header.getByLabel('Appearance', { exact: true }).getByRole('button', {
+          await themeMenu.press('Enter', { timeout: 5000 });
+          const choice = header.getByLabel('Appearance', { exact: true }).getByRole('button', {
             name: theme === 'light' ? 'Light' : 'Dark', exact: true,
-          }).click();
+          });
+          await expect(choice).toBeEnabled();
+          await choice.press('Enter', { timeout: 5000 });
         } else {
           await page.evaluate((appearance) => localStorage.setItem('platfolio.theme', appearance), theme);
           await page.reload();

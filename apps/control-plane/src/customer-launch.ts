@@ -2,6 +2,7 @@ import { namedRailwayHostnames } from '../../../packages/contracts/src/railway-h
 import { ApplyResultSchema, CONTRACT_VERSION, KEEP_DATA_FEATURE, PINNED_RELEASE_REDEPLOY_FEATURE, CustomerHostingCommandSchema, DeleteResultSchema, HostingProjectNotFound, RAILWAY_AUTHORIZATION_CALLBACK,
   PrivateLaunchTemplateSchema, RedeployResultSchema, StateSnapshotSchema, planIssues, type CustomerHostingCommand, type HostingTarget } from '@platfolio/contracts';
 import type { HostingPlugin } from '@platfolio/kernel';
+import { managedIdentityCommand } from '@platfolio/deployments/hosting/managed-identity-command';
 import { managedDatabaseIssues, type InfraPlan } from '../../../packages/contracts/src/infra.ts';
 import { IdentityClientPlacementSchema, IdentityClientRequestSchema, type IdentityClientRequest } from '../../../packages/contracts/src/shared-identity-execution.ts';
 import { objectStorageBindingHeader, providerBindingHeader, registryBindingHeader, scopedProviderCommand,
@@ -73,12 +74,13 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
           : { status: response.status ?? 503 };
       } catch { return { status: 503 }; }
     },
-    async call(action: CustomerHostingCommand['action'], body?: object, platformId?: string): Promise<WorkerResult> {
-      const command = CustomerHostingCommandSchema.safeParse({ action, ...(body === undefined ? {} : { body }) });
+    async call(action: CustomerHostingCommand['action'] | 'service-identity-provisioning', body?: object, platformId?: string): Promise<WorkerResult> {
+      const schema = action === 'service-identity-provisioning' ? managedIdentityCommand : CustomerHostingCommandSchema;
+      const command = schema.safeParse({ action, ...(body === undefined ? {} : { body }) });
       if (!command.success) return { ok: false as const, status: 400 };
       const data = command.data;
       const providerRoute = providerRoutes.get(config);
-      if (providerRoute && scopedProviderCommand(data)) return providerRoute(data, send, platformId);
+      if (data.action !== 'service-identity-provisioning' && providerRoute && scopedProviderCommand(data)) return providerRoute(data, send, platformId);
       return send();
 
       async function send(binding?: string, registry?: string, objectStorage?: string): Promise<WorkerResult> {
@@ -90,6 +92,7 @@ export function customerLaunch(config: CustomerLaunchConfig, request: typeof fet
             method: 'POST', redirect: 'error', signal: AbortSignal.timeout(action === 'hosting-app-provider' || action === 'hosting-apply' || action === 'hosting-rollback-images' || action === 'hosting-redeploy-reviewed' || action === 'hosting-staging-release' || action === 'hosting-promote-release' || action === 'hosting-promote-build' || action === 'hosting-recovery-apply' ? privateOperationTimeoutMs
               : verifyRecoveryImages || retainedLifecycle || action === 'service-binding-consumer' || action === 'service-binding-successor' || action === 'marketplace-submit-release' ? privateOperationTimeoutMs
               : action === 'service-binding-provider' || action === 'service-identity-provider' ? 45_000
+              : action === 'service-identity-provisioning' ? 90_000
               : action === 'hosting-app-backups' ? 120_000
               : action === 'hosting-secret-presence' ? 3500
               : action === 'registry-verify-build' || action === 'registry-fleet-verify' || action === 'registry-upstream-attach' || action === 'registry-collect-source-image' ? 150_000

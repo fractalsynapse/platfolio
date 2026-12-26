@@ -217,6 +217,41 @@ test('a reviewed public setting writes one scoped literal and retains the image 
   assert.ok(!mock.operations.slice(start).some((entry) => /variables(ForService)?/.test(entry)));
 });
 
+test('a reviewed memory resize verifies the cap and redeploys only the same pinned service', async () => {
+  const { mock, provider } = harness(20, true);
+  assert.deepEqual((await provider.applyPlan(planWith())).failures, []);
+  const state = await provider.readState(INST);
+  const stage = state.services.find(({ name }) => name === 'api-staging');
+  assert.ok(stage?.deploymentId);
+  const target = { instanceId: INST, environment: 'staging', service: 'api' };
+  const resize = { projectId: state.projectExternalId, cpu: 1, previousMemoryMiB: 512, memoryMiB: 1536 };
+  const before = await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId });
+  assert.deepEqual(before, { cpu: 1, memoryBytes: 500_000_000 });
+  const deploys = mock.deploys;
+  const writes = mock.writtenVariables.length;
+  await assert.rejects(provider.redeploy(target, stage.image, stage.deploymentId, undefined, undefined,
+    { ...resize, previousMemoryMiB: 1024 }), /service limits changed/);
+  await assert.rejects(provider.redeploy(target, stage.image, 'stale-deployment', undefined, undefined, resize), /deployment|deployed service changed/);
+  assert.equal(mock.deploys, deploys);
+  const result = await provider.redeploy(target, stage.image, stage.deploymentId, undefined, undefined, resize);
+  assert.equal(result.verified, true);
+  const after = await provider.readState(INST);
+  const updated = after.services.find(({ name }) => name === 'api-staging');
+  assert.equal(updated?.deploymentId, result.configurationDeploymentId);
+  assert.notEqual(updated?.deploymentId, stage.deploymentId);
+  assert.equal(updated?.deployedDigest, stage.deployedDigest);
+  assert.deepEqual(after.services.filter(({ name }) => name !== 'api-staging'), state.services.filter(({ name }) => name !== 'api-staging'));
+  assert.deepEqual(await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId }), { cpu: 1, memoryBytes: 1_610_612_736 });
+  assert.equal(mock.deploys, deploys + 1);
+  assert.equal(mock.writtenVariables.length, writes);
+
+  assert.ok(updated?.deploymentId);
+  const restored = await provider.redeploy(target, updated.image, updated.deploymentId, undefined, undefined,
+    { ...resize, previousMemoryMiB: 1536, memoryMiB: 512 });
+  assert.equal(restored.verified, true);
+  assert.deepEqual(await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId }), { cpu: 1, memoryBytes: 536_870_912 });
+});
+
 test('a deploy the provider accepts but does not act on is reported, not claimed as a restart', async () => {
   // Fault injected at the transport, below the provider: the mutation says true, the instance keeps its old
   // deployment id. This is the shape of "202 accepted and nothing happened", and it must surface.

@@ -14,11 +14,12 @@ interface Props {
   binding?: components['schemas']['Binding'] | undefined;
   requestKey: string;
   owner: boolean;
+  deploymentSetup?: string | undefined;
   error?: string | undefined;
   successors?: { id: string; name: string; version: string }[];
   candidateCursor?: string | undefined;
 }
-const { page, app, appHref, team, workspace, environment, service, binding, requestKey, owner, error, successors, candidateCursor } = Astro.props;
+const { page, app, appHref, team, workspace, environment, service, binding, requestKey, owner, deploymentSetup, error, successors, candidateCursor } = Astro.props;
 const target = app + ' · ' + environment;
 const provider = service?.provider?.displayName;
 const serviceName = service?.name ?? 'Shared service';
@@ -30,7 +31,7 @@ const successorOperation = binding?.evidence?.find(({ link }) => link?.rel === '
 const replace = owner && binding?.state === 'ready' ? page + '?' + new URLSearchParams({ binding: binding.id, replace: '1' }) : undefined;
 const revoke = !successorOperation && (binding?.state === 'ready' || (binding?.state === 'failed' && operation !== undefined));
 const statusByState = {
-  approved: { title: 'Access approved', description: identity
+  approved: { title: 'Access approved', description: identity && !deploymentSetup
     ? 'The provider approved this environment. Verify the connection before using the service.'
     : 'The provider approved this environment. Select the service in its hosting settings before reviewing the deployment.', tone: 'success', chip: 'Approved' },
   verifying: { title: 'Checking connection', description: 'The private worker is verifying placement and the app sign-in path.', tone: 'info', chip: 'Verifying' },
@@ -122,7 +123,7 @@ const status = binding?.state === 'requested'
 </> : <div class="workspace-actions">
   {binding?.state === 'requested' && <a class="button secondary" href={page + '?binding=' + encodeURIComponent(binding.id)}>Refresh status</a>}
   {binding?.environmentUrl && <a class="button primary" href={binding.environmentUrl} target="_blank" rel="noopener noreferrer">Open app</a>}
-  {owner && ((identity && binding?.state === 'approved') || revoke) && <form method="post">
+  {owner && ((!deploymentSetup && identity && binding?.state === 'approved') || revoke) && <form method="post">
     <input type="hidden" name="key" value={requestKey} />
     <button type="submit" class:list={['button', revoke ? 'secondary' : 'primary']} name="action"
       value={revoke ? 'review-binding-revocation' : 'review-binding-connection'}>
@@ -132,6 +133,7 @@ const status = binding?.state === 'requested'
   {operation && <a href={'/dashboard/operations/' + encodeURIComponent(operation)}>View operation</a>}
   {owner && successorOperation && <a href={new URL(successorOperation.href).pathname}>View successor verification</a>}
   {replace && !successors && <a class="button secondary" href={replace}>Replace identity service</a>}
+  {deploymentSetup && <a class="button secondary" href={deploymentSetup}>Back to workspace services</a>}
   {binding?.state === 'approved' ? <a href={appHref}>View app overview</a> : <a href={page}>Back to Dependencies</a>}
 </div>}
 

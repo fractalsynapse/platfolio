@@ -127,6 +127,7 @@ test('hub bootstrap mail references its password only on Keycloak in either envi
 test('hub template placement, lost reply recovery, and in-place updates share one plugin and preserve the other environment', async () => {
   const mock = new RailwayMock({ allowWorkspaceServiceActions: true });
   let interrupt = true;
+  let checkPublic = async () => {};
   const transport: RailwayTransport = {
     async graphql<T>(request: Parameters<RailwayTransport['graphql']>[0]) {
       const result = await mock.graphql<T>(request);
@@ -151,6 +152,7 @@ test('hub template placement, lost reply recovery, and in-place updates share on
             volumeMounts: { data: { mountPath: '/var/lib/postgresql/data' } } };
         },
         async sleep() {},
+        verifyPublic: () => checkPublic(),
         reportDomains(domains) { assert.equal(domains.length, desired.environments[0]!.domains.length); },
       });
     const runtime = await createKernel({ installationDeployment: { providers: [provider] } });
@@ -181,7 +183,8 @@ test('hub template placement, lost reply recovery, and in-place updates share on
   assert.ok(production.some(({ name }) => name === 'main-production'));
   assert.equal(calls('templateDeployV2'), 2);
   const snapshot = (id: string) => structuredClone({
-    services: [...mock.instances].filter(([key]) => key.startsWith(id + ':')),
+    services: [...mock.instances].filter(([key]) => key.startsWith(id + ':'))
+      .map(([key, { polls: _, ...service }]) => [key, service]),
     variables: [...mock.variableValues].filter(([key]) => key.startsWith(id + ':')),
     volumes: mock.volumes.filter(({ environmentId }) => environmentId === id),
   });
@@ -190,7 +193,20 @@ test('hub template placement, lost reply recovery, and in-place updates share on
   assert.ok(original.variables.some(([key, value]) => key.endsWith(':PLATFOLIO_WEB_SESSION_KEY') && value === '${{site-staging.PLATFOLIO_WEB_SESSION_KEY}}'));
   await deploy('staging', stagingId);
   assert.equal(mock.deploys, 0);
-  const changed = await deploy('staging', stagingId, plan('staging', 'c'));
+  const updatedPlan = plan('staging', 'c');
+  checkPublic = async () => { throw new DOMException('The operation was aborted due to timeout', 'TimeoutError'); };
+  await assert.rejects(deploy('staging', stagingId, updatedPlan), { name: 'TimeoutError' });
+  const applied = snapshot(stagingId);
+  const previousDeploys = mock.deploys;
+  assert.ok(previousDeploys > 0);
+  const operationsAfterApply = mock.operations.length;
+  checkPublic = async () => {};
+  const changed = await deploy('staging', stagingId, updatedPlan);
+  assert.equal(mock.deploys, previousDeploys);
+  assert.deepEqual(snapshot(stagingId), applied);
+  assert.ok(!mock.operations.slice(operationsAfterApply).some((entry) =>
+    /^(?:variableCollectionUpsert|serviceInstanceUpdate|serviceInstanceDeployV2?|customDomainCreate):/.test(entry)));
+  assert.match(mock.projects.get(projectId)!.description!, new RegExp('platfolio:installation-staging=applied-' + updatedPlan.planHash));
   assert.deepEqual(changed.map(({ id }) => id), stage.map(({ id }) => id));
   assert.deepEqual(snapshot(stagingId).volumes, original.volumes);
   assert.deepEqual(snapshot(productionId), other);

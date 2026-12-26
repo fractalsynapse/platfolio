@@ -1,0 +1,63 @@
+{
+  "35-install-a-platform-with-saved-workspace-access": {
+    "Platforms catalog": {
+      "managed-app-catalog": "Browse Platforms",
+      "managed-app-treeseed-listing": "TreeSeed overview",
+      "managed-app-treeseed-releases": "TreeSeed releases",
+      "managed-app-treeseed-release": "TreeSeed 0.1.0",
+      "managed-app-treeseed-previous-release": "TreeSeed 0.0.9",
+      "managed-app-treeseed-release-verification": "TreeSeed release verification",
+      "managed-app-treedx-listing": "TreeDX overview",
+      "managed-app-treedx-releases": "TreeDX releases",
+      "managed-app-treedx-release": "TreeDX 0.3.0",
+      "managed-app-treedx-previous-release": "TreeDX 0.2.0",
+      "managed-app-treedx-release-verification": "TreeDX release verification"
+    },
+    "TreeSeed installation": {
+      "managed-app-install": "App and target",
+      "managed-app-configure-services": "Workspace services",
+      "managed-app-review": "Review deployment",
+      "managed-app-progress": "Deployment in progress",
+      "managed-app-ready": "Deployment complete"
+    },
+    "TreeDX installation": {
+      "managed-app-provider-configure": "Configure shared service",
+      "managed-app-provider-review": "Review deployment and workspace offer",
+      "managed-app-provider-ready": "Shared service ready"
+    },
+    "Starter template installation": {
+      "managed-app-starter-configure": "Configure Starter Web and connect GitHub",
+      "managed-app-starter-review": "Review Staging and Production"
+    },
+    "Setup and recovery": {
+      "managed-app-storage-choice": "Storage approval required",
+      "managed-app-storage-wait": "Service approval pending",
+      "managed-app-storage-missing": "Storage service missing",
+      "managed-app-hosting-blocked": "Railway authorization rejected",
+      "managed-app-hosting-repair": "Repair Railway connection",
+      "managed-app-hosting-restored": "Railway connection verified",
+      "managed-app-identity-blocked": "Team sign-in setup required",
+      "managed-app-identity-setup": "Shared Identity setup"
+    },
+    "App access": {
+      "managed-app-access": "App users",
+      "managed-app-invite": "Invite an app user",
+      "managed-app-invited": "Invitation sent",
+      "managed-app-reset-review": "Review password reset",
+      "managed-app-reset-sent": "Password reset requested",
+      "managed-app-remove-review": "Review app access removal",
+      "managed-app-removed": "App access removed"
+    },
+    "Shared Identity capacity": {
+      "managed-app-resize-service": "Configure service memory",
+      "managed-app-resize-review": "Review memory change",
+      "managed-app-resize-verified": "Service memory verified"
+    },
+    "Storage and credentials": {
+      "managed-app-dependencies": "Storage connection",
+      "managed-app-rotation-review": "Review credential rotation",
+      "managed-app-rotation-retry": "Credential verification needs attention",
+      "managed-app-rotation-verified": "Credential rotation verified"
+    }
+  }
+}

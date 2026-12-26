@@ -14,12 +14,12 @@ export async function verifyAcquiredStaging(page: Page, info: TestInfo) {
   await openDeploymentOptions(page);
   await page.getByRole('link', { name: 'Open configuration' }).click();
   await page.getByRole('link', { name: 'Back to source' }).click();
-  await page.getByLabel('Environment name').fill('staging');
-  await page.getByRole('button', { name: 'Configure environment' }).click();
+  await page.getByRole('checkbox', { name: 'Add a Staging environment' }).check();
+  await page.getByRole('button', { name: 'Choose hosting' }).click();
+  await page.goto(page.url().replace('/production/configuration', '/staging/configuration'));
   await page.getByLabel('Hosting connection').selectOption('railway');
-  await page.getByLabel('Public access').selectOption('https');
-  await page.getByLabel('Container port').selectOption('8080');
-  await page.getByRole('button', { name: 'Save and review deployment' }).click();
+  await page.getByRole('button', { name: 'Continue to workspace services' }).click();
+  await page.getByRole('button', { name: 'Review deployment', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Review staging deployment' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Deployment blockers' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Approve and deploy' }).click();

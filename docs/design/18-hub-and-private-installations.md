@@ -131,6 +131,13 @@ retains earlier pilot configurations and acceptance evidence.
 
 #### Proposed Railway project reconnect for updates
 
+An update first uses a current project grant or the owner's verified connection to
+the original Railway workspace. The staging hub can also reuse its existing CI
+workspace token for a configured team, workspace, project and spoke. This
+connection is available only to the owner's reviewed update and retry for that
+placement. The adapter verifies the workspace token, verifies the saved Railway
+project and checks the reviewed production environment before applying changes.
+
 On the hub’s existing spoke page, show the original Railway project beside
 **Reconnect Railway** when an update needs access. Preserve the selected installer
 through consent and return to review. If the owner already approved the update,

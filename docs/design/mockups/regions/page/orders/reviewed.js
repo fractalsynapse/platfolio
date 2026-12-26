@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["page/orders"] = {
+  "dashboard-teams-fractalsynapse-orders-dd245296": {"desktop-light":[[0,164,1440,696,"regions/page/orders/dashboard-teams-fractalsynapse-orders-dd245296/desktop-light.avif"]],"compact-dark":[[0,160,360,604,"regions/page/orders/dashboard-teams-fractalsynapse-orders-dd245296/compact-dark.avif"]],"compact-light":[[0,160,360,604,"regions/page/orders/dashboard-teams-fractalsynapse-orders-dd245296/compact-light.avif"]],"desktop-dark":[[0,164,1440,696,"regions/page/orders/dashboard-teams-fractalsynapse-orders-dd245296/desktop-dark.avif"]]},
+  "dashboard-teams-harbor-studio-orders-d523ff11": {"desktop-light":[[0,164,1440,696,"regions/page/orders/dashboard-teams-harbor-studio-orders-d523ff11/desktop-light.avif"]],"compact-light":[[0,160,360,750,"regions/page/orders/dashboard-teams-harbor-studio-orders-d523ff11/compact-light.avif"]],"desktop-dark":[[0,164,1440,696,"regions/page/orders/dashboard-teams-harbor-studio-orders-d523ff11/desktop-dark.avif"]],"compact-dark":[[0,160,360,750,"regions/page/orders/dashboard-teams-harbor-studio-orders-d523ff11/compact-dark.avif"]]}
+};

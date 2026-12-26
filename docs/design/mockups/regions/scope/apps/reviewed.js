@@ -1,0 +1,5 @@
+globalThis.reviewedMockupRegions ??= {};
+globalThis.reviewedMockupRegions["scope/apps"] = {
+  "dashboard-teams-product-engineering-apps-510aa6c7": {"compact-light":[[0,55,360,105,"regions/scope/apps/dashboard-teams-product-engineering-apps-510aa6c7/compact-light.avif"]],"desktop-dark":[[0,57,1440,107,"regions/scope/apps/dashboard-teams-product-engineering-apps-510aa6c7/desktop-dark.avif"]],"compact-dark":[[0,55,360,105,"regions/scope/apps/dashboard-teams-product-engineering-apps-510aa6c7/compact-dark.avif"]],"desktop-light":[[0,57,1440,107,"regions/scope/apps/dashboard-teams-product-engineering-apps-510aa6c7/desktop-light.avif"]]},
+  "dashboard-teams-product-engineering-apps-deployment-work-313dedf9": {"compact-dark":[[0,55,360,105,"regions/scope/all/shared/0e05c6ffb66a913c36a1.avif"]],"compact-light":[[0,55,360,105,"regions/scope/all/shared/7b4c2d54db30f465b9d3.avif"]],"desktop-light":[[0,57,1440,107,"regions/scope/apps/dashboard-teams-product-engineering-apps-deployment-work-313dedf9/desktop-light.avif"]],"desktop-dark":[[0,57,1440,107,"regions/scope/all/shared/84d53660b33c0e955fd2.avif"]]}
+};

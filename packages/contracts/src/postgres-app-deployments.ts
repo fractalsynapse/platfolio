@@ -36,6 +36,8 @@ export function postgresAppDeployments(pool: Pool, tables: {
              FOR UPDATE OF a, e, m`, [id, teamId, appId, environment, actorId, approvalId, mappingRevision, action, previous ?? null]);
         let recorded;
         if (approval.rowCount) {
+          const record = queuedAppDeployment(intent);
+          if (intent.inviteFirstAdministrator) record.firstAdministrator = 'pending';
           const { rows } = await client.query<{ document: unknown }>(
             `INSERT INTO ${tables.deployments} (id, team_id, app_id, environment, created_at, state, document, action)
                SELECT $1, $2, $3, $4, $5, 'queued', $6, $7
@@ -43,7 +45,7 @@ export function postgresAppDeployments(pool: Pool, tables: {
                  SELECT id FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4 AND state = 'succeeded'
                  ORDER BY created_at DESC, id DESC LIMIT 1
                )
-               ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, queuedAppDeployment(intent), action, previous ?? null]);
+               ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, record, action, previous ?? null]);
           recorded = rows[0] && AppDeploymentRecordSchema.parse(rows[0].document);
           if (recorded) await recordActivity(client, deploymentTeamActivity(recorded));
         }
@@ -82,7 +84,8 @@ export function postgresAppDeployments(pool: Pool, tables: {
       return row && { record: AppDeploymentRecordSchema.parse(row.document), review: row.review };
     },
     async pendingAppDeployments(teamId) {
-      return select("team_id = $1 AND state IN ('queued', 'applying')", [teamId], 'ORDER BY created_at, id LIMIT 20');
+      return select("team_id = $1 AND (state IN ('queued', 'applying') OR (state = 'succeeded' AND document ->> 'firstAdministrator' = 'pending'))",
+        [teamId], 'ORDER BY created_at, id LIMIT 20');
     },
     async writeAppDeployment(next) {
       const record = AppDeploymentRecordSchema.parse(next);

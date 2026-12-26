@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { loadSpec, validateRequestBody, validateResponse } from '../src/index.ts';
+import { loadSpec, validateAgainst, validateRequestBody, validateResponse } from '../src/index.ts';
 import { readProductContract } from '../src/product.ts';
 
 const read = (file: string) => readFileSync(new URL(`../../../docs/${file}.yaml`, import.meta.url), 'utf8');
@@ -72,6 +72,34 @@ test('configuration-only deployment reviews require the exact saved setting, ser
   assert.equal(validate({ ...input, value: 'Unreviewed input' }), false);
   assert.equal(validate({ ...input, candidateReleaseId: 'release-1' }), false);
   assert.equal(validate({ ...input, action: 'redeploy' }), false);
+});
+
+test('service memory is a reviewed same-deployment redeploy input', () => {
+  const contract = readProductContract(sources);
+  const args = { teamId: 'team-1', appId: 'app-1', environment: 'production', requestKey: 'resize-service-review' };
+  const input = { action: 'redeploy', previousDeploymentId: 'deployment-1', service: 'web', memoryMiB: 1536 };
+  assert.ok(validateRequestBody(contract.api, 'planEnvironmentChange', input).ok);
+  assert.ok(validateAgainst(contract.api, contract.tools.platfolio_plan_deployment!.inputSchema, { ...args, input }).ok);
+  for (const invalid of [{ ...input, memoryMiB: 0 }, { ...input, previousDeploymentId: undefined },
+    { ...input, action: 'deploy' }, { ...input, renewDependencyId: 'identity' }]) {
+    assert.equal(validateRequestBody(contract.api, 'planEnvironmentChange', Object.fromEntries(
+      Object.entries(invalid).filter(([, value]) => value !== undefined))).ok, false);
+  }
+});
+
+test('invitation recipients and combined workspace approval are browser deployment inputs', () => {
+  const contract = readProductContract(sources);
+  const tool = contract.tools.platfolio_plan_deployment!;
+  const args = { teamId: 'team-1', appId: 'app-1', environment: 'production', requestKey: 'deployment-review-fixture' };
+  const validate = (input: object) => validateAgainst(contract.api, tool.inputSchema, { ...args, input }).ok;
+  assert.ok(validate({ action: 'deploy' }));
+  for (const effects of [{ firstAdministrator: 'admin@example.test' }, { approveWorkspaceRequests: ['request-1'] }]) {
+    const input = { action: 'deploy', ...effects };
+    assert.ok(validateRequestBody(contract.api, 'planEnvironmentChange', input).ok);
+    assert.equal(validate(input), false);
+  }
+  assert.ok(Object.values(contract.tools).every(({ operationId }) =>
+    !['getAppReviewRecipient', 'getAppRecoveryDelegation', 'setAppRecoveryDelegation'].includes(operationId)));
 });
 
 test('only the spoke accepts a deployment grant for worker processing reports', () => {

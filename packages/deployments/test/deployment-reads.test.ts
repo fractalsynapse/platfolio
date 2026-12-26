@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { randomUUID } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { MemoryStore } from '../../contracts/src/memory-store.ts';
+import { PostgresStore } from '../../contracts/src/postgres-store.ts';
+import { applyMigrations, dropSchema } from '../../contracts/src/migrations.ts';
 import { queuedBuild, type AppBuild } from '../../contracts/src/app-build.ts';
 import { queuedAppDeployment, type AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { sourceBuilds } from '../src/source-builds.ts';
@@ -76,3 +80,72 @@ test('a scoped deployment read takes action and update time from the journal eve
   assert.equal((await deployments.deployment({ ...address, personId: actorId }))?.deployment.operationId, target.id);
   assert.equal(await deployments.deployment({ ...address, teamId: 'another-team' }), undefined);
 });
+
+const database = process.env.PLATFOLIO_DB_URL;
+for (const driver of ['memory', 'postgres'] as const) {
+  test(`the deployment journal dispatches the reviewed first-admin invitation only after verification (${driver})`,
+    { skip: driver === 'postgres' && !database }, async (t) => {
+    const schema = 'first_administrator_' + randomUUID().replaceAll('-', '');
+    const postgres = driver === 'postgres' ? { connectionString: database!, schema } : undefined;
+    if (postgres) await applyMigrations(postgres);
+    const store = postgres ? new PostgresStore(postgres) : new MemoryStore();
+    let closeQueue: (() => Promise<void>) | undefined;
+    t.after(async () => {
+      await closeQueue?.();
+      await store.close();
+      if (postgres) await dropSchema(postgres.connectionString, schema);
+    });
+    const owner = await store.resolvePerson({ issuer: 'https://identity.example.test', subject: 'owner' });
+    assert.ok(owner.ok);
+    const personId = owner.value.person.id;
+    const { teamId, appId, environment } = scope;
+    assert.ok((await store.seedInstallationTeam({ id: teamId, personId, name: 'fixture-team' })).ok);
+    const time = new Date().toISOString();
+    const digest = 'sha256:' + 'a'.repeat(64);
+    assert.ok(await store.reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: personId,
+      slug: 'fixture-app', displayName: 'Fixture app', kind: 'hosted_application', requestDigest: digest, inputDigest: digest,
+      createdAt: time, compose: { filename: 'compose.yaml', digest, text: 'services: {}' } }));
+    const version = 'draft-revision';
+    assert.ok((await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
+      draft: { teamId, appId, name: environment, revision: version, mappings: { definitionDigest: digest, services: [] } } })).status === 'saved');
+    const firstAdministrator = 'admin@example.test';
+    const id = randomUUID();
+    const approvalId = randomUUID();
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey: randomUUID(), intentDigest: digest,
+      digest, expiresAt, document: { kind: 'deployment', mappingRevision: version, firstAdministrator, plan: { scope, action: 'deploy' } } }));
+    assert.ok(await store.approveWorkspaceReview(id, personId, digest, approvalId, time));
+    const queued = await store.reserveAppDeployment({ id, teamId, appId, actorId: personId, environment, approvalId,
+      mappingRevision: version, action: 'deploy', createdAt: time, inviteFirstAdministrator: true });
+    assert.equal(queued?.firstAdministrator, 'pending');
+    assert.equal(queued?.state, 'queued');
+    const applying = await store.writeAppDeployment({ ...queued!, state: 'applying', revision: 1, attempts: 1 });
+    assert.ok(applying);
+    const blocked = await store.writeAppDeployment({ ...applying, state: 'failed', revision: 2, reason: 'runtime' });
+    assert.ok(blocked);
+    assert.deepEqual(await store.pendingAppDeployments(teamId), []);
+
+    const verified = await store.writeAppDeployment({ ...applying, state: 'succeeded', revision: 3,
+      observed: [{ service: 'web', digest, deploymentId: 'verified-service' }] });
+    assert.ok(verified);
+    assert.deepEqual(await store.pendingAppDeployments(teamId), [verified]);
+
+    const deliveries: string[] = [];
+    const deployments = deploymentExecution(store, 'https://workspace.example', teamId, noProviderCall, {
+      checkVolumes: noProviderCall, apply: noProviderCall, rollback: noProviderCall, restore: noProviderCall, observe: noProviderCall,
+      redeploy: noProviderCall, stage: noProviderCall, stageBuild: noProviderCall, promote: noProviderCall,
+      async inviteFirstAdministrator(record, address) {
+        assert.equal(record.id, id);
+        assert.equal(record.state, 'succeeded');
+        assert.equal(record.observed?.[0]?.deploymentId, 'verified-service');
+        deliveries.push(address);
+        return deliveries.length === 1 ? undefined : 'sent';
+      },
+    });
+    closeQueue = deployments.close;
+    for (let i = 0; i < 30 && (await store.readAppDeployment(id))?.firstAdministrator !== 'sent'; i++) await delay(100);
+    assert.deepEqual(deliveries, [firstAdministrator, firstAdministrator]);
+    assert.equal((await store.readAppDeployment(id))?.firstAdministrator, 'sent');
+    assert.deepEqual(await store.pendingAppDeployments(teamId), []);
+  });
+}

@@ -5,13 +5,14 @@ import type { InfraPlan, StateSnapshot } from '@platfolio/contracts';
 import type { ReviewedRedeploy } from '../../contracts/src/customer-hosting-commands.ts';
 import { dependencyRenewal } from '../src/hosting/dependency-renewal.ts';
 
-for (const bundled of [false, true]) {
-  test('renews ' + (bundled ? 'bundled' : 'shared') + ' dependency on the existing pin and waits for the new deployment', async () => {
+for (const { bundled, scoped } of [{ bundled: false, scoped: false }, { bundled: true, scoped: false }, { bundled: true, scoped: true }]) {
+  test('renews ' + (bundled ? 'bundled' : 'shared') + ' dependency on the existing pin' +
+    (scoped ? ' without restarting unrelated services' : ' and waits for the new deployment'), async () => {
     const app = 'fixture-app';
     const digest = 'sha256:' + 'abcd'.repeat(16);
     const image = 'fixture/image@' + digest;
     const environment = 'staging';
-    const services = bundled ? ['app', 'cache'] : ['app'];
+    const services = bundled ? ['app', 'cache', ...(scoped ? ['worker'] : [])] : ['app'];
     const previous = services.map(service => ({ service, digest, deploymentId: service + '-previous' }));
     const snapshot: StateSnapshot = { instanceId: app, projectExternalId: 'fixture-project', capturedAt: new Date().toISOString(),
       domains: [], ceilings: [], services: previous.map(({ service, deploymentId }) => ({
@@ -24,7 +25,9 @@ for (const bundled of [false, true]) {
         serviceId: 'storage', providerId: 'provider', contractVersion: '1' } };
     const command = { target: { provider: 'railway', id: app, teamId: 'team', workspaceId: 'workspace', name: 'fixture' },
       previous, plan, environment, dependencyRenewal: { projectId: snapshot.projectExternalId, operationId: randomUUID(),
-        placements: [placement] } } as ReviewedRedeploy & { dependencyRenewal: NonNullable<ReviewedRedeploy['dependencyRenewal']> };
+        placements: [placement], ...(scoped ? { onlyPlacement: true } : {}) } } as ReviewedRedeploy & {
+          dependencyRenewal: NonNullable<ReviewedRedeploy['dependencyRenewal']>;
+        };
     let version = 0;
     let grant: unknown;
     let completed = 0;
@@ -80,10 +83,11 @@ for (const bundled of [false, true]) {
     }
     assert.equal(await renew(driver, command, authorize), 'submitted');
     assert.equal(completed, 1);
+    if (scoped) assert.equal(snapshot.services.find(({ externalId }) => externalId === 'worker')?.deploymentId, 'worker-previous');
     assert.equal(await renew(driver, command, authorize), 'submitted');
     assert.equal(completed, 1);
     snapshot.services[0]!.deploymentId = 'unreviewed-deployment';
     assert.equal(await renew(driver, command, authorize), 'stale');
-    assert.equal(restarts.length, services.length);
+    assert.equal(restarts.length, scoped ? services.length - 1 : services.length);
   });
 }

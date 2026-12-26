@@ -2,6 +2,7 @@
 import ListingLayout from '../../../../features/public/ListingLayout.astro';
 import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
 import { productClient } from '../../../../server/product.ts';
+import { kindLabel, listingHref, releaseHref } from '../../../../features/public/catalog.ts';
 
 const listingId = Astro.params.listingId!;
 const sdk = productClient(Astro.request);
@@ -18,7 +19,8 @@ const listing = record.data;
 if (!releases?.data) Astro.response.status = 503;
 ---
 <ListingLayout listing={listing} tab="releases" title={listing.title + ' releases'}>
-  <div class="release-entries">
+  <div class="listing-columns">
+  <div class="release-entries listing-primary">
     {releases?.data ? (
       <>
         {releases.data.items.map((release) => <ReleaseEntry listing={listing} release={release} />)}
@@ -26,5 +28,19 @@ if (!releases?.data) Astro.response.status = 503;
         {releases.data.nextCursor && <a class="button secondary" href={'?cursor=' + encodeURIComponent(releases.data.nextCursor)}>Next page</a>}
       </>
     ) : <div class="panel panel-body"><h2>Releases are temporarily unavailable</h2><a href={Astro.url.pathname}>Try again</a></div>}
+  </div>
+  <aside class="listing-aside">
+    <section>
+      <h2>About {listing.title}</h2>
+      <p>{kindLabel[listing.kind]}</p>
+      {listing.summary && <p>{listing.summary}</p>}
+      <p><a href={listingHref(listing.id)}>Project overview</a></p>
+      {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
+    </section>
+    {listing.latestReleaseId && <section>
+      <h2>Latest version</h2>
+      <a href={releaseHref(listing.id, listing.latestReleaseId)}>Latest release notes</a>
+    </section>}
+  </aside>
   </div>
 </ListingLayout>

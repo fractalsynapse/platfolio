@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { validateRequestBody } from '@platfolio/api-contract';
 import { readProductContract } from '@platfolio/api-contract/product';
 import type { components } from '@platfolio/api-contract/product-types';
-import { MemoryStore, PostgresStore } from '@platfolio/contracts';
+import { createIdentityFixture, defaultIdentityConfig, MemoryStore, PostgresStore, signToken } from '@platfolio/contracts';
+import { createKernel, disposeKernel } from '@platfolio/kernel';
 import { approvedArtifactNamespace, marketplacePublicationDigest as digest } from '../../../packages/contracts/src/marketplace-publication.ts';
 import { applyMigrations, dropSchema } from '../../../packages/contracts/src/migrations.ts';
 import { buildPlan, marketplaceBundleManifest } from '../../../packages/manifest/src/index.ts';
@@ -15,6 +16,7 @@ import {
   marketplaceCredentialDigest, marketplaceEnrollmentPlacement, spokeMarketplaceEnrollment,
 } from '@platfolio/workspaces/marketplace-enrollment';
 import { bindMarketplaceAcquisitionBridge } from '../src/marketplace-acquisition-bridge.ts';
+import { bindCommerceSellerReviews } from '../src/commerce-seller-reviews.ts';
 import { bindMarketplacePublicationBridge } from '../src/marketplace-publication-bridge.ts';
 import { artifactIntakeAuthorization, verifyArtifactIntakeGrant } from '../../../packages/deployments/src/artifacts/artifact-intake-grant.ts';
 
@@ -50,6 +52,94 @@ const projection: components['schemas']['ReleasePublicationProjection'] = {
   recipe: { compose, inputs: [...inputs], digest: installRecipeDigest(compose, inputs) },
 };
 const database = process.env.PLATFOLIO_DB_URL;
+
+test('maintenance access requires an exact approval from the configured publisher', async (t) => {
+  const identity = createIdentityFixture();
+  const kernel = await createKernel({
+    provider: 'fake', identity: defaultIdentityConfig(identity), identityKeys: [identity.jwk],
+    store: { driver: 'memory' }, server: { port: 0 },
+  });
+  const { store } = kernel;
+  t.after(async () => { await disposeKernel(kernel); await store.close(); });
+  const teamId = 'team-' + 'a1'.repeat(32);
+  const teamHandle = 'maintenance-publisher';
+  const person = await store.resolvePerson({ issuer: identity.issuer, subject: 'publisher-owner' });
+  assert.ok(person.ok);
+  const actorId = person.value.person.id;
+  assert.ok((await store.seedInstallationTeam({ id: teamId, name: teamHandle, personId: actorId })).ok);
+  const spokeId = randomUUID();
+  const publisher = spokeMarketplaceEnrollment(marketplaceEnrollmentPlacement(secret, {
+    spokeId, intentId: randomUUID(), hubTeamId: teamId, hub: origin, actorId,
+  }), origin);
+  assert.ok(await store.issueMarketplaceEnrollment(teamId, spokeId, 'fixture-code', new Date(Date.now() + 60_000).toISOString()));
+  assert.ok(await store.redeemMarketplaceEnrollment(spokeId, 'fixture-code', marketplaceCredentialDigest(publisher.credential), new Date().toISOString()));
+  const paid: typeof projection = { ...projection, offer: 'maintenance', visibility: 'published' };
+  const draftReleaseId = randomUUID();
+  const initial = { draftReleaseId, planId: randomUUID(), projection: paid, phase: 'begin' as const,
+    digest: digest([spokeId, draftReleaseId, paid]) };
+  type Body = Omit<components['schemas']['PublishEvidence'], 'approvalProof'>;
+  const send = (bridge: ReturnType<typeof bindMarketplacePublicationBridge>, body: Body, approved = body) => {
+    const key = body.planId + '-' + body.phase;
+    const proof = publisher.releaseSubmissionProof(approved, key);
+    return bridge.request(new Request(origin + bridge.path, { method: 'POST', headers: {
+      'Content-Type': 'application/json', 'Idempotency-Key': key, authorization: 'Bearer ' + proof.grant,
+    }, body: JSON.stringify({ ...body, approvalProof: proof.approval }) }));
+  };
+  const denied = bindMarketplacePublicationBridge(contract, store, secret, origin, async () => assert.fail('No image intake before publisher authorization'));
+  assert.equal((await send(denied, initial)).status, 403);
+  assert.deepEqual(await store.readMarketplaceCatalogPublications(), []);
+  const allowed = bindMarketplacePublicationBridge(contract, store, secret, origin, async () => true,
+    Date.now, undefined, undefined, teamId);
+  assert.equal((await send(allowed, { ...initial, projection: { ...paid, offer: 'free' } }, initial)).status, 401);
+  const begin = await send(allowed, initial);
+  assert.equal(begin.status, 200);
+  const { id: intakeId } = await begin.json() as components['schemas']['PublicationIntake'];
+  const finalize = { ...initial, phase: 'finalize' as const, intakeId };
+  const result = await send(allowed, finalize);
+  assert.equal(result.status, 200, result.ok ? undefined : await result.text());
+  assert.deepEqual(await (await send(allowed, finalize)).json(), await result.json());
+  const [record] = await store.readMarketplaceCatalogPublications();
+  assert.equal(record?.visibility, 'published');
+  assert.equal(record?.descriptor.bundle?.offer, 'maintenance');
+  assert.deepEqual(record?.descriptor.images, [repository + '@' + image]);
+  assert.ok(record);
+
+  const seller = bindCommerceSellerReviews(contract, kernel, 'test-hub', origin, undefined, { teamId, scope: 'stripe-sandbox' });
+  const [draft, review] = seller.writes;
+  const [list] = seller.reads;
+  assert.ok(draft && review && list);
+  const groups = { path: { teamId }, query: {} };
+  const headers = (subject: string, key: string) => ({
+    Authorization: 'Bearer ' + signToken(identity, { subject, scope: 'platfolio.user' }),
+    'Content-Type': 'application/json', 'Idempotency-Key': key,
+  });
+  const post = (operation: NonNullable<typeof draft>, body: object, subject = 'publisher-owner', key: string = randomUUID()) =>
+    operation.request(new Request(origin, { method: 'POST', headers: headers(subject, key), body: JSON.stringify(body) }), groups);
+  const coverage = {
+    listingId: record.platform.id, kind: 'release', benefit: 'maintenance_coverage', terms: 'Reviewed maintenance coverage',
+    price: { amountMinor: 100, currency: 'usd' },
+  };
+  assert.equal((await post(draft, { ...coverage, interval: 'month' }, 'unrelated-owner')).status, 404);
+  for (const terms of [{ interval: 'once', coverageDays: 30 }, { interval: 'month' }]) {
+    const key = randomUUID();
+    const body = { ...coverage, ...terms };
+    const response = await post(draft, body, 'publisher-owner', key);
+    assert.equal(response.status, 201, response.ok ? undefined : await response.text());
+    const offer = await response.json() as components['schemas']['Offer'];
+    assert.equal(offer.seller.handle, teamHandle);
+    assert.equal(offer.releaseId, record.releaseId);
+    assert.equal(offer.interval, terms.interval);
+    assert.deepEqual(await (await post(draft, body, 'publisher-owner', key)).json(), offer);
+    const planned = await post(review, { offerId: offer.id, revision: offer.revision, action: 'activate' });
+    assert.equal(planned.status, 201, planned.ok ? undefined : await planned.text());
+    const plan = await planned.json() as components['schemas']['Plan'];
+    assert.deepEqual(plan.sellerOfferReview?.offer, offer);
+  }
+  const offers = await list.request(new Request(origin, { headers: headers('publisher-owner', randomUUID()) }), groups);
+  assert.equal(offers.status, 200, offers.ok ? undefined : await offers.text());
+  const page = await offers.json() as { items: components['schemas']['Offer'][] };
+  assert.deepEqual(page.items.map(row => row.seller.handle), [teamHandle, teamHandle]);
+});
 
 test('a retained upload survives its begin proof and expires at the exact intake deadline', async (t) => {
   const store = new MemoryStore();
@@ -176,6 +266,7 @@ for (const backend of ['memory', 'postgres'] as const) {
     const [record] = await store.readMarketplaceCatalogPublications();
     assert.equal(record?.platform.publisherTeamId, teamId);
     assert.equal(record?.visibility, 'unlisted');
+    assert.equal(record?.descriptor.bundle?.offer, 'free');
     assert.equal(record?.descriptor.bundle?.compose, compose);
     assert.deepEqual(record?.descriptor.images, [repository + '@' + image]);
     assert.ok(record?.descriptor.bundle);

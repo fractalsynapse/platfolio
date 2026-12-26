@@ -22,6 +22,8 @@ import { starterWebStagingRecovery, starterWebStagingRecoveryProbes } from '../a
 import { sharedIdentityStagingListing } from '../apps/control-plane/src/staging-shared-identity-catalog.ts';
 import { installationAuthorizationCallback } from '../apps/control-plane/src/installation-launch.ts';
 import { checkR2Registry } from './check-r2-registry.ts';
+import { parseRailwayUpdateScope } from '../apps/api/src/railway-workspace-update.ts';
+import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from '../packages/contracts/src/railway-workspace-token.ts';
 import { publishStagingServerWorkspace, serverWorkspaceRelease } from './server-workspace-release.ts';
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
@@ -206,6 +208,7 @@ async function main() {
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
   const mail = target === 'preview' ? undefined : hubMail(process.env);
   const stageSharedIdentity = process.env.PLATFOLIO_STAGING_SHARED_IDENTITY === 'on';
+  const spokeUpdateScope = target === 'staging' ? process.env.PLATFOLIO_RAILWAY_SPOKE_UPDATE_SCOPE?.trim() : undefined;
   const plan = hubPlan(target, candidate.resolveArtifact, hosts, owner, installer && {
     PLATFOLIO_HUB_RAILWAY_OAUTH_CLIENT: oauth!,
     PLATFOLIO_HUB_RAILWAY_OAUTH_CALLBACK: 'https://' + api + installationAuthorizationCallback,
@@ -219,6 +222,7 @@ async function main() {
   { recoverySpoke: process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE, stageSharedIdentity, crossSpokeServices, runtimeIntegrations, integrationReviewer,
     stagingIntegrationPolicy, serverRunner, catalogSigners: approvedCatalogSigners,
     stagingCatalogPolicy: approvedStagingCatalog ? JSON.stringify(approvedStagingCatalog) : undefined,
+    stagingPlatformCandidate: target === 'staging' ? process.env.PLATFOLIO_STAGING_PLATFORM_CANDIDATE?.trim() : undefined, spokeUpdateScope,
     stagingCatalogCredentials: { settings: Boolean(stagingCatalogSettings), accessKey: Boolean(stagingCatalogKey) }, mail: mail?.settings });
   const placement = plan.environments[0]!;
   console.log(`Hub ${target} plan ${plan.planHash}: ${placement.services.map(({ name }) => name).join(', ')}; ${placement.databases.map(({ name }) => name).join(', ')}`);
@@ -229,6 +233,10 @@ async function main() {
   const adminPassword = process.env.KC_BOOTSTRAP_ADMIN_PASSWORD;
   if (!token || !workspaceId || !ownerPassword || !/^[a-zA-Z0-9_-]{32,}$/.test(ownerPassword) || !adminPassword) {
     throw new Error('Set the selected Railway grant and both initial Keycloak credentials in CI.');
+  }
+  if (spokeUpdateScope && (parseRailwayUpdateScope(spokeUpdateScope).workspaceId !== workspaceId ||
+      !await railwayWorkspaceTokenHasScope(transport, token, workspaceId) || !await railwayIsWorkspaceToken(transport, token))) {
+    throw new Error('The retained spoke update connection must use the verified CI Railway workspace token');
   }
   await checkR2Registry(registry.r2, registry.accessKey, registry.secretKey);
   const credential = { kind: 'workspace', token } as const;
@@ -259,6 +267,7 @@ async function main() {
         registry: 'https://' + registry.host },
       commit: candidate.sourceCommit, pluginProfileDigest: plugins.digest, role: 'hub', releaseTag: candidate.releaseTag,
       requireRegistration: Boolean(mail), verifyConnect: Boolean(stripe?.connect),
+      verifyCrossSpokeServices: crossSpokeServices === 'on',
     }),
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
@@ -274,6 +283,7 @@ async function main() {
       : service === 'api' && name === 'PLATFOLIO_CATALOG_INTEGRATION_SETTINGS' ? catalogSettings
       : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_SETTINGS' ? stagingCatalogSettings
       : service === 'api' && name === 'PLATFOLIO_STAGING_CATALOG_ACCESS_KEY' ? stagingCatalogKey
+      : service === 'api' && name === 'PLATFOLIO_RAILWAY_SPOKE_UPDATE_TOKEN' && spokeUpdateScope ? token
       : service === 'api' && name === 'PLATFOLIO_STRIPE_KEY' ? stripe?.apiKey
       : service === 'api' && name === 'PLATFOLIO_STRIPE_WEBHOOK_SECRET' ? stripe?.webhookSecret
       : service === 'api' && name === 'PLATFOLIO_STRIPE_CONNECT_WEBHOOK_SECRET' ? stripe?.connect?.webhookSecret
@@ -294,13 +304,6 @@ async function main() {
     console.log(databaseBoundary);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, databaseBoundary + '\n');
     console.log('Verified the shared Railway hub and selected environment. No projects were created.');
-  }
-  if (crossSpokeServices === 'on') {
-    const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-    const system = await response.json() as { capabilities?: string[] };
-    if (!response.ok || !system.capabilities?.includes('cross_spoke_services')) {
-      throw new Error('The staging hub did not enable cross-workspace shared services.');
-    }
   }
   if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
     for (const fixture of [starterWebStagingRecovery, ...starterWebStagingRecoveryProbes]) {
