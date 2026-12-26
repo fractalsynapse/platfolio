@@ -1,3 +1,4 @@
+import { providerAccounts } from '../operations/connections.ts';
 import { reporter } from '../operations/credits.ts';
 import { priorities } from './priorities.ts';
 import { domains } from '../operations/domains.ts';
@@ -121,7 +122,7 @@ export function world(scenario: Scenario, origin: string) {
   if (spoke || dns.workspace) installation.capabilities.push('custom_domains');
   if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
   const deployments = journal(installation,apps,timestamp,scenario);
-  return { domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],

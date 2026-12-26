@@ -12465,8 +12465,16 @@ screens:
     page: connections
     title: Connections
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-hub
+    url: "/dashboard/teams/fractalsynapse/connections"
+    state: hub
+    evidence:
+      - "The hub team sees its own authorized services."
+    actions:
+      - label: "Railway"
+        destination: dashboard-teams-fractalsynapse-connections-railway-ready-2e40a65f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/compact-light.webp
@@ -12476,8 +12484,16 @@ screens:
     page: connection
     title: GitHub connection and expired repository scope
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: access-github-hub
+    url: "/dashboard/teams/fractalsynapse/connections/github"
+    state: github-hub
+    evidence:
+      - "Expired repository access requires renewal."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/github/expired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/github/expired/compact-light.webp
@@ -12487,8 +12503,16 @@ screens:
     page: connection
     title: Hub Connections · Enable Railway for the hub team
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-enable
+    url: "/dashboard/teams/fractalsynapse/connections"
+    state: enable
+    evidence:
+      - "The team can inspect Railway readiness."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/integration-enable-needed/compact-light.webp
@@ -12498,8 +12522,16 @@ screens:
     page: connection
     title: Hub Connections · Workspace exists while consent is missing
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: access-consent
+    url: "/dashboard/teams/fractalsynapse/connections/railway"
+    state: consent
+    evidence:
+      - "Pending consent does not grant verified access."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/integration-readiness/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/integration-readiness/compact-light.webp
@@ -12509,8 +12541,16 @@ screens:
     page: connection
     title: Connect marketplace later from Connections
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-later
+    url: "/dashboard/teams/product-engineering/connections/marketplace"
+    state: later
+    evidence:
+      - "The unconnected marketplace does not prevent local work."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/marketplace/connect-later/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/marketplace/connect-later/compact-light.webp
@@ -12520,8 +12560,16 @@ screens:
     page: connection
     title: Marketplace disconnection and local access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-offline
+    url: "/dashboard/teams/product-engineering/connections/marketplace"
+    state: offline
+    evidence:
+      - "Disconnected marketplace access stays revoked."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/marketplace/disconnected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/marketplace/disconnected/compact-light.webp
@@ -12531,8 +12579,16 @@ screens:
     page: connection
     title: Railway connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-new
+    url: "/dashboard/teams/fractalsynapse/connections/railway"
+    state: new
+    evidence:
+      - "The team can authorize the provider."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/compact-light.webp
@@ -12542,8 +12598,16 @@ screens:
     page: connection
     title: Railway connection scope and workloads
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: access-ready
+    url: "/dashboard/teams/fractalsynapse/connections/railway"
     state: ready
+    evidence:
+      - "The connection identifies the approved workspace."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/ready/compact-light.webp
@@ -12553,8 +12617,16 @@ screens:
     page: connection
     title: Wrong Railway workspace returned
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: access-wrong
+    url: "/dashboard/teams/fractalsynapse/connections/railway"
+    state: wrong
+    evidence:
+      - "An unrelated workspace cannot be considered verified."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/railway/wrong-scope/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/railway/wrong-scope/compact-light.webp
@@ -12564,8 +12636,16 @@ screens:
     page: registry
     title: Connect an existing OCI registry
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-upstream-new
+    url: "/dashboard/teams/product-engineering/connections/registry?connect=1"
+    state: upstream-new
+    evidence:
+      - "The provider endpoint and exact digest are verified together."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/connect-existing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/connect-existing/compact-light.webp
@@ -12575,8 +12655,16 @@ screens:
     page: registry
     title: Connected upstream and workspace CLI instructions
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-upstream
+    url: "/dashboard/teams/product-engineering/connections/registry"
+    state: upstream
+    evidence:
+      - "The current upstream is named alongside pull instructions."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/existing-connected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/existing-connected/compact-light.webp
@@ -12586,8 +12674,16 @@ screens:
     page: registry
     title: Verified denial of the revoked registry key
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: access-revoked
+    url: "/dashboard/teams/product-engineering/connections/registry?revoked=1"
+    state: revoked
+    evidence:
+      - "The previous key is visibly revoked."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/key-revoked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/key-revoked/compact-light.webp
@@ -12597,8 +12693,16 @@ screens:
     page: registry
     title: Included registry and workspace keys
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-included
+    url: "/dashboard/teams/product-engineering/connections/registry"
+    state: included
+    evidence:
+      - "The included registry lists scoped keys."
+    actions:
+      - label: "Review rotation"
+        destination: dashboard-teams-fractalsynapse-connections-registry-rotate-key-98ed15fc
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/ready/compact-light.webp
@@ -12608,8 +12712,16 @@ screens:
     page: registry
     title: Copy the one-time replacement before revocation
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: access-replacement
+    url: "/dashboard/teams/product-engineering/connections/registry?rotate=build-key"
+    state: replacement
+    evidence:
+      - "The example replacement appears once while its predecessor is still active."
+    actions:
+      - label: "Review revoking the previous key"
+        destination: dashboard-teams-fractalsynapse-connections-registry-revoke-old-f5a43350
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/replacement-ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/replacement-ready/compact-light.webp
@@ -12619,8 +12731,16 @@ screens:
     page: registry
     title: Review revoking the previous registry key
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: access-revoke
+    url: "/dashboard/teams/product-engineering/connections/registry?revoke=build-key"
+    state: revoke
+    evidence:
+      - "Revocation names the exact repository and key."
+    actions:
+      - label: "Revoke key"
+        destination: dashboard-teams-fractalsynapse-connections-registry-key-revoked-cac7d486
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/revoke-old/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/revoke-old/compact-light.webp
@@ -12630,8 +12750,16 @@ screens:
     page: registry
     title: Rotate a workspace key without changing its scope
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-rotate-key
+    url: "/dashboard/teams/product-engineering/connections/registry?rotate=build-key"
+    state: rotate-key
+    evidence:
+      - "The replacement inherits the original scope."
+    actions:
+      - label: "Create replacement"
+        destination: dashboard-teams-fractalsynapse-connections-registry-replacement-ready-440511d0
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/registry/rotate-key/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/registry/rotate-key/compact-light.webp
@@ -12658,8 +12786,17 @@ screens:
     page: server-runner
     title: Expired code and reset
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    proposed: true
+    scenario: access-expired
+    url: "/dashboard/teams/fractalsynapse/connections/server?step=expired"
+    state: expired
+    evidence:
+      - "An expired code can only be reset."
+    actions:
+      - label: "Reset setup code"
+        destination: dashboard-teams-fractalsynapse-connections-server-runners-install-65ac8ee0
+        kind: recovery
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/expired-code/compact-light.webp
@@ -12669,8 +12806,17 @@ screens:
     page: server-runner
     title: Install command and team setup code
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: access-installer
+    url: "/dashboard/teams/fractalsynapse/connections/server?step=installer"
+    state: installer
+    evidence:
+      - "The local setup example identifies the exact team."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-fractalsynapse-connections-cc0fb4c6
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/install/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/install/compact-light.webp
@@ -12761,8 +12907,16 @@ screens:
     page: connection
     title: Connections overview
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-overview
+    url: "/dashboard/teams/product-engineering/connections"
+    state: overview
+    evidence:
+      - "The private inventory distinguishes included and connected services."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/spoke/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/spoke/compact-light.webp
@@ -17612,8 +17766,16 @@ screens:
     page: connections
     title: Connections
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-spoke
+    url: "/dashboard/teams/product-engineering/connections"
+    state: spoke
+    evidence:
+      - "Private connections include the local registry."
+    actions:
+      - label: "Container registry"
+        destination: dashboard-teams-fractalsynapse-connections-registry-ready-0e0e036d
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/compact-light.webp
@@ -17623,8 +17785,16 @@ screens:
     page: connection
     title: Expired GitHub connection
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: access-github
+    url: "/dashboard/teams/product-engineering/connections/github"
+    state: github
+    evidence:
+      - "Reconnection preserves the intended repository scope."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/github/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/github/compact-light.webp
@@ -17634,8 +17804,16 @@ screens:
     page: connection
     title: See the source connection from the blocked deployment
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: access-github-blocker
+    url: "/dashboard/teams/product-engineering/connections/github"
+    state: github-blocker
+    evidence:
+      - "The blocking grant is identified before resuming the deployment."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/github/workbench-stage-blocker/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/github/workbench-stage-blocker/compact-light.webp
@@ -17645,8 +17823,16 @@ screens:
     page: connection
     title: Railway connection
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-connected
+    url: "/dashboard/teams/product-engineering/connections/railway"
+    state: connected
+    evidence:
+      - "A saved token is identified without exposing its value."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/railway/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/railway/compact-light.webp
@@ -17656,8 +17842,16 @@ screens:
     page: registry
     title: Container registry
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: access-registry
+    url: "/dashboard/teams/product-engineering/connections/registry"
+    state: registry
+    evidence:
+      - "The registry is usable before keys have been issued."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/registry/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/registry/compact-light.webp
@@ -17667,8 +17861,16 @@ screens:
     page: registry
     title: Create a scoped registry key
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: access-issue
+    url: "/dashboard/teams/product-engineering/connections/registry?repository=workbench%2Fweb"
+    state: issue
+    evidence:
+      - "The repository is selected before the key is created."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/connections/registry/create-key/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/connections/registry/create-key/compact-light.webp
@@ -19168,8 +19370,16 @@ screens:
     page: connection
     title: Confirm the Railway workspace name
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: access-confirm
+    url: "/dashboard/teams/product-engineering/connections/railway"
+    state: confirm
+    evidence:
+      - "The owner must confirm the workspace name before saving."
+    actions:
+      - label: "Connect Internal Platfolio"
+        destination: dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/confirm/compact-light.webp
@@ -19179,8 +19389,16 @@ screens:
     page: connection
     title: Verified connection
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: access-saved
+    url: "/dashboard/teams/product-engineering/connections/railway?railway=token-saved"
+    state: saved
+    evidence:
+      - "The verified workspace name survives navigation."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/connected/compact-light.webp
@@ -19190,8 +19408,16 @@ screens:
     page: connection
     title: Paste a workspace token
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: access-token
+    url: "/dashboard/teams/product-engineering/connections/railway"
+    state: token
+    evidence:
+      - "Only the offline example can be submitted."
+    actions:
+      - label: "Check token"
+        destination: dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/entry/compact-light.webp
@@ -19201,8 +19427,16 @@ screens:
     page: connection
     title: Replace the workspace token
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: access-replace
+    url: "/dashboard/teams/product-engineering/connections/railway?replace=1"
+    state: replace
+    evidence:
+      - "The existing grant remains during replacement."
+    actions:
+      - label: "Connections"
+        destination: dashboard-teams-product-engineering-connections-bd106fe5
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/replace/compact-light.webp
@@ -19212,8 +19446,16 @@ screens:
     page: connection
     title: Replacement belongs to another workspace
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: access-mismatch
+    url: "/dashboard/teams/product-engineering/connections/railway?replace=1"
+    state: mismatch
+    evidence:
+      - "A mismatched workspace leaves the previous grant unchanged."
+    actions:
+      - label: "Replace token"
+        destination: dashboard-teams-workspace-connections-railway-token-discovery-replace-90b61fb5
+        kind: recovery
     references:
       compact-dark: dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/railway/token-discovery/wrong-workspace/compact-light.webp
@@ -19223,8 +19465,17 @@ screens:
     page: connection
     title: Server Connection · Install and verify the public half
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: access-install
+    url: "/dashboard/teams/product-engineering/connections/server?step=install"
+    state: install
+    evidence:
+      - "The private half remains inaccessible."
+    actions:
+      - label: "Verify access"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-verified-54368c40
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-authorize/compact-light.webp
@@ -19234,8 +19485,17 @@ screens:
     page: connection
     title: Server Connection · Create a Vault-backed SSH key
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: access-generate
+    url: "/dashboard/teams/product-engineering/connections/server?step=generate"
+    state: generate
+    evidence:
+      - "A replacement can be prepared before the old credential is removed."
+    actions:
+      - label: "Create key"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-authorize-c7d0a3db
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-create/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-create/compact-light.webp
@@ -19245,8 +19505,17 @@ screens:
     page: connection
     title: Server Connection · Import a private key
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: access-import
+    url: "/dashboard/teams/product-engineering/connections/server?step=import"
+    state: import
+    evidence:
+      - "Only the simulated credential is used."
+    actions:
+      - label: "Use example key"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-authorize-c7d0a3db
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-import/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-import/compact-light.webp
@@ -19256,8 +19525,17 @@ screens:
     page: connection
     title: Server Connection · Retire the prior key after replacement
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: access-retire
+    url: "/dashboard/teams/product-engineering/connections/server?step=retire"
+    state: retire
+    evidence:
+      - "The new credential must be verified before retirement."
+    actions:
+      - label: "Retire previous key"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-verified-54368c40
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-retire/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-retire/compact-light.webp
@@ -19267,8 +19545,17 @@ screens:
     page: connection
     title: Server Connection · Rotate a key without losing access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: access-rotate
+    url: "/dashboard/teams/product-engineering/connections/server?step=rotate"
+    state: rotate
+    evidence:
+      - "The current host remains accessible during rotation."
+    actions:
+      - label: "Prepare replacement"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-create-9ec57e95
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-rotate/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-rotate/compact-light.webp
@@ -19278,8 +19565,17 @@ screens:
     page: connection
     title: Server Connection · SSH key verified against the host
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: access-key-verified
+    url: "/dashboard/teams/product-engineering/connections/server?step=key-verified"
+    state: key-verified
+    evidence:
+      - "The accepted credential and host are identified."
+    actions:
+      - label: "Review rotation"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-rotate-57de9186
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-key-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-key-verified/compact-light.webp
@@ -19289,8 +19585,17 @@ screens:
     page: connection
     title: Server Connection · SSH credentials and placement
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    proposed: true
+    scenario: access-placement
+    url: "/dashboard/teams/product-engineering/connections/server?step=placement"
+    state: placement
+    evidence:
+      - "Placement is gated by verified access."
+    actions:
+      - label: "Create SSH key"
+        destination: dashboard-teams-workspace-connections-server-ssh-key-create-9ec57e95
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/connections/server/ssh-keys/compact-dark.webp
       compact-light: dashboard/teams/workspace/connections/server/ssh-keys/compact-light.webp

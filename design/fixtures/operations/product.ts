@@ -1,3 +1,4 @@
+import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
 import { priorityOperation } from './priorities.ts';
 import { createHash } from 'node:crypto';
@@ -23,6 +24,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const connection = connectionOperation(w,operation,path,body);
+  if (connection) return connection;
   const trade = commerceOperation(w,operation,path,body,query);
   if (trade) return trade;
   const fleet = fleetOperation(w,operation,path,body);

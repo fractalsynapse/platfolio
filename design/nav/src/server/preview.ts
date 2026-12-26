@@ -54,6 +54,24 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
         const field=document.querySelector<HTMLInputElement>('input[name=hostname]');
         if (field && !field.value) field.value=state==='domains-add'?'preview.studio.example':'studio.example.test';
       }
+      const token=document.querySelector<HTMLInputElement>('[aria-label="Railway workspace token"] input[type=password]');
+      if (token) {
+        const fill=()=>{
+          token.value='example-only-workspace';
+          token.readOnly=true;
+          if (['access-confirm','access-mismatch'].includes(state) && token.form && !document.querySelector('.workspace-error')) {
+            const envelope=token.form.querySelector<HTMLInputElement>('input[name=encryptedHandoff]')!;
+            envelope.value='example-railway';
+            token.form.submit();
+          }
+        };
+        const island=token.closest('astro-island');
+        if (island?.hasAttribute('ssr')) island.addEventListener('astro:hydrate',fill,{once:true});
+        else fill();
+      }
+      if (state==='access-replacement' && !document.querySelector('#oci-key-token,.workspace-error')) {
+        document.querySelector<HTMLButtonElement>('button[value=rotate]')?.click();
+      }
       if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
         history.replaceState(null,'',location.pathname);
         document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();

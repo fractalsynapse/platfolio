@@ -1,3 +1,4 @@
+import { access } from './access.ts';
 import { reports } from './reports.ts';
 import { priorities } from './priorities.ts';
 import { identity } from './identity.ts';
@@ -169,6 +170,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await access(page,go);
+    runs.push({clicked:'confirm provider scope, reject mismatch and rotate a scoped registry key'});
     await reports(page,go);
     runs.push({clicked:'failed send and retry, dock report and confirmed team reservation'});
     await priorities(page,go);
@@ -442,8 +445,9 @@ try {
     runs.push({clicked:'recheck stale endpoint health and retain the result after reload'});
     await go('dashboard-teams-product-engineering-d91ac6c7');
     await follow('Connections');
-    await expect(page.locator('#product')).toHaveAttribute('src',/history\/viewer/);
-    runs.push({clicked:'follow a product link to a historical route without a mounted adapter'});
+    await expect(product.locator('h1')).toContainText('Connections');
+    await expect(product.locator('[data-preview-error]')).toHaveCount(0);
+    runs.push({clicked:'follow the team link to the connections inventory'});
     const archive = Object.keys(catalog.screens).find(key=>catalog.screens[key]!.implementation==='reference')!;
     await page.evaluate(id=>{location.hash='reviewed/'+id+'/tablet-dark';},archive);
     await expect(page.locator('#notice')).toContainText('No tablet reference');

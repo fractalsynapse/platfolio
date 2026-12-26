@@ -81,7 +81,10 @@ export function fleetOperation(w:World, operation:string, path:Record<string,str
       return ok(f.job,202);
     }
   }
-  if (path.teamId!==teamId) return;
+  if (path.teamId!==teamId) {
+    if (operation==='listServerFabrics' && w.teams.some(t=>t.id===path.teamId && t.role==='owner')) return ok({items:[]});
+    return;
+  }
   const runner=f.runners.find(r=>r.id===path.runnerId);
   const registration=f.registration;
   switch(operation) {

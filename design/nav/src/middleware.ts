@@ -1,4 +1,5 @@
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
+import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world } from '../../fixtures/entities/world.ts';
@@ -85,6 +86,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       tick(w.change,path.slice('/dashboard/operations/'.length));
       settle(w);
       settleDomain(w);
+      settleConnection(w);
     }
     if (path.endsWith('/domains') && !w.domains.workspace && ctx.request.method==='GET' && ctx.request.headers.get('sec-fetch-dest')==='empty') {
       w.domains.items.forEach(advance);
@@ -120,10 +122,19 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         url.searchParams.set('page',path.startsWith('/dashboard/changes/')?'review-plan':'operation');
       }
     }
+    const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
+    if (provider && url.searchParams.has('step')) {
+      url.pathname='/provider';
+      url.searchParams.set('team',provider[1]!);
+    }
     const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke') : await next(url);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);
+      if (target.origin==='https://provider.example') {
+        const [, ,team,step]=target.pathname.split('/');
+        return ctx.redirect(base+'/provider?'+new URLSearchParams({team:team!,step:step!}),303);
+      }
       if (target.origin==='https://checkout.stripe.com' && target.pathname.startsWith('/pay/')) {
         return ctx.redirect(base+'/payments/'+encodeURIComponent(target.pathname.slice(5)),303);
       }

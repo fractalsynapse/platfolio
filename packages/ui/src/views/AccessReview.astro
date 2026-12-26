@@ -1,0 +1,16 @@
+---
+interface Props {
+  title:string; description:string; evidence:string; next?:string|undefined;
+  label?:string|undefined; back:string; error?:boolean;
+}
+const {title,description,evidence,next,label,back,error}=Astro.props;
+---
+<section class="panel panel-body">
+  <h1 class="workspace-title">{title}</h1>
+  <p>{description}</p>
+  <p role={error?'alert':'status'} class:list={[error?'workspace-error':'workspace-notice']}>{evidence}</p>
+  <form method="post" class="workspace-actions">
+    {next && <button class="button primary" name="next" value={next}>{label}</button>}
+    <a href={back}>Back to connections</a>
+  </form>
+</section>

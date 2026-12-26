@@ -1,0 +1,137 @@
+import { createHash } from 'node:crypto';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import type { World } from '../entities/world.ts';
+import { changeFor } from './lifecycle.ts';
+import { denied,empty,missing,ok,problem } from './response.ts';
+
+const time='2026-12-26T15:24:00Z';
+const expiresAt='2099-01-01T00:00:00Z';
+const digest='sha256:'+'5'.repeat(64);
+const conflict=problem(409,'Review the current connection before continuing.');
+export function providerAccounts(scenario:string,teams:Model['Team'][],privateSite:boolean) {
+  const mode=scenario.replace(/^access-/,'');
+  const byTeam=new Map<string,Model['Connection'][]>();
+  const registries=new Map<string,Model['Registry']>();
+  const keys=new Map<string,Model['RegistryKey'][]>();
+  for (const {id:teamId} of teams) {
+    const access:Model['Connection'][]=[];
+    const evidence:Model['Observation']={source:'provider',observedAt:time,freshness:'current',result:'verified',reference:'Studio'};
+    function connection(id:string,label:string,status:Model['Connection']['status'],resources:string[]):Model['Connection'] {
+      const row:Model['Connection']={id,integrationId:id,label,status,teamId,allowedResources:resources,
+        evidence:{...evidence,result:status==='verified'?'verified':status==='pending'?'pending':'failed'},
+        usedBy:[{installationId:privateSite?'studio':'hub',teamId,...(privateSite?{appId:teamId+'-workbench',environment:'staging'}:{spokeId:'studio-sandbox'})}]};
+      access.push(row);
+      return row;
+    }
+    connection('github','GitHub',mode.startsWith('github')?'expired':'verified',['platfolio-fixtures/workbench']);
+    const pending=['enable','consent','new','token','confirm'].includes(mode);
+    const railway=connection('railway','Railway',pending?'pending':mode==='wrong'?'failed':'verified',pending?[]:['Internal Platfolio']);
+    railway.railwayAccess=privateSite?pending?{method:'oauth'}:{method:'workspace_token',workspaceName:'Internal Platfolio'}:{method:'oauth'};
+    connection('marketplace','Marketplace',mode==='later'?'pending':mode==='offline'?'revoked':'verified',['Fractal Synapse']);
+    connection('server','Server',mode==='key-verified'?'verified':'pending',['studio-node-01']);
+    byTeam.set(teamId,access);
+    const registry:Model['Registry']={mode:'included',status:'verified',origin:'https://registry.studio.example',dnsName:'registry.studio.example',
+      evidence:[{...evidence,reference:'Registry storage endpoint'}]};
+    if (mode==='upstream') {
+      registry.mode='existing';
+      registry.upstream={origin:'https://registry.example',repository:'workbench/web',digest,verifiedAt:time};
+    }
+    registries.set(teamId,registry);
+    keys.set(teamId,mode==='registry'?[]:[{id:'build-key',repository:'workbench/web',access:'pull',expiresAt,
+      ...(mode==='revoked'&&{revokedAt:time})}]);
+  }
+  return {byTeam,registries,keys,mode,reviews:new Map<string,{teamId:string;review:Model['RailwayWorkspaceTokenReview']}>(),
+    pending:undefined as undefined|{digest:string;connection:Model['Connection']}};
+}
+export function settleConnection(w:World) {
+  const pending=w.access.pending;
+  if (pending && w.change?.plan.digest===pending.digest && w.change.operation?.state==='succeeded') {
+    pending.connection.status='revoked';
+    pending.connection.allowedResources=[];
+    w.access.pending=undefined;
+  }
+}
+export function connectionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>) {
+  if (op==='getVault' && !w.owner && w.installation.role==='spoke') return ok({state:'ready',autoUnseal:true,workerPublicKey:'example-only'.repeat(45)});
+  const teamId=path.teamId;
+  if (!teamId) return;
+  const {byTeam,keys,registries,mode,reviews}=w.access;
+  const rows=byTeam.get(teamId);
+  const registry=registries.get(teamId);
+  const teamKeys=keys.get(teamId);
+  if (!rows || !registry || !teamKeys) return;
+  const owner=w.teams.some(t=>t.id===teamId && t.role==='owner');
+  const connection=rows.find(r=>r.id===(path.connectionId??body.integrationId??body.connectionId));
+  const railway=rows.find(r=>r.id==='railway')!;
+  switch(op) {
+    case 'getConnection': return owner?ok(connection):denied;
+    case 'listConnections':return owner?ok({items:rows}):denied;
+    case 'beginConnection':case 'reauthorizeConnection':
+      if (!owner || !connection) return denied;
+      return ok({id:connection.id,href:'https://provider.example/authorize/'+teamId+'/'+connection.id,expiresAt});
+    case 'planConnectionChange':case 'planMarketplaceDisconnection': {
+      if (!owner) return denied;
+      const item=op==='planMarketplaceDisconnection'?rows.find(r=>r.id==='marketplace'):connection;
+      if (!item) return missing;
+      const change=changeFor('review-disconnect-'+item.id+'-studio',w.installation,time);
+      if (!change) return missing;
+      change.plan.scope={installationId:w.installation.id,teamId};
+      change.summary='Disconnect '+item.label+' from '+teamId;
+      change.plan.changes=[change.summary,'Keep running workloads and their current release pins.'];
+      change.plan.digest='sha256:'+createHash('sha256').update(JSON.stringify([change.plan.changes,w.revision])).digest('hex');
+      w.change=change;
+      w.access.pending={connection:item,digest:change.plan.digest};
+      return ok(change.plan,201);
+    }
+    case 'prepareRailwayWorkspaceTokenReview': {
+      if (!owner || w.installation.role!=='spoke') return denied;
+      if (body.encryptedHandoff!=='example-railway') return problem(400,'Use the offline workspace example.');
+      if (mode==='mismatch') return problem(409,'This token belongs to a different Railway workspace.');
+      const id='token-review-'+w.revision;
+      const review:Model['RailwayWorkspaceTokenReview']={id,digest,expiresAt,workspaceName:'Internal Platfolio',action:body.action==='replace'?'replace':'connect'};
+      reviews.set(id,{teamId,review});
+      return ok(review,201);
+    }
+    case 'decideRailwayWorkspaceTokenReview': {
+      const saved=reviews.get(path.reviewId!);
+      if (!owner || saved?.teamId!==teamId) return denied;
+      if (body.digest!==saved.review.digest) return conflict;
+      reviews.delete(saved.review.id);
+      if (body.decision==='cancel') return empty;
+      railway.status='verified';
+      railway.railwayAccess={method:'workspace_token',workspaceName:saved.review.workspaceName};
+      railway.allowedResources=[saved.review.workspaceName];
+      if (railway.evidence) railway.evidence.result='verified';
+      return ok(railway);
+    }
+    case 'getRegistry':return ok(registry);
+    case 'listRegistryKeys':return owner?ok({items:teamKeys}):denied;
+    case 'revokeRegistryKey': {
+      if (!owner) return denied;
+      const key=teamKeys.find(k=>k.id===path.registryKeyId);
+      if (!key || key.revokedAt) return missing;
+      key.revokedAt=time;
+      return empty;
+    }
+    case 'issueRegistryKey': {
+      if (!owner) return denied;
+      const key:Model['RegistryKey']={id:'workspace-key-'+w.revision,repository:body.repository!,access:body.access==='pull'?'pull':'push_pull',expiresAt:body.expiresAt!};
+      teamKeys.unshift(key);
+      return ok({key,username:key.id,token:'example-only-'+key.id});
+    }
+    case 'provisionIncludedRegistry':case 'attachExistingRegistry': {
+      if (!owner) return denied;
+      const attach=op==='attachExistingRegistry';
+      if (attach && body.encryptedHandoff!=='example-registry') return conflict;
+      if (attach) {
+        registry.mode='existing';
+        registry.upstream={origin:body.origin!,repository:body.repository!,digest:body.digest!,verifiedAt:time};
+      } else {registry.mode='included';delete registry.upstream;}
+      const id='registry-'+w.revision;
+      const job:Model['Operation']={id,scope:{teamId,installationId:w.installation.id},action:attach?'attach_registry':'provision_registry',
+        state:'succeeded',createdAt:time,evidence:registry.evidence!,blockers:[],link:{rel:'operation',href:w.installation.origin+'/dashboard/operations/'+id}};
+      w.deployments.operations.set(id,job);
+      return ok(job,202);
+    }
+  }
+}

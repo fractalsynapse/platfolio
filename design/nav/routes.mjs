@@ -8,6 +8,7 @@ export const adapters = [
   team + '/projects/[projectId]/priorities', team + '/projects/[projectId]/proposals',
   'priority-credits/feedback/[intentId]', 'embed/support/[projectId]/feedback',
   env + '/domains',team + '/spokes/[spokeId]/domains',
+  team+'/connections/index',team+'/connections/registry',team+'/connections/[connectionId]',
   team + '/development', team + '/seller', team + '/orders/index', team + '/orders/[orderId]',
   'setup/server-owner', 'feedback-connect', support+'embed', support+'drafts/index', support+'drafts/[draftId]',
   ...['index','[runnerId]','access','certificates','reviews/[planId]','updates/[rolloutId]','tls-settings',
