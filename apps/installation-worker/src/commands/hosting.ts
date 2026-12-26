@@ -27,7 +27,10 @@ const dependencyFailure = new Map([
   ['The installed OIDC binding changed.', 'binding checkpoint'],
   ['Keycloak refused the approved public client.', 'client registration'],
   ['The Keycloak client does not match the approved public PKCE registration.', 'client verification'],
+  ['OpenBao could not read the provider grant', 'vault read'],
   ['OpenBao could not save the provider grant', 'vault write'],
+  ['The plan images do not match this acquisition', 'retained image plan'],
+  ['The existing service source did not match this acquired release', 'existing service image'],
 ]);
 
 function blocked(error: unknown, allowed: object) {
