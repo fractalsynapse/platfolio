@@ -35,9 +35,30 @@ export function hubContactAlias(project: string, identity: { issuer: string; sub
   return createHash('sha256').update(JSON.stringify([project, 'hub-proof', identity.issuer, identity.subject])).digest('hex');
 }
 
+async function proposalEmailPreference(store: KernelContext['store'], personId: string, at: string) {
+  const account = await store.personalNotifications.read(personId);
+  // An explicit account choice takes precedence over a previously saved legacy opt-in.
+  if (account.revision > 0) {
+    const enabledAt = 'emailEnabledAt' in account && typeof account.emailEnabledAt === 'string' ? account.emailEnabledAt : undefined;
+    if (account.email && (!enabledAt || Date.parse(enabledAt) <= Date.parse(at))) {
+      return { kind: 'account' } as const;
+    }
+    return;
+  }
+  const legacy = await store.getNotificationEmailPreference(personId);
+  if (legacy && Date.parse(legacy.enabledAt) <= Date.parse(at)) return { kind: 'legacy', ...legacy } as const;
+}
+
+async function proposalEmailSubject(store: KernelContext['store'], personId: string, at: string, issuer: string) {
+  const preference = await proposalEmailPreference(store, personId, at);
+  if (preference?.kind === 'legacy') return preference.issuer === issuer ? preference.subject : undefined;
+  if (!preference) return;
+  const local = (await store.listIdentities(personId)).filter(identity => identity.issuer === issuer);
+  return local.length === 1 ? local[0]?.subject : undefined;
+}
+
 async function queueNotice(context: KernelContext, personId: string, proposalId: string, milestone: ProposalMilestone, origin: string) {
-  const preference = await context.store.getNotificationEmailPreference(personId);
-  if (!preference || Date.parse(preference.enabledAt) > Date.parse(milestone.at)) return;
+  if (!await proposalEmailPreference(context.store, personId, milestone.at)) return;
   await context.store.queueProposalNotice({ id: milestone.id + '-' + personId, personId, proposalId, milestone,
     link: new URL('/proposals#proposal-' + proposalId, origin).href });
 }
@@ -49,10 +70,11 @@ export async function deliverProposalNotices(context: Pick<KernelContext, 'store
     let retryAt: string | undefined;
     let sentAt: string | undefined;
     try {
-      const preference = await context.store.getNotificationEmailPreference(job.personId);
-      if (preference?.issuer === directory.issuer && Date.parse(preference.enabledAt) <= Date.parse(job.milestone.at)) {
-        const address = await directory.verifiedPrimary(preference.subject);
-        if (address) {
+      const subject = () => proposalEmailSubject(context.store, job.personId, job.milestone.at, directory.issuer);
+      const recipient = await subject();
+      if (recipient) {
+        const address = await directory.verifiedPrimary(recipient);
+        if (address && await subject() === recipient) {
           const version = job.milestone.release?.version;
           const title = version ? 'Proposal delivered in ' + version : 'Work started on a proposal';
           const rehearsal = job.milestone.release?.kind === 'rehearsal';
