@@ -3,17 +3,22 @@ import { parse as parseYaml } from 'yaml';
 import { parseCompose, parseComposeDeploymentConfiguration } from './compose.ts';
 import { parseInventory, validateInventory } from './inventory.ts';
 import { looksLikeCredential, validateManifest } from './validate.ts';
+import { sharedCredentialOutputs } from '../../contracts/src/deployment-dependency.ts';
 import { composeDependencies } from './deployment-dependencies.ts';
 
-function hasCredentialLiteral(value: unknown): boolean {
+function hasCredentialLiteral(value: unknown, path: readonly (string | number)[] = []): boolean {
   const variableReference = /^\$\{[A-Za-z_][A-Za-z0-9_]*\}$/;
-  if (Array.isArray(value)) return value.some((item) => {
+  if (path.length === 4 && (path[0] === 'x-platfolio' || path[0] === 'platform') && path[1] === 'dependencies' &&
+      typeof path[2] === 'number' && path[3] === 'credentialOutputs' && sharedCredentialOutputs.safeParse(value).success) {
+    return false;
+  }
+  if (Array.isArray(value)) return value.some((item, index) => {
     const assignment = typeof item === 'string' ? /^([\w-]+)=(.+)$/.exec(item) : null;
-    return assignment ? looksLikeCredential(assignment[1]!) && !variableReference.test(assignment[2]!) : hasCredentialLiteral(item);
+    return assignment ? looksLikeCredential(assignment[1]!) && !variableReference.test(assignment[2]!) : hasCredentialLiteral(item, [...path, index]);
   });
   return value !== null && typeof value === 'object' && Object.entries(value).some(([name, item]) =>
     (looksLikeCredential(name) && ['string', 'number'].includes(typeof item) && String(item).length > 0 &&
-      !variableReference.test(String(item))) || hasCredentialLiteral(item));
+      !variableReference.test(String(item))) || hasCredentialLiteral(item, [...path, name]));
 }
 
 export function hasInlineRecipeCredentials(compose: string, configuration?: unknown) {
