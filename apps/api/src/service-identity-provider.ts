@@ -69,7 +69,8 @@ export function bindIdentityProviderSetup(contract: ProductContract, context: Ke
         if (input.provision) {
           if (!selected.bootstrapUser) return conflict;
           return present(configure, await worker.call('service-identity-provisioning', { ...command, action: 'provision',
-            bootstrapUser: selected.bootstrapUser, ...(input.smtpHandoff ? { smtpHandoff: input.smtpHandoff } : {}) }));
+            bootstrapUser: selected.bootstrapUser, ...(selected.branded ? { branded: true } : {}),
+            ...(input.smtpHandoff ? { smtpHandoff: input.smtpHandoff } : {}) }));
         }
         if (!input.encryptedHandoff) return conflict;
         return present(configure, await worker.call('service-identity-provider', { ...command, action: 'configure', encryptedHandoff: input.encryptedHandoff }));

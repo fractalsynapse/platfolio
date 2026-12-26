@@ -71,6 +71,7 @@ export function customerIdentityProvider(team: string, vault: Pick<OpenBao, 'sta
         try {
           await provisionManagedKeycloakRealm({ origin, realm: input.realm, user: input.bootstrapUser, password, intent,
             async beforeCreate() { if (!prior.grant) await vault.identity.write('state', journalSlot, environment, intent, prior.version); },
+            ...(input.branded ? { branded: true } : {}),
             ...(mail ? { mail } : {}) }, request);
           if (!await recoverySession(intent.recovery, controlPlaneIssuer, request)) return { status: 422 } as const;
         } catch { return { status: 422 } as const; }

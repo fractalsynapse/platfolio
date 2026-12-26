@@ -8733,15 +8733,17 @@ export interface components {
             firstAdministrator?: string;
             /** @description Exact pending local requests to review together with the deployment. */
             approveWorkspaceRequests?: components["schemas"]["Id"][];
+            /** @description For a reviewed deploy with a previous deployment, select an exact newer acquired release of the same platform and variant. */
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
-            /** @description For deploy to an existing staging environment, require the current digest for a verified Git build or a file-based update of pinned private images on the same Server fleet. */
+            /** @description For deploy to an existing staging environment, require the current digest for a verified Git build or a file-based update of pinned private images on the same Server fleet. For an in-place Railway update with a previous deployment, supply the applied digest when one was recorded. */
             expectedAppliedDigest?: components["schemas"]["Digest"];
             /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
             service?: components["schemas"]["Slug"];
             /** @description Renew only this applied dependency in a browser-reviewed redeploy. */
             renewDependencyId?: components["schemas"]["AppDependencyId"];
+            /** @description For deploy, identify the current verified Railway deployment to review an image-only update with its existing configuration, placement, storage and bindings. */
             previousDeploymentId?: components["schemas"]["Id"];
             hostingConnectionId?: components["schemas"]["Id"];
             /** @description Name of the saved nonsensitive configuration setting to apply. */

@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.72
+  version: 0.1.73
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -18721,12 +18721,15 @@ components:
           uniqueItems: true
           maxItems: 32
           items: { $ref: "#/components/schemas/Id" }
-        candidateReleaseId: { $ref: "#/components/schemas/Id" }
+        candidateReleaseId:
+          $ref: "#/components/schemas/Id"
+          description: For a reviewed deploy with a previous deployment, select an exact newer acquired release of the same platform and variant.
         stagingDeploymentId: { $ref: "#/components/schemas/Id" }
         expectedAppliedDigest:
           $ref: "#/components/schemas/Digest"
           description: For deploy to an existing staging environment, require the current digest for a verified
-            Git build or a file-based update of pinned private images on the same Server fleet.
+            Git build or a file-based update of pinned private images on the same Server fleet. For an
+            in-place Railway update with a previous deployment, supply the applied digest when one was recorded.
         restorePointId:
           $ref: "#/components/schemas/Id"
           description: Required for restore. For stage_release, supply only for a schema transition in staging.
@@ -18735,7 +18738,9 @@ components:
         renewDependencyId:
           $ref: "#/components/schemas/AppDependencyId"
           description: Renew only this applied dependency in a browser-reviewed redeploy.
-        previousDeploymentId: { $ref: "#/components/schemas/Id" }
+        previousDeploymentId:
+          $ref: "#/components/schemas/Id"
+          description: For deploy, identify the current verified Railway deployment to review an image-only update with its existing configuration, placement, storage and bindings.
         hostingConnectionId: { $ref: "#/components/schemas/Id" }
         configurationName:
           description: Name of the saved nonsensitive configuration setting to apply.

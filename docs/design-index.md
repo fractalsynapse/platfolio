@@ -773,6 +773,8 @@ The [Configuration](#configuration) workflow uses the selected Compose source to
 
 **Relevant OpenAPI operations** [`listDeployments`](openapi.yaml#L3637) · [`getDeployment`](openapi.yaml#L3834) · [`getOperation`](openapi.yaml#L5141) · [`requestBuild`](openapi.yaml#L3872) · [`recordBuildArtifacts`](openapi.yaml#L6063) · [`retryOperation`](openapi.yaml#L5050) · [`cancelOperation`](openapi.yaml#L5085) · [`planEnvironmentChange`](openapi.yaml#L3922) · [`checkEnvironment`](openapi.yaml#L3345)
 
+For an existing Railway deployment, the owner can replace a Compose upload under **Change source** in [Configuration](#configuration), or choose a newer acquired version from [deployment evidence](#deployment). Both use the existing change review and deployment evidence layouts. The review binds the image change to the active deployment and checks the current storage and approved service connections before apply. The same planning input is available through [`platfolio_plan_deployment`](mcp.yaml#L2808).
+
 **Product MCP** [`platfolio_get_deployment`](mcp.yaml#L937) · [`platfolio_get_operation`](mcp.yaml#L1785) · [`platfolio_plan_deployment`](mcp.yaml#L1852) · [`platfolio_retry_operation`](mcp.yaml#L2311) · [`platfolio_cancel_operation`](mcp.yaml#L2348)
 
 **Accept when** The failed step, actual build and prior applied pin are visible. A retry reconciles the original action and verifies its outcome.
