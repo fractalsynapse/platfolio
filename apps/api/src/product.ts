@@ -327,14 +327,15 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         return outcome.ok ? { status: input.method === 'POST' && input.path.endsWith('/offers') ? 201 : 200, body: outcome.body }
           : { status: outcome.status ?? 503 };
       } : undefined;
+      const verifyPrivateImages = async (images: string[]) => {
+        const response = await worker?.call('registry-fleet-verify', { images });
+        const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
+        const url = typeof value === 'string' && URL.parse(value);
+        return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
+      };
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, async images => {
-            const response = await worker?.call('registry-fleet-verify', { images });
-            const value = response?.ok && (response.body as { origin?: unknown } | undefined)?.origin;
-            const url = typeof value === 'string' && URL.parse(value);
-            return url && url.origin === value && url.protocol === 'https:' ? url.origin : undefined;
-          }) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);
@@ -370,6 +371,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
       const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
+        verifyPrivateImages,
         ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
         ...(sourceWorker ? { sourceCi: { ...sourceWorker, ...(customer ? { teamId: customer.teamId } : {}) } } : {}),
         ...(listingClient ? { async readVisibility(teamId: string, listingId: string) {

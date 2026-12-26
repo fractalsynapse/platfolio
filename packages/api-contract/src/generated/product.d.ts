@@ -2438,7 +2438,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -4105,7 +4105,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare the exact reviewed source revision or OCI digest set
-         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+         * @description For a hosted Compose release, derive the version, pin and portable recipe from the named verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft entirely on the spoke and return the resolved pin. For verified private images deployed to a Server fleet from a Compose file, supply a version and retain all images at the hub. Source starters use their tagged source draft.
          */
         post: operations["draftRelease"];
         delete?: never;
@@ -8454,6 +8454,8 @@ export interface components {
             desired?: components["schemas"]["Pin"];
             applied?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
+            /** @description A verified file-based Fleet staging deployment can be published with its exact private images and an explicit release version. */
+            publicationVersionRequired?: boolean;
             operationId?: components["schemas"]["Id"];
             summary?: components["schemas"]["DeploymentHistorySummary"];
             review?: components["schemas"]["DeploymentHistoryReview"];
@@ -8662,6 +8664,7 @@ export interface components {
             action: components["schemas"]["LifecycleKind"];
             candidateReleaseId?: components["schemas"]["Id"];
             stagingDeploymentId?: components["schemas"]["Id"];
+            /** @description For deploy to an existing staging environment, require the current digest for a verified Git build or a file-based update of pinned private images on the same Server fleet. */
             expectedAppliedDigest?: components["schemas"]["Digest"];
             /** @description Required for restore. For stage_release, supply only for a schema transition in staging. Use a verified checkpoint of the currently applied release in the same app environment. */
             restorePointId?: components["schemas"]["Id"];
@@ -9001,8 +9004,10 @@ export interface components {
         } & unknown;
         ReleaseDraft: {
             listingId: components["schemas"]["Id"];
-            /** @description An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing. */
+            /** @description An authorized verified deployment of the listed app. Derive its inspected definition and exact service images on the spoke. */
             deploymentId: components["schemas"]["Id"];
+            /** @description Set the release version for a verified file-based Fleet deployment. The version for a Git-tagged deployment comes from its verified tag. */
+            version?: string;
             /**
              * @description Mixed reuses verified upstream delivery where eligible and retains the remaining images at the hub. The plan shows the exact destination for each image.
              * @enum {string}
@@ -9339,7 +9344,7 @@ export interface components {
         /** @description The only listing and release data sent across the bridge. Derive publisher from the hub enrollment, verify listing ownership and validate the exact canonical projection approved on the spoke. */
         ReleasePublicationProjection: {
             listing: components["schemas"]["ListingWrite"] & unknown;
-            /** @description Exact verified tag within the marketplace's version limit. */
+            /** @description Verified Git tag or the approved version for a retained Compose deployment. */
             version: components["schemas"]["GithubTagName"] & unknown;
             /** @enum {string} */
             visibility: "published" | "unlisted";

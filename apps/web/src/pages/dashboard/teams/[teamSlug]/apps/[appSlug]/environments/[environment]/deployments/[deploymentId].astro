@@ -28,7 +28,7 @@ const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{envi
 }).catch(() => null);
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
-const { desired, applied, evidence, operationId, state, buildRun, scope: deploymentScope } = result.data;
+const { desired, applied, evidence, operationId, state, buildRun, publicationVersionRequired, scope: deploymentScope } = result.data;
 const build = evidence.some(({ source }) => source === 'ci');
 const verifiedImages = evidence.flatMap((item) => {
   const image = verifiedServiceImage(item);
@@ -233,8 +233,8 @@ if (Astro.request.method === 'POST') {
       <input type="hidden" name="currentDigest" value={activePin.digest} />
       <button type="submit" name="action" value="rollback_images" class="button secondary">Review image rollback</button>
     </form>}
-    {team.role === 'owner' && deploymentVerified && applied?.sourceTag &&
-      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId })}>Create release</a>}
+    {team.role === 'owner' && deploymentVerified && (applied?.sourceTag || publicationVersionRequired) &&
+      <a class="button secondary" href={teamPath + '/publishing?' + new URLSearchParams({ app: app.id, deployment: deploymentId, ...(publicationVersionRequired ? { pinned: '1' } : {}) })}>Create release</a>}
     {viewOperation && <a class:list={['button', deploymentVerified ? 'secondary' : 'primary']} href={viewOperation}>View operation</a>}
     {buildRun && <a href={buildRun}>Open GitHub run</a>}
     {team.role === 'owner' && <a href={settings}>Open configuration</a>}

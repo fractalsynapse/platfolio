@@ -2,7 +2,7 @@
 openapi: 3.1.1
 info:
   title: Platfolio product API
-  version: 0.1.69
+  version: 0.1.70
   summary: Target contract for the redesigned hub and private workspace interfaces
   description: Design contract for the first public release. These operations reuse the working Platfolio
     capability, provider, and policy layers.
@@ -5724,7 +5724,9 @@ paths:
         checkpoint of its staging data. Only a candidate declaring the current schema as its
         predecessor can qualify. Preview the transition and checkpoint in the same review. After
         approval, verify the retained image, placement, new schema, and original data before recording
-        the candidate as applied. Use a separate approved restore if recovery is needed.
+        the candidate as applied. Use a separate approved restore if recovery is needed. A file-based
+        staging update can replace exact private images on the same Server fleet when its reviewed hosting
+        recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
       x-installation: spoke
       security:
         - Operator: []
@@ -9369,7 +9371,9 @@ paths:
       summary: Prepare the exact reviewed source revision or OCI digest set
       description: For a hosted Compose release, derive the version, pin and portable recipe from the named
         verified deployment in this team. The caller supplies listing, delivery, release access and notes. Save the draft
-        entirely on the spoke and return the resolved pin. Source starters use their tagged source draft.
+        entirely on the spoke and return the resolved pin. For verified private images deployed to a Server
+        fleet from a Compose file, supply a version and retain all images at the hub. Source starters
+        use their tagged source draft.
       tags: [ Publishing ]
       x-installation: spoke
       security:
@@ -18176,6 +18180,9 @@ components:
         desired: { $ref: "#/components/schemas/Pin" }
         applied: { $ref: "#/components/schemas/Pin" }
         definitionDigest: { $ref: "#/components/schemas/Digest" }
+        publicationVersionRequired:
+          type: boolean
+          description: A verified file-based Fleet staging deployment can be published with its exact private images and an explicit release version.
         operationId: { $ref: "#/components/schemas/Id" }
         summary: { $ref: "#/components/schemas/DeploymentHistorySummary" }
         review: { $ref: "#/components/schemas/DeploymentHistoryReview" }
@@ -18556,7 +18563,10 @@ components:
         action: { $ref: "#/components/schemas/LifecycleKind" }
         candidateReleaseId: { $ref: "#/components/schemas/Id" }
         stagingDeploymentId: { $ref: "#/components/schemas/Id" }
-        expectedAppliedDigest: { $ref: "#/components/schemas/Digest" }
+        expectedAppliedDigest:
+          $ref: "#/components/schemas/Digest"
+          description: For deploy to an existing staging environment, require the current digest for a verified
+            Git build or a file-based update of pinned private images on the same Server fleet.
         restorePointId:
           $ref: "#/components/schemas/Id"
           description: Required for restore. For stage_release, supply only for a schema transition in staging.
@@ -19229,7 +19239,13 @@ components:
             listingId: { $ref: "#/components/schemas/Id" }
             deploymentId:
               $ref: "#/components/schemas/Id"
-              description: An authorized verified Git-tagged deployment of the listing's source app. Derive its tag, inspected definition and exact service images on the spoke. Link an uploaded definition to matching tagged source before publishing.
+              description: An authorized verified deployment of the listed app. Derive its inspected definition and exact service images on the spoke.
+            version:
+              type: string
+              minLength: 1
+              maxLength: 80
+              pattern: "^[A-Za-z0-9][A-Za-z0-9._/-]*$"
+              description: Set the release version for a verified file-based Fleet deployment. The version for a Git-tagged deployment comes from its verified tag.
             delivery:
               type: string
               enum: [ hub_registry, public_upstream, private_proxy, mixed ]
@@ -19766,7 +19782,7 @@ components:
           allOf:
             - { $ref: "#/components/schemas/GithubTagName" }
             - { maxLength: 80 }
-          description: Exact verified tag within the marketplace's version limit.
+          description: Verified Git tag or the approved version for a retained Compose deployment.
         visibility: { type: string, enum: [ published, unlisted ] }
         delivery:
           type: string

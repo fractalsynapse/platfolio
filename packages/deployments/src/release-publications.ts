@@ -11,6 +11,8 @@ import type { GithubBuildObservation, GithubBuildRequest, GithubBuildResult } fr
 import type { GithubPublicSourceRelease } from '../../contracts/src/github-connection.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import type { DeploymentReview } from './deployment-reviews.ts';
+import { privateFleetReleasePin } from './deployment-evidence.ts';
+import { registryBuildNamespace } from '../../contracts/src/spoke-registry-key.ts';
 import { operationQueue } from './operation-queue.ts';
 import { verifiedBuildPin } from './verified-build.ts';
 
@@ -51,6 +53,7 @@ function withoutStatus({ status: _status, ...listing }: Model['ListingWrite']) {
 
 export function releasePublications(store: PublicationStore, siteOrigin: string, installationId: string, options: {
   hubRegistry?: string;
+  verifyPrivateImages?: (references: string[]) => Promise<string | undefined>;
   checkPublicImage?: (reference: string) => Promise<boolean>;
   readVisibility?: (teamId: string, listingId: string) => Promise<Model['Listing']['status'] | undefined>;
   submit?: (input: MarketplacePublicationIntent) => Promise<{ status: number; release?: Model['Release'] }>;
@@ -153,24 +156,46 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
     const evidence = await store.readAppDeploymentEvidence({ id: input.deploymentId, teamId: scope.teamId, appId, environment, personId: scope.personId });
     const record = evidence?.record;
     const plan = review.providerPlan?.environments[0];
-    const build = review.buildId ? await store.readAppBuild(review.buildId) : undefined;
-    const pin = verifiedBuildPin(build);
-    if (!record || record.state !== 'succeeded' || !plan || !pin?.sourceTag || pin.sourceTag.length > 80 ||
-      !build || build.teamId !== scope.teamId || build.appId !== appId || pin.digest !== review.plan.proposed?.digest ||
-      !pin.images.every(({ service, digest }) => record.observed?.some((item) => item.service === service && item.digest === digest))) {
-      return invalid('Verify the selected deployment and its tagged images before drafting a release.');
+    if (!record || record.state !== 'succeeded' || !plan) return invalid('Verify the selected deployment before drafting a release.');
+    const observed = new Map(record.observed?.map(({ service, digest }) => [service, digest]));
+    if (observed.size !== plan.services.length || !plan.services.every(({ name, digest }) => observed.get(name) === digest)) {
+      return invalid('Confirm the exact running images before drafting a release.');
     }
-    const definition = await store.findAppDefinition(scope.teamId, appId, build.composeDigest);
-    if (!definition?.compose?.repositorySource?.tag || definition.slug !== listingValue.slug ||
-      listingValue.kind === 'starter_template') return invalid('Choose the verified deployment for this hosted app’s listing.');
+    const build = review.buildId ? await store.readAppBuild(review.buildId) : undefined;
+    const tagged = verifiedBuildPin(build);
+    const fleet = input.version && privateFleetReleasePin(review);
+    const pin = tagged ?? (fleet || undefined);
+    const version = tagged?.sourceTag ?? (fleet ? input.version : undefined);
+    if (!pin?.composeDigest || !version || version.length > 80 || !pin.images?.length ||
+      pin.digest !== review.plan.proposed?.digest || pin.images.length !== observed.size ||
+      !pin.images.every(({ service, digest }) => observed.get(service) === digest) ||
+      (tagged && (!build || build.teamId !== scope.teamId || build.appId !== appId || input.version && input.version !== version))) {
+      return invalid('Choose verified images and the exact tagged or approved release version.');
+    }
+    const definition = await store.findAppDefinition(scope.teamId, appId, pin.composeDigest);
+    if (!definition?.compose || definition.slug !== listingValue.slug || listingValue.kind === 'starter_template' ||
+      (tagged && definition.compose.repositorySource?.tag !== version) ||
+      (fleet && (definition.compose.repositorySource || definition.acquisition || listingValue.kind !== 'hosted_application'))) {
+      return invalid('Choose the verified deployment for this hosted app’s listing.');
+    }
     if (listingValue.kind === 'shared_service' && environment !== 'production') {
       return invalid('Verify the production deployment before drafting a shared service release.');
     }
     if (input.delivery === 'private_proxy') return invalid('Connect and verify a buyer-accessible proxy route before using private upstream delivery.');
+    if (fleet) {
+      if (input.delivery !== 'hub_registry') return invalid('Retain the reviewed staging images at the hub.');
+      const references = plan.services.map(({ image, digest }) => image + '@' + digest);
+      const origin = await options.verifyPrivateImages?.(references);
+      const host = origin && new URL(origin).host;
+      const namespace = registryBuildNamespace(scope.teamId, listingValue.slug);
+      if (!host || !plan.services.every(({ name, image }) => image.startsWith(host + '/' + namespace + '/' + name + ':'))) {
+        return invalid('Verify the exact images in this app’s private spoke registry.');
+      }
+    }
     const check = new Map<string, Promise<boolean>>();
     const images: Model['ReleaseImage'][] = [];
     for (const image of pin.images) {
-      const upstream = build.upstream?.[image.service];
+      const upstream = build?.upstream?.[image.service];
       const publicReference = upstream && publicUpstream.test(upstream) && upstream.endsWith('@' + image.digest) ? upstream : undefined;
       let eligible = publicReference && check.get(publicReference);
       if (publicReference && !eligible && input.delivery !== 'hub_registry') {
@@ -179,26 +204,26 @@ export function releasePublications(store: PublicationStore, siteOrigin: string,
       }
       if (publicReference && eligible && await eligible) {
         images.push({ service: image.service, digest: image.digest, repository: publicReference.split('@')[0]!,
-          mediaType: image.mediaType, delivery: 'public_upstream' });
+          ...('mediaType' in image && typeof image.mediaType === 'string' ? { mediaType: image.mediaType } : {}), delivery: 'public_upstream' });
       } else {
         if (input.delivery === 'public_upstream') return invalid('The exact image for ' + image.service + ' is not verified for public delivery.');
         if (!options.hubRegistry) return invalid('Connect a hub registry before choosing retained delivery.');
         images.push({ service: image.service, digest: image.digest, repository: '',
-          mediaType: image.mediaType, delivery: 'hub_registry' });
+          ...('mediaType' in image && typeof image.mediaType === 'string' ? { mediaType: image.mediaType } : {}), delivery: 'hub_registry' });
       }
     }
     const retained = images.filter((image) => image.delivery === 'hub_registry');
     if (retained.length) {
-      const namespace = approvedArtifactNamespace(listingValue.slug, pin.sourceTag, retained);
+      const namespace = approvedArtifactNamespace(listingValue.slug, version, retained);
       for (const image of retained) image.repository = options.hubRegistry + '/' + namespace + '/' + image.service;
     }
     let recipe: Model['InstallRecipe'];
     try {
       recipe = portableInstallRecipe(composeRuntimeSource(definition.compose), plan, images,
-        { name: listingValue.slug, version: pin.sourceTag, title: listingValue.title, summary: listingValue.summary });
+        { name: listingValue.slug, version, title: listingValue.title, summary: listingValue.summary });
     } catch (error) { return invalid(error instanceof Error ? error.message : 'Check the portable release recipe.'); }
     const delivery = new Set(images.map((image) => image.delivery)).size > 1 ? 'mixed' : images[0]!.delivery;
-    const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version: pin.sourceTag, visibility: input.visibility,
+    const projection: Model['ReleasePublicationProjection'] = { listing: listingValue, version, visibility: input.visibility,
       delivery, recipe, images, ...(input.offer === 'maintenance' ? { offer: input.offer } : {}),
       ...(input.changes ? { changes: input.changes } : {}) };
     return saveDraft(scope, listing, pin, projection, key, { deploymentId: input.deploymentId, appId, environment });

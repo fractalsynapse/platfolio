@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.43
+version: 0.1.44
 governance:
   state: versioned
   initialApproval:
@@ -963,7 +963,7 @@ routes:
     operations:
       [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
         listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
-        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
+        requestBuild, planEnvironmentChange, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
         getEnvironment, setOpenAppDestination ]
     mutationAccess: team_owner
     description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
@@ -974,7 +974,8 @@ routes:
       team application issuer. Shared services use approved requests for the app environment. Review the exact
       selected placement with the deployment plan. Credential delivery stays in the private worker.
       Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
-      to the same form when ready. Show only the next required fix or action. Secret placement remains browser-only.
+      to the same form when ready. For an existing staging app on a Server fleet, review a replacement
+      of its approved private image pins against the currently applied pin. Show only the next required fix or action. Secret placement remains browser-only.
     ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
       Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
       Invite users into the app, or review a change to registration or revocation. The app or its issuer
@@ -1087,7 +1088,8 @@ routes:
         planListingVisibility,
         planCoverage
       ]
-    description: For hosted releases, derive the version and package from the verified deployment. Review the
+    description: For hosted releases, derive the package from the verified deployment. A file-based Server
+      fleet deployment requires a version and hub registry delivery. Review the
       release access, copied or upstream image delivery, and generated Compose before publication. The hub
       checks the enrolled publisher before it accepts a maintenance release. New Git tags can
       produce private candidates. Each marketplace release requires a separate approval.

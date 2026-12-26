@@ -61,14 +61,17 @@ const defaultsSource = owner && definition.hostingDefaults ? (await client.GET(
     params: { path: appPath, query: { path: definition.hostingDefaults.filename, definitionDigest: definition.definitionDigest } },
   }).catch(() => null))?.data : undefined;
 const sourceCommit = definition.compose?.commit;
-const previousSource = environment === 'staging' && sourceCommit && loadedEnvironment?.data?.applied?.kind === 'source'
-  ? loadedEnvironment.data.applied : undefined;
 const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
 const activePin = loadedEnvironment?.data?.applied;
 let buildTag = definition.compose?.tag ?? '';
 let workflowRef = 'build.yaml';
 const hostingOptions = connections?.flatMap(result => result?.data?.items ?? [])
   .filter(connection => connection.status === 'verified' || connection.integrationId === 'server' && connection.status === 'pending') ?? [];
+const savedHosting = hostingOptions.find(({ id }) => id === read.data.mappings.connectionId);
+const previousStagingPin = environment === 'staging' &&
+  (sourceCommit && activePin?.kind === 'source' ||
+    definition.sourceKind === 'compose_document' && savedHosting?.integrationId === 'server' && activePin?.kind === 'release')
+  ? activePin : undefined;
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
 const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
   source: 'github', change: app.id, environment,
@@ -325,7 +328,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
       <input type="hidden" name="revision" value={read.data.revision} />
       <input type="hidden" name="requestKey" value={requestKey} />
-      {previousSource && <input type="hidden" name="expectedAppliedDigest" value={previousSource.digest} />}
+      {previousStagingPin && <input type="hidden" name="expectedAppliedDigest" value={previousStagingPin.digest} />}
       <label>Hosting connection <select name="connectionId">
         <option value="">Choose later</option>
         {proposed.connectionId && !hostingOptions.some(({ id }) => id === proposed.connectionId) &&
@@ -365,7 +368,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
         {definition.sourceKind !== 'acquisition' && !imagesReady && <button type="submit" class="button primary"
           name="intent" value="prepare-images">Prepare images</button>}
         <button type="submit" class:list={['button', (imagesReady || definition.sourceKind === 'acquisition') && 'primary']}
-          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousSource ? 'Save and review staging update' : 'Save and review deployment'}</button>
+          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>

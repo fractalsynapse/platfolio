@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Review and apply pinned private image updates to existing staging apps on the same Server fleet and publish their verified image digests using an approved version.
+
 - Publish first-party maintenance releases from verified deployments through the same approval and catalog flow as free releases.
 
 - Publish a digest-pinned staging support worker and use the verified sandbox billing period for that team's feedback credits.
