@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.45
+version: 0.1.46
 governance:
   state: versioned
   initialApproval:
@@ -1006,6 +1006,8 @@ routes:
       [
         listBindings,
         listProvidedServices,
+        getIdentityProviderSetup,
+        configureIdentityProvider,
         discoverServices,
         getService,
         draftService,

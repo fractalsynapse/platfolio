@@ -57,7 +57,7 @@ const workspaceIdentityOffer = app.kind === 'hosted_application' && items.some(s
 const canSetUpIdentity = canReview && (app.kind === 'shared_service' || workspaceIdentityOffer);
 const setupIdentity = canSetUpIdentity && query.has('identity');
 const identity = Astro.locals.identity;
-const identityClient = setupIdentity && identity.state === 'authenticated' ? productClient(Astro.request, identity.access, 30_000) : undefined;
+const identityClient = setupIdentity && identity.state === 'authenticated' ? productClient(Astro.request, identity.access, 95_000) : undefined;
 const requestId = canReview ? query.get('request') : null;
 const providerId = canReview ? query.get('requests') : null;
 const selectedId = providerId ? query.get('review') : null;
@@ -145,9 +145,13 @@ if (Astro.request.method === 'POST') {
     }).catch(() => null);
     if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id) + '?setup=renewal');
     error = review?.error?.detail ?? 'Platfolio couldn’t prepare the credential renewal review.';
-  } else if (action === 'configure-identity-provider' && identityClient) {
+  } else if ((action === 'configure-identity-provider' || action === 'provision-identity-provider') && identityClient) {
+    const scope = { deploymentId: value('deploymentId'), realm: value('realm') };
+    const smtpHandoff = value('smtpHandoff');
     const configured = await identityClient.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/identity-provider', {
-      params: { path, header }, body: { deploymentId: value('deploymentId'), realm: value('realm'), encryptedHandoff: value('encryptedHandoff') },
+      params: { path, header }, body: action === 'provision-identity-provider'
+        ? { ...scope, provision: true, ...(smtpHandoff ? { smtpHandoff } : {}) }
+        : { ...scope, encryptedHandoff: value('encryptedHandoff') },
     }).catch(() => null);
     if (configured?.data) return redirect(page + '?identity=1&saved=1');
     error = configured?.error?.detail ?? configured?.error?.title ?? 'Platfolio couldn’t verify the application realm.';

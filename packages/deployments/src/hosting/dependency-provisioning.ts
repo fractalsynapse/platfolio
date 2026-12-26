@@ -1,10 +1,12 @@
 import { physicalServiceName, type HostingTarget, type InfraPlan } from '@platfolio/contracts';
+import { appAccessKeyOutput } from '../../../contracts/src/app-access-authority.ts';
 import type { DependencyPlacement } from '../../../contracts/src/deployment-dependency-placement.ts';
 import type { DeploymentDependencyService } from '../../../kernel/src/deployment-dependencies.ts';
 import { teamIdentityIssuer, teamIdentityManager } from '../../../contracts/src/team-identity.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
-import { applicationRealm, identityResponse, realmClientManager, verifyRealmManagerGrant, type RealmManager } from './keycloak-application-realm.ts';
-import { realmManagerSlot } from './customer-identity-provider.ts';
+import { applicationRealm, identityResponse, realmClientManager, verifyRealmManagerGrant } from './keycloak-application-realm.ts';
+import { realmManagerSlot, type SavedManager } from './customer-identity-provider.ts';
+import { retainManagedRecovery, type RecoveryGrant } from './customer-app-recovery.ts';
 
 export interface PreparedDependencies {
   plan: InfraPlan;
@@ -16,7 +18,7 @@ export interface PreparedDependencies {
 }
 
 export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'> &
-  { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> },
+  { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> & Partial<Pick<ReturnType<typeof customerOpenBao>['identity'], 'write'>> },
   registry: Pick<DeploymentDependencyService, 'adapter' | 'inputs'>, teamIdentity?: { origin: string; secret: string }) {
   return async (target: HostingTarget, plan: InfraPlan, placements: readonly DependencyPlacement[],
     options: { operatorIssuer?: string; renewal?: string } = {}): Promise<PreparedDependencies> => {
@@ -86,17 +88,21 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       const receipt = bao.dependency(capability, { appId: target.id, environment: environment.name, id },
         placement.mode === 'shared' ? placement : undefined);
       const localIdentity = capability === 'oidc@1' && placement.mode === 'shared' ? placement.local : undefined;
+      let recovery: RecoveryGrant | undefined;
       const store = placement.mode === 'team-identity' ? { ...receipt, async authority() {
         const { definitionDigest, consumerOrigin, paths } = dependency.callback!;
         return { issuer: teamIdentityIssuer(options.operatorIssuer!), clientId: teamIdentityManager,
           clientSecret: teamIdentity!.secret, definitionDigest, consumerOrigin, callbackPaths: paths };
       } } : localIdentity?.identityProvider ? { ...receipt, async authority() {
         const { appId, environment } = localIdentity.identityProvider!;
-        const saved = await bao.identity?.read<RealmManager>('state', realmManagerSlot(appId), environment);
+        const saved = await bao.identity?.read<SavedManager>('state', realmManagerSlot(appId), environment);
         const manager = saved?.grant;
         const callback = dependency.callback;
         if (!manager || !callback || !options.operatorIssuer ||
             applicationRealm(manager.issuer, options.operatorIssuer)?.origin !== localIdentity.origin) return;
+        if (manager.recovery?.issuer === manager.issuer && inputs.some(({ output }) => output === appAccessKeyOutput)) {
+          recovery = manager.recovery;
+        }
         return { issuer: manager.issuer, clientId: manager.clientId, clientSecret: manager.clientSecret,
           definitionDigest: callback.definitionDigest, consumerOrigin: callback.consumerOrigin, callbackPaths: callback.paths };
       } } : receipt;
@@ -134,6 +140,12 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       }
       refresh ||= Boolean(prepared.refresh);
       if (prepared.complete) completions.push(prepared.complete);
+      const identity = bao.identity;
+      if (recovery && identity?.write) {
+        const grant: RecoveryGrant = recovery;
+        const vault = { read: identity.read, write: identity.write };
+        completions.push(() => retainManagedRecovery(vault, target.id, environment.name, grant));
+      }
     }
     return { plan: { ...plan, environments: [environment] }, values, prerequisites, omittedImages, refresh, async complete() {
       for (const complete of completions) await complete();

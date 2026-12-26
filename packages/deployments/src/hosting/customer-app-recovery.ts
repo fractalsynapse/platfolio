@@ -12,12 +12,23 @@ const credentials = z.strictObject({
   clientId: z.string().regex(/^[A-Za-z0-9_-]{1,100}$/),
   clientSecret: z.string().min(24).max(180),
 });
-type Delegation = z.infer<typeof credentials> & { issuer: string; requestDigest: string };
+export type RecoveryGrant = z.infer<typeof credentials> & { issuer: string };
+type Delegation = RecoveryGrant & { requestDigest: string };
 type Receipt = { state: 'dispatching' | 'sent' | 'refused'; issuer: string; subject: string; revision: number };
 type OpenBao = ReturnType<typeof customerOpenBao>;
 type Vault = Pick<OpenBao, 'decryptHandoff' | 'publicKey'> & { identity: Pick<OpenBao['identity'], 'read' | 'write'> };
 
-async function recoverySession(grant: Delegation, controlPlaneIssuer: string, request: typeof fetch) {
+function recoverySlot(appId: string) { return 'app-recovery-' + appId; }
+
+export async function retainManagedRecovery(vault: Vault['identity'], appId: string, environment: string, grant: RecoveryGrant) {
+  const slot = recoverySlot(appId);
+  const current = await vault.read<Delegation | { revoked: true }>('state', slot, environment);
+  if (current.grant) return;
+  const requestDigest = createHash('sha256').update(JSON.stringify([slot, environment, grant.issuer, grant.clientId])).digest('hex');
+  await vault.write('state', slot, environment, { ...grant, requestDigest }, current.version);
+}
+
+export async function recoverySession(grant: RecoveryGrant, controlPlaneIssuer: string, request: typeof fetch) {
   const realm = applicationRealm(grant.issuer, controlPlaneIssuer);
   if (!realm || !await verifyRealmDiscovery(realm, request)) return;
   const reply = await identityResponse(await request(realm.token, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
@@ -62,7 +73,7 @@ export function customerAppRecovery(vault: Vault, access: ReturnType<typeof cust
       const observed = AppAccessWorkerReadSchema.safeParse((await access(binding)).body).data;
       if (observed?.state !== 'observed') return { status: 409 } as const;
       const issuer = observed.issuer;
-      const slot = 'app-recovery-' + target.id;
+      const slot = recoverySlot(target.id);
       const saved = await vault.identity.read<Delegation | { revoked: true }>('state', slot, environment);
       const grant = saved.grant && 'issuer' in saved.grant && saved.grant.issuer === issuer ? saved.grant : undefined;
       const view = (state: 'ready' | 'unconfigured' | 'unavailable', revision = saved.version) => ({

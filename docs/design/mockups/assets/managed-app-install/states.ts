@@ -153,10 +153,10 @@ export const screens: Screen[] = [
   ], { configureTab: 'services', label: 'Configure deployment · Team sign-in setup required',
     notice: notice('attention', 'Team sign-in setup is incomplete', 'Verify the application realm before this app can register its sign-in client.') }),
   screen('identity-setup', 'dependencies', 'Shared Identity setup', 'Team Keycloak · Production', [
-    contents('Application realm', facts(['Workspace', team], ['Provider', signIn], ['Client registration', 'Needs verification'])),
-    contents('Delegated authority', prose('Verify the client-management grant in the spoke Vault. Account recovery uses a separate verified user-management grant.'),
-      facts(['Saved install', appName]))
-  ], [action('Verify and resume install', 'configure-services'), back('Back to saved install', 'identity-blocked')]),
+    contents('Application realm', facts(['Deployed service', signIn]), input('Application realm', 'applications'),
+      prose('Platfolio creates a dedicated realm and keeps its client registration and recovery credentials in this workspace’s Vault.'),
+      prose('Account verification and recovery use the mail relay configured for this realm.'))
+  ], [action('Provision application realm', 'configure-services'), back('Back to saved install', 'identity-blocked')]),
   screen('review', 'review-plan', 'Review deployment', release + ' · Acquired release', [
     contents('App and target', facts(['App name', app, 'app-name'], ['Workspace', team], ['Environments', 'Production', 'environment'],
       ['Hosting connection', housing, 'hosting'], ['Exact release', release])),

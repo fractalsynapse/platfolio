@@ -5697,8 +5697,8 @@ export interface paths {
         /** Read Shared Identity setup for the exact provider environment */
         get: operations["getIdentityProviderSetup"];
         /**
-         * Verify and save an application realm credential to the provider spoke
-         * @description The owner encrypts the credential to the provider worker. Only the worker can read it. Bind the handoff to the named app, environment, realm, current deployment and request key.
+         * Provision or connect an application realm on the provider spoke
+         * @description For a supported deployment, the worker uses the provider's deployment credential from Vault to provision the application realm and scoped service accounts. An owner can also connect an existing realm by encrypting a credential for the worker. Bind any handoff to the app, environment, realm, deployment and request key.
          */
         put: operations["configureIdentityProvider"];
         post?: never;
@@ -10296,14 +10296,21 @@ export interface components {
             deploymentId?: components["schemas"]["Id"];
             origin?: components["schemas"]["WebUrl"];
             issuer?: components["schemas"]["WebUrl"];
+            /** @description The supported running deployment has its bootstrap credential in the spoke Vault. */
+            canProvision?: boolean;
+            /** @description The spoke worker provisioned this application realm. */
+            managed?: boolean;
             verifiedAt?: components["schemas"]["Timestamp"];
             workerPublicKey?: string;
         };
         IdentityProviderSetupWrite: {
             deploymentId: components["schemas"]["Id"];
             realm: string;
-            encryptedHandoff: string;
-        };
+            encryptedHandoff?: string;
+            /** @constant */
+            provision?: true;
+            smtpHandoff?: string;
+        } & (unknown | unknown);
         /** @description Opaque hub revision for the exact listing or publisher coverage grant. */
         MarketplaceListingDecisionRevision: string;
         /** @description Short-lived proof signed by the spoke worker after the owner applies the exact review. Binds the active installation, hub audience, operation, plan, request key and complete decision. Keep out of browser and MCP responses and logs. */

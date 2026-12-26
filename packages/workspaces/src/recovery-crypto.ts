@@ -83,6 +83,7 @@ export const encryptRailwayWorkspaceTokenReview = (workerPublicKey: string, addr
   encryptWorkerHandoff(workerPublicKey, railwayWorkspaceReviewPurpose(address), value);
 
 type RealmHandoff = { teamId: string; appId: string; environment: string; deploymentId: string; realm: string; requestKey: string };
+export type ServiceRealmMail = { host: string; port: number; from: string; user: string; password: string; transport: 'tls' | 'starttls' };
 
 export function realmManagerPurpose({ teamId, appId, environment, deploymentId, realm, requestKey }: RealmHandoff) {
   return JSON.stringify(['platfolio-realm-manager', teamId, appId, environment, deploymentId, realm, requestKey]);
@@ -90,6 +91,11 @@ export function realmManagerPurpose({ teamId, appId, environment, deploymentId, 
 
 export const encryptRealmManager = (workerPublicKey: string, address: RealmHandoff, credential: { clientId: string; clientSecret: string }) =>
   encryptWorkerHandoff(workerPublicKey, realmManagerPurpose(address), JSON.stringify(credential));
+
+export const realmMailPurpose = (address: RealmHandoff) => 'platfolio-realm-mail:' + realmManagerPurpose(address);
+
+export const encryptRealmMail = (workerPublicKey: string, address: RealmHandoff, mail: ServiceRealmMail) =>
+  encryptWorkerHandoff(workerPublicKey, realmMailPurpose(address), JSON.stringify(mail));
 
 export const encryptAppRecovery = (workerPublicKey: string, address: Parameters<typeof appRecoveryPurpose>[0],
   credential: { clientId: string; clientSecret: string }) =>
