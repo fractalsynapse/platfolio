@@ -1,3 +1,4 @@
+import { historicalDestination } from './server/archive.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
@@ -62,6 +63,15 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     const start = w.traces.length;
     const identity = Object.hasOwn(templates,path);
+    if (!identity && !path.startsWith(route) && ctx.request.method==='GET') {
+      const archived = historicalDestination(path);
+      if (archived) {
+        const target = encodeURIComponent(archived);
+        return new Response('<!doctype html><title>Historical reference</title><main data-archive="'+target+'">'+
+          '<p>This destination is available as a historical reference.</p><a href="/viewer#reviewed/'+target+'">Open in viewer</a></main>',
+          {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
+      }
+    }
     const response = identity ? identityPage(path as keyof typeof templates,base) : await next(url);
     const location = response.headers.get('location');
     if (location) {

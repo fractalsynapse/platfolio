@@ -1,3 +1,4 @@
+import { readdirSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import starlight from '@astrojs/starlight';
@@ -25,6 +26,13 @@ export default defineConfig({
           if (file === 'docs/[article]') continue;
           injectRoute({ pattern: '/' + file.replace(/\/index$/, ''), entrypoint: web + 'pages/' + file + '.astro' });
         }
+        // Astro coalesces simultaneous saves and retains the listening port. Register
+        // server-only dependencies here, leaving product components on ordinary HMR.
+        for (const dir of [path('../fixtures/'),path('src/server/')]) {
+          for (const file of readdirSync(dir, {recursive:true})) {
+            if (/\.(ts|html)$/.test(file)) addWatchFile(resolve(dir,file));
+          }
+        }
         for (const file of ['index', 'sitemap','openapi','mcp']) addWatchFile(path('../' + file + '.yaml'));
       },
     },
@@ -36,14 +44,6 @@ export default defineConfig({
       configureServer(server) {
         server.watcher.add([path('../fixtures/'),path('../viewer/'),path('../../packages/ui/src/'),web]);
         server.watcher.add(['index','sitemap','openapi','mcp'].map(name=>path('../'+name+'.yaml')));
-      },
-      handleHotUpdate({ file, server }) {
-        // These server-only inputs are loaded by Astro middleware outside the page graph.
-        if (file.startsWith(path('../fixtures/')) || file.startsWith(path('src/server/')) ||
-            ['index','sitemap','openapi','mcp'].some(name=>file===path('../'+name+'.yaml'))) {
-          void server.restart();
-          return [];
-        }
       },
       resolveId(id, importer) {
         if (importer === resolve(web,'pages/dashboard/notifications.astro') && id === '../../server/oidc.ts') return path('src/server/session.ts');

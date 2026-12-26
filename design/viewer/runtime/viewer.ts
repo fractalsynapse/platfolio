@@ -189,6 +189,11 @@ frame.addEventListener('load', () => {
     return;
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
+  const archived=win.document.querySelector<HTMLElement>('main[data-archive]')?.dataset.archive;
+  if (archived && screens[archived]?.implementation==='reference') {
+    go(archived,owner(archived,journey));
+    return;
+  }
   win.document.documentElement.dataset.theme = theme.value;
   open.href = win.location.href;
   const url = win.location.pathname + win.location.search;

@@ -57,6 +57,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const role = body.role === 'owner' ? 'owner' : 'member';
   if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
   switch (operation) {
+    case 'listContributors': return path.projectId==='platfolio' ? page(w.contributors) : missing;
     case 'getSession': return ok(w.session);
     case 'getInstallation': return ok(w.installation);
     case 'getProfile': return ok(w.profile);

@@ -1,3 +1,4 @@
+import { contributors } from './contributors.ts';
 import { changeFor } from '../operations/lifecycle.ts';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import { scenarios, type Scenario } from '../scenarios/index.ts';
@@ -95,7 +96,7 @@ export function world(scenario: Scenario, origin: string) {
         kind:'hosted_application',state:'running',environments:['production','staging']});
     }
   }
-  return { change, scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, environments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],

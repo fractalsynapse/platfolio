@@ -5,6 +5,7 @@ export const scenarios = {
   managed: {world:'spoke'},
   identity: {world:'public'},
   delivered: {world:'public'},
+  contributors: {world:'public'}, 'credit-tiers': {world:'public'},
   public: {world:'public'}, retired: {world:'public'}, unlisted: {world:'public'}, support: {world:'public'},
   hub: {world:'hub'}, invited: {world:'invitee'}, newcomer: {world:'newcomer'},
   switcher: {world:'hub'}, active: {world:'hub'}, spoke: {world:'spoke'},

@@ -184,6 +184,16 @@ try {
     await product.getByRole('button',{name:'Resume saved deployment'}).click();
     await expect(product.locator('h1')).toContainText('Resume verified',{timeout:18000});
     runs.push({direct:'stale pin and uncertain promotion', clicked:'approve, cancel before apply, reconcile and resume the saved deployment'});
+    await go('contributors-5725bafd');
+    await expect(product.locator('.supporter-tier li')).toHaveCount(10);
+    await go('contributors-team-credits-draft-cf3782fc');
+    await expect(product.locator('.supporter-tier li')).toHaveCount(4);
+    await expect(product.locator('[data-tier="2"]')).toContainText('Harbor Labs');
+    runs.push({direct:'public contributor directory and alternate credit tier records'});
+    await go('dashboard-teams-product-engineering-d91ac6c7');
+    await product.getByRole('link',{name:'Apps',exact:true}).first().click();
+    await expect(page.locator('#screen')).toHaveValue('dashboard-teams-product-engineering-apps-510aa6c7');
+    runs.push({clicked:'follow a product link to a historical route without a mounted adapter'});
     const archive = Object.keys(catalog.screens).find(key=>catalog.screens[key]!.implementation==='reference')!;
     await page.evaluate(id=>{location.hash='reviewed/'+id+'/tablet-dark';},archive);
     await expect(page.locator('#notice')).toContainText('No tablet reference');

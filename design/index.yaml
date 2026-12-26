@@ -5113,8 +5113,10 @@ screens:
   contributors-5725bafd:
     page: contributors
     title: Contributors /contributors
-    review: historical
-    implementation: reference
+    review: draft
+    implementation: interactive
+    scenario: contributors
+    url: /contributors
     references:
       compact-dark: contributors/compact-dark.webp
       compact-light: contributors/compact-light.webp
@@ -5124,7 +5126,9 @@ screens:
     page: contributors
     title: Public contributor tiers
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: credit-tiers
+    url: /contributors
     references:
       compact-dark: contributors/team-credits-draft/compact-dark.webp
       compact-light: contributors/team-credits-draft/compact-light.webp

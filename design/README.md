@@ -37,6 +37,8 @@ Sessions expire after an hour of inactivity or a design server restart. Use synt
 Interactive previews use the current web presentation. Compare them with **Original viewer** from the
 readable index before approving visual changes. The historical invitation review shows more continuation
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
+The shared contributor view currently displays the application heading, tier lists and team links.
+The project selector and recognition explanation in the historical design remain pending review.
 The Starlight article layout is a draft. Production still serves the existing article layout.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
