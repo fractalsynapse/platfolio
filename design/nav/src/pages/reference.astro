@@ -4,12 +4,17 @@ const { screens, workflows, pages } = catalog;
 const ids = Object.keys(screens);
 const query = (Astro.url.searchParams.get('q') ?? '').trim().toLowerCase();
 const matches = (text:string) => text.toLowerCase().includes(query);
-const visible = order.filter(k => matches([k,workflows[k]!.title,...workflows[k]!.pages,...workflows[k]!.operations,
+const pageText = (id:string) => {
+  const p=pages[id]!;
+  const route=contract.routes[id];
+  return [id,p.layout,p.acceptance,...p.views ?? [],route?.path,route?.role,route && 'access' in route ? route.access : '',...route?.operations ?? []].join(' ');
+};
+const visible = order.filter(k => matches([k,workflows[k]!.title,...workflows[k]!.pages.map(pageText),...workflows[k]!.operations,
   workflows[k]!.objective,workflows[k]!.start,...workflows[k]!.recovery,...workflows[k]!.tools,...workflows[k]!.screens,workflows[k]!.acceptance].join(' ')));
 const included = new Set(visible.flatMap(k=>workflows[k]!.screens));
 const mode = Astro.url.searchParams.get('mode') ?? '';
 const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
-  && (included.has(id) || matches([id,screens[id]!.title,screens[id]!.page,screens[id]!.scenario].join(' '))));
+  && (included.has(id) || matches([id,screens[id]!.title,screens[id]!.page,screens[id]!.scenario,screens[id]!.state,...screens[id]!.evidence ?? []].join(' '))));
 ---
 <!doctype html>
 <html lang="en">
@@ -56,17 +61,31 @@ const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
       <ol>{steps.map(id=><li><a href={'/viewer#reviewed-workflow/'+w.anchor+'/'+id}>{screens[id]!.title}</a> · {screens[id]!.implementation}</li>)}</ol>
     </details>;
   })}
+  <h2>Pages and shared surfaces</h2>
+  {Object.entries(pages).filter(([key])=>matches(pageText(key)) || visible.some(k=>workflows[k]!.pages.includes(key))).map(([key,p])=>{
+    const route=contract.routes[key];
+    return <details>
+      <summary><code>{key}</code>{route?.path ?? p.surface ?? p.identity} · {p.layout}</summary>
+      {route && <p>{route.role} · {'access' in route && String(route.access)}</p>}
+      {p.acceptance && <p>{p.acceptance}</p>}
+      {p.views?.map(view=><small><code>apps/web/src/pages/{view}</code></small>)}
+      <p>{route?.operations?.map(op=><code>{op}</code>)}</p>
+      {order.filter(k=>workflows[k]!.pages.includes(key)).map(k=><a href={'/reference#'+workflows[k]!.anchor}>{k} </a>)}
+      <ol>{ids.filter(id=>screens[id]!.page===key || id===p.handoff).map(id=><li><a href={'/viewer#reviewed/'+id}>{screens[id]!.title}</a></li>)}</ol>
+    </details>;
+  })}
   <h2>Independent previews</h2>
-  <ul>{catalog.previews.map(file=><li><a href={'/history/'+file}>{file}</a></li>)}</ul>
+  <ul>{catalog.previews.map(({file,page})=><li>{page} · <a href={'/history/'+file}>{file}</a></li>)}</ul>
   <h2>Screens ({results.length})</h2>
   <ol>{results.map(id=>{
     const s=screens[id]!;
     const page=pages[s.page]!;
     return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.implementation === 'interactive' ? 'Interactive' : 'Historical reference'} · {s.review}
-      <small>{page.route ?? page.surface ?? page.identity} · {id}</small>
+      <small>{page.route ?? page.surface ?? page.identity} · {s.state} · {id}</small>
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
       {Object.keys(s.references).length > 0 && <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>}
       {s.actions?.map(action=><small><a href={'/viewer#reviewed/'+action.destination}>{action.label} → {screens[action.destination]!.title}</a></small>)}
+      {!s.evidence && <small>{page.acceptance}</small>}
       {s.evidence?.map(line=><small>{line}</small>)}
     </li>;
   })}</ol>

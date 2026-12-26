@@ -11,7 +11,7 @@ export interface Screen {
   implementation: 'reference' | 'interactive';
   url?: string;
   evidence?: string[];
-  state?: string;
+  state: string;
   scenario?: Scenario;
   actions?: {label: string; destination: string; kind?: 'open' | 'submit' | 'recovery'}[];
 }
@@ -39,10 +39,14 @@ export interface Catalog {
   landings: Record<'public' | 'workspace', {screen: string; workflow: string}>;
   groups: Record<string, {title: string; workflows: string[]}>;
   workflows: Record<string, Workflow>;
-  pages: Record<string, {route?: string; surface?: string; identity?: string; handoff?: string}>;
+  pages: Record<string, {
+    layout: 'public' | 'workspace' | 'documentation' | 'identity' | 'embedded' | 'handoff';
+    acceptance?: string;
+    views?: string[];
+    route?: string; surface?: string; identity?: string; handoff?: string}>;
   screens: Record<string, Screen>;
   aliases: Record<string, string>;
-  previews: string[];
+  previews: {file:string; page:string}[];
 }
 // Locate the adjacent contracts from both TypeScript sources and built server chunks.
 function workspace() {

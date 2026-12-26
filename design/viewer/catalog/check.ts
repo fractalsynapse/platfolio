@@ -28,6 +28,8 @@ assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 const byPage: Record<string,string[]> = {};
 for (const [id,page] of Object.entries(pages)) {
+  assert.ok(['public','workspace','documentation','identity','embedded','handoff'].includes(page.layout),id);
+  assert.ok(Object.values(workflows).some(w=>w.pages.includes(id)), 'Missing workflow for page '+id);
   const direct = Object.keys(screens).filter(key=>screens[key]!.page===id);
   if (page.handoff) has(screens,page.handoff);
   byPage[id] = page.handoff ? [...direct,page.handoff] : direct;
@@ -47,9 +49,16 @@ for (const [id,w] of Object.entries(workflows)) {
   assert.ok(guide.has(w.guide),'Unknown workflow guide '+w.guide);
   assert.equal(new Set(w.screens).size,w.screens.length,'Duplicate screen in '+id);
   for (const page of w.pages) has(pages,page);
-  for (const key of w.screens) has(screens,key);
+  assert.ok(w.operations.length && w.pages.length,id);
+  for (const key of w.screens) {
+    has(screens,key);
+    assert.ok(w.pages.includes(screens[key]!.page),id+' missing page for '+key);
+  }
   for (const op of w.operations) assert.ok(contract.operations.has(op),op);
-  for (const tool of w.tools) has(contract.tools,tool);
+  for (const tool of w.tools) {
+    has(contract.tools,tool);
+    assert.ok(w.operations.includes(contract.tools[tool]!.operationId),tool+' missing HTTP operation in '+id);
+  }
   for (const group of Object.values(w.groups ?? {})) for (const key of Object.keys(group)) assert.ok(w.screens.includes(key),id+' '+key);
   for (const handoff of w.handoffs ?? []) assert.ok(w.screens.includes(handoff),handoff);
   const prior = historical.journeys[w.anchor];
@@ -57,7 +66,10 @@ for (const [id,w] of Object.entries(workflows)) {
 }
 for (const a of Object.keys(historical.journeys)) assert.ok(order.some(k=>workflows[k]!.anchor===a),a);
 for (const id of Object.keys(historical.screens)) has(screens,id);
-for (const file of catalog.previews) asset(file);
+for (const {file,page} of catalog.previews) {
+  asset(file);
+  has(pages,page);
+}
 for (const to of Object.values(aliases)) has(screens,to);
 for (const [key,id] of Object.entries({...historical.aliases,...historical.bookmarks})) assert.equal(aliases[key],id,key);
 
@@ -94,6 +106,7 @@ const coverage: Record<string,string[]> = {interactive:[],reference:[]};
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
+  assert.ok(s.state?.trim() && (s.evidence?.some(line=>line.trim()) || pages[s.page]!.acceptance?.trim()),'Missing state or acceptance for '+id);
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   coverage[s.implementation]!.push(id);
   for (const action of s.actions ?? []) {
@@ -142,6 +155,8 @@ for (const [id,s] of Object.entries(screens)) {
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));
+const views = new Set(Object.values(pages).flatMap(p=>p.views ?? []));
+assert.deepEqual([...views].sort(),[...allPages].sort(),'Every web page must be mapped in design/index.yaml');
 for (const page of allPages) dependencies(resolve(web,page));
 const routesWithoutAdapter = allPages.filter(page=>!routes.some(r=>r.file===resolve(web,page)));
 const byWorkflow = Object.fromEntries(order.map(id=>{
@@ -150,6 +165,7 @@ const byWorkflow = Object.fromEntries(order.map(id=>{
 }));
 const members = new Set(order.flatMap(id=>workflows[id]!.screens));
 const independent = Object.keys(screens).filter(id=>!members.has(id));
+assert.deepEqual(independent,[],'Assign every screen to a workflow');
 const reports = Object.fromEntries(Object.entries(impact).map(([component,affected])=>[component,{
   affected, controls:coverage.interactive!.filter(id=>!affected.includes(id)).slice(0,2),
 }]));

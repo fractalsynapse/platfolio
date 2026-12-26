@@ -21,6 +21,17 @@ Each directly selected fixture gets an independent world. Navigation within that
 Reopening its starting screen restores that world in the same browser tab. Open the viewer in a fresh independent tab for a clean session.
 Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
 
+### Catalog coverage
+
+Every screen belongs to a workflow, including studies once listed under Additional references.
+A workflow’s ordered screens link to pages, handoffs, expected outcomes and recovery steps.
+The page records the layout family and the paths of applicable Astro views under
+`apps/web/src/pages`. A view path identifies production source, not preview readiness.
+The sitemap owns the access policy and scope. Screen evidence overrides the page acceptance
+criterion for a particular state. Both describe what a reviewer should check. A passing
+catalog check establishes these links, not visual acceptance or successful interaction.
+The standalone historic previews also identify their owning page.
+
 ### How to change a screen
 
 1. Look up its permanent ID and workflow in [index.yaml](index.yaml). Check the [sitemap](sitemap.yaml),
