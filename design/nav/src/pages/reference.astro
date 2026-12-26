@@ -62,7 +62,7 @@ const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
   <ol>{results.map(id=>{
     const s=screens[id]!;
     const page=pages[s.page]!;
-    return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.scenario ?? 'Historical reference'} · {s.review}
+    return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.implementation === 'interactive' ? 'Interactive' : 'Historical reference'} · {s.review}
       <small>{page.route ?? page.surface ?? page.identity} · {id}</small>
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
       {Object.keys(s.references).length > 0 && <a href={'/history/viewer.html#reviewed/'+id}>Original viewer</a>}

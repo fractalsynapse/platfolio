@@ -32,6 +32,8 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
         history.replaceState(null,'',location.pathname);
         document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();
       }
+      if (state==='runner-inventory' && start.endsWith('?reject=1')) document.querySelector<HTMLInputElement>('[name=reason]')?.focus();
+      if (state==='support-owner' && start.endsWith('?edit=1')) document.querySelector<HTMLInputElement>('main [name=title]')?.focus();
       if (state.startsWith('feedback')) document.querySelector<HTMLButtonElement>('[data-feedback-toggle]')?.click();
       if (initial.query !== undefined) {
         const trigger = document.querySelector<HTMLButtonElement>('.search-trigger');

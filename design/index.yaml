@@ -338,6 +338,18 @@ workflows:
       - spoke-domains
       - sign-in
       - keycloak-sign-in
+      - server-runners
+      - server-runner
+      - server-runner-registration
+      - server-fleet-certificates
+      - server-fleet-access
+      - server-fleet-review
+      - server-fleet-update
+      - server-runner-tls-policy
+      - server-runner-fabrics
+      - server-runner-fabric
+      - server-runner-rollout
+      - server-runner-rollout-target
     entry: run-private-9f23d5d1
     screens:
       - run-private-9f23d5d1
@@ -365,6 +377,23 @@ workflows:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-d3b10720
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-verified-82e4c4d6
+      - dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
+      - dashboard-teams-fractalsynapse-connections-server-runners-install-65ac8ee0
+      - dashboard-teams-fractalsynapse-connections-server-runners-expired-code-c2624c7c
+      - dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805
+      - dashboard-teams-fractalsynapse-connections-server-runners-reject-ae9787c0
+      - dashboard-teams-fractalsynapse-connections-server-runners-checking-d968d6fc
+      - dashboard-teams-fractalsynapse-connections-server-runners-ready-b14f0749
+      - dashboard-teams-fractalsynapse-connections-server-runners-offline-ebbc9432
+      - server-fleet-certificates-preview
+      - server-fleet-access-preview
+      - server-fleet-review-preview
+      - server-fleet-update-preview
+      - server-runner-tls-policy-preview
+      - server-runner-fabrics-preview
+      - server-runner-fabric-preview
+      - server-runner-rollout-preview
+      - server-runner-rollout-target-preview
     operations:
       - listSpokePackages
       - getSpokePackage
@@ -376,6 +405,23 @@ workflows:
       - revealSpokeBootstrap
       - planSpokeDomain
       - probeSpokeDomain
+      - listServerRunners
+      - getServerRunner
+      - listServerRunnerRegistrations
+      - getServerRunnerRegistration
+      - decideServerRunnerRegistration
+      - getServerRunnerTlsPolicy
+      - getServerRunnerTlsOverride
+      - setServerRunnerTlsPolicy
+      - getSharedServerFleet
+      - listSharedServerFleetCertificates
+      - listSharedServerFleetDelegationOffers
+      - getSharedServerFleetPlan
+      - getSharedServerFleetRollout
+      - listServerFabrics
+      - getServerFabric
+      - getServerRunnerRollout
+      - listServerRunnerDiscovery
     tools:
       - platfolio_list_spoke_packages
       - platfolio_get_spoke_package
@@ -412,6 +458,7 @@ workflows:
       - installation-recovery
       - account-emails
       - operation
+      - server-spoke-owner-setup
     entry: dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
     screens:
       - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
@@ -469,6 +516,7 @@ workflows:
       - dashboard-operations-recover-studio-vault-checking-535de619
       - dashboard-operations-verify-installation-relay-e9c5c3bf
       - dashboard-operations-verify-installation-relay-failed-4bce6ea0
+      - server-spoke-owner-setup-preview
     operations:
       - revealSpokeBootstrap
       - getSetup
@@ -478,6 +526,7 @@ workflows:
       - runVaultRecovery
       - downloadVaultRecovery
       - getOperation
+      - exchangeServerSpokeOwnerSetup
     tools:
       - platfolio_get_operation
     acceptance: The temporary password has been replaced. The workspace relay and local vault readiness each have evidence. An existing Platfolio owner key works for a new vault. The worker verifies the saved recovery file against the selected workspace’s vault.
@@ -3972,6 +4021,9 @@ workflows:
       - feedback-thread
       - support
       - support-report
+      - feedback-connect
+      - support-embed
+      - proposal-drafts
     entry: dashboard-teams-fractalsynapse-c58a1a61
     screens:
       - dashboard-teams-fractalsynapse-c58a1a61
@@ -4044,6 +4096,7 @@ workflows:
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-acknowledged-7a934b83
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528
       - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6
+      - feedback-connect-preview
     operations:
       - beginFeedbackHandoff
       - exchangeFeedbackHandoff
@@ -4052,6 +4105,9 @@ workflows:
       - listFeedbackMessages
       - replyToFeedback
       - sendClarification
+      - getEmbed
+      - configureEmbed
+      - listProposalDrafts
     tools: []
     acceptance: The eligible reporter enters through an origin-bound session. The host stays stable and the private tracker shows durable status. The hub receives the scoped credit intent rather than the report.
   "9.2":
@@ -4071,6 +4127,8 @@ workflows:
       - proposal
       - review-plan
       - operation
+      - support-embed
+      - proposal-drafts
     entry: dashboard-teams-fractalsynapse-support-platfolio-f7fd851e
     screens:
       - dashboard-teams-fractalsynapse-support-platfolio-f7fd851e
@@ -4143,6 +4201,12 @@ workflows:
       - writeSupportTemplate
       - planProposalDecision
       - receiveProposal
+      - getEmbed
+      - configureEmbed
+      - listProposalDrafts
+      - draftProposal
+      - getProposalDraft
+      - reviseProposalDraft
     tools:
       - platfolio_support_read_issue_evidence
       - platfolio_support_read_intake
@@ -4913,8 +4977,10 @@ pages:
     route: contributors
   sign-in:
     route: sign-in
+    handoff: keycloak-sign-in
   auth-callback:
     route: auth-callback
+    handoff: dashboard-ee4d911e
   workspace:
     route: workspace
   new-team:
@@ -5098,6 +5164,94 @@ pages:
   page-unavailable:
     surface: Page unavailable
 screens:
+  feedback-connect-preview:
+    page: feedback-connect
+    title: Connect feedback
+    review: draft
+    implementation: interactive
+    scenario: connect-feedback
+    url: /feedback-connect
+    references: {}
+  server-spoke-owner-setup-preview:
+    page: server-spoke-owner-setup
+    title: Set your workspace password
+    review: draft
+    implementation: interactive
+    scenario: setup-mail
+    url: /setup/server-owner
+    references: {}
+  server-runner-rollout-target-preview:
+    page: server-runner-rollout-target
+    title: Inspect the Studio rollout target
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio/targets/studio-node-01
+    references: {}
+  server-runner-rollout-preview:
+    page: server-runner-rollout
+    title: Review the Studio rollout
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio
+    references: {}
+  server-runner-fabric-preview:
+    page: server-runner-fabric
+    title: Inspect the Studio network
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics/studio
+    references: {}
+  server-runner-fabrics-preview:
+    page: server-runner-fabrics
+    title: Browse server fabrics
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics
+    references: {}
+  server-runner-tls-policy-preview:
+    page: server-runner-tls-policy
+    title: Set the default certificate slots
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/tls-settings
+    references: {}
+  server-fleet-update-preview:
+    page: server-fleet-update
+    title: Review the fleet update
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/updates/update
+    references: {}
+  server-fleet-review-preview:
+    page: server-fleet-review
+    title: Review a fleet access offer
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/reviews/delegate
+    references: {}
+  server-fleet-access-preview:
+    page: server-fleet-access
+    title: Review fleet delegation
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/access
+    references: {}
+  server-fleet-certificates-preview:
+    page: server-fleet-certificates
+    title: Review expiring certificates
+    review: draft
+    implementation: interactive
+    scenario: fleet
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/certificates
+    references: {}
   404-0ae11177:
     page: page-unavailable
     title: Page unavailable /404
@@ -8924,7 +9078,9 @@ screens:
     page: server-runner
     title: Approved · Waiting for verified heartbeat
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-checking
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/checking/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/checking/compact-light.webp
@@ -8951,10 +9107,12 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/connections/server-runners/install/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/server-runners/install/light.webp
   dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc:
-    page: server-runner
+    page: server-runners
     title: Inventory and registration queue
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-inventory
+    url: /dashboard/teams/fractalsynapse/connections/server-runners
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-light.webp
@@ -8964,7 +9122,9 @@ screens:
     page: server-runner
     title: Offline server and recovery action
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-offline
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/offline/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/offline/compact-light.webp
@@ -8974,27 +9134,33 @@ screens:
     page: server-runner
     title: Ready server and launch entry
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-ready
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/ready/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/connections/server-runners/ready/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/server-runners/ready/light.webp
   dashboard-teams-fractalsynapse-connections-server-runners-reject-ae9787c0:
-    page: server-runner
+    page: server-runner-registration
     title: Reject a pending runner
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-inventory
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/registrations/studio-node-02?reject=1
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/reject/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/reject/compact-light.webp
       desktop-dark: dashboard/teams/fractalsynapse/connections/server-runners/reject/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/connections/server-runners/reject/light.webp
   dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805:
-    page: server-runner
+    page: server-runner-registration
     title: Review the runner fingerprint and preflight
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: runner-inventory
+    url: /dashboard/teams/fractalsynapse/connections/server-runners/registrations/studio-node-02
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/review/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/review/compact-light.webp
@@ -10426,10 +10592,12 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce:
-    page: support
+    page: proposal-drafts
     title: Agent drafts awaiting owner review
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: support-owner
+    url: /dashboard/teams/fractalsynapse/support/platfolio/drafts
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/compact-light.webp
@@ -10439,7 +10607,9 @@ screens:
     page: proposal-draft
     title: Open the agent’s DNS proposal draft
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: support-owner
+    url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-light.webp
@@ -10459,7 +10629,9 @@ screens:
     page: proposal-draft
     title: Edit the private proposal draft
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: support-owner
+    url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014?edit=1
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-light.webp
@@ -10469,7 +10641,9 @@ screens:
     page: proposal-draft
     title: Revised draft saved for review
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: support-revised
+    url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/saved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/saved/compact-light.webp
@@ -10496,10 +10670,12 @@ screens:
       desktop-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-015/dark.webp
       desktop-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-015/light.webp
   dashboard-teams-fractalsynapse-support-platfolio-embed-ac52fbc2:
-    page: support
+    page: support-embed
     title: Configure the feedback iframe
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: support-owner
+    url: /dashboard/teams/fractalsynapse/support/platfolio/embed
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/embed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/embed/compact-light.webp

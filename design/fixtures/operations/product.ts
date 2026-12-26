@@ -1,3 +1,5 @@
+import { fleetOperation } from './fleet.ts';
+import { supportOperation } from './support.ts';
 import { setupOperation } from './setup.ts';
 import { accountOperation } from './account.ts';
 import { ok, problem, missing, denied, empty } from './response.ts';
@@ -15,6 +17,10 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const fleet = fleetOperation(w,operation,path,body);
+  if (fleet) return fleet;
+  const support = supportOperation(w,operation,path,body,request);
+  if (support) return support;
   const change = w.change;
   const plan = change?.plan;
   const owner = w.teams.find(team=>team.id===plan?.scope.teamId);
@@ -258,7 +264,14 @@ export function productClient() {
 }
 export function productApiOrigin(): never { throw new Error('Network access is unavailable in the design site'); }
 export async function feedbackProject() {
-  const { installation } = current().state;
+  const { installation,scenario } = current().state;
+  if (scenario==='connect-feedback') return {id:'platfolio',title:'Platfolio',role:'hub',allowedOrigins:['https://studio.example'],
+    hubOrigin:installation.origin,intakeOrigin:installation.origin};
   return { id: 'platfolio', title: 'Platfolio', role: 'private', allowedOrigins: [installation.origin],
     hubOrigin: installation.origin, intakeOrigin: installation.origin, applications: [{id:'chat',label:'Chat',src:'/chat'}] };
+}
+
+export async function retainedFeedback(_request:Request, path:string) {
+  if (current().state.scenario!=='connect-feedback' || path!=='handoffs') return new Response(null,{status:404});
+  return Response.json({code:'example'.padEnd(43,'_')});
 }

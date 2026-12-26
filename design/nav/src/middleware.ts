@@ -52,11 +52,19 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const url = new URL(origin);
   url.pathname = path;
   url.search = query;
-  const authenticated = path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
+  if (path==='/feedback-connect' && w.scenario==='connect-feedback' && ctx.request.method==='GET') {
+    url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
+      nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
+  }
+  const authenticated = path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
   ctx.locals.browserOrigin = origin;
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
   return context.run({...run,state:w}, async () => {
+    if (w.fleet.job && path==='/dashboard/operations/'+w.fleet.job.id) {
+      const job = await productClient().GET('/operations/{operationId}',{params:{path:{operationId:w.fleet.job.id}}});
+      if (job.data?.state==='succeeded') return ctx.redirect(base+new URL(job.data.link.href).pathname,303);
+    }
     if (path === '/dashboard/search.json') return search({ ...ctx, url });
     if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
       return feedback(new Request(url,ctx.request),w);

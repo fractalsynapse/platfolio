@@ -4,6 +4,9 @@ import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
   ...setupScenarios,
+  fleet: {world:'hub'}, 'runner-inventory':{world:'hub'}, 'runner-checking':{world:'hub'},
+  'runner-ready':{world:'hub'}, 'runner-offline':{world:'hub'}, 'connect-feedback':{world:'hub'},
+  'support-owner':{world:'spoke'}, 'support-revised':{world:'spoke'},
   'deployment-work': {world:'spoke'}, 'field-source': {world:'spoke'}, 'field-release': {world:'spoke'},
   'checkout-paused': {world:'public'}, destination: {world:'hub'},
   'private-marketplace': {world:'spoke'}, 'browse-releases': {world:'spoke'},

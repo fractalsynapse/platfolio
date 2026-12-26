@@ -38,7 +38,7 @@ export interface Catalog {
   landings: Record<'public' | 'workspace', {screen: string; workflow: string}>;
   groups: Record<string, {title: string; workflows: string[]}>;
   workflows: Record<string, Workflow>;
-  pages: Record<string, {route?: string; surface?: string; identity?: string}>;
+  pages: Record<string, {route?: string; surface?: string; identity?: string; handoff?: string}>;
   screens: Record<string, Screen>;
   aliases: Record<string, string>;
   previews: string[];

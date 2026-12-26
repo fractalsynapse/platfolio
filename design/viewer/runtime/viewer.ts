@@ -157,7 +157,7 @@ function navigate(initial = false) {
   } else if (kind === 'reviewed') {
     id = a ?? '';
     variant = b;
-  } else if (kind === 'reviewed-route') id = all.find(k=>screens[k]!.page===a) ?? '';
+  } else if (kind === 'reviewed-route') id = catalog.pages[a!]?.handoff ?? all.find(k=>screens[k]!.page===a) ?? '';
   else if (kind === 'capture') {
     try {
       const path = decodeURIComponent(fragment.slice(8));

@@ -62,6 +62,10 @@ retry leaves the running image unchanged until the deployment is applied.
 In owner setup, use the prefilled example relay password. Start at **Prepare secret storage** to
 download the matching example owner key before the recovery file. Both files are local stand-ins.
 The offline client rejects other files and skips real mail delivery and vault operations.
+The server fleet and feedback settings use the real page adapters with local registrations,
+certificate policy, access offers, approved origins and drafts. Registration review places approval and
+rejection on one page. The offline owner setup uses a read-only example password. Installer downloads,
+provider calls and publication stay outside this simulation.
 The Starlight article layout is a draft. Production still serves the existing article layout.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.

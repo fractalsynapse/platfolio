@@ -2,7 +2,13 @@
 const team = 'dashboard/teams/[teamSlug]';
 const app = team + '/apps/[appSlug]';
 const env = app + '/environments/[environment]';
+const runner = team + '/connections/server-runners/';
+const support = team + '/support/[projectId]/';
 export const adapters = [
+  'setup/server-owner', 'feedback-connect', support+'embed', support+'drafts/index', support+'drafts/[draftId]',
+  ...['index','[runnerId]','access','certificates','reviews/[planId]','updates/[rolloutId]','tls-settings',
+    'registrations/[runnerId]','fabrics/index','fabrics/[fabricId]','rollouts/[rolloutId]/index',
+    'rollouts/[rolloutId]/targets/[targetId]'].map(file=>runner+file),
   'dashboard/setup', 'dashboard/operations/[operationId]', 'dashboard/changes/[planId]',
   'contributors', 'proposals/index', 'proposals/[proposalId]', 'integrations/index', 'integrations/[integrationId]',
   '404', 'people/[handle]', 'teams/[teamSlug]', team + '/settings', 'run-private', 'docs/index', 'docs/[article]', 'marketplace/index',

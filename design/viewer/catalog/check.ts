@@ -25,7 +25,12 @@ assert.equal(catalog.contract,'platfolio.design');
 assert.equal(catalog.version,'1.0.0');
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
+const byPage: Record<string,string[]> = {};
 for (const [id,page] of Object.entries(pages)) {
+  const direct = Object.keys(screens).filter(key=>screens[key]!.page===id);
+  if (page.handoff) has(screens,page.handoff);
+  byPage[id] = page.handoff ? [...direct,page.handoff] : direct;
+  assert.ok(byPage[id].length,'No screen or handoff for '+id);
   if (page.route) {
     assert.equal(id,page.route);
     has(contract.routes,page.route);
@@ -134,5 +139,5 @@ const reports = Object.fromEntries(Object.entries(impact).map(([component,affect
 }]));
 mkdirSync(output,{recursive:true});
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
-writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byWorkflow,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
+writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages');
