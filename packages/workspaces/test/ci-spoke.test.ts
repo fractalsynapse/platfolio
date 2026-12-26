@@ -244,9 +244,12 @@ test('hub post-deploy verification retries only pending readiness and checks reg
   }).toString();
   const calls = new Map<string, number>();
   const connect = api + '/api/v1/marketplace/connect-webhook';
+  const system = api + '/api/v2/system';
   const version = site + '/version.json';
   let registration = true;
   let connectEnabled = true;
+  let systemTimeouts = 0;
+  let registrationTimeout = false;
   const responses = new Map<string, () => Response>([
     [site + '/status', () => Response.json({ status: 'ok' })],
     [version, () => Response.json({ commit: calls.get(version) === 1 ? 'previous' : commit })],
@@ -256,7 +259,7 @@ test('hub post-deploy verification retries only pending readiness and checks reg
     [api + '/version', () => Response.json({ commit, installationRole: 'hub', version: '1.2.3' })],
     [issuer + '/.well-known/openid-configuration', () => Response.json({ issuer })],
     [issuer + '/protocol/openid-connect/certs', () => Response.json({ keys: [{ kid: 'fixture' }] })],
-    [api + '/api/v2/system', () => Response.json({ role: 'hub', origin: site })],
+    [system, () => Response.json({ role: 'hub', origin: site, capabilities: ['cross_spoke_services'] })],
     [api + '/api/v2/account/session', () => new Response(null, { status: 401 })],
     [api + '/.well-known/oauth-protected-resource/mcp', () => Response.json({ resource: api + '/mcp' })],
     [api + '/mcp', () => new Response(null, { status: 401, headers: {
@@ -272,6 +275,11 @@ test('hub post-deploy verification retries only pending readiness and checks reg
     const url = String(input);
     calls.set(url, (calls.get(url) ?? 0) + 1);
     if (url === connect) assert.equal(init?.method, 'POST');
+    if (url === system && systemTimeouts > 0) {
+      systemTimeouts--;
+      throw new DOMException('Fixture deadline expired', 'TimeoutError');
+    }
+    if (url === authorization.href && registrationTimeout) throw new DOMException('Fixture deadline expired', 'TimeoutError');
     return responses.get(url)?.() ?? new Response(null, { status: 404 });
   };
   const target = { origins: { site, api, identity }, commit, role: 'hub', releaseTag: '1.2.3',
@@ -300,4 +308,19 @@ test('hub post-deploy verification retries only pending readiness and checks reg
   assert.equal(calls.get(connect), 1);
   assert.equal(calls.has(api + '/api/v2/system'), false);
   assert.equal(calls.has(api + '/mcp'), false);
+
+  calls.clear();
+  pauses.length = 0;
+  systemTimeouts = 2;
+  const staging = { ...target, releaseTag: null, verifyCrossSpokeServices: true };
+  await verifyDeployedInstallation(staging, dependencies);
+  assert.equal(calls.get(system), 3);
+  assert.equal(calls.get(connect), 1);
+  assert.deepEqual(pauses, [10_000, 1000, 3000]);
+
+  calls.clear();
+  registrationTimeout = true;
+  await assert.rejects(verifyDeployedInstallation(staging, dependencies), /timed out: Keycloak registration page/);
+  assert.equal(calls.get(authorization.href), 3);
+  assert.equal(calls.has(connect), false);
 });
