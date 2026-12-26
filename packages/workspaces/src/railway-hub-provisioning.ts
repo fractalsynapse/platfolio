@@ -131,7 +131,8 @@ export async function deployHubInstallation(plugin: { reconciler: InstallationRe
   const services = placement.services.map((spec) => projectService(placement, spec, options));
   const expected = new Set([...services.map(({ name }) => name), database]);
   const covered = (rows: InstallationService[]) => [...expected].every((name) => rows.filter(({ serviceName }) => serviceName === name).length === 1);
-  const ready = (row: InstallationService) => row.activeDeployments.some(({ status }) => status === 'SUCCESS');
+  const ready = (row: InstallationService) => row.latestDeployment?.status === 'SUCCESS' &&
+    row.activeDeployments.some(({ status }) => status === 'SUCCESS');
   const checkpoint = (project.description ?? '').split(' ').find((entry) => entry.startsWith('platfolio:installation-' + scope.environment + '='))
     ?.split('=')[1];
   const [status, pendingDigest, pendingDatabase, pendingMode] = checkpoint?.split('-') ?? [];
@@ -140,14 +141,16 @@ export async function deployHubInstallation(plugin: { reconciler: InstallationRe
   let databaseDigest = pendingDatabase && pendingDatabase !== 'none' ? 'sha256:' + pendingDatabase : undefined;
   let adding = placing && pendingMode === 'add';
   const current = new Map(inventory.map((row) => [row.serviceName, row]));
-  const unchanged = checkpoint === 'applied-' + plan.planHash && covered(inventory) && services.every(({ name, image }) =>
-    current.get(name)?.source?.image === image && ready(current.get(name)!));
+  const verifying = 'verifying-' + plan.planHash;
+  const unchanged = checkpoint === 'applied-' + plan.planHash && covered(inventory) &&
+    services.every(({ name, image }) => current.get(name)?.source?.image === image);
+  const observeOnly = unchanged || checkpoint === verifying;
   const update = (rows: InstallationService[]): RailwayInstallationWrite => ({
     kind: 'update',
     services: services.map((service) => ({ ...service, id: rows.find(({ serviceName }) => serviceName === service.name)!.serviceId })),
   });
   let write: RailwayInstallationWrite = { kind: 'observe' };
-  if (!placing && (!inventory.length || !covered(inventory))) {
+  if (!observeOnly && !placing && (!inventory.length || !covered(inventory))) {
     const core = [database, ...['api', 'site', 'identity', 'openbao'].map((name) => physicalServiceName(name, scope.environment))];
     if (inventory.length && core.some((name) => !current.has(name))) {
       throw new Error('The installed hub is missing a foundational service. Check its saved database and storage before retrying.');
@@ -156,7 +159,7 @@ export async function deployHubInstallation(plugin: { reconciler: InstallationRe
     databaseDigest = proposed.databaseDigest;
     adding = inventory.length > 0;
     write = proposed;
-  } else if (!placing && !unchanged) write = update(inventory);
+  } else if (!observeOnly && !placing) write = update(inventory);
   databaseDigest ??= current.get(database)?.source?.image?.match(/@(sha256:[a-f0-9]{64})$/)?.[1];
   const placingCheckpoint = ['placing', plan.planHash, databaseDigest?.slice(7) ?? 'none', ...(adding ? ['add'] : [])].join('-');
   const hooks = { sleep: options.sleep, beforeWrite: async () => { await hubProject(access, scope); } };
@@ -166,27 +169,31 @@ export async function deployHubInstallation(plugin: { reconciler: InstallationRe
       { name: database, id: current.get(database)?.serviceId, digest: databaseDigest }],
   }, {
     async apply() {
-      await plugin.railwayWriter(access, scope, write, {
-        ...hooks,
-        checkpointBeforePlacement: () => writeHubCheckpoint(access, scope, placingCheckpoint),
-      });
-      const needsPlacementRead = placing || write.kind === 'place';
-      let state = await read();
-      if (needsPlacementRead) {
-        for (let attempt = 0; attempt < 84 && !covered(state); attempt++) {
-          await options.sleep(5000);
-          state = await read();
+      if (!observeOnly) {
+        await plugin.railwayWriter(access, scope, write, {
+          ...hooks,
+          checkpointBeforePlacement: () => writeHubCheckpoint(access, scope, placingCheckpoint),
+        });
+        const needsPlacementRead = placing || write.kind === 'place';
+        if (needsPlacementRead) {
+          let state = await read();
+          for (let attempt = 0; attempt < 84 && !covered(state); attempt++) {
+            await options.sleep(5000);
+            state = await read();
+          }
+          if (!covered(state)) throw new Error('Railway has not confirmed the saved hub template placement');
+          if (adding || services.some(({ name, image }) => !state.some((row) => row.serviceName === name && row.source?.image === image))) {
+            await plugin.railwayWriter(access, scope, update(state), hooks);
+          } else {
+            await plugin.railwayWriter(access, scope, { kind: 'limits', services: services.map(({ name, limits }) => ({
+              name, limits, id: state.find(({ serviceName }) => serviceName === name)!.serviceId,
+            })) }, hooks);
+          }
         }
-        if (!covered(state)) throw new Error('Railway has not confirmed the saved hub template placement');
-        if (adding || services.some(({ name, image }) => !state.some((row) => row.serviceName === name && row.source?.image === image))) {
-          await plugin.railwayWriter(access, scope, update(state), hooks);
-        } else {
-          await plugin.railwayWriter(access, scope, { kind: 'limits', services: services.map(({ name, limits }) => ({
-            name, limits, id: state.find(({ serviceName }) => serviceName === name)!.serviceId,
-          })) }, hooks);
-        }
+        // Railway has accepted the plan. Save it before fallible DNS and public checks.
+        await writeHubCheckpoint(access, scope, verifying);
       }
-      options.reportDomains(await hubDomains(access, scope, placement, state));
+      options.reportDomains(await hubDomains(access, scope, placement, await read()));
     },
     retry: { attempts: 84, wait: () => options.sleep(5000) },
     async read() {

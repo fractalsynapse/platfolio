@@ -267,6 +267,7 @@ async function main() {
         registry: 'https://' + registry.host },
       commit: candidate.sourceCommit, pluginProfileDigest: plugins.digest, role: 'hub', releaseTag: candidate.releaseTag,
       requireRegistration: Boolean(mail), verifyConnect: Boolean(stripe?.connect),
+      verifyCrossSpokeServices: crossSpokeServices === 'on',
     }),
     initialSecret: ({ service, name }) => name === 'PLATFOLIO_MAIL_RELAY_KEY' && service === 'identity' ? relayKey
       : name === 'PLATFOLIO_HUB_SIGN_IN_KEY' && service === 'identity' ? signInKey
@@ -303,13 +304,6 @@ async function main() {
     console.log(databaseBoundary);
     if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, databaseBoundary + '\n');
     console.log('Verified the shared Railway hub and selected environment. No projects were created.');
-  }
-  if (crossSpokeServices === 'on') {
-    const response = await fetch(`https://${hosts.api}/api/v2/system`, { redirect: 'error', signal: AbortSignal.timeout(8000) });
-    const system = await response.json() as { capabilities?: string[] };
-    if (!response.ok || !system.capabilities?.includes('cross_spoke_services')) {
-      throw new Error('The staging hub did not enable cross-workspace shared services.');
-    }
   }
   if (target === 'staging' && process.env.PLATFOLIO_STAGING_RECOVERY_SPOKE) {
     for (const fixture of [starterWebStagingRecovery, ...starterWebStagingRecoveryProbes]) {
