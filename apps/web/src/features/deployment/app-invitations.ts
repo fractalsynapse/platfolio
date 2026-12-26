@@ -50,12 +50,12 @@ export async function appInvitationPage(client: Client, path: Address, request: 
     if (result?.response.status === 409) key = randomUUID();
   }
   const after = url.searchParams.get('cursor');
-  const [page, recovery] = await Promise.all([
-    policy.enrollment === 'verified' ? client.GET(grants, {
-      params: { path, query: { ...(after ? { cursor: after } : {}) } },
-    }).catch(() => null) : undefined,
-    policy.identityBindingId ? client.GET(recoveryPath, { params: { path } }).catch(() => null) : undefined,
-  ]);
+  // Both reads verify the same deployment under the worker's exclusive hosting operation.
+  const page = policy.enrollment === 'verified' ? await client.GET(grants, {
+    params: { path, query: { ...(after ? { cursor: after } : {}) } },
+  }).catch(() => null) : undefined;
+  const recovery = policy.identityBindingId
+    ? await client.GET(recoveryPath, { params: { path } }).catch(() => null) : undefined;
   const invited = url.searchParams.get('invited');
   return { page: page?.data, unavailable: page !== undefined && !page?.data,
     form: { address, role, key, error }, showForm: !reviewing && !recoveryAction && canInviteAppUser(policy) && (Boolean(form) || url.searchParams.has('invite')),

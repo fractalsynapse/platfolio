@@ -84,10 +84,11 @@ export function appAccessReviews(store: ReviewStore, installationId: string, sit
       const intentDigest = hash([scope, grantId]);
       const previous = await store.findWorkspaceReviewByRequest(scope.teamId, personId, requestKey);
       if (previous) return previous.intentDigest === intentDigest ? respond((previous.document as AppAccessRecoveryReview).plan) : stale;
-      const [delegate, inspected] = await Promise.all([recover(placement, { mode: 'read' }), observe(placement, grantId)]);
+      const delegate = await recover(placement, { mode: 'read' });
       const authority = AppRecoveryStateSchema.safeParse(delegate.body).data;
-      const observation = AppAccessGrantInspectionSchema.safeParse(inspected).data;
-      if (!authority || authority.state !== 'ready' || authority.deploymentId !== placement.deploymentId || !observation?.subject ||
+      const observation = authority?.state === 'ready' && authority.deploymentId === placement.deploymentId
+        ? AppAccessGrantInspectionSchema.safeParse(await observe(placement, grantId)).data : undefined;
+      if (!authority || !observation?.subject ||
           observation.grant.status !== 'active' || observation.grant.id !== grantId || !await current()) {
         return { status: 409, reason: 'Recovery requires a verified issuer delegation and an active grant linked to the issuer account.' } as const;
       }
