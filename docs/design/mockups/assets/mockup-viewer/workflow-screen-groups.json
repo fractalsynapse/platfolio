@@ -48,6 +48,11 @@
       "managed-app-remove-review": "Review app access removal",
       "managed-app-removed": "App access removed"
     },
+    "Shared Identity capacity": {
+      "managed-app-resize-service": "Configure service memory",
+      "managed-app-resize-review": "Review memory change",
+      "managed-app-resize-verified": "Service memory verified"
+    },
     "Storage and credentials": {
       "managed-app-dependencies": "Storage connection",
       "managed-app-rotation-review": "Review credential rotation",

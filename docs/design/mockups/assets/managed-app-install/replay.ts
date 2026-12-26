@@ -36,6 +36,12 @@ try {
       await page.locator('#product').getByRole('link', { name: label, exact: true }).click();
       await expect(canvas(suffix(expected))).toBeVisible();
     };
+    const openResize = async () => {
+      await open('resize-service');
+      await click('Review memory change', 'resize-review');
+      await click('Approve memory change', 'resize-verified');
+      await click('Back to configuration', 'resize-service');
+    };
     const control = (role: 'textbox' | 'combobox', name: string) =>
       page.locator('#product').getByRole(role, { name, exact: true });
     const readback = (name: string) => page.locator('#product').getByRole('status', { name, exact: true });
@@ -46,6 +52,9 @@ try {
     const previous = steps.getByRole('button', { name: 'Previous', exact: true });
     const next = steps.getByRole('button', { name: 'Next', exact: true });
     const directStates = new Set(['storage-missing', 'storage-choice', 'hosting-blocked', 'identity-blocked', 'rotation-retry']);
+    address.hash = 'reviewed/' + suffix('resize-service');
+    await page.goto(address.href);
+    await openResize();
     address.hash = 'reviewed-workflow/' + workflow;
     await page.goto(address.href);
     await expect(canvas(suffix('catalog'))).toBeVisible();
@@ -79,7 +88,7 @@ try {
     const filter = page.getByRole('searchbox', { name: 'Filter screens', exact: true });
     const groups = picker.locator('optgroup');
     assert.deepEqual(await groups.evaluateAll(elements => elements.map(group => group.getAttribute('label'))),
-      ['Platforms catalog', 'TreeSeed installation', 'TreeDX installation', 'Starter template installation', 'Setup and recovery', 'App access', 'Storage and credentials']);
+      ['Platforms catalog', 'TreeSeed installation', 'TreeDX installation', 'Starter template installation', 'Setup and recovery', 'App access', 'Shared Identity capacity', 'Storage and credentials']);
     assert.deepEqual(await picker.locator('optgroup[label="TreeSeed installation"] option').allTextContents(),
       ['App and target', 'Workspace services', 'Review deployment',
         'Deployment in progress', 'Deployment complete']);

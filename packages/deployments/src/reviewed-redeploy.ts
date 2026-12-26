@@ -28,14 +28,15 @@ export function reviewedRedeployInput(review: DeploymentReview, target: HostingT
     ...((review.appIntegrations?.r2 || dependencyRenewal) && review.providerPlan ? { plan: review.providerPlan } : {}),
     ...(dependencyRenewal ? { dependencyRenewal } : {}),
     ...(review.redeployService ? { service: review.redeployService } : {}),
-    ...(review.configurationWrite ? { configuration: review.configurationWrite } : {}) };
+    ...(review.configurationWrite ? { configuration: review.configurationWrite } : {}),
+    ...(review.memoryResize ? { resize: review.memoryResize } : {}) };
 }
 
 export async function applyReviewedRedeploy(current: Record, review: DeploymentReview, target: HostingTarget, prior: Record,
   worker: RedeployWorker, write: Write) {
   const previous = prior.observed!;
   const service = review.redeployService;
-  const configuration = current.action === 'apply_configuration';
+  const configuration = current.action === 'apply_configuration' || Boolean(review.memoryResize);
   const input = reviewedRedeployInput(review, target, prior);
   const renewing = input.dependencyRenewal?.onlyPlacement ? renewalServices(input.dependencyRenewal.placements) : undefined;
 
@@ -57,8 +58,8 @@ export async function applyReviewedRedeploy(current: Record, review: DeploymentR
   }
 
   if (current.attempts && !input.dependencyRenewal && (!configuration || current.configurationDeploymentId)) return reconcile(current);
-  // A retry without an acknowledgement sends the identical literal. The worker only writes
-  // while every reviewed deployment is still current, and suppresses automatic deploys.
+  // A retry without an acknowledgement sends the same reviewed change. The worker only
+  // writes while the reviewed deployments still match.
   const attempts = current.attempts + 1;
   const applying = await write(current, { state: 'applying', attempts });
   if (!applying) return;

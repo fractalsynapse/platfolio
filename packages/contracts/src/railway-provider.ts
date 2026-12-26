@@ -17,7 +17,7 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { appDomainReadinessProbe, observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, configureRailwayServiceLimits, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, configureRailwayServiceLimits, matchesRailwayMemoryLimit, readRailwayServiceLimits, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
@@ -1819,6 +1819,18 @@ export class RailwayInfraProvider implements InfraProvider {
     }));
   }
 
+  async reviewedServiceMemory(input: { instanceId: string; environment: string; projectId: string; service: string }) {
+    const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
+    if (project?.id !== input.projectId) return;
+    const workspace = await this.credentials.workspace();
+    const environment = (await this.environments(project.id, workspace)).find(({ name }) => name === input.environment);
+    const name = physicalServiceName(input.service, input.environment);
+    const service = (await this.listServices(project.id, workspace)).find((entry) => entry.name === name);
+    if (!environment || !service) return;
+    const credential = await this.credentials.forEnvironment(project.id, environment.name);
+    return readRailwayServiceLimits({ transport: this.transport, credential }, { environmentId: environment.id, serviceId: service.id });
+  }
+
   /**
    * Redeploy one service, or every service in one environment, on an operator's decision.
    *
@@ -1841,7 +1853,8 @@ export class RailwayInfraProvider implements InfraProvider {
    */
   async redeploy(input: { instanceId: string; environment: string; service?: string }, expectedImage?: string, expectedDeploymentId?: string,
     configuration?: import('./customer-hosting-commands.ts').ReviewedConfigurationWrite,
-    attachedInputs?: readonly { name: string; value: string }[]): Promise<RedeployResult & { configurationDeploymentId?: string }> {
+    attachedInputs?: readonly { name: string; value: string }[],
+    resize?: import('./customer-hosting-commands.ts').ReviewedMemoryResize): Promise<RedeployResult & { configurationDeploymentId?: string }> {
     const project = await this.findProject(this.projectName({ instanceId: input.instanceId }));
     if (!project) {
       return {
@@ -1853,7 +1866,8 @@ export class RailwayInfraProvider implements InfraProvider {
     if (attachedInputs?.length && (!this.project || !input.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error('The attachment target changed after review');
     }
-    if (configuration && (!this.project || project.id !== configuration.projectId || !input.service || !expectedImage || !expectedDeploymentId)) {
+    const reviewedProject = configuration?.projectId ?? resize?.projectId;
+    if (reviewedProject && (!this.project || project.id !== reviewedProject || !input.service || !expectedImage || !expectedDeploymentId)) {
       throw new Error('The configuration target changed after review');
     }
     const workspace = await this.credentials.workspace();
@@ -1941,7 +1955,28 @@ export class RailwayInfraProvider implements InfraProvider {
           throw new Error('Railway did not confirm the setting on the reviewed deployment');
         }
       }
-      if (input.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
+      if (resize) {
+        const access = { transport: this.transport, credential: token };
+        const placement = { environmentId: env.id, serviceId };
+        const limits = await readRailwayServiceLimits(access, placement);
+        const expectedBytes = resize.memoryMiB * 2 ** 20;
+        if (limits.cpu !== resize.cpu || limits.memoryBytes !== expectedBytes &&
+            !matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)) {
+          throw new Error('The service limits changed after review');
+        }
+        if (limits.memoryBytes !== expectedBytes) {
+          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB }, true);
+          const applied = await readRailwayServiceLimits(access, placement);
+          if (applied.cpu !== resize.cpu || applied.memoryBytes !== expectedBytes) {
+            throw new Error('Railway did not confirm the reviewed memory limit');
+          }
+        }
+        const current = await this.instanceStatus(project.id, env.id, serviceId, token);
+        if (current?.image !== expectedImage || current?.observedDeployment?.id !== expectedDeploymentId) {
+          throw new Error('The deployed service changed while applying the memory limit');
+        }
+      }
+      if (!resize && input.service && expectedDeploymentId && !placed.get(serviceId)?.domainHosts.length) {
         await this.placeWorkerReport(project.id, env.id, serviceId, env.name, input.service, token);
       }
       this.deploymentsUsed += 1;
@@ -1968,7 +2003,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // `budgetSkipped` and `refused` are where the remainder lives, so no name is ever dropped silently.
     const verified = acted.size > 0 && refused.length === 0 && budgetSkipped.length === 0;
 
-    const configurationDeploymentId = (configuration || attachedInputs !== undefined) && verified ? after.get(wanted[0]!) : undefined;
+    const configurationDeploymentId = (configuration || resize || attachedInputs !== undefined) && verified ? after.get(wanted[0]!) : undefined;
     return { instanceId: input.instanceId, environment: input.environment, services, refused, budgetSkipped, verified,
       ...(configurationDeploymentId ? { configurationDeploymentId } : {}) };
   }

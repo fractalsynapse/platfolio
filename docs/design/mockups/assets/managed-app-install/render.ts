@@ -7,7 +7,11 @@ import { chromium } from '@playwright/test';
 import sharp from 'sharp';
 import { readRecipes, recipeText } from '../mockup-viewer/region-sources.mjs';
 import { startReviewServer } from './preview-server.ts';
-import { id, platforms, screens, workflow } from './states.ts';
+import { id, platforms, screens as allScreens, workflow } from './states.ts';
+
+const requested = new Set(process.argv.slice(2));
+const screens = requested.size ? allScreens.filter(screen => requested.has(screen.id)) : allScreens;
+ok(!requested.size || screens.length === requested.size, 'Unknown requested mockup state');
 
 type Box = [number, number, number, number];
 type Region = [...Box, string];
@@ -104,6 +108,8 @@ try {
           boxes.page = compact ? [0, rail, w, footerTop - rail] : [rail, scopeBottom, w - rail, footerTop - scopeBottom];
         }
         const visit = new Map<Element, string>();
+        const resizeButton = state === 'managed-app-resize-service' && document.querySelector('button[value="review-memory"]');
+        if (resizeButton) visit.set(resizeButton, 'managed-app-resize-review');
         for (const node of Array.from(document.querySelectorAll('[data-mockup-target]'))) {
           visit.set(node, node.getAttribute('data-mockup-target')!);
         }
@@ -223,7 +229,7 @@ for (const key of modified) {
 }
 await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n');
 
-for (const kind of ['header', 'scope', 'sidebar', 'footer']) {
+for (const kind of requested.size ? [] : ['header', 'scope', 'sidebar', 'footer']) {
   const directory = `regions/${kind}/all/managed-app-rendered/`;
   for (const file of await readdir(resolve(root, directory))) {
     if (!assets.has(directory + file) && /^[a-z-]+-[a-f0-9]{16}\.webp$/.test(file)) {

@@ -133,15 +133,26 @@ export const HostingVolumeChoicesSchema = ExistingVolumeSelectionSchema.extend({
 const reviewedConfiguration = z.strictObject({ projectId: z.string().min(1).max(160),
   name: z.string().max(128).regex(/^[A-Za-z_][A-Za-z0-9_.-]*$/), value: z.string().min(1).max(4096) });
 export type ReviewedConfigurationWrite = z.infer<typeof reviewedConfiguration>;
+const reviewedMemoryResize = z.strictObject({
+  projectId: z.string().min(1).max(160),
+  cpu: z.number().positive(),
+  previousMemoryMiB: z.number().int().positive(),
+  memoryMiB: z.number().int().positive(),
+});
+export type ReviewedMemoryResize = z.infer<typeof reviewedMemoryResize>;
+
 export const ReviewedRedeploySchema = boundEnvironment.extend({
   previous: AppDeploymentServiceSchema.array().min(1).max(100),
   plan: InfraPlanSchema.optional(),
   checkOnly: z.literal(true).optional(),
   configuration: reviewedConfiguration.optional(),
+  resize: reviewedMemoryResize.optional(),
   dependencyRenewal: z.strictObject({ operationId: z.string().uuid(), projectId: z.string().min(1).max(160),
     placements: dependencyPlacement.array().min(1).max(32), onlyPlacement: z.literal(true).optional() }).optional(),
-}).refine(({ configuration, service, dependencyRenewal, plan }) =>
-  (!configuration || Boolean(service)) && (!dependencyRenewal || Boolean(plan && !service && !configuration &&
+}).refine(({ configuration, service, dependencyRenewal, plan, resize }) =>
+  (!configuration || Boolean(service)) &&
+  (!resize || Boolean(service && !configuration && !dependencyRenewal && resize.memoryMiB !== resize.previousMemoryMiB)) &&
+  (!dependencyRenewal || Boolean(plan && !service && !configuration &&
     (!dependencyRenewal.onlyPlacement || dependencyRenewal.placements.length === 1))));
 export const ReviewedRedeployResultSchema = z.union([z.enum(['ready', 'submitted', 'stale', 'registry', 'uncertain', 'pending']),
   z.strictObject({ configurationDeploymentId: z.string().min(1).max(160) })]);
