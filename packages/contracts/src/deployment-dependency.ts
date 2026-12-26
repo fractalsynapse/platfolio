@@ -14,17 +14,28 @@ export const deploymentDependencyCapability = z.strictObject({
     .refine(outputs => Object.keys(outputs).length > 0 && Object.keys(outputs).length <= 100),
 });
 
+export const sharedCredentialOutputs = z.record(outputName.refine(name => name !== 'origin'), z.enum(['value', 'secret']))
+  .refine(outputs => Object.keys(outputs).length <= 16 && Object.values(outputs).includes('secret'));
+export type SharedCredentialOutputs = z.infer<typeof sharedCredentialOutputs>;
+export const sharedCredentialProvisionerInput = 'SHARED_SERVICE_PROVISIONER_TOKEN';
+
 export const appDependency = z.strictObject({
   id: outputName,
   capability: capabilityName,
   modes,
   bundledService: outputName.optional(),
+  credentialOutputs: sharedCredentialOutputs.optional(),
   callbackPaths: z.array(z.string().max(200).regex(/^\/(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_-]+$/)).min(1).max(8)
     .refine(values => new Set(values).size === values.length).optional(),
   inputs: z.array(dependencyInput).min(1).max(100),
 }).refine(value => value.modes.includes('bundled') === Boolean(value.bundledService))
-  .transform(({ bundledService, callbackPaths, ...value }) => ({
+  .refine(({ credentialOutputs, callbackPaths, inputs, modes }) => !credentialOutputs ||
+    modes.length === 1 && modes[0] === 'shared' && !callbackPaths &&
+    inputs.every(({ output }) => output === 'origin' || Object.hasOwn(credentialOutputs, output)) &&
+    Object.keys(credentialOutputs).every(output => inputs.some(input => input.output === output)))
+  .transform(({ bundledService, callbackPaths, credentialOutputs, ...value }) => ({
     ...value, ...(bundledService === undefined ? {} : { bundledService }), ...(callbackPaths === undefined ? {} : { callbackPaths }),
+    ...(credentialOutputs === undefined ? {} : { credentialOutputs }),
   }));
 
 export const dependencySelections = z.array(z.strictObject({

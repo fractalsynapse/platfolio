@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { appDependency } from './deployment-dependency.ts';
+import { appDependency, sharedCredentialOutputs } from './deployment-dependency.ts';
 
 const { id: outputName, capability: capabilityName, inputs, callbackPaths } = appDependency.in.shape;
 
@@ -15,6 +15,7 @@ export const dependencyPlacement = z.strictObject({
   capability: capabilityName,
   adapterDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
   renewable: z.literal(true).optional(),
+  credentialOutputs: sharedCredentialOutputs.optional(),
   inputs,
   placement: z.discriminatedUnion('mode', [
     bundled, teamIdentity, sharedDependencyApproval.extend({
@@ -23,6 +24,7 @@ export const dependencyPlacement = z.strictObject({
         publicationId: id,
         deploymentId: id,
         origin: z.string().max(512).url(),
+        credentialProvider: z.strictObject({ appId: id, environment: z.enum(['staging', 'production']), service: outputName }).optional(),
         identityProvider: z.strictObject({ appId: id, environment: z.enum(['staging', 'production']) }).optional(),
       }).optional(),
     }),

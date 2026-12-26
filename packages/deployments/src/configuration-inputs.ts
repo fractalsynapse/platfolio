@@ -3,6 +3,7 @@ import { enabledEnvironments, inspectComposeSource, inventoryValueLooksSensitive
 import { appDraftDefinitionDigest, composeRuntimeSource, type AppDraft } from '../../contracts/src/app-draft.ts';
 import type { AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
 import type { acquiredDeployment } from './acquired-release.ts';
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
 
 type Release = ReturnType<typeof acquiredDeployment>;
@@ -79,7 +80,7 @@ export function configurationInputs(draft: AppEnvironmentDraft, release?: Releas
   }
   return {
     variables,
-    secrets: inputs.filter(({ kind, name, service }) => kind === 'secret' &&
+    secrets: inputs.filter(({ kind, name, service }) => kind === 'secret' && name !== sharedCredentialProvisionerInput &&
       !inputs.some((entry) => entry.kind === 'managed' && entry.name === name && entry.service === service)),
   };
 }

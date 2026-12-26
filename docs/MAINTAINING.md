@@ -694,9 +694,12 @@ verified, request email verification under **Account → Emails**.
 The staging hub accepts an exact OCI bundle from the protected `staging-hub`
 environment variable `PLATFOLIO_STAGING_PLATFORM_CANDIDATE`. Set `apiOrigin` to
 the staging API origin and `spokeId` to the enrolled rehearsal workspace.
-Supply the reviewed `release` with a `platform-staging-` listing ID, publisher
-team, original source commit, Compose, environment inventory and service
-image pins. The bundle must be free and use the portable `retained-compose@1`
+Supply the reviewed `release` with the publisher team, original source commit,
+Compose, environment inventory and service image pins. Use a `platform-staging-`
+listing ID for a new private listing. For an in-place update, use the existing
+listing's exact ID and metadata and enroll the rehearsal spoke under its publisher
+team. The candidate is scoped at the release level and the existing listing and
+its previous releases retain their current visibility. The bundle must be free and use the portable `retained-compose@1`
 installer. Review the setting and dispatch the staging hub workflow with
 `publish-workspace=false` to reserve the private draft. For an image that needs
 uploading, generate a random 32-byte base64url credential and add the hex SHA-256
@@ -1366,3 +1369,26 @@ The focused routing test also checks a signed three-runner rollout and
 rollback with a local HTTPS workload fixture. The single-guest native test
 checks an actual package upgrade and downgrade. Use the full rehearsal to
 verify the production control-plane wiring and real network election together.
+
+### Provider-issued shared-service credentials
+
+A provider opts in by declaring the unset runtime input `SHARED_SERVICE_PROVISIONER_TOKEN`
+on its single public Compose service. Platfolio generates one scoped 32-byte bearer value
+in the spoke Vault and supplies it to that service. Adapters can keep using their existing
+managed resources and output definitions.
+
+A consumer's shared dependency declares `credentialOutputs` by name, with each value
+classified as `value` or `secret`, and maps them to unset runtime inputs. The existing
+`origin` output comes from the verified provider deployment. An owner approves the running
+workspace service through Dependencies. The spoke sends a bearer-authenticated HTTPS POST
+to `/.well-known/shared-service-credentials` on that approved origin. The JSON fields are
+`version` (1), `bindingId` (64 lowercase hex characters), `capability`, `contractVersion`,
+and `outputs` (the requested names and classifications). The binding ID is stable for
+the same provider service and consumer environment. The provider verifies its own capability
+and output contract, reuses the resource on replay, and issues only permissions that it owns.
+
+The response contains `version`, `bindingId`, `expiresAt` (UTC ISO 8601), and `outputs` (an
+exact dictionary of the declared names and nonempty strings). The worker verifies the response,
+retains it in Vault, and supplies only the approved mappings. Reapplying a currently approved
+binding uses the Vault receipt until the credential is close to expiry. Provider-side access
+can be revoked where the grant was issued.

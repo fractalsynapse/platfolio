@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Context, Service } from 'cordis';
 import { deploymentDependencyCapability, type DependencyInput, type DependencyInputPlacement,
-  type DependencyMode, type DeploymentDependencyCapability } from '../../contracts/src/deployment-dependency.ts';
+  type DependencyMode, type DeploymentDependencyCapability, type SharedCredentialOutputs } from '../../contracts/src/deployment-dependency.ts';
 import type { DeploymentDependencyAdapter } from '../../plugin-sdk/src/deployment-dependency.ts';
 
 export type DeploymentDependencyRegistration = DeploymentDependencyCapability | {
@@ -14,10 +14,13 @@ const variable = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const workspaceEndpointOutputs = { origin: 'value' } as const;
 export const workspaceEndpointDigest = 'sha256:' + createHash('sha256').update('platfolio/workspace-endpoint@1').digest('hex');
 
-function workspaceEndpoint(capability: string): DeploymentDependencyAdapter {
+export const sharedCredentialDigest = 'sha256:' + createHash('sha256').update('platfolio/shared-service-credentials@1').digest('hex');
+
+function workspaceEndpoint(capability: string, credentials?: SharedCredentialOutputs): DeploymentDependencyAdapter {
   return {
-    capability, modes: ['shared'], providers: ['railway'], outputs: workspaceEndpointOutputs,
+    capability, modes: ['shared'], providers: ['railway'], outputs: { ...workspaceEndpointOutputs, ...credentials },
     async prepare({ dependency: { placement } }) {
+      if (credentials) throw new Error('Use the installation worker to request shared-service credentials.');
       if (placement.mode !== 'shared' || !placement.local) {
         throw new Error('Use an approved running service from this workspace.');
       }
@@ -69,7 +72,13 @@ export class DeploymentDependencyService extends Service<readonly DeploymentDepe
     }
   }
 
-  adapter(capabilityId: string, provider: string | undefined, mode: DependencyMode) {
+  adapter(capabilityId: string, provider: string | undefined, mode: DependencyMode, credentials?: SharedCredentialOutputs) {
+    if (credentials) {
+      if (!this.capabilities.has(capabilityId) && provider === 'railway' && mode === 'shared') {
+        return { adapter: workspaceEndpoint(capabilityId, credentials), digest: sharedCredentialDigest };
+      }
+      return;
+    }
     const selected = this.adapters.get(capabilityId);
     if (provider && selected?.adapter.providers.includes(provider) && selected.adapter.modes.includes(mode)) return selected;
     if (!this.capabilities.has(capabilityId) && provider === 'railway' && mode === 'shared') {
@@ -78,9 +87,9 @@ export class DeploymentDependencyService extends Service<readonly DeploymentDepe
   }
 
   inputs(capabilityId: string, mode: DependencyMode, mappings: readonly DependencyInput[],
-    declared: ReadonlyMap<string, ReadonlySet<string>>): DependencyInputPlacement[] {
+    declared: ReadonlyMap<string, ReadonlySet<string>>, credentials?: SharedCredentialOutputs): DependencyInputPlacement[] {
     const capability = this.capabilities.get(capabilityId) ??
-      (mode === 'shared' ? workspaceEndpoint(capabilityId) : undefined);
+      (mode === 'shared' ? workspaceEndpoint(capabilityId, credentials) : undefined);
     if (!capability?.modes.includes(mode)) {
       throw new Error('Unavailable deployment dependency ' + capabilityId + ' in mode ' + mode);
     }

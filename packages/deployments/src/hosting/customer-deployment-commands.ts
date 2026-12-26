@@ -4,6 +4,8 @@ import { appSecretPurpose } from '../../../workspaces/src/recovery-crypto.ts';
 import type { privateRailwayExecution } from './private-railway-execution.ts';
 import type { customerOpenBao } from './customer-openbao.ts';
 
+import { sharedCredentialProvisionerInput } from '../../../contracts/src/deployment-dependency.ts';
+
 type AppCommand = Extract<CustomerHostingCommand, {
   action: 'hosting-apply' | 'hosting-observe' | 'hosting-remove' | 'hosting-redeploy' |
     'hosting-secret-presence' | 'hosting-secret-place' | 'hosting-draft-secret-presence' |
@@ -39,6 +41,7 @@ export function customerDeploymentCommands(team: string,
       case 'hosting-draft-secret-save':
       case 'hosting-secret-place': {
         const { envelope, secret, requestKey, environment } = command.body;
+        if (secret.name === sharedCredentialProvisionerInput) return { status: 422 };
         let value: string;
         try {
           value = bao.decryptHandoff(appSecretPurpose({ teamId: team, appId: target.id, environment, name: secret.name, requestKey }), envelope);

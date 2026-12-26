@@ -8,6 +8,7 @@ import { applicationRealm, identityResponse, realmClientManager, verifyRealmMana
 import { realmManagerSlot, type SavedManager } from './customer-identity-provider.ts';
 import { retainManagedRecovery, type RecoveryGrant } from './customer-app-recovery.ts';
 import { publicHttpsRequest } from './public-https.ts';
+import { provisionSharedServiceCredentials } from './shared-service-credentials.ts';
 
 export interface PreparedDependencies {
   plan: InfraPlan;
@@ -19,6 +20,7 @@ export interface PreparedDependencies {
 }
 
 export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'> &
+  { appSecrets?: Pick<ReturnType<typeof customerOpenBao>['appSecrets'], 'read'> } &
   { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> & Partial<Pick<ReturnType<typeof customerOpenBao>['identity'], 'write'>> },
   registry: Pick<DeploymentDependencyService, 'adapter' | 'inputs'>, teamIdentity?: { origin: string; secret: string }) {
   const sharedRealmRequest = publicHttpsRequest(['GET', 'POST']);
@@ -57,9 +59,9 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
     const ids = new Set<string>();
     const companions = new Set<string>();
     const approved = placements.map(dependency => {
-      const { capability, adapterDigest, id, inputs, placement, callback, renewable } = dependency;
+      const { capability, adapterDigest, id, inputs, placement, callback, renewable, credentialOutputs } = dependency;
       const mode = placement.mode === 'team-identity' ? 'shared' : placement.mode;
-      const selected = registry.adapter(capability, target.provider, mode);
+      const selected = registry.adapter(capability, target.provider, mode, credentialOutputs);
       if (placement.mode === 'team-identity' && (capability !== 'oidc@1' || !selected?.adapter.defaultShared ||
           !teamIdentity || !options.operatorIssuer ||
           teamIdentity.origin !== new URL(options.operatorIssuer).origin)) {
@@ -71,7 +73,7 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
       }
       ids.add(id);
       for (const { service, input } of inputs) reserve(service, input);
-      registry.inputs(capability, mode, inputs, slots);
+      registry.inputs(capability, mode, inputs, slots, credentialOutputs);
       if (placement.mode === 'bundled') {
         if (!services.has(placement.service) || companions.has(placement.service) ||
             environment.domains.some(domain => domain.service === placement.service)) {
@@ -108,7 +110,9 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
         return { issuer: manager.issuer, clientId: manager.clientId, clientSecret: manager.clientSecret,
           definitionDigest: callback.definitionDigest, consumerOrigin: callback.consumerOrigin, callbackPaths: callback.paths };
       } } : receipt;
-      const prepared = await adapter.prepare({
+      const prepared = dependency.credentialOutputs
+        ? await provisionSharedServiceCredentials(target, environment.name, dependency, bao.appSecrets, receipt)
+        : await adapter.prepare({
         target: structuredClone(target), plan: structuredClone(plan), dependency: structuredClone(dependency), store,
         ...(options.renewal ? { renewal: options.renewal } : {}),
         ...(placement.mode === 'bundled' && target.provider === 'railway'
