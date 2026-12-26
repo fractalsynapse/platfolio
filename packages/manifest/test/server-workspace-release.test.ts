@@ -10,7 +10,7 @@ import { renderRailwayInstaller } from '../../deployments/src/hosting/railway-in
 import { fetchSpokeBundle, type Bundle } from '../../../integrations/server/src/runner/compose.ts';
 import type { ServerConfig } from '../../../integrations/server/src/runner/config.ts';
 import { runnerDigest } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
-import { serverWorkspaceRelease, signServerWorkspacePayload, storeServerWorkspaceRelease } from '../../../scripts/server-workspace-release.ts';
+import { serverWorkspaceRelease, signServerWorkspacePayload, storeServerWorkspaceRelease, verifyPublishedWorkspaceManifest } from '../../../scripts/server-workspace-release.ts';
 
 const profileDigest = 'sha256:' + 'a'.repeat(64);
 const imageDigest = 'sha256:' + 'bc'.repeat(32);
@@ -74,4 +74,43 @@ test('publishes and registers the Railway build and hub artifact origin as a sig
   assert.deepEqual(await fetchSpokeBundle(installer, config, spec), bundle);
   assert.equal(fetchArtifact.mock.callCount(), 1);
   await assert.rejects(fetchSpokeBundle({ ...installer, installerDigest: runnerDigest('wrong bytes') }, config, spec), /digest mismatch/);
+});
+
+test('publication waits for the exact HTTPS bytes after temporary Raw GitHub errors', async () => {
+  const artifact = 'https://raw.githubusercontent.com/platfolio-fixtures/installer/' + 'a'.repeat(40) + '/manifests/release.json';
+  const bytes = Buffer.from('attested manifest envelope');
+  const responses = [new Response(null, { status: 404 }), new Response(null, { status: 503 }),
+    new Response(null, { status: 429 }), new Response(bytes)];
+  const waits: number[] = [];
+  const cachePolicies: (string | null)[] = [];
+  await verifyPublishedWorkspaceManifest(artifact, bytes, async (url, options) => {
+    assert.equal(url, artifact);
+    assert.equal(options?.redirect, 'error');
+    assert.equal(new Headers(options?.headers).has('authorization'), false);
+    cachePolicies.push(new Headers(options?.headers).get('cache-control'));
+    return responses.shift()!;
+  }, async (milliseconds) => { waits.push(milliseconds); });
+  assert.deepEqual(waits, [1000, 2000, 4000]);
+  assert.deepEqual(cachePolicies, ['no-cache', 'no-cache', 'no-cache', 'no-cache']);
+  assert.equal(responses.length, 0);
+});
+
+test('publication rejects different manifest bytes and reports permanent HTTPS errors', async () => {
+  const artifact = 'https://raw.githubusercontent.com/platfolio-fixtures/installer/' + 'a'.repeat(40) + '/manifests/release.json';
+  const bytes = Buffer.from('attested manifest envelope');
+  const noRetry = async () => { assert.fail('This response must fail immediately'); };
+  await assert.rejects(verifyPublishedWorkspaceManifest(artifact, bytes,
+    async () => new Response('different bytes'), noRetry), /bytes do not match/);
+  await assert.rejects(verifyPublishedWorkspaceManifest(artifact, bytes,
+    async () => new Response(null, { status: 403, headers: { 'x-github-request-id': 'C10A:19F0:7231' } }), noRetry),
+    /HTTP 403.*C10A:19F0:7231/);
+});
+
+test('publication stops after bounded HTTPS retries and reports the last response', async () => {
+  const artifact = 'https://raw.githubusercontent.com/platfolio-fixtures/installer/' + 'a'.repeat(40) + '/manifests/release.json';
+  const waits: number[] = [];
+  await assert.rejects(verifyPublishedWorkspaceManifest(artifact, Buffer.from('attested manifest envelope'),
+    async () => new Response(null, { status: 404, headers: { 'x-github-request-id': 'AB03:723A' } }),
+    async (milliseconds) => { waits.push(milliseconds); }), /HTTP 404, attempts 8, GitHub request AB03:723A/);
+  assert.deepEqual(waits, [1000, 2000, 4000, 8000, 16_000, 30_000, 60_000]);
 });

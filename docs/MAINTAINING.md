@@ -888,6 +888,9 @@ The staging deployment attests the Server workspace manifest from the same
 candidate and Railway recipe using the staging GitHub Actions identity. It
 publishes the manifest and Sigstore bundle on `server-workspace-artifacts-staging`,
 verifies the commit-addressed HTTPS bytes and registers the exact installer pin.
+The read-back requests cache revalidation at the same URL and retries temporary
+GitHub errors with bounded backoff. A permanent HTTP failure reports the status
+and GitHub request ID when available. Different bytes stop publication.
 Compatible Server runners verify the attestation offline before applying Compose.
 Existing signed inventory entries can still be supplied through
 `PLATFOLIO_SERVER_RUNNER_INSTALLERS`. Native packages retain their signed release

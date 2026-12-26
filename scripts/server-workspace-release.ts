@@ -207,12 +207,34 @@ export async function publishStagingServerWorkspace(bundle: Bundle, payload: Buf
     await Promise.all(retainedAttestations.slice(offset, offset + 5).map(({ payload, bundle, sourceCommit }) =>
       verifyWorkspaceAttestation(payload, bundle, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot)));
   }
-  for (let attempt = 0; attempt < 5; attempt++) {
-    if (attempt) await delay(1000);
-    const response = await read(published.artifact, { redirect: 'error', signal: AbortSignal.timeout(15_000) });
-    if (response.ok && (await boundedBody(response, 256 * 1024, 'GitHub')).equals(bytes)) return { published, inventory };
+  await verifyPublishedWorkspaceManifest(published.artifact, bytes, read);
+  return { published, inventory };
+}
+
+export async function verifyPublishedWorkspaceManifest(artifact: string, bytes: Buffer, read = fetch,
+  pause: (milliseconds: number) => Promise<void> = delay): Promise<void> {
+  const retryDelays = [1000, 2000, 4000, 8000, 16_000, 30_000, 60_000];
+  for (let attempt = 0; ; attempt++) {
+    const response = await read(artifact, {
+      redirect: 'error', signal: AbortSignal.timeout(15_000), headers: { 'cache-control': 'no-cache' },
+    });
+    if (response.ok) {
+      const received = await boundedBody(response, 256 * 1024, 'GitHub');
+      if (received.equals(bytes)) return;
+      throw new Error('The published Server workspace manifest bytes do not match at ' + artifact +
+        ' (expected ' + runnerDigest(bytes) + ', received ' + runnerDigest(received) + ').');
+    }
     await response.body?.cancel().catch(() => undefined);
-    if (response.status !== 404) break;
+
+    const { status } = response;
+    const retryDelay = retryDelays[attempt];
+    const transient = [404, 408, 429].includes(status) || (status >= 500 && status < 600);
+    if (!transient || retryDelay === undefined) {
+      const id = response.headers.get('x-github-request-id');
+      const request = id && /^[a-z0-9:_-]{1,80}$/i.test(id) ? ', GitHub request ' + id : '';
+      throw new Error('Could not verify the published Server workspace manifest at ' + artifact +
+        ' (HTTP ' + status + ', attempts ' + (attempt + 1) + request + ').');
+    }
+    await pause(retryDelay);
   }
-  throw new Error('The published Server workspace manifest could not be verified at its exact HTTPS address.');
 }
