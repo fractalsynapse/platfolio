@@ -7,6 +7,7 @@ import type { customerOpenBao } from './customer-openbao.ts';
 import { applicationRealm, identityResponse, realmClientManager, verifyRealmManagerGrant } from './keycloak-application-realm.ts';
 import { realmManagerSlot, type SavedManager } from './customer-identity-provider.ts';
 import { retainManagedRecovery, type RecoveryGrant } from './customer-app-recovery.ts';
+import { publicHttpsRequest } from './public-https.ts';
 
 export interface PreparedDependencies {
   plan: InfraPlan;
@@ -20,6 +21,7 @@ export interface PreparedDependencies {
 export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenBao>, 'dependency'> &
   { identity?: Pick<ReturnType<typeof customerOpenBao>['identity'], 'read'> & Partial<Pick<ReturnType<typeof customerOpenBao>['identity'], 'write'>> },
   registry: Pick<DeploymentDependencyService, 'adapter' | 'inputs'>, teamIdentity?: { origin: string; secret: string }) {
+  const sharedRealmRequest = publicHttpsRequest(['GET', 'POST']);
   return async (target: HostingTarget, plan: InfraPlan, placements: readonly DependencyPlacement[],
     options: { operatorIssuer?: string; renewal?: string } = {}): Promise<PreparedDependencies> => {
     if (plan.provider !== target.provider || !target.workspaceId || plan.teamId !== target.teamId ||
@@ -113,7 +115,9 @@ export function dependencyProvisioning(bao: Pick<ReturnType<typeof customerOpenB
           ? { companionHostname: physicalServiceName(placement.service, environment.name) + '.railway.internal' } : {}),
         ...(dependency.callback && options.operatorIssuer ? {
           async identityManager(grant) {
-            const session = await realmClientManager(grant, options.operatorIssuer!, fetch);
+            const localFixture = new URL(grant.issuer).hostname === '127.0.0.1';
+            const request = localIdentity?.identityProvider && !localFixture ? sharedRealmRequest : fetch;
+            const session = await realmClientManager(grant, options.operatorIssuer!, request);
             if (!await verifyRealmManagerGrant(session, grant)) {
               throw new Error('The delegated application realm manager could not be verified.');
             }
