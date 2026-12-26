@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Restrict each sandbox coverage offer to its reviewed buyer and create a test-clock customer for the approved monthly checkout when needed.
+
 - Show the seller's public team handle when saving, reopening and reviewing marketplace offers.
 
 - Carry the configured hub artifact registry into signed Server workspace installs so Fleet publishers can retain verified release images.

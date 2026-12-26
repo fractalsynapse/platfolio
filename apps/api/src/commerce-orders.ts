@@ -46,7 +46,7 @@ export function projectCommerceOrder({ order, sessionRef }: MarketplaceOrderReco
 
 type Schemas = components['schemas'];
 type CreditCheckout = Pick<ReturnType<typeof developmentSubscriptions>, 'begin' | 'canStart' | 'quantityFor'> & { projectId: string; scope: string; recoverInvoice: StripeDevelopment['recoverInvoice']; renewalTerms: StripeDevelopment['renewalTerms']; testClockTime: StripeDevelopment['testClockTime'] };
-type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile'>;
+type CheckoutCommands = Pick<ReturnType<typeof marketplaceCheckout>, 'begin' | 'reconcile' | 'canStartQuote'>;
 
 function checkoutRequestId(teamId: string, key: string) {
   const hex = createHash('sha256').update(JSON.stringify(['checkout', teamId, key])).digest('hex');
@@ -145,7 +145,7 @@ export function bindCommerceOrders(contract: ProductContract, context: KernelCon
       const current = await offer(teamId, String(path.offerId));
       if (!current) return { status: 404 };
       const { quote, price, releaseId } = current;
-      const blocked = !checkout || paused || !quote.offer.available;
+      const blocked = !checkout || paused || !quote.offer.available || !checkout.canStartQuote(teamId, quote);
       return { status: 200, body: {
         offerId: quote.id, offerRevision: quote.revision, teamId, price, ...(releaseId ? { initialReleaseId: releaseId } : {}),
         eligibility: blocked ? 'blocked' : 'eligible',

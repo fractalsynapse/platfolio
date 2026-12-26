@@ -133,6 +133,52 @@ test('an uncertain Stripe checkout past the idempotency window is never posted a
   }, 'https://example.test'), /mode-matched/);
 });
 
+test('the exact monthly sandbox order provisions and retries its own Stripe clock customer', async () => {
+  const offer = order.quote.offer;
+  assert.equal(offer.kind, 'release');
+  const monthly: MarketplaceOrder = { ...order, quote: { ...order.quote, offer: {
+    ...offer, coverageInterval: 'month', price: { currency: 'USD', amountMinor: 100 },
+  } } };
+  const stripeConfig = { ...config, checkout: { paused: false, coveragePilot: {
+    kind: 'sandbox_coverage' as const, sellerTeamId: order.quote.sellerTeamId,
+    oneTime: { offerId: randomUUID(), revision: 1, amountMinor: 100, buyerTeamId: 'one-time-buyer' },
+    monthly: { offerId: order.quote.id, revision: 1, amountMinor: 100, buyerTeamId: order.buyerTeamId },
+  } } };
+  const writes: { key: string | null; body: string }[] = [];
+  const frozenTime = Date.parse(order.createdAt) / 1000;
+  const transport: typeof fetch = async (input, request) => {
+    const path = new URL(String(input)).pathname;
+    if (path === '/v1/account') return Response.json({ id: config.account });
+    assert.ok(request?.body instanceof URLSearchParams);
+    const body = request.body;
+    writes.push({ key: new Headers(request.headers).get('idempotency-key'), body: body.toString() });
+    if (path === '/v1/test_helpers/test_clocks') {
+      assert.equal(body.get('frozen_time'), String(frozenTime));
+      return Response.json({ id: 'clock_coverage', object: 'test_helpers.test_clock', livemode: false, status: 'ready', frozen_time: frozenTime });
+    }
+    if (path === '/v1/customers') {
+      assert.equal(body.get('test_clock'), 'clock_coverage');
+      assert.equal(body.get('metadata[platfolio_order]'), order.id);
+      return Response.json({ id: 'cus_coverage', livemode: false, test_clock: 'clock_coverage' });
+    }
+    assert.equal(path, '/v1/checkout/sessions');
+    const buyer = body.get('metadata[platfolio_buyer]');
+    assert.equal(body.get('customer'), buyer === order.buyerTeamId ? 'cus_coverage' : null);
+    return Response.json({ ...checkout, mode: 'subscription', amount_subtotal: 100, amount_total: 100, status: 'open',
+      payment_status: 'unpaid', payment_intent: null, metadata: { ...checkout.metadata, platfolio_buyer: buyer },
+      url: 'https://checkout.stripe.com/pay/fixture' });
+  };
+  const provider = stripeCheckout(stripeConfig, transport, () => frozenTime * 1000);
+  await provider.start(monthly);
+  await provider.start(monthly);
+  assert.deepEqual(writes.slice(0, 3).map(write => write.key), [
+    'platfolio-coverage-clock-' + order.id, 'platfolio-coverage-customer-' + order.id, 'platfolio-checkout-' + order.id,
+  ]);
+  assert.deepEqual(writes.slice(0, 3), writes.slice(3));
+  await provider.start({ ...monthly, buyerTeamId: 'another-buyer' });
+  assert.equal(writes.length, 7, 'unscoped orders do not provision a sandbox customer or clock');
+});
+
 test('live mode stays paused by default and only opens a restricted, bounded release pilot', () => {
   const site = 'https://example.test';
   const env = { PLATFOLIO_STRIPE_MODE: 'live', PLATFOLIO_STRIPE_ACCOUNT: config.account,
@@ -146,4 +192,17 @@ test('live mode stays paused by default and only opens a restricted, bounded rel
     PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...approval, amountMinor: 101 }) }, site), /valid Stripe release pilot/);
   assert.deepEqual(stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(approval) }, site)?.checkout,
     { paused: false, pilot: approval });
+
+  const { offerId, revision, amountMinor } = approval;
+  const coveragePilot = { kind: 'sandbox_coverage', sellerTeamId: 'seller',
+    oneTime: { offerId, revision, amountMinor, buyerTeamId: 'one-time-buyer' },
+    monthly: { offerId: '066b3f56-ff3a-4af2-ad79-fc404101d0d4', revision, amountMinor, buyerTeamId: 'monthly-buyer' } };
+  const coverageEnvironment = { ...env, PLATFOLIO_STRIPE_MODE: 'sandbox',
+    PLATFOLIO_STRIPE_KEY: config.apiKey, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(coveragePilot) };
+  assert.deepEqual(stripeCheckoutConfig(coverageEnvironment, site)?.checkout, { paused: true, coveragePilot });
+  assert.deepEqual(stripeCheckoutConfig({ ...coverageEnvironment, PLATFOLIO_STRIPE_CHECKOUT: 'open' }, site)?.checkout,
+    { paused: false, coveragePilot });
+  assert.throws(() => stripeCheckoutConfig({ ...open, PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify(coveragePilot) }, site), /valid Stripe release pilot/);
+  assert.throws(() => stripeCheckoutConfig({ ...coverageEnvironment,
+    PLATFOLIO_STRIPE_RELEASE_PILOT: JSON.stringify({ ...coveragePilot, monthly: coveragePilot.oneTime }) }, site), /valid Stripe release pilot/);
 });

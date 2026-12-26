@@ -338,6 +338,9 @@ export async function composeControlPlane(config: BootConfig, fetchImpl: typeof 
     throw new Error('Project feedback requires its configured installation role and persistent storage.');
   }
   if (config.stripeCheckout && (!marketplaceEnabled || !storeUrl)) throw new Error('Stripe Checkout requires a marketplace hub with persistent storage.');
+  if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.coveragePilot) {
+    throw new Error('Coverage checkout pilot requires Stripe sandbox mode.');
+  }
   if (config.stripeCheckout?.mode === 'live' && config.stripeCheckout.checkout?.paused === false && !config.stripeCheckout.checkout.pilot) {
     throw new Error('Opening live Stripe checkout requires an approved release pilot.');
   }
