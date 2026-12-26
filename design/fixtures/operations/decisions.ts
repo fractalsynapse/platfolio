@@ -40,11 +40,11 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
   function observe(source:Model['Observation']['source'], reference:string, result:Model['Observation']['result']) {
     evidence.push({source,reference,result:result!,observedAt:time,freshness:'current'});
   }
-  observe('platfolio',target+' · '+(id.startsWith('mcp-')?'Deployment assistant · GR-061':'Recorded scope'),'verified');
+  observe('platfolio',(change.summary ?? target)+' · '+(id.startsWith('mcp-')?'Deployment assistant · GR-061':'Recorded scope'),'verified');
   if (received) {
-    observe('provider',changes[0],state==='applying'?'pending':'verified');
-    observe('platfolio',changes[1],succeeded || state==='verifying'?'verified':'pending');
-    observe('application',!failed && note || proof,succeeded?'verified':state==='failed'?'failed':state==='uncertain'?'unknown':'pending');
+    observe('provider',plan.changes[0] ?? changes[0],state==='applying'?'pending':'verified');
+    observe('platfolio',plan.changes[1] ?? changes[1],succeeded || state==='verifying'?'verified':'pending');
+    observe('application',!failed && note || (change.summary ? 'Confirmed · '+change.summary : proof),succeeded?'verified':state==='failed'?'failed':state==='uncertain'?'unknown':'pending');
   }
   const operation:Model['Operation'] = {id,scope,state,planId:id,action,createdAt:time,evidence,
     blockers:failed ? [{code:'precondition_failed',message:note}] : [],

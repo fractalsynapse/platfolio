@@ -1,3 +1,4 @@
+import { commerce } from './commerce.ts';
 import { checkpoints } from '../operations/recovery.ts';
 import { fleet } from '../operations/fleet.ts';
 import { support } from '../operations/support.ts';
@@ -27,6 +28,8 @@ export function world(scenario: Scenario, origin: string) {
   const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
     team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
     team('open-tools', 'Open Tools', 'member')];
+  const book = commerce(scenario,origin);
+  if (book.teamId==='harbor-studio') directory.push(team('harbor-studio','Harbor Studio'));
   const joining = base.endsWith('invitee');
   const teams = scenario === 'newcomer' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
     !(joining && t.slug === 'fractalsynapse') && (spoke || t.slug !== 'product-engineering'));
@@ -117,7 +120,7 @@ export function world(scenario: Scenario, origin: string) {
       kind:slug==='shared-identity'?'shared_service':'hosted_application',state:'running',environments:['production','staging']});
   }
   const deployments = journal(installation,apps,timestamp,scenario);
-  return { backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, proposals, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
     messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
     toolTraces: [] as Record<string,unknown>[],

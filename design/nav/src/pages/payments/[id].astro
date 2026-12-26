@@ -1,0 +1,48 @@
+---
+import { current } from '../../../../fixtures/runtime/session.ts';
+import Public from '../../../../../apps/web/src/layouts/Public.astro';
+const { commerce:book, teams, installation } = current().state;
+if (installation.role!=='hub' || !teams.some(t=>t.id===book.teamId && t.role==='owner')) return new Response(null,{status:403});
+const id=Astro.params.id!;
+const base='/dashboard/teams/'+book.teamId;
+const order=book.orders.get(id);
+const onboard=id==='onboard';
+const funding=id==='development';
+const service=id==='service';
+const subscription=book.subscriptions[0];
+const invoice=book.invoices.get(id)?.[0];
+if (!onboard && !service && !funding && !order) return new Response(null,{status:404});
+const destination=base+(onboard?'/seller':funding?'/development':service?'/orders':'/orders/'+id);
+if (Astro.request.method==='POST') {
+  if ((await Astro.request.formData()).get('confirm')==='yes') {
+    if (onboard) book.seller={commerceMode:'sandbox',status:'ready',chargesEnabled:true,payoutsEnabled:true};
+    if (funding && subscription?.outstandingInvoice) {
+      subscription.status='active';
+      subscription.capacity=subscription.nextCapacity;
+      book.budget.usable+=subscription.capacity-book.budget.paidCredits;
+      book.budget.paidCredits=subscription.capacity;
+      delete subscription.outstandingInvoice;
+    }
+    if (order?.state==='checkout_open') order.state='processing';
+    if (order?.renewal && invoice?.state==='open') {
+      invoice.state='paid';
+      delete invoice.paymentRecovery;
+      order.renewal={state:'renewing',nextChargeAt:'2027-02-01T00:00:00Z',nextCharge:invoice.amount};
+      if (order.coverage) order.coverage.state='active';
+    }
+  }
+  return Astro.redirect(destination,303);
+}
+const title=onboard?'Connect seller account':service?'Open Workbench':'Confirm payment';
+---
+<Public {title}>
+  <section class="wrap panel panel-body">
+    <h1>{title}</h1>
+    <p>Local preview · No money or account details are transferred.</p>
+    {order && <p>Order {order.id} · USD {(order.price.amountMinor/100).toFixed(2)}</p>}
+    <form method="post" class="workspace-actions">
+      {!service && <button class="button primary" name="confirm" value="yes">{onboard?'Complete onboarding':'Confirm payment'}</button>}
+      <button class="button secondary">{service?'Back to orders':'Cancel'}</button>
+    </form>
+  </section>
+</Public>

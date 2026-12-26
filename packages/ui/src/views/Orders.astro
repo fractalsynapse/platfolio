@@ -1,0 +1,38 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import { orderPrice, orderStates } from '../regions/order-labels.ts';
+type Model = components['schemas'];
+interface Props {
+  base: string;
+  offerId: string|null;
+  requestKey: string;
+  orders: Model['OrderPage'] | undefined;
+  quote: Model['OfferPreview'] | undefined;
+  error: string | undefined;
+}
+const { base, offerId, requestKey, orders, quote, error } = Astro.props;
+
+---
+  <WorkspaceHeading title="Orders" />
+  {error && <p role="alert">{error}</p>}
+  {offerId && <section>
+    <h2>Review purchase</h2>
+    {quote ? <>
+      <p>{quote.initialReleaseId ? 'Release ' + quote.initialReleaseId : 'Service'} · {orderPrice(quote.price)}</p>
+      {quote.eligibility === 'eligible' ? <form method="post" action={base + '?offerId=' + encodeURIComponent(offerId)}>
+        <input type="hidden" name="key" value={requestKey} />
+        <input type="hidden" name="revision" value={quote.offerRevision} />
+        <input type="hidden" name="release" value={quote.initialReleaseId} />
+        <input type="hidden" name="amount" value={quote.price.amountMinor} />
+        <input type="hidden" name="currency" value={quote.price.currency} />
+        <button class="button primary" type="submit">Continue to Stripe</button>
+      </form> : <p>{quote.blockers?.[0]?.message ?? 'This offer is unavailable for checkout.'}</p>}
+    </> : <p>Platfolio couldn’t load this offer.</p>}
+  </section>}
+  {orders ? <>
+    {orders.items.length ? <ul>{orders.items.map(order => <li>
+      <a href={base + '/' + encodeURIComponent(order.id)}>{orderStates[order.state]}</a> · {orderPrice(order.price)}
+    </li>)}</ul> : <p>No orders yet.</p>}
+    {orders.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(orders.nextCursor)}>Next page</a>}
+  </> : <p role="status">Platfolio couldn’t load the orders.</p>}

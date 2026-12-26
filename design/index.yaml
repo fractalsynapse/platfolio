@@ -11726,7 +11726,16 @@ screens:
     page: subscriptions
     title: Select next month’s capacity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-change-capacity
+    url: "/dashboard/teams/fractalsynapse/development?quantity=100"
+    state: development-change-capacity
+    evidence:
+      - "The selected paid quantity changes the next term only."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/change-capacity/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/change-capacity/compact-light.webp
@@ -11736,7 +11745,16 @@ screens:
     page: subscriptions
     title: Capacity change scheduled
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-changed
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-changed
+    evidence:
+      - "Next capacity exceeds this month’s funded quantity."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/changed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/changed/compact-light.webp
@@ -11746,7 +11764,16 @@ screens:
     page: subscriptions
     title: Choose monthly capacity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-choose-plan
+    url: "/dashboard/teams/fractalsynapse/development?quantity=50"
+    state: development-choose-plan
+    evidence:
+      - "The selected monthly quantity is priced before checkout."
+    actions:
+      - label: "Review purchase"
+        destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/choose-plan/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/choose-plan/compact-light.webp
@@ -11756,7 +11783,16 @@ screens:
     page: subscriptions
     title: Subscription and current credit budget
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development
+    evidence:
+      - "The ledger separates free and paid credits."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/compact-light.webp
@@ -11766,7 +11802,16 @@ screens:
     page: subscriptions
     title: Contributor profile published
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-contributor-published
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-contributor-published
+    evidence:
+      - "Public recognition is enabled for this team."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/contributor-published/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/contributor-published/compact-light.webp
@@ -11776,7 +11821,16 @@ screens:
     page: subscriptions
     title: Preview public contributor profile
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-contributor
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-contributor
+    evidence:
+      - "The profile fields show the editable public identity."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/contributor/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/contributor/compact-light.webp
@@ -11786,7 +11840,16 @@ screens:
     page: subscriptions
     title: Renewal stopped, current credits remain
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-ending
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-ending
+    evidence:
+      - "Future renewals stop without removing current credits."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/ending/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/ending/compact-light.webp
@@ -11796,7 +11859,16 @@ screens:
     page: subscriptions
     title: Paid invoice and granted credits
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-invoice-december
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-invoice-december
+    evidence:
+      - "The funded invoice contributes to this month’s balance."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-december/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-december/compact-light.webp
@@ -11806,7 +11878,16 @@ screens:
     page: subscriptions
     title: Recovered invoice and January budget
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-invoice-recovered
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-invoice-recovered
+    evidence:
+      - "Invoice recovery restores the paid allocation."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-light.webp
@@ -11816,7 +11897,16 @@ screens:
     page: subscriptions
     title: Refunded invoice and credit history
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-invoice-refunded
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-invoice-refunded
+    evidence:
+      - "Reversed credits are excluded from the usable allowance."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-light.webp
@@ -11826,7 +11916,16 @@ screens:
     page: subscriptions
     title: Invoice history
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-invoices
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-invoices
+    evidence:
+      - "The funded period and the renewal date remain distinct."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoices/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoices/compact-light.webp
@@ -11836,7 +11935,16 @@ screens:
     page: subscriptions
     title: First-time subscription
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-new
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-new
+    evidence:
+      - "A team without an active plan can request a quote."
+    actions:
+      - label: "Review purchase"
+        destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/new/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/new/compact-light.webp
@@ -11846,7 +11954,16 @@ screens:
     page: subscriptions
     title: Failed renewal and Stripe payment recovery
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-payment-due
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-payment-due
+    evidence:
+      - "The unpaid invoice grants no credits and includes recovery."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/payment-due/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/payment-due/compact-light.webp
@@ -11856,7 +11973,16 @@ screens:
     page: subscriptions
     title: First invoice scheduled
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-scheduled
+    url: "/dashboard/teams/fractalsynapse/development"
+    state: development-scheduled
+    evidence:
+      - "Pending credits are excluded from the current period."
+    actions:
+      - label: "Continue to Stripe"
+        destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/scheduled/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/scheduled/compact-light.webp
@@ -12306,7 +12432,16 @@ screens:
     page: orders
     title: Orders · sandbox
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders
+    url: "/dashboard/teams/fractalsynapse/orders"
+    state: orders
+    evidence:
+      - "The list shows orders only for this team. Each status opens the matching order."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/orders/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/orders/compact-light.webp
@@ -12466,7 +12601,16 @@ screens:
     page: seller
     title: Active pricing and cancellation terms
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-active-offer
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-active-offer
+    evidence:
+      - "The active offer includes the price and terms."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/active-offer/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/active-offer/compact-light.webp
@@ -12476,7 +12620,16 @@ screens:
     page: seller
     title: Seller and offers with both pricing plans
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller
+    evidence:
+      - "Both one-time and recurring offers are listed."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/compact-light.webp
@@ -12486,7 +12639,16 @@ screens:
     page: seller
     title: Hand off to Stripe onboarding
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-connect
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-connect
+    evidence:
+      - "Onboarding is available before activating offers."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/connect/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/connect/compact-light.webp
@@ -12496,7 +12658,16 @@ screens:
     page: seller
     title: Disconnected with sale history available
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-disconnected
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-disconnected
+    evidence:
+      - "Past settlements remain after disconnection."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/disconnected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/disconnected/compact-light.webp
@@ -12506,7 +12677,16 @@ screens:
     page: seller
     title: Open dispute with response deadline
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-disputed-sale
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-disputed-sale
+    evidence:
+      - "The dispute is open against the original sale."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/disputed-sale/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/disputed-sale/compact-light.webp
@@ -12516,7 +12696,19 @@ screens:
     page: seller
     title: Saved offer draft
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-draft-saved
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-draft-saved
+    evidence:
+      - "The saved draft can be reviewed before activation."
+    actions:
+      - label: "Review activation"
+        destination: dashboard-changes-activate-field-notes-021-596fec10
+        kind: submit
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/draft-saved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/draft-saved/compact-light.webp
@@ -12526,7 +12718,16 @@ screens:
     page: seller
     title: Sales needing review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-financial-exceptions
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-financial-exceptions
+    evidence:
+      - "Disputes and failed payouts are visible separately."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/financial-exceptions/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/financial-exceptions/compact-light.webp
@@ -12536,7 +12737,16 @@ screens:
     page: seller
     title: Manage paused offers
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-manage-paused-offers
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-manage-paused-offers
+    evidence:
+      - "The inactive price can be reviewed for activation."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/manage-paused-offers/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/manage-paused-offers/compact-light.webp
@@ -12546,7 +12756,16 @@ screens:
     page: seller
     title: Manage platform offers
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-manage-platform-offers
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-manage-platform-offers
+    evidence:
+      - "Listed prices show the benefit and revision."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/manage-platform-offers/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/manage-platform-offers/compact-light.webp
@@ -12556,7 +12775,19 @@ screens:
     page: seller
     title: Set one-time and auto-renewing platform pricing
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-new-offer
+    url: "/dashboard/teams/fractalsynapse/seller?listingId=field-notes"
+    state: seller-new-offer
+    evidence:
+      - "The draft form is scoped to Field Notes."
+    actions:
+      - label: "Save draft"
+        destination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
+        kind: submit
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/new-offer/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/new-offer/compact-light.webp
@@ -12566,7 +12797,19 @@ screens:
     page: seller
     title: Draft a project service offer
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-new-service-offer
+    url: "/dashboard/teams/fractalsynapse/seller?listingId=workbench"
+    state: seller-new-service-offer
+    evidence:
+      - "The draft form targets the Workbench service."
+    actions:
+      - label: "Save draft"
+        destination: dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
+        kind: submit
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/new-service-offer/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/new-service-offer/compact-light.webp
@@ -12576,7 +12819,16 @@ screens:
     page: seller
     title: Stripe connection needed
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-not-connected
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-not-connected
+    evidence:
+      - "The seller needs a connected account before selling."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/not-connected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/not-connected/compact-light.webp
@@ -12586,7 +12838,16 @@ screens:
     page: seller
     title: Both Field Notes plans paused
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-offer-paused
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-offer-paused
+    evidence:
+      - "Neither Field Notes offer accepts new checkout."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/offer-paused/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/offer-paused/compact-light.webp
@@ -12596,7 +12857,16 @@ screens:
     page: seller
     title: Partial refund and fee return reconciled
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-partial-confirmed
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-partial-confirmed
+    evidence:
+      - "The $0.40 refund and separate $0.04 fee reversal are reconciled."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/partial-confirmed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/partial-confirmed/compact-light.webp
@@ -12606,7 +12876,16 @@ screens:
     page: seller
     title: Partial refund awaiting provider confirmation
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-partial-pending
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-partial-pending
+    evidence:
+      - "The pending refund is not counted as settled."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/partial-pending/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/partial-pending/compact-light.webp
@@ -12616,7 +12895,16 @@ screens:
     page: seller
     title: Payout 231 with included orders
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-payouts-231
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-payouts-231
+    evidence:
+      - "The payout and the included orders have separate records."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/payouts/231/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/payouts/231/compact-light.webp
@@ -12626,7 +12914,16 @@ screens:
     page: seller
     title: Payout activity
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-payouts
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-payouts
+    evidence:
+      - "Payouts are distinguishable from sales."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/payouts/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/payouts/compact-light.webp
@@ -12636,7 +12933,19 @@ screens:
     page: seller
     title: Connection verified, offer draft ready to review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-ready
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-ready
+    evidence:
+      - "The verified seller can activate its draft."
+    actions:
+      - label: "Review activation"
+        destination: dashboard-changes-activate-field-notes-021-596fec10
+        kind: submit
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/ready/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/ready/compact-light.webp
@@ -12646,7 +12955,16 @@ screens:
     page: seller
     title: Resume outstanding Stripe requirements
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-requirements-due
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-requirements-due
+    evidence:
+      - "The missing onboarding requirement is visible."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/requirements-due/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/requirements-due/compact-light.webp
@@ -12656,7 +12974,16 @@ screens:
     page: seller
     title: Seller temporarily restricted
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-restricted
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-restricted
+    evidence:
+      - "The restriction prevents a new offer."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/restricted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/restricted/compact-light.webp
@@ -12666,7 +12993,16 @@ screens:
     page: seller
     title: Stripe verification resolved
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-reverified
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-reverified
+    evidence:
+      - "Account checks clear the earlier restriction."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/reverified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/reverified/compact-light.webp
@@ -12676,7 +13012,16 @@ screens:
     page: seller
     title: Sales and status filter
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-sales
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-sales
+    evidence:
+      - "Sales are grouped with their related adjustments."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/sales/compact-light.webp
@@ -12686,7 +13031,16 @@ screens:
     page: seller
     title: Harbor Studio order PF-1042 and fee breakdown
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-sales-pf-1042
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-sales-pf-1042
+    evidence:
+      - "PF-1042 has a matching marketplace fee."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1042/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/sales/pf-1042/compact-light.webp
@@ -12696,7 +13050,19 @@ screens:
     page: seller
     title: Cedar Studio order PF-1048 before refund
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-sales-pf-1048
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-sales-pf-1048
+    evidence:
+      - "PF-1048 is paid and eligible for a refund."
+    actions:
+      - label: "Review refund"
+        destination: dashboard-changes-refund-pf-1048-39a8db45
+        kind: submit
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1048/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/sales/pf-1048/compact-light.webp
@@ -12706,7 +13072,16 @@ screens:
     page: seller
     title: Refund and marketplace fee return reconciled
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-seller-sales-pf-1048-refunded
+    url: "/dashboard/teams/fractalsynapse/seller"
+    state: seller-sales-pf-1048-refunded
+    evidence:
+      - "The reversal includes the fee adjustment."
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-fractalsynapse-c58a1a61
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/seller/sales/pf-1048/refunded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/seller/sales/pf-1048/refunded/compact-light.webp
@@ -13491,7 +13866,16 @@ screens:
     page: subscriptions
     title: Development and current balance
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits
+    url: "/dashboard/teams/harbor-studio/development"
+    state: development-credits
+    evidence:
+      - "The team can inspect free and paid balances separately."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/compact-light.webp
@@ -13501,7 +13885,16 @@ screens:
     page: subscriptions
     title: Renewal stopped through period end
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-ending
+    url: "/dashboard/teams/harbor-studio/development"
+    state: development-credits-ending
+    evidence:
+      - "The paid term ends without an additional charge."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/ending/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/ending/compact-light.webp
@@ -13511,7 +13904,16 @@ screens:
     page: subscriptions
     title: Invoice refunded and balance adjusted
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-invoice-refunded
+    url: "/dashboard/teams/harbor-studio/development"
+    state: development-credits-invoice-refunded
+    evidence:
+      - "The refunded allocation is no longer spendable."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/invoice-refunded/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/invoice-refunded/compact-light.webp
@@ -13521,7 +13923,16 @@ screens:
     page: subscriptions
     title: Renewal payment failed
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-payment-due
+    url: "/dashboard/teams/harbor-studio/development"
+    state: development-credits-payment-due
+    evidence:
+      - "The overdue invoice has a payment recovery link."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/payment-due/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/payment-due/compact-light.webp
@@ -13531,7 +13942,16 @@ screens:
     page: subscriptions
     title: Invoice recovered and credits granted
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-payment-recovered
+    url: "/dashboard/teams/harbor-studio/development"
+    state: development-credits-payment-recovered
+    evidence:
+      - "Only confirmed payments increase capacity."
+    actions:
+      - label: "Review renewal"
+        destination: dashboard-changes-change-development-capacity-4e79f756
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/payment-recovered/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/payment-recovered/compact-light.webp
@@ -13541,7 +13961,16 @@ screens:
     page: subscriptions
     title: Review first credit purchase
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-purchase
+    url: "/dashboard/teams/harbor-studio/development?quantity=50"
+    state: development-credits-purchase
+    evidence:
+      - "The quote matches the paid quantity and effective period."
+    actions:
+      - label: "Continue to Stripe"
+        destination: dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/purchase/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/purchase/compact-light.webp
@@ -13551,7 +13980,16 @@ screens:
     page: subscriptions
     title: Choose monthly paid credits
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-development-credits-quantity
+    url: "/dashboard/teams/harbor-studio/development?quantity=25"
+    state: development-credits-quantity
+    evidence:
+      - "The editable quantity is bounded by the monthly credit policy."
+    actions:
+      - label: "Review purchase"
+        destination: dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb
+        kind: submit
     references:
       compact-dark: dashboard/teams/harbor-studio/development/team-credits-draft/quantity/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/development/team-credits-draft/quantity/compact-light.webp
@@ -13561,7 +13999,16 @@ screens:
     page: order
     title: Already acquired by this team
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-already-acquired
+    url: "/dashboard/teams/harbor-studio/orders?offerId=field-notes-021"
+    state: orders-already-acquired
+    evidence:
+      - "An existing receipt prevents a duplicate purchase."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/already-acquired/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/already-acquired/compact-light.webp
@@ -13571,7 +14018,16 @@ screens:
     page: orders
     title: Find an active update plan in Orders
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-buyer-orders
+    url: "/dashboard/teams/harbor-studio/orders"
+    state: buyer-orders
+    evidence:
+      - "The list shows orders only for this team. Each status opens the matching order."
+    actions:
+      - label: "Open order"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/compact-light.webp
@@ -13581,7 +14037,16 @@ screens:
     page: order
     title: Checkout returned and payment is pending
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-development-inv-1042-credits-pending
+    url: "/dashboard/teams/harbor-studio/orders/development-inv-1042"
+    state: orders-development-inv-1042-credits-pending
+    evidence:
+      - "The pending invoice adds no paid credits."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/development-inv-1042/team-credits-draft/pending/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/development-inv-1042/team-credits-draft/pending/compact-light.webp
@@ -13591,7 +14056,16 @@ screens:
     page: order
     title: Acquired release after update coverage ends
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-coverage-ended
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-coverage-ended
+    evidence:
+      - "The original release remains accessible after coverage expires."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/coverage-ended/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/coverage-ended/compact-light.webp
@@ -13601,7 +14075,16 @@ screens:
     page: order
     title: Checkout expired
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-expired
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-expired
+    evidence:
+      - "The expired session grants no receipt."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/expired/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/expired/compact-light.webp
@@ -13611,7 +14094,16 @@ screens:
     page: order
     title: Resume an open Stripe Checkout session
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-open
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-open
+    evidence:
+      - "The checkout is open and the order is not yet fulfilled."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/open/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/open/compact-light.webp
@@ -13621,7 +14113,19 @@ screens:
     page: order
     title: Payment verified, release still preparing
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-paid
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-paid
+    evidence:
+      - "Payment is recorded separately from release delivery."
+    actions:
+      - label: "Check payment status"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/paid/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/paid/compact-light.webp
@@ -13631,7 +14135,19 @@ screens:
     page: order
     title: Confirm payment after returning from Stripe
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-processing
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-processing
+    evidence:
+      - "Check payment status before relying on access."
+    actions:
+      - label: "Check payment status"
+        destination: dashboard-teams-harbor-studio-orders-pf-1042-purchased-10001358
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/processing/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/processing/compact-light.webp
@@ -13641,7 +14157,16 @@ screens:
     page: order
     title: Purchased release ready to open in the private workspace
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-purchased
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-purchased
+    evidence:
+      - "The order has a receipt and an active maintenance window."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/purchased/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/purchased/compact-light.webp
@@ -13651,7 +14176,16 @@ screens:
     page: order
     title: Refunded order
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1042-refunded
+    url: "/dashboard/teams/harbor-studio/orders/pf-1042"
+    state: orders-pf-1042-refunded
+    evidence:
+      - "Refunded access is revoked and the invoice shows the reversal."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1042/refunded/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1042/refunded/compact-light.webp
@@ -13661,7 +14195,19 @@ screens:
     page: order
     title: See the next charge and paid-through date
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1051-active
+    url: "/dashboard/teams/harbor-studio/orders/pf-1051"
+    state: orders-pf-1051-active
+    evidence:
+      - "The next monthly charge and the paid-through date are separate."
+    actions:
+      - label: "Review stopping renewal"
+        destination: dashboard-changes-cancel-field-notes-renewal-9e476ff7
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1051/active/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1051/active/compact-light.webp
@@ -13671,7 +14217,16 @@ screens:
     page: order
     title: Auto-renewal off, paid coverage still active
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1051-canceled
+    url: "/dashboard/teams/harbor-studio/orders/pf-1051"
+    state: orders-pf-1051-canceled
+    evidence:
+      - "No new charge is scheduled and coverage remains active through the paid term."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1051/canceled/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1051/canceled/compact-light.webp
@@ -13681,7 +14236,19 @@ screens:
     page: order
     title: Recover a missed monthly payment
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1051-payment-due
+    url: "/dashboard/teams/harbor-studio/orders/pf-1051"
+    state: orders-pf-1051-payment-due
+    evidence:
+      - "A past-due invoice links to payment recovery. The original receipt remains."
+    actions:
+      - label: "Check payment status"
+        destination: dashboard-teams-harbor-studio-orders-pf-1051-payment-recovered-24a57436
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1051/payment-due/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1051/payment-due/compact-light.webp
@@ -13691,7 +14258,19 @@ screens:
     page: order
     title: Payment recovered and update access restored
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1051-payment-recovered
+    url: "/dashboard/teams/harbor-studio/orders/pf-1051"
+    state: orders-pf-1051-payment-recovered
+    evidence:
+      - "The recovered invoice is paid and update coverage is active."
+    actions:
+      - label: "Review stopping renewal"
+        destination: dashboard-changes-cancel-field-notes-renewal-9e476ff7
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1051/payment-recovered/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1051/payment-recovered/compact-light.webp
@@ -13701,7 +14280,19 @@ screens:
     page: order
     title: Track the confirmed renewal
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1059-renewed
+    url: "/dashboard/teams/harbor-studio/orders/pf-1059"
+    state: orders-pf-1059-renewed
+    evidence:
+      - "The next term is visible on the confirmed order."
+    actions:
+      - label: "Review stopping renewal"
+        destination: dashboard-changes-cancel-field-notes-renewal-9e476ff7
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1059/renewed/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1059/renewed/compact-light.webp
@@ -13711,7 +14302,19 @@ screens:
     page: order
     title: Payment confirmed, service access preparing
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1062-service-processing
+    url: "/dashboard/teams/harbor-studio/orders/pf-1062"
+    state: orders-pf-1062-service-processing
+    evidence:
+      - "No delivery link is exposed until fulfillment completes."
+    actions:
+      - label: "Check payment status"
+        destination: dashboard-teams-harbor-studio-orders-pf-1062-service-ready-bdcbaf1e
+        kind: submit
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1062/service-processing/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1062/service-processing/compact-light.webp
@@ -13721,7 +14324,16 @@ screens:
     page: order
     title: Service access recorded on the order
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1062-service-ready
+    url: "/dashboard/teams/harbor-studio/orders/pf-1062"
+    state: orders-pf-1062-service-ready
+    evidence:
+      - "The fulfilled service order includes the delivery link."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1062/service-ready/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1062/service-ready/compact-light.webp
@@ -13731,7 +14343,16 @@ screens:
     page: order
     title: Request the paid service
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-pf-1062-service-request
+    url: "/dashboard/teams/harbor-studio/orders/pf-1062"
+    state: orders-pf-1062-service-request
+    evidence:
+      - "Service access is requested separately from a downloadable release."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/pf-1062/service-request/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/pf-1062/service-request/compact-light.webp
@@ -13741,7 +14362,16 @@ screens:
     page: order
     title: Buy a new one-time update window
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-renewal
+    url: "/dashboard/teams/harbor-studio/orders?offerId=coverage-90"
+    state: orders-renewal
+    evidence:
+      - "One payment covers the next 90 days."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/renewal/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/renewal/compact-light.webp
@@ -13751,7 +14381,16 @@ screens:
     page: order
     title: Choose auto-renewing coverage
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-review-renewing
+    url: "/dashboard/teams/harbor-studio/orders?offerId=field-notes-monthly"
+    state: orders-review-renewing
+    evidence:
+      - "The quote is for a monthly renewal."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/review-renewing/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/review-renewing/compact-light.webp
@@ -13761,7 +14400,16 @@ screens:
     page: order
     title: Review the purchase
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-review-workbench-service
+    url: "/dashboard/teams/harbor-studio/orders?offerId=workbench-service"
+    state: orders-review-workbench-service
+    evidence:
+      - "The service price is visible before checkout."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/review-workbench-service/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/review-workbench-service/compact-light.webp
@@ -13771,7 +14419,16 @@ screens:
     page: order
     title: Choose one-time coverage
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: commerce-orders-review
+    url: "/dashboard/teams/harbor-studio/orders?offerId=field-notes-021"
+    state: orders-review
+    evidence:
+      - "The quoted release is pinned to Field Notes 0.2.1."
+    actions:
+      - label: "Back to orders"
+        destination: dashboard-teams-harbor-studio-orders-d523ff11
+        kind: open
     references:
       compact-dark: dashboard/teams/harbor-studio/orders/review/compact-dark.webp
       compact-light: dashboard/teams/harbor-studio/orders/review/compact-light.webp

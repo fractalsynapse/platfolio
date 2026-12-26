@@ -1,3 +1,4 @@
+import { commerce } from './commerce.ts';
 import { decisions } from './decisions.ts';
 import { chromium, expect } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -153,6 +154,8 @@ try {
     await product.getByRole('button',{name:/Accept/}).click();
     await expect(product.locator('h1')).toContainText('Workbench');
     runs.push({ clicked:'accept invitation and continue to Workbench', direct:'expired invitation' });
+    await commerce(page,go);
+    runs.push({clicked:'payment, fulfillment, recovery, cancellation and refund'});
     await decisions(page,go);
     runs.push({clicked:'member and stale approval restrictions, agent approval, readiness retry, setting approval and progress'});
     await go('keycloak-sign-in');

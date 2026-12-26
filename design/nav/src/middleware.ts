@@ -1,3 +1,4 @@
+import { settle } from '../../fixtures/operations/commerce.ts';
 import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
@@ -73,6 +74,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     if (path.startsWith('/dashboard/operations/') && ctx.request.method==='GET' && ctx.request.headers.get('accept')==='application/json') {
       advanceCheckpoint(w,path.slice('/dashboard/operations/'.length));
       tick(w.change,path.slice('/dashboard/operations/'.length));
+      settle(w);
     }
     const start = w.traces.length;
     if (path==='/dashboard/setup' && w.owner) {
@@ -109,11 +111,17 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);
+      if (target.origin==='https://checkout.stripe.com' && target.pathname.startsWith('/pay/')) {
+        return ctx.redirect(base+'/payments/'+encodeURIComponent(target.pathname.slice(5)),303);
+      }
+      if (target.origin==='https://connect.stripe.com' && target.pathname==='/setup/s/onboard') {
+        return ctx.redirect(base+'/payments/onboard',303);
+      }
       if (path.endsWith('/deploy') && target.origin===w.spokes[0]?.site && target.pathname==='/dashboard') {
         run.destination ??= world('private-marketplace',origin);
         return ctx.redirect(base+'/dashboard'+target.search,303);
       }
-      return ctx.redirect(base + (target.origin === origin ? target.pathname + target.search : '/handoff'),303);
+      return ctx.redirect(base + (target.origin === origin ? target.pathname + target.search + target.hash : '/handoff'),303);
     }
     if (!response.headers.get('content-type')?.includes('text/html')) return response;
     // Resolve embedded documents before their module scripts mount.

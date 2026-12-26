@@ -40,6 +40,7 @@ export const lifecycle = {
 
 export interface Change {
   decision?: DecisionSeed;
+  summary?: string;
   plan:Model['Plan'];
   environment:Model['Environment'];
   approval?:Model['Approval'];

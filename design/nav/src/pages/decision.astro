@@ -54,15 +54,15 @@ if (progress && operation && Astro.request.headers.get('accept')==='application/
     revision:operation.state,checks:operation.evidence.length,verified:operation.evidence.filter(e=>e.result==='verified').length});
 }
 const entry = catalog.screens[screen]!;
-const title = progress ? entry.page==='operation' && operation?.state===phase ? entry.title : record.target
+const title = change.summary ? (progress ? change.summary : record.submit) : progress ? entry.page==='operation' && operation?.state===phase ? entry.title : record.target
   : entry.page==='review-plan' && !change.approval ? entry.title : 'Review change';
 const retry = agent ? 'Retry readiness check' : plan.action==='retain_release' ? 'Resume registry copy'
   : operation?.state==='waiting' ? 'Check again' : 'Retry verification';
 ---
 <Workspace {title} {team} teams={state.teams}>
-  <DecisionRecord {title} description={record.target} {plan} {operation} {progress} {error}
+  <DecisionRecord {title} description={change.summary ?? record.target} {plan} {operation} {progress} {error}
     approved={Boolean(change.approval)} requestKey={randomUUID()} {agent} {confirmation} {retry}
-    note={['ready','entered','confirm','approved'].includes(phase)?note:undefined}
+    note={!change.summary && ['ready','entered','confirm','approved'].includes(phase)?note:undefined}
     readOnly={team.role==='member'?'Only a team owner can approve this request.':undefined}
     submit={record.submit} cancel={'/dashboard/teams/'+team.slug} />
 </Workspace>
