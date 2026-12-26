@@ -5,6 +5,7 @@
   "exports": {
     "./sdk": "./src/sdk/client.ts",
     "./components/*": "./src/components/*",
+    "./assets/*": "./src/assets/*",
     "./styles/*": "./src/styles/*"
   },
   "dependencies": {

@@ -177,7 +177,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
   const artifactOrigin = env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN && origin(env.PLATFOLIO_MARKETPLACE_ARTIFACT_ORIGIN);
   if (!id) throw new Error('PLATFOLIO_INSTALLATION_ID is required for the product gateway');
   if (!config.role) throw new Error('Set PLATFOLIO_DEPLOY_PROFILE to start the product gateway');
-  const read = (name: string) => readFileSync(new URL(`../../../docs/${name}.yaml`, import.meta.url), 'utf8');
+  const read = (name: string) => readFileSync(new URL(`../../../design/${name}.yaml`, import.meta.url), 'utf8');
   const contract = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });
   const acceptsProductContribution = productContributionPolicy(contract);
   const trust = IdentityConfigSchema.parse({ issuer: config.issuer, audience: new URL(MCP_PATH, apiOrigin).href });

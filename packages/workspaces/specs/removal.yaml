@@ -1,5 +1,5 @@
 name: Remove a private Platfolio workspace
-workflow: ../../../docs/workflows.md#permanently-remove-an-app-or-private-installation
+workflow: ../../../design/workflows.md#permanently-remove-an-app-or-private-installation
 gateway:
   authority: Hub team owner approves a time-limited review from the first-party browser.
   review: Bind the installed production pin and the complete Railway inventory to the exact project ID, workspace and installation marker.

@@ -6,8 +6,8 @@ description: Use when adding a platform to the catalog, updating Compose import 
 # Import Compose and verify the hosting plan
 
 Follow [project instructions](../../../AGENTS.md),
-[the hosting input reference](../../../docs/design/03-manifest-spec.md),
-and [the deployment workflow](../../../docs/workflows.md#review-deploy-and-verify-the-first-environment).
+[the hosting input reference](../../../design/reference/03-manifest-spec.md),
+and [the deployment workflow](../../../design/workflows.md#review-deploy-and-verify-the-first-environment).
 
 1. Read the app's normal Compose at a pinned source revision. Keep any Platfolio
    hosting decisions in the deployment settings. Preserve existing embedded

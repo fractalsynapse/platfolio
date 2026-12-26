@@ -69,7 +69,7 @@ const { values: flags } = parseArgs({
      * When the value is not supplied for a hosted realm it is not invented either: it is looked up in
      * `compose.yaml`, which is where the per-environment UI origins live (D56), and the run says which line it
      * came from. A realm the description does not place is a refusal, not a guess --
-     * [05 § Security controls](../docs/design/05-identity.md) forbids wildcard redirect URIs, and inventing an
+     * [05 § Security controls](../design/reference/05-identity.md) forbids wildcard redirect URIs, and inventing an
      * exact one is the same mistake with better typography.
      */
     'ui-origin': { type: 'string', default: process.env.PLATFOLIO_ALLOWED_ORIGINS ?? '' },
@@ -152,7 +152,7 @@ function environmentsOfPlatformDescription(): DeclaredEnvironment[] {
  *
  * Redirect URIs are EXACT, one per configured UI origin, and there is no wildcard. Keycloak matches a
  * configured pattern with exact string comparison except for a trailing `/*`, so an exact URI is the strictest
- * thing the field can hold; `docs/design/05-identity.md` already lists "no wildcard redirect URIs" as a control
+ * thing the field can hold; `design/reference/05-identity.md` already lists "no wildcard redirect URIs" as a control
  * to implement, and a browser client is where that control earns its keep -- a wildcard here is an
  * authorization-code delivery oracle for any path on the host.
  */

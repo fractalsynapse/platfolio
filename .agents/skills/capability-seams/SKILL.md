@@ -6,8 +6,8 @@ description: Use when adding, changing or reviewing a platfolio capability seam 
 # Work at the seam, not inside the framework
 
 Apply the [project instructions](../../../AGENTS.md). Canonical decisions:
-[10 — kernel and seams](../../../docs/design/10-cordis-kernel-and-extension-seams.md),
-[D12–D15 in 01](../../../docs/design/01-product-and-decisions.md). This skill is procedure only; it
+[10 — kernel and seams](../../../design/reference/10-cordis-kernel-and-extension-seams.md),
+[D12–D15 in 01](../../../design/reference/01-product-and-decisions.md). This skill is procedure only; it
 chooses no provider beyond what those documents accept.
 
 Start from the request the seam serves. If no consumer needs the swap yet, say so and keep the
@@ -36,7 +36,7 @@ interface internal — a seam declared for its own sake is the failure mode name
    ambiguous graph must stop startup with an actionable message rather than resolve at runtime.
 7. **Check the secret rule.** A capability may reference a secret **by name** only. If the design
    needs a value, the seam is wrong — stop and revisit
-   [04 § Connect Railway](../../../docs/design/04-execution-plane-github-workflows.md) before coding.
+   [04 § Connect Railway](../../../design/reference/04-execution-plane-github-workflows.md) before coding.
 
 ## Exclusions
 

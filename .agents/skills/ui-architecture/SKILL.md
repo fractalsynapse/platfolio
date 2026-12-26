@@ -6,10 +6,10 @@ description: Use when building or reviewing Platfolio UI, including components, 
 # Build and review Platfolio UI
 
 Start with the [UI architecture rules](../../../docs/ui-architecture.md),
-[product design](../../../docs/design.md), [workflows](../../../docs/workflows.md),
-and [mockup index](../../../docs/design/mockups/README.md). Use the approved
-versions of the [sitemap](../../../docs/sitemap.yaml), [OpenAPI](../../../docs/openapi.yaml),
-and [MCP contract](../../../docs/mcp.yaml) as a set.
+[product design](../../../design/README.md), [workflows](../../../design/workflows.md),
+and [mockup index](../../../design/mockups/README.md). Use the approved
+versions of the [sitemap](../../../design/sitemap.yaml), [OpenAPI](../../../design/openapi.yaml),
+and [MCP contract](../../../design/mcp.yaml) as a set.
 
 1. Identify the route, installation, team, actor, normal outcome, and first blocker.
 2. Reuse the shared components. Keep the feature reachable at 360 px and verify both themes.

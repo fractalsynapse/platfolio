@@ -1,0 +1,1326 @@
+# Versioned product contract. Repository review follows the policy in sitemap.yaml.
+contract: platfolio.sitemap
+version: 0.1.46
+governance:
+  state: versioned
+  initialApproval:
+    revision: b986011f586211c4645d05d66da5ffc4582216e3
+    reviewedVersion: 0.1.0-draft
+    version: 0.1.0
+    approver: Platfolio maintainer
+    approvedOn: '2026-12-05'
+  appliesTo: [ sitemap.yaml, openapi.yaml, mcp.yaml ]
+  sources: [ README.md, workflows.md ]
+  changes:
+    development: >-
+      Update affected contracts, generated artifacts, implementation and tests in the same change.
+      Check consistency across all three contracts.
+      Record compatibility evidence for the affected interfaces.
+    staging: >-
+      Send the maintainer an informational PR review notice.
+      Authorization for staging work covers its contract edits, including compatible and generated changes.
+      Proceed without a separate sign-off.
+      Merge once required checks and repository protections pass.
+    production: >-
+      Obtain express human approval for the specific PR to main before merging.
+    reviewEvidence:
+      [
+        "Changed routes, schemas, tools, authority and side effects",
+        Cross-contract validation,
+        "Compatibility, migration and rollback when applicable"
+      ]
+    compatibleChanges: >-
+      Version and announce changes. Keep existing clients and deep links working.
+    breakingChanges: >-
+      After public launch, assess breaking changes against actual client and deep-link usage.
+      Publish the transition and sunset when a public interface changes incompatibly.
+references: { openapi: openapi.yaml, mcp: mcp.yaml, product: README.md, service: workflows.md }
+address:
+  # The existing app Deploy and fleet views consume delegated capacity and workload status through their local gateway.
+  origin: The active installation origin is part of the address. The same relative URL on another installation
+    never confers access.
+  placeholders: Braces designate full path segments. Encode values as data. Resolve teamSlug and appSlug to
+    stable IDs with the scoped API.
+  precedence: Match static segments before parameter segments. Reserve colliding slugs. Evaluate installation
+    role and authorization before loading data. Reject ambiguous matches.
+  access:
+    public: Project only explicitly public data
+    signed_in: Authenticated in this installation
+    team_member: Team membership at this installation
+    team_owner: Team ownership at this installation
+    local_owner: Effective local owner or installation authority as indicated by the API
+    installation_admin: Explicit administration permission for this installation
+    record_policy: Use the operation or plan’s resolved actor and target policy
+    authentication_entry: Resolve existing SSO or go directly to identity
+    verified_handoff: Validate a signed or server-held return intent
+    reporter: Use the project- and reporter-bound embedded session
+  signIn: Resolve the active session before showing a sign-in control. The anonymous header is its only
+    persistent entry. Invalid sessions on protected pages go directly to the installation issuer. A hub
+    identity provides no spoke membership.
+  continuations: Store route ID, scope, and intent server-side. Accept only scoped same-installation routes or
+    verified cross-installation handoffs. Refresh authenticated access on return. Never copy raw return
+    URLs, secrets, OAuth codes, or order provider status into a redirect.
+  unavailable: For a private record that cannot be resolved safely, show unavailable or access denied.
+    Keep any explicitly selected team, release, or environment in scope.
+navigation:
+  header: [ menu, wordmark, installation_and_team_switcher, search, notifications, feedback, account ]
+  anonymousAction: sign-in
+  globalMenu: [ home, workspace, marketplace, integrations, invitations, help ]
+  account: [ account, account-emails, account-password, account-sign-in, account-notifications ]
+  hubTeam: [ team, hub-publishing, connections, members, team-activity, team-settings ]
+  spokeTeam: [ team, apps, team-deployments, connections, members, team-activity, team-settings ]
+  app: [ app, app-dependencies ]
+  environment: [ environment, deployments, configuration, app-domains, dependencies, lifecycle ]
+  continuation:
+    operations: [ createContinuation ]
+    usage: Preserve a scoped authorizing task across provider and identity returns.
+  search:
+    operations: [ search ]
+    scopes: [ team, installation, marketplace ]
+    selection: Canonical address for the authorized result
+    compact: Same capabilities as wide layout
+  feedback:
+    control: Header icon with the accessible name Feedback
+    ownership: Platfolio keeps its existing site shell and mounts only the feedback widget as an iframe.
+      Approved hosted apps can mount the same widget with their own host adapter.
+    wide: Feedback sits to the right of the complete site in a sibling region outside the site's viewport
+      and modal layer. Use a presentation fit or scrolling while keeping the site's layout viewport intact.
+    compact: Feedback sits below the complete site. Both regions retain independent navigation and scroll.
+    preservedState: Retain the same live host instance, viewport layout, route, scroll, unsaved edits and
+      open dialogs, menus and popovers. Freeze the capture target before moving focus. Closing Feedback
+      restores normal host interaction and focus. Dock dialogs and shortcuts are scoped to the dock.
+    evidence: Capture only the preserved site viewport. Automatically mask designated sensitive areas,
+      offer additional redaction and review, and attach only the flattened redacted image on confirmation.
+      When exact capture or safe redaction is unavailable, allow file uploads and text without capture.
+    panes: [ feedback-submit, feedback-list ]
+routes:
+  home:
+    label: Home
+    path: /
+    role: both
+    access: public
+    signedInDestination: workspace
+    operations: [ getInstallation ]
+    primaryAction: { label: Explore platforms, to: marketplace }
+    secondaryAction: { label: Run private Platfolio, to: run-spoke }
+    roleNotes: On a spoke direct authorized users to their private workspace, and offer the public hub only as
+      an external destination.
+  marketplace:
+    label: Explore platforms
+    path: /marketplace
+    parent: home
+    role: hub
+    access: public
+    operations: [ listPlatforms, listIntegrations, listIntegrationPackageReleases, listMarketplaceCatalogs, readMarketplaceCatalog ]
+    query: [ q, kind, publisher, topic, technology, price, sort, view ]
+  marketplace-listing:
+    label: Platform
+    path: /marketplace/{listingId}
+    parent: marketplace
+    role: hub
+    access: public
+    operations: [ getPlatform, listPlatformReleases, listOffers, listPlatformFollows, followPlatform, unfollowPlatform ]
+    followsRequire: signed_in
+  marketplace-releases:
+    label: Releases
+    path: /marketplace/{listingId}/releases
+    parent: marketplace-listing
+    role: hub
+    access: public
+    operations: [ getPlatform, listPlatformReleases ]
+    description: Show published times and changelog entries, with a link and Deploy action for each release.
+  marketplace-release:
+    label: Release
+    path: /marketplace/{listingId}/releases/{releaseId}
+    parent: marketplace-releases
+    role: hub
+    access: public
+    operations: [ getPlatformRelease ]
+    continuation: Preserves the exact chosen release when opening a spoke, connecting the marketplace or signing in.
+  run-spoke:
+    label: Run private Platfolio
+    path: /run-private
+    parent: home
+    role: hub
+    access: public
+    next: new-spoke
+    description: Explain private ownership of permissions and data, Railway as the current host, and when
+      consent and hosting charges occur. Retain any selected listing through setup.
+  integrations:
+    label: Integrations
+    path: /integrations
+    parent: home
+    role: both
+    access: public
+    operations: [ listIntegrations ]
+    filters: [ category, q ]
+  integration:
+    label: Integration
+    path: /integrations/{integrationId}
+    parent: integrations
+    role: both
+    access: public
+    operations: [ getIntegration, listIntegrationPackageReleases, getIntegrationPackageRelease ]
+    contextualAction: Reuse a compatible connection or guide authorization from the original task.
+  help: { label: Help and documentation, path: /docs, parent: home, role: both, access: public }
+  help-article:
+    label: Documentation
+    path: /docs/{article}
+    parent: help
+    role: both
+    access: public
+    model: approved documentation slug
+  person-profile:
+    label: Profile
+    path: /people/{handle}
+    parent: home
+    role: both
+    access: public
+    operations: [ getPublicPerson ]
+    visibility: explicitly_public
+  team-profile:
+    label: Team profile
+    path: /teams/{teamSlug}
+    parent: home
+    role: both
+    access: public
+    operations: [ getPublicTeam ]
+    visibility: explicitly_public
+  proposals:
+    label: Proposals
+    path: /proposals
+    parent: home
+    role: hub
+    access: public
+    operations: [ listProposals ]
+    query: [ projectId, delivery, state, topic, changedSince, q, sort, cursor ]
+    description: The global public entry tracks reviewed work in Active and Delivered sub-tabs.
+      Default to Active (accepted, implementing or staging). Delivered contains verified releases.
+      Preserve filters and cursor on return from an item. The Team section's Proposals entry uses
+      team-proposals. Offer an explicit link to the eligible team's Proposal priorities for voting.
+  proposal:
+    label: Proposal
+    path: /proposals/{proposalId}
+    parent: proposals
+    role: hub
+    access: public
+    operations: [ getProposal, listProposalRevisions, createContinuation ]
+    query: [ revisionId ]
+    description: Show approved public text, history, progress, and aggregate current support. From the
+      proposal, open the eligible active team’s project priorities with this proposal selected. Preserve
+      the selected proposal through sign-in or Create team.
+  team-proposal-priorities:
+    label: Proposal priorities
+    path: /dashboard/teams/{teamSlug}/projects/{projectId}/priorities
+    parent: team
+    role: hub
+    access: team_owner
+    feature: priority_credits
+    operations: [ getTeamCredits, getTeamBallot, setTeamBallot, listTeamPriorityProposals, getProposal, listProposalRevisions, createContinuation ]
+    query: [ view, q, topic, state, changedSince, votable, sort, cursor, proposalId, revisionId ]
+    description: Use the active eligible team as the default when entering from a proposal.
+      An explicit team in this route remains the budget owner. Show the team budget and shortlist
+      first. Let owners collapse the shortlist while keeping its count and direct credits visible.
+      Review and save appears inside the expanded shortlist. Preserve discovery filters and cursor when opening a detail
+      or an immutable public revision. Save the chosen team’s reviewed shortlist and credit changes together.
+  team-proposals:
+    label: Proposals
+    path: /dashboard/teams/{teamSlug}/projects/{projectId}/proposals
+    parent: team
+    role: hub
+    access: team_member
+    operations: [ resolveTeam, getTeam, listProposals, getProposal, listProposalRevisions ]
+    query: [ delivery, state, topic, changedSince, q, sort, cursor, proposalId, revisionId ]
+    description: Open the selected project in the explicit team context. Resolve membership before
+      rendering the team shell, scope every list read to the path project, and verify the returned
+      proposal belongs to the same project before rendering details. Keep the Team
+      section navigation visible and Proposals selected in results and detail, including on compact
+      screens. Active and Delivered are sub-tabs. Back to proposals restores the same sub-tab,
+      filters and cursor. Switch to Proposal priorities within the same team when the user may vote.
+  contributors:
+    label: Contributors
+    path: /contributors
+    parent: home
+    role: hub
+    access: public
+    operations: [ listContributors ]
+    query: [ projectId ]
+    feature: priority_credits
+  sign-in:
+    label: Sign in
+    path: /sign-in
+    role: both
+    access: authentication_entry
+    identityView: keycloak-sign-in
+    query: [ next, purpose ]
+    flow: Resolve session before paint. Redirect authenticated visitors to the intended page. Otherwise open the
+      installation’s Keycloak sign-in directly. The hub offers registration and Forgot password. A spoke
+      offers Forgot password and any explicitly enabled registration and linked hub sign-in options.
+    sessionPolicy: Use seven days of operator inactivity as the browser session expiry. Renew the idle deadline
+      through verified interactive activity. Background polls do not extend it. With a valid session, use the
+      existing review and credential controls directly. Password entry is reserved for establishing a session
+      after expiry or loss of authority and for password change at the identity issuer.
+    workspaceDomainVerification: For purpose verify-workspace-domain, on the exact configured private Site address,
+      complete a local identity round trip when sign-in evidence for the current attachment, origin, and build is pending.
+      Reuse the identity session when possible, then return to the intended local page. Ignore this purpose on any other address.
+  auth-callback:
+    label: Complete sign-in
+    path: /callback
+    role: both
+    access: verified_handoff
+    navigation: false
+    flow: Verify issuer and PKCE state, recover the canonical continuation and reauthorize it. A confirmed
+      email verification opened in a different browser shows success and offers direct sign-in with a
+      fresh authorization flow. Keep the verified continuation when still available and authorized.
+    runnerActionContinuation: >-
+      If the owner submitted a runner action and the session expired, retain that exact action in the
+      protected browser handoff. After verifying the same owner and browser, resume once at the original task.
+      Show the result or start the requested download or provider consent. If the action expired or its review
+      changed, open the original scoped review and explain what needs attention.
+  workspace:
+    label: Your workspaces
+    path: /dashboard
+    parent: home
+    role: both
+    access: signed_in
+    operations: [ getSession, listTeams, listInvitations, listNotifications ]
+    no_team: Create a team or accept an invitation, then automatically resume the authorized original action.
+  new-team:
+    label: Create team
+    path: /dashboard/create-team
+    parent: workspace
+    role: both
+    access: signed_in
+    operations: [ createTeam, createContinuation ]
+  invitations:
+    label: Invitations
+    path: /dashboard/invitations
+    parent: workspace
+    role: both
+    access: signed_in
+    operations: [ listInvitations, acceptInvitation ]
+    query: [ invitationId ]
+  notifications:
+    label: Notifications
+    path: /dashboard/notifications
+    parent: workspace
+    role: both
+    access: signed_in
+    operations: [ listNotifications, markNotification ]
+    rulesDestination: account-notifications
+    query: [ view, event ]
+  account:
+    label: Profile
+    path: /dashboard/account
+    parent: workspace
+    role: both
+    access: signed_in
+    operations: [ getProfile, updateProfile, uploadAvatar, listPlatformFollows ]
+  account-emails:
+    label: Emails
+    path: /dashboard/account/emails
+    parent: account
+    role: both
+    access: signed_in
+    operations: [ listEmails, addEmail, removeEmail, sendEmailVerification, confirmEmailVerification, setPrimaryEmail ]
+  account-password:
+    label: Password
+    path: /dashboard/account/password
+    parent: account
+    role: both
+    access: signed_in
+    operations: [ sendPasswordReset ]
+  account-sign-in:
+    label: Sign-in methods
+    path: /dashboard/account/sign-in-methods
+    parent: account
+    role: both
+    access: signed_in
+    operations: [ getFederation, beginHubLink, unlinkHubAccount ]
+    roleOperations:
+      spoke: [ getFederation, beginHubLink, unlinkHubAccount ]
+    roleNotes: Hub shows its own sign-in method. The linking actions apply on a spoke that enabled hub sign-in.
+  account-notifications:
+    label: Notification preferences
+    path: /dashboard/account/notifications
+    parent: account
+    role: both
+    access: signed_in
+    operations:
+      [ getNotificationPreferences, setNotificationPreferences, listNotificationRules,
+        getNotificationRule, createNotificationRule, updateNotificationRule, removeNotificationRule, listEmails,
+        listPlatformFollows ]
+    description: Choose a verified recipient or follow the verified primary address. If an explicitly selected
+      address is removed or unverified, show an email delivery warning and allow reassignment. Keep inbox delivery.
+  owner-setup:
+    label: Finish private workspace setup
+    path: /dashboard/setup
+    parent: workspace
+    role: spoke
+    access: local_owner
+    operations:
+      [
+        getSetup,
+        setSetupChoice,
+        verifyMail,
+        getMail,
+        getVault,
+        runVaultRecovery,
+        downloadVaultRecovery,
+        enrollMarketplace,
+        startMarketplacePairing,
+        provisionIncludedRegistry,
+        attachExistingRegistry
+      ]
+    orderedSteps:
+      [
+        change_password_at_issuer,
+        verify_shared_smtp,
+        prepare_spoke_vault,
+        apply_marketplace_and_registry_choices
+      ]
+    description: Required recovery prerequisites block ordinary workspace actions. Guide missing or infrequent
+      tasks and allow saved progress to resume.
+  installation-admin:
+    label: Administration
+    path: /dashboard/administration
+    parent: workspace
+    role: both
+    access: local_owner
+    operations: [ getMail, verifyMail, getVault, getFederation, setFederation, getWorkspaceUpdates, planWorkspaceUpdate ]
+    roleOperations:
+      spoke: [ getVault, getFederation, setFederation, getWorkspaceUpdates, planWorkspaceUpdate ]
+    roleNotes: Each installation owns its own relay. Show Workspace updates in spoke Administration.
+      Hub-managed owners can check releases and open an exact review. Repository CI owners can see deployment
+      control and the installed version. An unverified installation has no update controls.
+    roleOverride: { hub: installation_admin }
+  integration-reviews:
+    label: Integration reviews
+    path: /dashboard/administration/integration-reviews
+    parent: installation-admin
+    role: hub
+    access: installation_admin
+    operations:
+      - listIntegrationReviews
+      - getIntegrationReview
+      - decideIntegrationReview
+      - importStagingIntegrationCandidate
+      - decideStagingIntegrationCandidate
+    description: On the configured staging hub, a reviewer can import a candidate by its attested build
+      receipt and review the exact evidence for the intended team. Show the first verification blocker
+      or admit the candidate to that team's Marketplace. Keep public publication decisions in the existing flow.
+      For the configured automatic rehearsal, show the recorded CI admission and verification evidence
+      as status. No review action is required to advance the configured automatic rehearsal.
+  workspace-integrations:
+    label: Workspace integration defaults
+    path: /dashboard/administration/integrations
+    parent: installation-admin
+    role: spoke
+    access: installation_admin
+    operations:
+      - listWorkspaceIntegrationDefaults
+      - planWorkspaceIntegrationDefault
+  installation-recovery:
+    label: Private workspace recovery
+    path: /dashboard/administration/recovery
+    parent: installation-admin
+    role: spoke
+    access: local_owner
+    operations: [ getSpokeBackupStatus, setSpokeBackupPolicy, listSpokeRestorePoints, planSpokeRestore ]
+    description: Coverage includes identity, vault, configuration and workloads. Full spoke recovery has a
+      separately verified owner bootstrap path when the normal workspace is unavailable.
+  team:
+    label: Overview
+    path: /dashboard/teams/{teamSlug}
+    parent: workspace
+    role: both
+    access: team_member
+    operations: [ resolveTeam, getTeam, listActivity, listApps, listSpokes ]
+    roleOperations:
+      spoke: [ listApps ]
+      hub: [ listSpokes ]
+    roleNotes: Show apps and health on the spoke. Show authorized spokes and publishing summary on the hub.
+  marketplace-pairing-review:
+    label: Connect private workspace to marketplace
+    path: /dashboard/teams/{teamSlug}/marketplace-pairings/{pairingId}
+    parent: connections
+    role: hub
+    access: team_owner
+    operations: [ getMarketplacePairingReview, approveMarketplacePairing ]
+    description: Open a pending spoke pairing after choosing an owned hub team. Approve marketplace access for the exact workspace.
+      The spoke checks progress automatically and remains usable while waiting. Independent deployments are not managed by the hub.
+  members:
+    label: Members
+    path: /dashboard/teams/{teamSlug}/members
+    parent: team
+    role: both
+    access: team_member
+    operations: [ listMembers, getMember, changeMemberRole, removeMember ]
+    mutationAccess: team_owner
+    description: Explain the scope of a role change or removal and protect the last owner.
+  team-invitations:
+    label: Team invitations
+    path: /dashboard/teams/{teamSlug}/members/invitations
+    parent: members
+    role: both
+    access: team_owner
+    operations: [ listTeamInvitations, inviteMember, resendInvitation, revokeInvitation, replaceInvitation ]
+  team-activity:
+    label: Activity
+    path: /dashboard/teams/{teamSlug}/activity
+    parent: team
+    role: both
+    access: team_member
+    operations: [ listActivity, streamEvents ]
+  team-settings:
+    label: Settings
+    path: /dashboard/teams/{teamSlug}/settings
+    parent: team
+    role: both
+    access: team_owner
+    operations: [ getTeam, updateTeam ]
+  agent-grants:
+    label: Agent access
+    path: /dashboard/teams/{teamSlug}/settings/agent-access
+    parent: team-settings
+    role: both
+    access: team_owner
+    operations: [ listAgentGrants, getAgentGrant, planAgentGrant, listAgentApiKeys, issueAgentApiKey, revokeAgentApiKey ]
+    description: Review the client grant, issue or revoke an expiring REST or MCP API key, and copy the
+      installation endpoint. Display newly issued credentials once in the browser.
+  connections:
+    label: Connections
+    path: /dashboard/teams/{teamSlug}/connections
+    parent: team
+    role: both
+    access: team_owner
+    operations:
+      [
+        listConnections,
+        listIntegrations,
+        beginConnection,
+        getMarketplaceConnection,
+        enrollMarketplace,
+        startMarketplacePairing,
+        planMarketplaceDisconnection
+      ]
+    roleOperations:
+      spoke: [ getMarketplaceConnection, enrollMarketplace, startMarketplacePairing, planMarketplaceDisconnection ]
+    description: Hub connections cover hub actions. Spoke connections serve local workloads, and only the spoke
+      holds its private connection secrets. Link to the owning installation's Server runner inventory on both roles.
+      For a guided install on a spoke, retain the same team's App and target return path during connection repair.
+  server-runners:
+    label: Server runners
+    path: /dashboard/teams/{teamSlug}/connections/server-runners
+    parent: connections
+    role: both
+    access: team_owner
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleet, listServerRunnerDiscovery, prepareSharedServerFleetInstaller,
+      downloadSharedServerFleetInstaller, decideDiscoveredServerRunner, planSharedServerFleetChange ]
+    description: >-
+      The single shared inventory for the addressed team. Show Servers and Awaiting approval, fresh capacity,
+      proxy health and the installed and desired release. Download the private zero-argument installer as
+      platfolio-runner-installer.sh and run the same file on hosts in this fleet during the seven-day enrollment
+      window. Show the filename and deadline with a single Download installer action. Download a current grant
+      in the existing owner session. If no current grant exists, create it after the explicit owner action and
+      finish the requested download. The owner reviews each host and fingerprint. Resume a verified submitted
+      decision after sign-in. Pending review does not expire with an enrollment grant. Bootstrap the updater on an existing
+      runner through its own exact download.
+      Discovered, approved runners establish their private peer identity automatically.
+      Show the single fleet ingress domain, readiness and first blocker. Owners can copy one private wildcard DNS record
+      and review changes under Fleet access. When a floating IP is configured, show the active gateway and standby
+      readiness. Delegated installations read the active domain and their allowed scope.
+      Link to Runner certificates.
+  server-fleet-certificates:
+    label: Runner certificates
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/certificates
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ listSharedServerFleetCertificates ]
+    roleOperations:
+      spoke: [ planSharedServerFleetCertificateRenewal, getPlan, approvePlan, applyPlan, getOperation ]
+    description: >-
+      Open from Server runners. Show verified expiration and renewal state by TLS binding and runner. Freeze a
+      30-day window at page access and separate expired, unmanaged and unverified certificates. On a spoke,
+      review and authorize one renewal plan for all eligible certificates in the window. Show the first blocker
+      and verified HTTPS outcome per target. On the hub, keep temporary DNS authorization on the target page.
+  server-fleet-review:
+    label: Review Server fleet change
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/reviews/{planId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleetPlan, getPlan, approvePlan, applyPlan ]
+    description: Show the exact authorized change, candidate exclusions, scope, and impact. For workload changes, retain the
+      confirmed recipe digest and predecessor and show input references without values. Only an interactive owner can approve and apply.
+  server-fleet-update:
+    label: Fleet update
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/updates/{rolloutId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleetRollout, planSharedServerFleetChange ]
+    description: >-
+      Follow automatically assigned updates after the fleet-owner Marketplace activation. Show drained deployments,
+      offline hosts, version and proxy health. Allow the fleet owner to review recovery of a failed host.
+      Delegate views omit foreign work and controls.
+  server-fleet-access:
+    label: Fleet access
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/access
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    contributionOwner: '@platfolio/server'
+    operations: [ getSharedServerFleet, listSharedServerFleetDelegationOffers, planSharedServerFleetChange,
+      prepareSharedServerFleetInstaller, downloadSharedServerFleetInstaller ]
+    description: Review delegation to a verified installation and team. The receiving team owner sees the exact inbound
+      offer and approves it in the receiving installation. Show when delivery or the counterpart's decision is pending.
+      Revoke future use while preserving authorized placement and recovery evidence. The owning team can replace
+      its active enrollment grant here after reviewing that older installer copies will stop enrolling new hosts.
+      After the explicit replacement in the active session, show the result and start the download from Fleet access.
+      The fleet owner can review a reserved floating IP for its shared workspace suffix. Discover the eligible
+      gateway members and show the first blocker before approval. The review shows one private wildcard record,
+      the candidate bindings, and the TLS requirements. Reuse the interactive plan and certificate consent pages.
+      Keep the wildcard target and workspace URLs constant during automatic takeover. Show active gateway, protected
+      or degraded redundancy, and the next action for a failed DNS, certificate, network or membership check.
+  server-runner-tls-policy:
+    label: Runner TLS settings
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/tls-settings
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerTlsPolicy, setServerRunnerTlsPolicy, listConnections, beginConnection ]
+    description: Choose existing certificate files, a hub DNS-01 policy with temporary OAuth authorization per target,
+      or a spoke DNS connection kept in the spoke Vault. On the hub, select the approved Marketplace DNS release, account
+      and zone for review. Saving the policy grants no provider access. Show the applied policy and missing authorization.
+      An explicit owner save affects the next rollout review.
+  server-runner-fabrics:
+    label: Server runners
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getSharedServerFleet ]
+    description: Resolve the authorized team and redirect existing inventory bookmarks to Server runners.
+  server-runner-fabric:
+    label: Previous fleet record
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/fabrics/{fabricId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerFabric, getSharedServerFleet ]
+    description: Preserve authorized former named fleet records as read-only history. Link to the current shared inventory.
+  server-runner-rollout:
+    label: Server rollout
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerRollout, prepareServerRunnerInstallers ]
+    description: Show approved waves, per-target progress, certificate readiness, blockers and the operation journal.
+      Open host setup only when the preceding wave is verified. Prepare separate zero-argument installer
+      downloads for the selected hosts after the explicit owner action. Preserve finished hosts on retry.
+  server-runner-rollout-target:
+    label: Set up this server
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/rollouts/{rolloutId}/targets/{targetId}
+    parent: server-runner-rollout
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerRollout, prepareServerRunnerInstallers, decideServerRunnerRolloutTarget ]
+    roleOperations:
+      hub: [ beginServerRunnerDnsAuthorization, cancelServerRunnerDnsAuthorization ]
+    description: Show the exact target and the signed setup profile. Offer the protected installer download and
+      the zero-argument install command. Record an interactive owner decision on the durable pending fingerprint.
+      For hub DNS-01, after the target fingerprint is approved, let the owner authorize the exact DNS operation in
+      the provider browser and return here. Show authorization expiry, retry or cancellation, pending TXT cleanup,
+      and the observed certificate separately from the registration. Later waves retain their own authorization gates.
+  server-runner-registration:
+    label: Review runner registration
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/registrations/{runnerId}
+    parent: server-runners
+    role: hub
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerRegistration, decideServerRunnerRegistration ]
+    description: Compare the fingerprint with the host terminal and approve the exact reviewed request or
+      reject it with a reason. A decision requires the current interactive owner session. Approval creates a checking
+      inventory record. Only a fresh authenticated heartbeat and passing preflight make it eligible for Launch.
+  server-runner:
+    label: Server runner
+    path: /dashboard/teams/{teamSlug}/connections/server-runners/{runnerId}
+    parent: server-runners
+    role: both
+    access: team_owner
+    navigation: false
+    operations: [ getServerRunnerTlsOverride, setServerRunnerTlsOverride, revokeServerRunnerProfileBinding ]
+    roleOperations:
+      hub: [ getServerRunner, revokeServerRunner ]
+    description: Show the runner's desired and applied TLS selection with its source, effective certificate status
+      and the first actionable blocker. Set or clear an override for the next reviewed rollout. Revoke a managed
+      binding at its issuer after the explicit owner decision. The hub keeps its existing legacy binding review and revocation action.
+  connection:
+    label: Connection
+    path: /dashboard/teams/{teamSlug}/connections/{connectionId}
+    parent: connections
+    role: both
+    access: team_owner
+    operations: [ getConnection, reauthorizeConnection, planConnectionChange ]
+    roleOperations:
+      spoke: [ getVault, prepareRailwayWorkspaceTokenReview, decideRailwayWorkspaceTokenReview, setRailwayWorkspaceToken ]
+    description: On a private Railway connection, the owner pastes a workspace token and confirms the name
+      returned by Railway on this page before saving. Show the verified workspace name, connection health, and
+      rotation status. Replacement keeps the verified workspace ID and leaves the current connection in place on
+      failure. Resume the originating task after the connection verifies.
+      On a hub Railway project connection, show the authorized spoke project and the grant expiry.
+      Reconnection keeps the same project and returns to the originating task or connection.
+      On an organization GitHub connection, show the verified organization and whether its
+      installation permits creating starter repositories.
+  registry:
+    label: Container registry
+    path: /dashboard/teams/{teamSlug}/connections/registry
+    parent: connections
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        getRegistry,
+        provisionIncludedRegistry,
+        attachExistingRegistry,
+        listRegistryKeys,
+        issueRegistryKey,
+        revokeRegistryKey
+      ]
+  review-plan:
+    label: Review change
+    path: /dashboard/changes/{planId}
+    parent: workspace
+    role: both
+    access: record_policy
+    operations: [ getPlan, getAppReviewRecipient, approvePlan, applyPlan ]
+    navigation: false
+    scope: Use the plan’s authorized scope for breadcrumbs. Require browser human approval for the exact plan
+      and effective principal. A spoke-initiated workspace update requires a local owner and an immutable
+      Hub review. Resolve Railway update consent to the original project in the managing Hub.
+      The Hub return uses the recorded, verified spoke origin and the saved local review or operation ID.
+      A Server runner rollout or automatic fabric placement requires interactive team-owner approval at
+      its issuing installation. Show automatic candidates, exclusions and pinned resource reservations.
+      A Server app uses the regular app deployment review and shows the exact private image pins
+      and eligible execution profile. Private workspace launch uses the separate placement review.
+      If the spoke cannot verify the image or no runner supports the profile, show the first blocker.
+    description: For a release, show the listing, tag, generated recipe, exact images, who can find the
+      release, and where the images will be served. Approve and publish is the spoke owner's transfer action.
+  operation:
+    label: Operation
+    path: /dashboard/operations/{operationId}
+    parent: workspace
+    role: both
+    access: record_policy
+    operations: [ getOperation, retryOperation, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate ]
+    navigation: false
+    scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
+      fresh evidence after every callback.
+    description: Preparation, deployment and publication use the same progress page. Update milestones
+      automatically, name the first blocker and resume the saved task. On success return to the originating
+      configuration or verified result. Keep direct links to operation evidence. Show a custom Platfolio
+      build's release and locked profile from the saved attempt. Reopen the same spoke update operation
+      after a restart. Show Railway recovery, provider readback and local owner verification as separate states.
+      When a Railway update pauses for access, reconnect the recorded project and resume the same approved
+      pin and operation after reconciling existing work.
+      For Server, distinguish queueing, runner lease and reconciliation, local deployment verification and
+      first sign-in. Refresh from the operation journal and preserve the original placement on resume.
+  new-spoke:
+    label: Launch private Platfolio
+    path: /dashboard/teams/{teamSlug}/spokes/new
+    parent: team
+    role: hub
+    access: team_owner
+    operations: [ listSpokePackages, getSpokePackage, listConnections, beginConnection, planSpokeChange, listServerRunners, planServerSpokeChange, getSharedServerFleet, planSharedServerFleetChange ]
+    scope: Guide authorization for a missing eligible Railway grant. Default to the first-party installer
+      and list custom builds admitted for the team. Show the release tag and enabled plugin versions before
+      reviewing the immutable package and provider workspace for one production deployment. For Server,
+      offer a ready runner or automatic fabric placement for a new workspace.
+      For Server, require the active team installation adapter and list only approved, verified destinations
+      eligible to launch. Preserve the draft during enrollment. Review the stable private service names and
+      exact verified installer. A release awaiting provenance or unverified private ingress shows the first blocker.
+      New shared-fleet placements keep the same service names regardless of the winning runner.
+  spoke:
+    label: Private Platfolio
+    path: /dashboard/teams/{teamSlug}/spokes/{spokeId}
+    parent: team
+    role: hub
+    access: team_member
+    operations: [ getSpoke, getSpokePackage, revealSpokeBootstrap, revealSpokeIdentityAdmin, beginServerSpokeOwnerSetup, beginConnection, planSpokeChange, planServerSpokeChange ]
+    mutationAccess: team_owner
+    description: Show the active package and release. For an update, list builds admitted for the team and
+      carry the selected evidence to review. Resume an approved attempt using the original saved package.
+      When Railway update access is missing, show the recorded project next to Reconnect Railway and return
+      to the saved installer selection after project consent. Require update review and approval before applying.
+      On Server show the original placement and verified Site, API, Identity and Registry addresses, together
+      with the fleet DNS record and any verification blocker. Use the same First sign-in and Identity administrator
+      sections, actions, credential display and confirmed outcomes for all providers. Require the original verified
+      owner and a valid interactive hub session. Open the shared credential handoff in a separate tab. For Server, use the current
+      runner's signed evidence and display the credential on the verified private Site. Show the first actionable blocker for
+      either credential. Keycloak handles password replacement for every provider. Launch workspace and console
+      destinations in new tabs, preserving the dashboard and continuing the Server handoff in its opened tab.
+    actions: [ open_private_workspace, reveal_identity_admin_after_confirmation, update_exact_pin, rollback_server_after_review, remove_after_review ]
+    ownerSection: The original verified owner can reveal the separate temporary Keycloak admin password and open
+      the active Identity administration console. Once a managed password is retired, offer ordinary sign-in.
+  server-spoke-owner-setup:
+    label: Set up private workspace access
+    path: /setup/server-owner
+    role: spoke
+    access: public
+    operations: [ exchangeServerSpokeOwnerSetup, revealLocalServerSpokeBootstrap ]
+    description: Accept only a single-use purpose-bound ticket and browser verifier submitted to the exact private
+      Site by POST. Render the shared First sign-in or Identity administrator disclosure for that account in the
+      opened tab. Continue to normal local Keycloak sign-in and required password change. An expired handoff returns
+      the owner to the hub workspace record. Keep credentials and tickets out of URLs and logs. Previously issued
+      purpose-less tickets and setup sessions retain their approved behavior until they expire.
+  spoke-domains:
+    label: Workspace domains
+    path: /dashboard/teams/{teamSlug}/spokes/{spokeId}/domains
+    parent: spoke
+    role: hub
+    access: team_owner
+    operations: [ listSpokeDomains, planSpokeDomain, probeSpokeDomain ]
+    feature: custom_domains
+    ownerSection: Show Site, API, Identity, and Registry with one custom hostname each. Copy DNS
+      records and review activation or removal for the selected service. Show the active address
+      and the remaining checks while a change is pending.
+  hub-publishing:
+    label: Publishing
+    path: /dashboard/teams/{teamSlug}/publishing
+    parent: team
+    role: hub
+    access: team_member
+    operations: [ listHubPublishing, listIntegrationSubmissions, submitIntegrationPackage, getIntegrationSubmission ]
+    description: The hub shows what the team has published. Repository authorizations, drafts, and workflows
+      live on the publisher spoke.
+  orders:
+    label: Orders
+    path: /dashboard/teams/{teamSlug}/orders
+    parent: team
+    role: hub
+    access: team_owner
+    operations: [ listOrders, quoteOffer, startCheckout ]
+    feature: commerce
+  order:
+    label: Order and access
+    path: /dashboard/teams/{teamSlug}/orders/{orderId}
+    parent: orders
+    role: hub
+    access: team_owner
+    operations: [ getOrder, listOrderInvoices, reconcileOrder, quoteOffer, startCheckout, planCoverageRenewal ]
+    feature: commerce
+    continuation: The provider return resolves the buyer team and order on the hub. Fulfillment uses provider-confirmed evidence.
+    description: Show the exact acquired release, paid-through coverage, confirmed invoice status, and
+      the next charge separately. Cancelling renewal is a reviewed change. An eligible unpaid invoice
+      opens its own payment recovery across a verified provider handoff.
+  subscriptions:
+    label: Development subscriptions
+    path: /dashboard/teams/{teamSlug}/development
+    parent: team
+    role: hub
+    access: team_owner
+    description: Show free and invoice-funded credits, current and next paid quantity, invoice status,
+      and scoped recovery. Quote recurring additions at the approved per-credit price.
+    operations: [ listSubscriptions, quoteOffer, startCheckout, planSubscription, getTeamCredits, getContributorPreference, setContributor ]
+    feature: commerce
+  seller:
+    label: Seller and offers
+    path: /dashboard/teams/{teamSlug}/seller
+    parent: hub-publishing
+    role: hub
+    access: team_owner
+    operations:
+      [
+        getSeller,
+        beginSellerOnboarding,
+        listSellerOffers,
+        draftOffer,
+        planOfferChange,
+        listSellerSettlements,
+        planRefund,
+        planSellerDisconnect
+      ]
+    feature: commerce
+    subfeature: connect
+  apps:
+    label: Apps
+    path: /dashboard/teams/{teamSlug}/apps
+    parent: team
+    role: spoke
+    access: team_member
+    operations: [ listApps ]
+    gate: requires_ready_spoke_for_normal_operations
+  app-new:
+    label: Add app
+    path: /dashboard/teams/{teamSlug}/apps/new
+    parent: apps
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        listPlatforms,
+        resolveApp,
+        listConnections,
+        listGithubRepositoryTags,
+        listGithubComposeFiles,
+        prepareApp,
+        getReceipt,
+        acquireRelease,
+        retainRelease,
+        getRetainedRelease
+      ]
+    gate: requires_ready_spoke_for_normal_operations
+    description: Choose a repository, Git tag and Compose file. Start with compose.yaml when present. Keep
+      alternate files, ordered overrides and profiles under Compose options. Return here after a GitHub
+      connection. Inspection stays private and leads directly to the existing Configure step.
+      For a source starter, offer repository creation in the team's verified GitHub organization.
+      Review the name, visibility and exact source before applying the GitHub write.
+    inputs:
+      [
+        starter_template,
+        compose_repository,
+        compose_file,
+        acquired_shared_service,
+        acquired_hosted_application
+      ]
+  app:
+    label: Overview
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}
+    parent: apps
+    role: spoke
+    access: team_member
+    operations: [ resolveApp, getApp, listEnvironments, createEnvironment ]
+    mutationAccess: team_owner
+  app-dependencies:
+    label: Dependencies
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/dependencies
+    parent: app
+    role: spoke
+    access: team_member
+    operations: [ getApp, listEnvironments ]
+    context: Choose a named environment to manage a binding.
+  team-deployments:
+    label: Deployments
+    path: /dashboard/teams/{teamSlug}/deployments
+    parent: team
+    role: spoke
+    access: team_member
+    operations: [ listDeployments ]
+  environment:
+    label: Environment overview
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}
+    parent: app
+    role: spoke
+    access: team_member
+    operations: [ getEnvironment, createEnvironment, checkEnvironment, planEnvironmentChange, getSharedServerFleet, planSharedServerFleetChange ]
+    description: Open app uses the resolved browser destination for this environment in a new tab. Readiness comes
+      from the applied service checks. For an unplaced Server-hosted environment, a team owner can review
+      placement in the shared Server fleet. The review checks the consumer binding, exact resource requirements,
+      and whether a runner can read each pinned private image from the originating spoke registry.
+    mutationAccess: team_owner
+  deployments:
+    label: Deployments
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments
+    parent: environment
+    role: spoke
+    access: team_member
+    operations: [ listEnvironmentDeployments, requestBuild, planEnvironmentChange ]
+    mutationAccess: team_owner
+  deployment:
+    label: Deployment evidence
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/deployments/{deploymentId}
+    parent: deployments
+    role: spoke
+    access: team_member
+    operations: [ getDeployment, getOperation, retryOperation, cancelOperation ]
+    mutationAccess: team_owner
+    description: Show the verified tag, per-service images and deployment evidence. For a Server deployment,
+      report a scoped image-pull blocker or verified image readback on this page and in operation status.
+      Registry authorization is handled by the spoke and runner after approval. Create release opens
+      Publishing with this eligible verified deployment selected.
+  configuration:
+    label: Configuration
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/configuration
+    parent: environment
+    role: spoke
+    access: team_member
+    operations:
+      [ getConfiguration, setConfiguration, placeSecret, getAppDeploymentDefinition, getAppComposeSource, getAppReleaseRecipe,
+        listGithubRepositoryTags, listGithubComposeFiles, prepareApp, getHostingMappings, setHostingMappings,
+        requestBuild, getOperation, getAppAccess, listAppAccessGrants, inviteAppUser, planAppAccessChange,
+        getAppRecoveryDelegation, setAppRecoveryDelegation,
+        getEnvironment, setOpenAppDestination, listIntegrations, listConnections, discoverServices, listBindings,
+        requestBinding, planEnvironmentChange ]
+    mutationAccess: team_owner
+    description: Deployment definition shows the selected Compose or exact acquired recipe next to settings for
+      each service. Include separate planned managed databases and their consumers before the deployment review.
+      A maintainer hosting file is pinned with the selected Compose source. Show detected defaults and workspace
+      overrides together, with an option to use the file's defaults for an overridden setting.
+      Show required dependencies and their eligible provisioning or binding choices. Shared OIDC can use the default
+      team application issuer. Shared services use approved requests for the app environment. Review the exact
+      selected placement with the deployment plan. Credential delivery stays in the private worker.
+      Guided install handoffs resume the selected app, environment, and setup tab with any existing deployment review reference.
+      Change source saves a candidate on the same app. Prepare images uses the saved definition and returns
+      to the same form when ready. For an existing staging app on a Server fleet, review a replacement
+      of its approved private image pins against the currently applied pin. Show only the next required fix or action. Secret placement remains browser-only.
+    ownerSection: App access shows verified issuer, callback and role evidence for the selected environment.
+      Open app destination names the applied public service and its path. Saving it takes effect without redeploying.
+      Invite users into the app, or review a change to registration or revocation. The app or its issuer
+      serves end-user sign-in, invitation acceptance, and registration outside Platfolio operator routes.
+  app-domains:
+    label: Domains
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/domains
+    parent: environment
+    role: spoke
+    access: team_member
+    operations: [ listDomains, planDomain, probeDomain ]
+    mutationAccess: team_owner
+    feature: custom_domains
+    visibility: environment_has_web_service
+    ownerSection: Show each deployed public service with its active address and its custom hostname,
+      DNS records, and verification state.
+  dependencies:
+    label: Dependencies
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/dependencies
+    parent: environment
+    role: spoke
+    access: team_member
+    operations:
+      [
+        listBindings,
+        listProvidedServices,
+        getIdentityProviderSetup,
+        configureIdentityProvider,
+        discoverServices,
+        getService,
+        draftService,
+        planServicePublication,
+        listServiceRequests,
+        requestBinding,
+        decideBindingRequest,
+        planBindingChange,
+        getEnvironment,
+        planEnvironmentChange
+      ]
+    mutationAccess: team_owner
+    visibility: environment_consumes_or_provides_services_or_can_add_binding
+  lifecycle:
+    label: Lifecycle
+    path: /dashboard/teams/{teamSlug}/apps/{appSlug}/environments/{environment}/lifecycle
+    parent: environment
+    role: spoke
+    access: team_owner
+    operations: [ getEnvironment, listRestorePoints, getRestorePoint, requestCheckpoint, planEnvironmentChange, listMembers, planAppHandover ]
+  team-backups:
+    label: Backups and restore points
+    path: /dashboard/teams/{teamSlug}/backups
+    parent: team
+    role: spoke
+    access: team_owner
+    operations: [ getBackupStatus, setBackupPolicy ]
+    feature: continuous_backups
+  team-marketplace:
+    label: Marketplace
+    path: /dashboard/teams/{teamSlug}/marketplace
+    parent: team
+    role: both
+    access: team_member
+    operations:
+      [ listPlatforms, getPlatform, listPlatformReleases, getPlatformRelease, getMarketplaceConnection,
+        listPlatformFollows, followPlatform, unfollowPlatform, listIntegrations, listIntegrationPackageReleases, getIntegrationPackageRelease,
+        listIntegrationActivations, listStagingIntegrationCandidates, validateIntegrationPackage, planIntegrationActivation ]
+    description: Retain the exact selection when moving into the authorized acquisition or deployment.
+      From Workspace services on a spoke, show the shared-service filter in Platforms and keep a return link
+      to the saved app setup during provider acquisition and setup within the same team.
+      Distinguish public browsing from connected team access. On the eligible staging hub team, Installed
+      shows admitted candidates, the active pin and its retained predecessor. An owner opens the existing
+      Review change for an exact upgrade or rollback. Follow the operation and, for Server, the fleet
+      update to see each host's verified release and the first blocker. Enrolled runners fetch their
+      approved update through the machine bridge. There is no browser artifact or storage credential step.
+      For the configured automatic rehearsal, show the build, rollout and workspace verification status
+      and link the owner to the existing operation detail. Show the first blocker and keep exact release evidence.
+  receipts:
+    label: Acquisitions
+    path: /dashboard/teams/{teamSlug}/marketplace/acquisitions
+    parent: team-marketplace
+    role: spoke
+    access: team_member
+    operations: [ listReceipts, getCoverage ]
+  receipt:
+    label: Acquired release
+    path: /dashboard/teams/{teamSlug}/marketplace/acquisitions/{receiptId}
+    parent: receipts
+    role: spoke
+    access: team_member
+    operations: [ getReceipt, getRetainedRelease, retainRelease ]
+    mutationAccess: team_owner
+  publishing:
+    label: Publishing
+    path: /dashboard/teams/{teamSlug}/publishing
+    parent: team
+    role: spoke
+    access: team_member
+    operations: [ listPublishingListings, createListing ]
+    mutationAccess: team_owner
+    description: Resume private listings and release drafts, or start with a verified deployment. The hub
+      receives a release only after an exact review is approved and applied on this spoke.
+  listing-editor:
+    label: Listing and releases
+    path: /dashboard/teams/{teamSlug}/publishing/{listingId}
+    parent: publishing
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        getPublishingListing,
+        updateListing,
+        listPublishingReleases,
+        listGithubRepositoryTags,
+        draftRelease,
+        planPublication,
+        planListingVisibility,
+        planCoverage
+      ]
+    description: For hosted releases, derive the package from the verified deployment. A file-based Server
+      fleet deployment requires a version and hub registry delivery. Review the
+      release access, copied or upstream image delivery, and generated Compose before publication. The hub
+      checks the enrolled publisher before it accepts a maintenance release. New Git tags can
+      produce private candidates. Each marketplace release requires a separate approval.
+  support:
+    label: Support
+    path: /dashboard/teams/{teamSlug}/support/{projectId}
+    parent: team
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        getEmbed,
+        configureEmbed,
+        listTriageReports,
+        listProposalDrafts,
+        listReviewQueue
+      ]
+    description: Use the existing team workspace with Feedback, Drafts, Technical review and Agent
+      sub-tabs. Show severity, ready age and verified priority reason for open reports.
+    actions: [ copy_iframe, preview_origins, triage, review ]
+  support-embed:
+    label: Feedback iframe
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/embed
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ getEmbed, configureEmbed ]
+  support-report:
+    label: Feedback and conversation
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/feedback/{reportId}
+    parent: support
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        getTriageReport,
+        listTriageMessages,
+        getTriageAttachment,
+        sendClarification,
+        triageFeedback,
+        draftProposal
+      ]
+  proposal-drafts:
+    label: Proposal drafts
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ listProposalDrafts, draftProposal ]
+  proposal-draft:
+    label: Proposal draft
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/drafts/{draftId}
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ getProposalDraft, reviseProposalDraft, planProposalDecision ]
+  support-agent:
+    label: Support agent
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/agent
+    parent: support
+    role: spoke
+    access: team_owner
+    operations:
+      [
+        getSupportAgent,
+        configureSupportAgent,
+        authorizeSupportAgent,
+        disconnectSupportAgent,
+        draftRepositoryTemplate
+      ]
+    feature: support_agent
+    description: The project's Agent sub-tab configures and observes the separate support worker.
+      Configuration, run evidence and human approvals use the existing Platfolio workspace.
+  review-queue:
+    label: Technical review
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/reviews
+    parent: support
+    role: spoke
+    access: team_owner
+    operations: [ listReviewQueue ]
+  proposal-review:
+    label: Review and delivery
+    path: /dashboard/teams/{teamSlug}/support/{projectId}/reviews/{reviewId}
+    parent: review-queue
+    role: spoke
+    access: team_owner
+    operations: [ getReview, setTechnicalReview, trackProposalDelivery ]
+  feedback-credit-review:
+    label: Review support priority
+    path: /priority-credits/feedback/{intentId}
+    parent: workspace
+    role: hub
+    access: signed_in
+    operations: [ getFeedbackCreditReview, approveFeedbackCredit, createContinuation ]
+    mutationsRequire: current owner of the selected eligible hub team in the authorized reporter continuation
+    navigation: false
+    description: Choose the funding team, review the exact amount and cycle, and return to the verified
+      private report after the hub confirms the result. Use Create team when no eligible team exists.
+  feedback-connect:
+    label: Connect feedback
+    path: /feedback-connect
+    role: hub
+    access: signed_in
+    operations: []
+    navigation: false
+    description: Approve a short-lived, origin-bound reporter handoff from an allowlisted external iframe.
+  feedback-submit:
+    label: Submit feedback
+    path: /embed/support/{projectId}/submit
+    role: spoke
+    access: reporter
+    operations: [ beginFeedbackHandoff, exchangeFeedbackHandoff, uploadFeedbackAttachment, submitFeedback ]
+    navigation: false
+    layout: feedback_iframe
+  feedback-list:
+    label: Track my feedback
+    path: /embed/support/{projectId}/feedback
+    parent: feedback-submit
+    role: spoke
+    access: reporter
+    operations: [ listFeedback ]
+    navigation: false
+    layout: feedback_iframe
+  feedback-thread:
+    label: Feedback status
+    path: /embed/support/{projectId}/feedback/{reportId}
+    parent: feedback-list
+    role: spoke
+    access: reporter
+    operations: [ getFeedback, listFeedbackMessages, getReporterAttachment, replyToFeedback, beginFeedbackCreditReview ]
+    description: Show the verified credit outcome and continue to the hub to review a team allocation.
+    navigation: false
+    layout: feedback_iframe
+identityProvider:
+  provider: Keycloak
+  theme: platfolio
+  entry: sign-in
+  return: auth-callback
+  address: Keycloak serves these views on the active installation’s identity origin. Their URLs are issued by
+    the authentication flow and carry session state. Use the shared Platfolio wordmark and light and dark theme.
+    Return the user to the intended authorized task when the flow completes.
+  views:
+    keycloak-sign-in:
+      label: Sign in
+      role: both
+      template: login.ftl
+      states: [ standard, first_owner_temporary_password, invalid_credentials ]
+      behavior: Show Forgot password. Offer registration on the hub and on spokes with public registration
+        enabled. Offer linked hub sign-in only when the spoke enabled it. Keep local sign-in available.
+    keycloak-register:
+      label: Create an account
+      role: both
+      availability: Hub by default. Spoke only when public registration is enabled.
+      template: register.ftl
+      states: [ form, validation_error ]
+      behavior: Explain email verification and preserve the intended task. An invitation still requires
+        acceptance after registration.
+    keycloak-verify-email:
+      label: Verify your email
+      role: both
+      availability: When the realm requires email verification.
+      template: login-verify-email.ftl
+      states: [ check_inbox, resend_available ]
+      behavior: Explain that the email link confirms the address and how to request a fresh message.
+    keycloak-forgot-password:
+      label: Forgot password
+      role: both
+      template: login-reset-password.ftl
+      states: [ form, validation_error ]
+      behavior: Request a recovery link through the installation’s configured mail relay.
+    keycloak-update-password:
+      label: Choose a new password
+      role: both
+      template: login-update-password.ftl
+      states: [ recovery_link, first_owner_required_change, validation_error ]
+      behavior: Reuse the same form for recovery and first sign-in. The spoke owner continues to the remaining
+        private workspace setup steps after changing the temporary password.
+    keycloak-action-result:
+      label: Account action result
+      role: both
+      template: info.ftl
+      states: [ reset_requested, email_verified, password_updated ]
+      behavior: Use a neutral reset-request confirmation. Show verified or updated outcomes when confirmed.
+        If verification opened in a separate browser session, offer a direct sign-in that resumes the task.
+    keycloak-session-expired:
+      label: Sign-in session expired
+      role: both
+      template: login-page-expired.ftl
+      states: [ expired_login ]
+      behavior: Restart sign-in directly and recover the original destination when its continuation is valid.
+    keycloak-auth-error:
+      label: Sign-in or email action could not finish
+      role: both
+      template: error.ftl
+      states: [ invalid_email_link, expired_email_link, authorization_failed ]
+      behavior: Explain the next valid step, such as requesting a fresh link or returning to the intended
+        installation. Keep credentials and token details out of the message. Validation and expired-link
+        recovery must be usable on compact screens with the primary recovery action visible.
+workflowReview:
+  discover: [ home, marketplace, marketplace-listing, marketplace-releases, workspace, invitations ]
+  prepareWorkspace: [ run-spoke, new-spoke, spoke, owner-setup, connections, marketplace-pairing-review, registry ]
+  deploy: [ app-new, marketplace-release, receipt, environment, review-plan, operation ]
+  operate: [ apps, team-deployments, deployment, configuration, app-domains, spoke-domains, notifications, account-notifications ]
+  connectServices: [ dependencies, account-sign-in, configuration ]
+  ship: [ deployments, deployment, review-plan, operation, listing-editor ]
+  recover: [ team-backups, installation-recovery, lifecycle, review-plan, operation ]
+  publishAndBuy: [ publishing, listing-editor, hub-publishing, orders, order, seller ]
+  supportAndPrioritize: [ feedback-submit, feedback-thread, support-agent, proposal-drafts, proposal-draft, proposal, proposal-review ]
+  delegate: [ agent-grants, review-plan, operation ]
+acceptance:
+  [
+    An anonymous visitor understands the Railway-based private launch model and can browse without
+      granting access.,
+    "A Railway or identity callback resumes the same authorized team, action and environment without an
+      extra sign-in screen.",
+    "Every environment-specific app action retains that environment in the URL or review plan, including a
+      single-environment app.",
+    A hub owner can manage an enrolled spoke and a spoke member can reach the allowed app; cross-team URLs
+      reveal no private data.,
+    "A scoped acquisition, deployment or restore resolves the exact receipt, release and image pins the user selected.",
+    "The released Keycloak theme covers both realms, with registration available on the hub and private password recovery available where the relay is configured.",
+    "Feedback preserves the host state, separates reporter and maintainer views, and never exposes private
+      records through the hub."
+  ]

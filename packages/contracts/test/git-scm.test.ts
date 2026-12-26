@@ -154,7 +154,7 @@ after(() => {
 // evidence that belongs next to the code rather than in a commit message nobody reads.
 test('the git driver reads a real GitHub repository over HTTPS', { skip: process.env.PLATFOLIO_LIVE_GIT === '1' ? false : 'set PLATFOLIO_LIVE_GIT=1 (and PLATFOLIO_GIT_TOKEN) to exercise the live forge' }, async () => {
   const scm = new GitScm(process.env.PLATFOLIO_GIT_TOKEN === undefined ? {} : { token: process.env.PLATFOLIO_GIT_TOKEN });
-  const file = await scm.readRepositoryFile({ repo: 'fractalsynapse/platfolio', ref: 'staging', path: 'docs/openapi.yaml' });
+  const file = await scm.readRepositoryFile({ repo: 'fractalsynapse/platfolio', ref: 'staging', path: 'design/openapi.yaml' });
   assert.match(file.content.slice(0, 200), /^openapi:/m, file.content.slice(0, 80));
   assert.equal(file.sha, blobSha(file.content), 'the live forge and git\'s own computation must agree');
 });

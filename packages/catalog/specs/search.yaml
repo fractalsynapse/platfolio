@@ -1,8 +1,8 @@
 package: "@platfolio/catalog"
 version: 0.1.0
 interfaces:
-  hit: ../../../docs/openapi.yaml#/components/schemas/SearchHit
-  page: ../../../docs/openapi.yaml#/components/schemas/SearchHitPage
+  hit: ../../../design/openapi.yaml#/components/schemas/SearchHit
+  page: ../../../design/openapi.yaml#/components/schemas/SearchHitPage
 operations: [ search ]
 policy:
   authorization: Resolve current membership before reading team apps or deployment evidence.

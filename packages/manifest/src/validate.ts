@@ -347,7 +347,7 @@ export function validateManifest(unknown: unknown, publishedRecipe = false): Iss
     issues.push({ path: 'spec.environments.staging', code: 'mode-development-staging', message: 'mode: development means someone changes this platform, so staging must be enabled -- that is where a change goes before production' });
   }
   if (m.metadata.mode === 'hosted' && (m.spec.environments.staging.enabled || m.spec.environments.preview.enabled)) {
-    issues.push({ path: 'spec.environments', code: 'mode-hosted-extra-env', message: 'mode: hosted is operated, not developed: production only. A staging copy of something nobody is changing costs money and attention for no signal (docs/design/03)' });
+    issues.push({ path: 'spec.environments', code: 'mode-hosted-extra-env', message: 'mode: hosted is operated, not developed: production only. A staging copy of something nobody is changing costs money and attention for no signal (design/reference/03)' });
   }
   if (m.spec.provides !== undefined && m.metadata.kind !== 'web') {
     // Sharing is a declaration (`spec.provides`, D34), not a shape -- which is why `shared-service` stopped

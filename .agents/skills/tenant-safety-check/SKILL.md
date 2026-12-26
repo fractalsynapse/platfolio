@@ -8,7 +8,7 @@ description: Use before claiming any platfolio control-plane, provisioning, iden
 Apply the [project instructions](../../../AGENTS.md) and
 [verification](../verification-before-completion/SKILL.md) first; this skill adds the platfolio
 invariants only. Canonical sources: decisions D1–D15 in
-[01](../../../docs/design/01-product-and-decisions.md), constraints in
+[01](../../../design/reference/01-product-and-decisions.md), constraints in
 [feasibility](../../../docs/platfolio-feasibility.md), and the per-area documents named below. Report
 each item as passed, failed, not run, or not applicable — never infer one from code review alone.
 
@@ -20,7 +20,7 @@ each item as passed, failed, not run, or not applicable — never infer one from
   it reaches `active`. Green must come from a **healthy deployment**, not from reading anything.
 - No held provider credential. A Railway or tenant-side token that could call `variables()` is
   disqualifying, because tokens carry roles rather than capability subsets
-  ([04 § Connect Railway](../../../docs/design/04-execution-plane-github-workflows.md)).
+  ([04 § Connect Railway](../../../design/reference/04-execution-plane-github-workflows.md)).
 - Never fetch Actions job logs. Attestations are structured fields only.
 
 ## Identity separation (D6)
@@ -31,7 +31,7 @@ each item as passed, failed, not run, or not applicable — never infer one from
 - Nothing is cookie-scoped to a shared parent domain.
 - No support or staff path can read a tenant's end-user credential store. Confirm by test or by
   absence of the capability, not by policy text
-  ([05 § invariants](../../../docs/design/05-identity.md)).
+  ([05 § invariants](../../../design/reference/05-identity.md)).
 
 ## Provisioning integrity
 

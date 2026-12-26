@@ -1,0 +1,66 @@
+---
+import CatalogCard from '../public/CatalogCard.astro';
+import MarketplaceTabs from '../integrations/MarketplaceTabs.astro';
+import { catalogQuery, catalogTabs, labelFor, type Listing } from '../public/catalog.ts';
+import hostedCover from '../../../../../design/mockups/assets/marketplace-hosted.webp?url';
+import sharedCover from '../../../../../design/mockups/assets/marketplace-identity.webp?url';
+import '../public/catalog.css';
+import { id } from './states.ts';
+
+const base = '/dashboard/mockup-managed-app/' + id('catalog');
+const publisher = { displayName: 'Fractal Synapse', handle: 'fractalsynapse', public: true };
+const date = '2026-12-25T15:00:00Z';
+const platforms: Listing[] = [
+  { id: 'treeseed', slug: 'treeseed', title: 'TreeSeed', kind: 'hosted_application', status: 'published', publisher, publishedAt: date,
+    summary: 'Write books and publish shared knowledge collections in your workspace.',
+    presentation: { bannerUrl: hostedCover, topics: ['knowledge-management'], technologies: ['typescript'] } },
+  { id: 'treedx', slug: 'treedx', title: 'TreeDX', kind: 'shared_service', status: 'published', publisher, publishedAt: date,
+    summary: 'Give apps a shared Git-backed service for versioned documents.',
+    presentation: { bannerUrl: sharedCover, topics: ['versioned-storage'], technologies: ['elixir'] } },
+];
+const query = catalogQuery(Astro.url.searchParams);
+const items = platforms.filter(item => (!query.q || [item.title, item.summary, item.publisher.displayName].join(' ').toLowerCase().includes(query.q.toLowerCase()))
+  && (!query.kind || item.kind === query.kind)
+  && (!query.topic || item.presentation?.topics?.includes(query.topic))
+  && (!query.technology || item.presentation?.technologies?.includes(query.technology)));
+const filters = ([['topic', 'Topic', 'topics'], ['technology', 'Technology', 'technologies']] as const)
+  .map(([name, label, source]) => ({ name, label, options: [...new Set(platforms.flatMap(item => item.presentation?.[source] ?? []))] }));
+---
+<MarketplaceTabs {base} view="platforms" />
+<section aria-labelledby="browse-platforms" class="workspace-block workspace-full">
+  <h2 id="browse-platforms">Browse platforms</h2>
+  <form class="catalog-form" action={base} method="get">
+    {query.kind && <input type="hidden" name="kind" value={query.kind} />}
+    <div class="catalog-bar">
+      <nav aria-label="Platform type" class="catalog-tabs">
+        {catalogTabs.map(({ label, kind }) => {
+          const params = new URLSearchParams(Astro.url.searchParams);
+          if (kind) params.set('kind', kind);
+          else params.delete('kind');
+          return <a href={base + (params.size ? '?' + params.toString() : '')} aria-current={query.kind === kind ? 'page' : undefined}>{label}</a>;
+        })}
+      </nav>
+      <div class="catalog-search">
+        <label class="search-field"><span class="visually-hidden">Search platforms</span>
+          <input name="q" type="search" maxlength="140" value={query.q ?? ''} placeholder="Search titles, descriptions, or publishers" />
+        </label>
+        <button type="submit" class="button primary compact">Search</button>
+      </div>
+    </div>
+    <div class="catalog-filters">
+      {filters.map(({ name, label, options }) => <label>
+        <span>{label}</span>
+        <select name={name} aria-label={label}>
+          <option value="">Any</option>
+          {options.map(value => <option value={value} selected={query[name] === value}>{labelFor(value)}</option>)}
+        </select>
+      </label>)}
+      <label><span>Price</span><select name="price" aria-label="Price"><option value="all">Any price</option><option value="free">Free</option></select></label>
+      <label><span>Sort by</span><select name="sort" aria-label="Sort by"><option value="newest">Recently posted</option><option value="popular">Popular</option></select></label>
+    </div>
+  </form>
+  <p class="catalog-count">{items.length} {items.length === 1 ? 'platform' : 'platforms'}</p>
+  <div class="tiles catalog-grid">
+    {items.map(listing => <CatalogCard {listing} showFree />)}
+  </div>
+</section>

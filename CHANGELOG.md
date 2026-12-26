@@ -4,6 +4,8 @@ Notable changes to the platfolio project. One human-readable entry per user- or 
 change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
+- Centralize the design contracts, decision records and historical mockups under `design/`.
+
 
 - Fit the Feedback icon alongside the other header utilities on narrow screens.
 
@@ -2298,7 +2300,7 @@ connection must be designed in `openapi.yaml` first (D41), a contracts MINOR bum
 it. Implementing any of it was explicitly out of scope here.
 
 **The runbook** *(answering "leave it alone for now, but tell me what I need to do"):*
-[05 § Rotating the temporary Keycloak admin](docs/design/05-identity.md#rotating-the-temporary-keycloak-admin-runbook)
+[05 § Rotating the temporary Keycloak admin](design/reference/05-identity.md#rotating-the-temporary-keycloak-admin-runbook)
 records the maintainer's decision to keep the temporary master-realm admin, plus the step-by-step rotation
 path (create permanent → grant the `admin` realm role → verify → *only then* delete the temporary one), the
 stopped-nodes `bootstrap-admin user` recovery with its honest downtime, the credential-handling rules D4
@@ -2448,7 +2450,7 @@ The maintainer's ruling, 2026-11-14: *"These template repositories are currently
 open source so there is no need for credentials to clone them and they are small so there is not a size
 bottleneck. I still favor removing the hardcoded templates and using and aligning the REAL templates that people
 actually use. This tests the core Platfolio platform and the basic templates, so it is a double win with very
-little cost."* Supersedes **D38**; recorded as [D60](docs/design/01-product-and-decisions.md).
+little cost."* Supersedes **D38**; recorded as [D60](design/reference/01-product-and-decisions.md).
 
 - **`pnpm run templates:publish` and `pnpm run templates:check` no longer exist**, with
   `scripts/publish-templates.ts`, `scripts/check-template-publication.ts` and
@@ -2775,7 +2777,7 @@ looks at the published copy.
 - The templates' own documentation was two layers stale: `templates/starter-web/README.md` promised a secret
   (`APP_SESSION_KEY`) that the template removed in #238 and pointed at the retired `.platfolio/` path, and
   `shared-identity`'s told tenants to rotate `KEYCLOAK_ADMIN_PASSWORD`, a variable 26.x does not read. Both
-  corrected; `docs/design/03`, `13` and `14`'s normative path references updated.
+  corrected; `design/reference/03`, `13` and `14`'s normative path references updated.
 
 Stated plainly, because the maintainer's objection deserves an answer rather than a gate: **bundling the templates
 with the core platform is what makes this drift possible**, and `templates:check` closes the detection gap, not
@@ -2910,7 +2912,7 @@ untouched file. The test failed loudly and the suite earned its keep. Rewritten 
 miss, and coverage went from four tamper checks to seven.
 
 The explanatory prose that headed the file moved into the code comment above the parser, where a reader of the
-format will actually meet it. `docs/design/01`, `docs/design/03` and the AGENTS layout row now name `api.json`;
+format will actually meet it. `design/reference/01`, `design/reference/03` and the AGENTS layout row now name `api.json`;
 the dated research files that mention `api.md` are left alone as records of what existed then.
 
 Measured: version gate 8/8 · tsc 0 errors · 450 tests / 446 pass / 0 fail / 4 skipped · `check-contracts`
@@ -3146,7 +3148,7 @@ a successfully applied plan as unfinished — caught by the suite rather than by
 
 ### Corrected — three documents asserted something false about Keycloak, and it was never true
 
-`compose.dev.yaml`, `docs/design/16` and issue #168 all repeated: *"Keycloak 26.8.2's import format rejected
+`compose.dev.yaml`, `design/reference/16` and issue #168 all repeated: *"Keycloak 26.8.2's import format rejected
 role assignments in every shape tried."* Measured against the exact image we run, with everything read back
 through the Admin REST API and through an issued token
 ([docs/research/keycloak-realm-import-roles-2026-11-14.md](docs/research/keycloak-realm-import-roles-2026-11-14.md)):
@@ -3166,7 +3168,7 @@ through the Admin REST API and through an issued token
   it wrote.
 
 Consequences: `compose.dev.yaml`'s comment now states the measured behaviour and links the research; the
-sentence in `docs/design/16` is **kept with the correction attached** rather than rewritten, because it is what
+sentence in `design/reference/16` is **kept with the correction attached** rather than rewritten, because it is what
 I believed and wrote at the time; #168 is closed with the evidence. No realm JSON is shipped — and if one ever
 is, it is first-boot-only and must be labelled as such.
 
@@ -3264,7 +3266,7 @@ The maintainer's rule: no migration junk before a release unless our own deploym
   declares `archetype` now fails as an unrecognized key. **An unexercised compatibility shim is behaviour nobody
   has tested** -- and the shim had already been documented in three places as though it were permanent.
 - **`PLATFOLIO_GITHUB_PRIVATE_KEY_PATH` and `..._PEM`**: aliases with no consumer outside our own repo.
-- **`docs/design/03`'s archetype sections**, which still taught `api-service`/`full-stack-web` defaults, a
+- **`design/reference/03`'s archetype sections**, which still taught `api-service`/`full-stack-web` defaults, a
   "1-2 services" rule set, and `.env.example` as the variable list. Now: kind/mode defaults and rules, why
   counts were deleted (they described TreeDX and ArcNexus, our examples, not the platform), and the registry in
   place of `.env.example`. Dated research notes and the delivery plan keep their wording -- they are records.
@@ -3689,7 +3691,7 @@ written rather than what it means is a weaker gate than it looks.
   - `api/railway-schema.json` → **`packages/contracts/railway-graphql-schema.json`** -- captured evidence for
     the Railway provider that lives in that package, consumed by `graphql:check`.
 - **`samples/` is gone.** Its two manifests were fixtures for the manifest package's tests and for
-  [03](docs/design/03-manifest-spec.md), sitting at the top level where a reader reasonably assumes they are
+  [03](design/reference/03-manifest-spec.md), sitting at the top level where a reader reasonably assumes they are
   product surface; they are now `packages/manifest/test/fixtures/{web-app,full-stack}-manifest.yaml`, beside
   the tests that parse them, next to the rejection fixtures that already lived there. The `.platfolio/
   environment.yaml` they carried moved too -- and restoring it is in the "found by the gate" list below,
@@ -4045,7 +4047,7 @@ written rather than what it means is a weaker gate than it looks.
 
 ### Added
 
-- **[17 § Object model](docs/design/17-object-model.md)** — the plain-English version of persons → teams →
+- **[17 § Object model](design/reference/17-object-model.md)** — the plain-English version of persons → teams →
   instances → templates, and what "shared" actually means (an instance that provides a capability, not a third
   kind of object). Every relationship is labelled **implemented**, **contract-only**, or **absent**, because
   extensibility is only a claim until it is checked against the schema. Added to the AGENTS.md canonical
@@ -4087,7 +4089,7 @@ written rather than what it means is a weaker gate than it looks.
 - **Repository layout, following the duplication through to its cause.** `platform-templates/` is now
   `templates/` (the only thing that is a template, published into the organization's repositories); the two
   illustrative manifests under `templates/example-*` are now `samples/web-app` and `samples/full-stack`
-  (inputs for tests and [03](docs/design/03-manifest-spec.md), never templates); platfolio's own deployment
+  (inputs for tests and [03](design/reference/03-manifest-spec.md), never templates); platfolio's own deployment
   description moved from `platforms/platfolio/` to `selfhost/`, which is what it always was -- a first-party
   deployment, not a catalog entry with one member.
 - **One service definition instead of two.** `apps/status-api/compose.yaml`, `compose.prod.yaml` and
@@ -4108,7 +4110,7 @@ written rather than what it means is a weaker gate than it looks.
   `Store` (teams, instances, repo/provider connections, plans, dispatches, attestations, audit), a Postgres
   implementation with migrations under `db/migrations/`, and an in-memory double -- both running the same
   conformance suite, which is what makes "swappable" a tested claim rather than an interface with one driver
-  (D15, docs/design/10 OD8). Acceptance policy lives in one pure function, `checkAttestationPolicy`, shared by
+  (D15, design/reference/10 OD8). Acceptance policy lives in one pure function, `checkAttestationPolicy`, shared by
   both: a security decision must not be re-implemented per driver.
 - **`apps/control-plane` is composed from capability plugins** (`packages/kernel/src/extension.ts`): each
   surface declares its routes and its `requires`, and the kernel turns that data into a fiber. The app never
@@ -4119,7 +4121,7 @@ written rather than what it means is a weaker gate than it looks.
 - **`/readyz` reports `degraded` for an in-memory store even when it answers**, and `not-configured` for a
   dependency that is absent. Neither is a silent green.
 - One Postgres instance, two schemas (`platfolio`, `keycloak`) in the local stack: the consolidation asked
-  for, without two owners in one namespace, since Keycloak auto-migrates its own tables (D40, docs/design/05).
+  for, without two owners in one namespace, since Keycloak auto-migrates its own tables (D40, design/reference/05).
 - `api:check` covers the 13-operation surface; CI runs the Postgres conformance as its own job, so the second
   implementation cannot skip itself.
 
@@ -4550,7 +4552,7 @@ tried (`clientRoles` on a client, `federated` on a user, realm-level `clientMapp
   the digest CI published. It round-trips through `parseCompose → applyInventory → buildPlan → validatePlan`
   with zero issues, the overlay regenerates byte-identically (D29's drift gate), and the plan carries secret
   *names* only. First-party and deliberately outside the catalog, which stays identity-free (D28).
-- **First connect runbook** ([14](docs/workflows.md)): the ordered M2 steps with the
+- **First connect runbook** ([14](design/workflows.md)): the ordered M2 steps with the
   two that need a human at a browser marked, and the assumption each one is meant to falsify.
 
 
@@ -4686,7 +4688,7 @@ provisioned and attached. `0.2.0`'s tag annotation carried claims this release r
 rewritten.
 
 **Shipped as design, not capability.** Compose-first authoring and the actor/executor split
-([13](docs/design/13-compose-first-and-execution.md), D29–D34). The adapter works — platfolio's own service is
+([13](design/reference/13-compose-first-and-execution.md), D29–D34). The adapter works — platfolio's own service is
 now authored in Compose, its prod overlay generated and pinned to the digest CI built, and applying that plan
 against the running instance was a verified no-op — but the importer report, the generated-overlay wiring into
 the release job, and C7–C9 (#92, #93, #94: inventory, secret write path, cross-instance binding) are open
@@ -4710,7 +4712,7 @@ is the dashboard's.
 ### Added
 
 - **Environment inventory (D33) and cross-instance output binding (D34)** designed in
-  [13](docs/design/13-compose-first-and-execution.md): typed entries carrying defaults and applicability
+  [13](design/reference/13-compose-first-and-execution.md): typed entries carrying defaults and applicability
   without ever carrying secret values, and `provides`/`requires` resolved by capability so a team can swap
   its identity provider without editing every consumer. Generated credentials are re-issued rather than
   replayed, and a binding records the supplier generation it was satisfied against. Plan of record gains
@@ -4720,7 +4722,7 @@ is the dashboard's.
 ### Added
 
 - **Architecture: Compose-first authoring and the actor/executor split (D29–D31,
-  [13](docs/design/13-compose-first-and-execution.md)).** A hosted platform is described by a Compose
+  [13](design/reference/13-compose-first-and-execution.md)).** A hosted platform is described by a Compose
   document plus an `x-platfolio` block, with dev and prod as overlays where **the prod file is generated by
   the release pipeline and never hand-maintained** — regenerate-and-compare is the drift gate. We accept a
   documented subset and refuse the rest by name, because a silently dropped field produces a system that
@@ -4736,7 +4738,7 @@ is the dashboard's.
 
 ### Changed
 
-- **[03](docs/design/03-manifest-spec.md) is now the intermediate model rather than the authoring format.**
+- **[03](design/reference/03-manifest-spec.md) is now the intermediate model rather than the authoring format.**
   The existing schema stays authoritative as what a Compose adapter lands on, so validators, renderers,
   `buildPlan` and the provider all keep working; what changes is that no human writes that YAML directly.
   Step 7 is re-pointed to author `apps/status-api` — already deployed by the provider — in Compose, so the
@@ -4762,7 +4764,7 @@ is the dashboard's.
   attaches a read-only registry credential in their own Railway project. platfolio cannot verify
   pullability (it holds no registry credential by design) and must not read Railway build logs, which
   contain resolved environment values — so this is a hint phrased as a likely cause, never a claimed
-  diagnosis, and a public `docker.io` image gets no nagging. Documented in [04](docs/design/04-execution-plane-github-workflows.md).
+  diagnosis, and a public `docker.io` image gets no nagging. Documented in [04](design/reference/04-execution-plane-github-workflows.md).
 
 
 ### Added
@@ -4884,7 +4886,7 @@ from the `0.1.0` era were wrong in ways that would have reached a tenant.
 stack) and step 7 (its manifest) are open; M2's live half (OAuth connect, install PR, real dispatch,
 runner claims, JWKS) has not been exercised; databases and volumes are unimplemented; the manifest
 host-pattern change is **OD12**; and no control-plane service exists yet, so nothing here is deployed
-or reachable. See [the former delivery plan](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/docs/design/09-delivery-plan.md) for the honest state of each milestone.
+or reachable. See [the former delivery plan](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/design/reference/09-delivery-plan.md) for the honest state of each milestone.
 
 ### Added
 
@@ -4922,7 +4924,7 @@ or reachable. See [the former delivery plan](https://github.com/fractalsynapse/p
 
 ### Added
 
-- **Domains and DNS have a design, based on measurement (D25, [12](docs/design/12-domains-and-dns.md)).**
+- **Domains and DNS have a design, based on measurement (D25, [12](design/reference/12-domains-and-dns.md)).**
   Attaching before the tenant publishes anything works on a real zone — my earlier "refused" note came from a
   nonexistent zone — and the created object returns the authoritative record set (`requiredValue` vs
   `currentValue`, `PROPAGATED`/`REQUIRES_UPDATE`, plus a `verificationDnsHost`/`verificationToken` TXT pair).
@@ -4930,7 +4932,7 @@ or reachable. See [the former delivery plan](https://github.com/fractalsynapse/p
   infrastructure health and domain health kept as separate axes. The CNAME target is Railway's routing host, not
   derivable from the service hostname, and `ACME_DNS01_CHALLENGE` proves the record set can grow after attach —
   hence re-read every poll. **OD12** opens the manifest change: hosts become patterns, root domains become
-  instance config; [03](docs/design/03-manifest-spec.md) marks its literal hosts provisional.
+  instance config; [03](design/reference/03-manifest-spec.md) marks its literal hosts provisional.
 - **Domain availability is checked before attaching, and required records reach tenant-facing state.**
   `customDomainAvailable(domain)` is the only source of a human-readable reason, so an unclaimable host fails
   with `domain-not-available` and the provider's own text instead of Railway's "please try again", and the create
@@ -5033,7 +5035,7 @@ or reachable. See [the former delivery plan](https://github.com/fractalsynapse/p
   call. Evidence: [research record](docs/research/railway-token-and-sealing-2026-11-08.md).
 - **Two claims corrected, both generalized from the wrong artifact.** Resource ceilings are not
   un-settable in Railway — they are unexpressible in the **IaC graph**, and the API sets them, so the
-  provider now does ([03](docs/design/03-manifest-spec.md)). And Railway services are project-level while
+  provider now does ([03](design/reference/03-manifest-spec.md)). And Railway services are project-level while
   the deployed thing is the per-environment **instance**: an apply that updated without ensuring placement
   silently stopped configuring the second environment, and readState must report instance identity while
   domain calls take service identity. Which call the real API wants for cross-environment placement is
@@ -5057,12 +5059,12 @@ packages stay at `0.0.0` because nothing is distributed from them.
   would forfeit the self-custody tier's whole purpose while scattering the managed tier's single auditable
   boundary across N hosts. Mechanism settled by measurement: workspace grant → minted per-environment
   project tokens → deploy, with the account token needed only by the Railway CLI, which demotes rendered
-  IaC to an ejection/handover artifact. Every sentence in README, AGENTS.md, [01](docs/design/01-product-and-decisions.md)
-  and [02](docs/design/02-architecture.md) that claimed platfolio holds no tenant credential was corrected
+  IaC to an ejection/handover artifact. Every sentence in README, AGENTS.md, [01](design/reference/01-product-and-decisions.md)
+  and [02](design/reference/02-architecture.md) that claimed platfolio holds no tenant credential was corrected
   the same day — the claim was about secret *values* and read as if it were about *credentials*, which after
   E18/E22 we can no longer make.
 - **OD11 opened: team services as a role, not an ownership class.** The identity promise in
-  [05](docs/design/05-identity.md) ("one realm per team") and the ArcNexus fixture (Keycloak *inside* the
+  [05](design/reference/05-identity.md) ("one realm per team") and the ArcNexus fixture (Keycloak *inside* the
   instance, `OIDC_ISSUER` a placeholder string) contradict the current model, which gives every service one
   owning instance and no way to reference another. S2 is preferred: an ordinary provider instance declaring
   typed `provides`, consumers declaring `requires`, a new `team-service` value source, plan-time resolution,
@@ -5119,7 +5121,7 @@ packages stay at `0.0.0` because nothing is distributed from them.
   capability through the vendored framework by name and refuses to boot on an unsatisfiable contract
   range. `pnpm run verify` now covers all of it, including a contract-drift baseline in
   `api/contracts.api.md`.
-- `docs/design/00-target-architecture.md` — the timeline-independent goal: end-state capabilities, the
+- `design/reference/00-target-architecture.md` — the timeline-independent goal: end-state capabilities, the
   invariants that hold at every stage (including the zero-secret rule and "security and exit are never
   paid features"), deferrals with explicit build conditions, and what is out of the goal entirely.
   Capabilities only; business and go-to-market material stays outside this repository. Index and
@@ -5132,7 +5134,7 @@ packages stay at `0.0.0` because nothing is distributed from them.
 - Root `package.json`, `pnpm-lock.yaml` and `pnpm-workspace.yaml`: repository tooling (tsx,
   typescript, @types/node) with `pnpm run verify` as the one gate command that CI and local runs share,
   pnpm selected through corepack, and no dependency build script permitted to execute.
-- Design document set under `docs/design/`: product definition and decision register, architecture,
+- Design document set under `design/reference/`: product definition and decision register, architecture,
   Platform Manifest specification, execution plane (customer GitHub workflows), identity, billing and
   tenant lifecycle, interfaces (API/MCP/mobile), distribution and licensing, the Cordis kernel and
   extension seams, the UI component and page model, and the Milestone 0–6 delivery plan.

@@ -13,7 +13,7 @@ export { literalComposeDefault } from './compose-resources.ts';
 export { mergeVolumes };
 
 /**
- * Compose as an input adapter (D29, [13](../../../docs/design/13-compose-first-and-execution.md)).
+ * Compose as an input adapter (D29, [13](../../../design/reference/13-compose-first-and-execution.md)).
  *
  * A hosted platform is authored as a Compose document plus an `x-platfolio` block. This module reads that
  * document and lands it on the intermediate model the validators, renderers and `buildPlan` already

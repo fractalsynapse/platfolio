@@ -2,8 +2,8 @@ name: Spoke acquisitions
 version: 0.2.0
 owner: Acquisition ledger on the private installation
 interfaces:
-  acquire: ../../../docs/openapi.yaml#/components/schemas/Acquire
-  receipt: ../../../docs/openapi.yaml#/components/schemas/Receipt
+  acquire: ../../../design/openapi.yaml#/components/schemas/Acquire
+  receipt: ../../../design/openapi.yaml#/components/schemas/Receipt
 hub:
   authorization: Current enrollment placement and request-bound proof verified against the active team grant
   resolution: Exact published release ID, validated order when supplied, and original platform receipt

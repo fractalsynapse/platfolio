@@ -54,7 +54,7 @@ Consequences, stated plainly:
 - **D21's `relay-sealed` is not implementable on Railway.** Write-then-seal, and write-then-verify-sealed,
   both require an API that does not exist. Dashboard-only, per Railway's own docs (3-dot menu → Seal).
 - **The managed-mode property is "will not read", never "cannot read".** Invariant 1 in
-  [00](../design/00-target-architecture.md) claimed sealing made it architectural in managed mode; that is
+  [00](../../design/reference/00-target-architecture.md) claimed sealing made it architectural in managed mode; that is
   withdrawn. The honest statement for mode B: platfolio holds a grant that can read variables, refuses
   those calls in code at one boundary, and audits them.
 - Default delivery stays `tenant-side`. The panel gating built in #33 — render no input fields unless the

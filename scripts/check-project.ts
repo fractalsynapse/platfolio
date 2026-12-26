@@ -336,7 +336,7 @@ async function checkWorkflows(): Promise<string[]> {
    * Measured before this rule existed, at `7fa304e`: of the eight `actions/setup-node` steps across
    * `development.yml`, `integration.yml` and `production.yml`, seven declared `node-version: '22'` -- a *moving*
    * major, so "the CI baseline is Node 22.22.1" was a sentence in
-   * [01 § D66](../docs/design/01-product-and-decisions.md) that CI was not honouring -- and the eighth spelled the
+   * [01 § D66](../design/reference/01-product-and-decisions.md) that CI was not honouring -- and the eighth spelled the
    * same fact as the literal `'22.22.1'`, which is a second description of one version that nobody has to edit
    * when the first one changes. The pin now lives in `.nvmrc` and all eight read it through
    * `node-version-file`, so bumping the baseline is one edit.

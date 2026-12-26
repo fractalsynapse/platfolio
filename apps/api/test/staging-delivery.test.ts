@@ -9,7 +9,7 @@ import { stagingDeliveryJournal, stagingDeliveryOperationId, stagingDeliveryReco
 
 type Model = components['schemas'];
 type Options = Parameters<typeof stagingDeliveryReconciler>[0];
-const api = loadSpec(readFileSync(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+const api = loadSpec(readFileSync(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
 const packageName = '@platfolio/server';
 const commit = 'a'.repeat(40);
 const digest = 'sha256:' + 'b'.repeat(64);

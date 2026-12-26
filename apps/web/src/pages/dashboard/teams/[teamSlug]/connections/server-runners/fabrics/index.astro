@@ -10,7 +10,7 @@ import { redirect, sessionUnavailable } from '../../../../../../../server/sessio
 import { loadSpec } from '@platfolio/api-contract';
 import { fetchNativeRunnerAsset, nativePublisherForAsset, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerNativeTrust, runnerPublicKey } from '../../../../../../../../../../integrations/server/src/fleet/server-runner-wire.ts';
 import { renderDiscoveryRunnerInstaller } from '../../../../../../../../../../integrations/server/src/runner/installer.ts';
-import runnerContract from '../../../../../../../../../../docs/openapi.yaml?raw';
+import runnerContract from '../../../../../../../../../../design/openapi.yaml?raw';
 
 const scope = await readTeamPage(Astro);
 if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
