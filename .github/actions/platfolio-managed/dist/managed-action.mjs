@@ -19921,7 +19921,7 @@ function date4(params) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.3.0";
+var CONTRACT_VERSION = "60.4.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -22523,6 +22523,15 @@ var RailwayInfraProvider = class {
       ...readOnly ? { readOnly } : {}
     });
   }
+  switchReviewedImages(instanceId, previous, candidate, bindingVariables, allowPublicImages, readOnly) {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, void 0, {
+      reviewedUpdate: true,
+      allowPublicImages,
+      strictPrevious: true,
+      reuseUnchanged: true,
+      ...readOnly ? { readOnly } : {}
+    });
+  }
   async releaseHealthy(service, healthPath) {
     const host = service.domainHosts.find((domain2) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain2));
     if (!host) return true;
@@ -22746,10 +22755,10 @@ var RailwayInfraProvider = class {
     await this.inspectRetainedEnvironment(instanceId, pin, recipe, saved);
     return this.readDeploymentState(instanceId);
   }
-  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false } = {}) {
+  async switchReleaseImages(instanceId, previous, candidate, bindingVariables, staging, { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false } = {}) {
     const environmentName = previous.environment;
-    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : staging || recovery && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
-    const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
+    const unhealthy = () => new ReleaseSwitchBlocked(rollback ? "rollback-unhealthy" : (staging || recovery || reviewedUpdate) && environmentName === "production" ? "production-unhealthy" : "staging-unhealthy");
+    const changed2 = () => rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate && environmentName === "production" ? new ReleaseSwitchBlocked("production-changed") : strictPrevious ? new ReleaseSwitchBlocked("staging-changed") : new Error("The staging deployment changed since the last verified pin.");
     const project = await this.findProject(this.projectName({ instanceId }));
     if (!project || project.id !== previous.projectId || !this.ownsBoundProject(project) || previous.services.length !== candidate.length) {
       throw staging || strictPrevious ? changed2() : new Error("The verified staging project no longer matches.");
@@ -22770,7 +22779,7 @@ var RailwayInfraProvider = class {
       if (!id6 || !image || !service || !observed) throw changed2();
       const expected = observed.status === "live" && observed.observedDeployment?.id === old.deploymentId && observed.observedDeployment.digest === old.digest && observed.image.endsWith("@" + old.digest);
       const unchanged = reuseUnchanged && expected && service.digest === old.digest && observed.image === image;
-      if (!registryCredentials && !readOnly && !unchanged) throw changed2();
+      if (!registryCredentials && !allowPublicImages && !readOnly && !unchanged) throw changed2();
       const deploying = observed.rawStatus !== void 0 && STATUS_MAP[observed.rawStatus] === observed.status && IN_FLIGHT.has(observed.status);
       const replay = observed.image === image && (deploying || observed.observedDeployment?.digest === service.digest && observed.observedDeployment.id !== old.deploymentId);
       if (recovery && (!replay || readOnly === "check") && !(observed.deploymentsStopped && (observed.image.endsWith("@" + old.digest) || readOnly !== "check" && observed.image === image))) {
@@ -22790,11 +22799,12 @@ var RailwayInfraProvider = class {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment2.id, job.id, true);
       if (job.required.some((name) => !configured.includes(name))) {
-        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
+        throw rollback ? new ReleaseSwitchBlocked("rollback-changed") : staging || reviewedUpdate ? new ReleaseSwitchBlocked("production-configuration") : new Error("The staging service is missing required configuration.");
       }
     }
     const deadline = Date.now() + this.deployTimeoutMs;
     const verified = (seen, job) => seen?.image === job.image && seen.status === "live" && seen.observedDeployment?.digest === job.digest && (job.unchanged || seen.observedDeployment.id !== job.oldDeployment);
+    const healthy = (seen, path) => reviewedUpdate && !path ? Promise.resolve(true) : this.releaseHealthy(seen, path);
     const verifyStoppedWriter = async (job, expectedImage) => {
       await beforeRecoveryWrite?.();
       const current = await this.instanceStatus(project.id, environment2.id, job.id, credential);
@@ -22824,7 +22834,7 @@ var RailwayInfraProvider = class {
     if (readOnly) {
       if (readOnly === "verify") {
         for (const job of jobs) {
-          if (!verified(job.observed, job) || !await this.releaseHealthy(job.observed, job.healthPath)) {
+          if (!verified(job.observed, job) || !await healthy(job.observed, job.healthPath)) {
             throw unhealthy();
           }
         }
@@ -22833,7 +22843,7 @@ var RailwayInfraProvider = class {
     }
     for (const job of jobs) {
       if (verified(job.observed, job)) {
-        if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(job.observed, job.healthPath)) throw unhealthy();
+        if ((staging || reuseUnchanged || recovery) && !await healthy(job.observed, job.healthPath)) throw unhealthy();
         continue;
       }
       const placement = { environmentId: environment2.id, serviceId: job.id };
@@ -22842,7 +22852,7 @@ var RailwayInfraProvider = class {
         if (recovery) await verifyStoppedWriter(job, job.observed.image);
         await configureRailwayService({ transport: this.transport, credential }, placement, {
           source: { image: job.image },
-          registryCredentials: job.registryCredentials
+          ...job.registryCredentials ? { registryCredentials: job.registryCredentials } : {}
         });
         observed = await this.instanceStatus(project.id, environment2.id, job.id, credential) ?? observed;
       }
@@ -22858,7 +22868,7 @@ var RailwayInfraProvider = class {
       for (; ; ) {
         const seen = await this.instanceStatus(project.id, environment2.id, job.id, credential);
         if (seen && verified(seen, job)) {
-          if ((staging || reuseUnchanged || recovery) && !await this.releaseHealthy(seen, job.healthPath)) throw unhealthy();
+          if ((staging || reuseUnchanged || recovery) && !await healthy(seen, job.healthPath)) throw unhealthy();
           break;
         }
         if (Date.now() >= deadline || seen && seen.status !== "live" && !IN_FLIGHT.has(seen.status)) {
