@@ -1,3 +1,4 @@
+import { reports } from './reports.ts';
 import { priorities } from './priorities.ts';
 import { identity } from './identity.ts';
 import { commerce } from './commerce.ts';
@@ -168,6 +169,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await reports(page,go);
+    runs.push({clicked:'failed send and retry, dock report and confirmed team reservation'});
     await priorities(page,go);
     runs.push({clicked:'stale ballot, reviewed reallocation, separate personal vote, independent team allowance'});
     await commerce(page,go);

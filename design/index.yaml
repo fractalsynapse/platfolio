@@ -13053,8 +13053,16 @@ screens:
     page: feedback-dock
     title: Domains with record details open before Feedback
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: domains-before
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: details
+    evidence:
+      - "The domain page remains available before opening Feedback."
+    actions:
+      - label: "Open Feedback"
+        destination: embed-support-platfolio-submit-team-credits-draft-a9159a18
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/closed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/closed/compact-light.webp
@@ -13064,8 +13072,12 @@ screens:
     page: feedback-dock
     title: Follow the counted credits to the hub proposal
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-dock-counted
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-counted
+    evidence:
+      - "The reporter can follow the converted reservation to its proposal."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/compact-light.webp
@@ -13075,8 +13087,12 @@ screens:
     page: feedback-dock
     title: Track the reserved credits without leaving Domains
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-dock-reserved
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-reserved
+    evidence:
+      - "The reservation remains visible alongside the original page."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-light.webp
@@ -13086,8 +13102,12 @@ screens:
     page: feedback-dock
     title: See returned credits inside the existing report
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-dock-returned
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-returned
+    evidence:
+      - "The conversation shows that unused funds were released."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/compact-light.webp
@@ -13097,8 +13117,12 @@ screens:
     page: feedback-dock
     title: See how the feedback was delivered
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: report-delivered
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: delivered
+    evidence:
+      - "The report links to the published delivery result."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/delivered/compact-light.webp
@@ -13108,8 +13132,12 @@ screens:
     page: feedback-dock
     title: Follow feedback linked to a public proposal
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-linked
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: linked
+    evidence:
+      - "The public link leaves private replies in the dock."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/compact-light.webp
@@ -13119,8 +13147,12 @@ screens:
     page: feedback-dock
     title: Reply recorded in the private thread
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-replied
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: replied
+    evidence:
+      - "The conversation distinguishes the reporter’s response from the support question."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/compact-light.webp
@@ -13130,8 +13162,12 @@ screens:
     page: feedback-dock
     title: Inspect the metadata before sending
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: report-metadata
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: metadata
+    evidence:
+      - "The reviewer can inspect the current page context."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-light.webp
@@ -13141,8 +13177,16 @@ screens:
     page: feedback-dock
     title: Reserve from the docked feedback iframe
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-dock-reserve
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-reserve
+    evidence:
+      - "The review link is issued without deducting credits."
+    actions:
+      - label: "Open credit review"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/reserve-credits/compact-light.webp
@@ -13152,8 +13196,16 @@ screens:
     page: feedback-dock
     title: Submission failed and the draft is preserved
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: report-failed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: failed
+    evidence:
+      - "A failed send retains the draft and allows a retry."
+    actions:
+      - label: "Send feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
+        kind: recovery
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/retry/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/retry/compact-light.webp
@@ -13163,8 +13215,12 @@ screens:
     page: feedback-dock
     title: Expand the redacted preview inside Feedback
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: report-dock-preview
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-preview
+    evidence:
+      - "Additional masks can be applied before attaching the image."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-light.webp
@@ -13174,8 +13230,12 @@ screens:
     page: feedback-dock
     title: Capture unavailable, keep reporting
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: report-unsupported
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: unsupported
+    evidence:
+      - "Capture failure leaves the message field usable."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-light.webp
@@ -13185,8 +13245,12 @@ screens:
     page: feedback-dock
     title: Review a redacted screenshot and an attachment
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: report-dock-attachment
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-attachment
+    evidence:
+      - "A capture and a file can be removed independently."
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-light.webp
@@ -13196,8 +13260,16 @@ screens:
     page: feedback-dock
     title: Receipt after sending feedback
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-sent
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: sent
+    evidence:
+      - "A sent message appears under My feedback."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/sent/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/sent/compact-light.webp
@@ -13222,8 +13294,16 @@ screens:
     page: feedback-dock
     title: Read a clarification request
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-question
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: question
+    evidence:
+      - "The support question appears above the reply editor."
+    actions:
+      - label: "Send reply"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/thread/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/thread/compact-light.webp
@@ -13233,8 +13313,16 @@ screens:
     page: feedback-dock
     title: Track your own feedback
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-dock-list
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock-list
+    evidence:
+      - "The reporter can select a private conversation."
+    actions:
+      - label: "Open conversation"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-thread-4a09f042
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/track/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/track/compact-light.webp
@@ -19632,8 +19720,16 @@ screens:
     page: feedback-list
     title: Track my feedback iframe
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-list
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: list
+    evidence:
+      - "Report statuses are visible in the embedded collection."
+    actions:
+      - label: "Open report"
+        destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/compact-light.webp
@@ -19643,8 +19739,12 @@ screens:
     page: feedback-thread
     title: Track reservations and conversions alongside report status
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-tracking
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: tracking
+    evidence:
+      - "The reservation status is distinct from the clarification request."
     references:
       compact-dark: embed/support/platfolio/feedback/credit-status/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/credit-status/compact-light.webp
@@ -19654,8 +19754,12 @@ screens:
     page: feedback-thread
     title: Available credits changed before saving
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: report-changed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: changed
+    evidence:
+      - "The outdated reservation link requires a refreshed review."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-light.webp
@@ -19665,8 +19769,12 @@ screens:
     page: feedback-thread
     title: Private feedback response thread
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-clarification
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: clarification
+    evidence:
+      - "The reporter can reply to the clarification."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/compact-light.webp
@@ -19676,8 +19784,12 @@ screens:
     page: feedback-thread
     title: Linked report shows the credits counted toward a proposal
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-converted
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: converted
+    evidence:
+      - "A converted reservation links to the public proposal."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/converted/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/converted/compact-light.webp
@@ -19687,8 +19799,12 @@ screens:
     page: feedback-thread
     title: The reservation expires at the monthly boundary
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-expired
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: expired
+    evidence:
+      - "The prior reservation has no spendable credits."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/expired/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/expired/compact-light.webp
@@ -19698,8 +19814,12 @@ screens:
     page: feedback-thread
     title: The linked report still opens the surviving proposal
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-merged
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: merged
+    evidence:
+      - "The original proposal link retains its merge information."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/merged-thread/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/merged-thread/compact-light.webp
@@ -19709,8 +19829,13 @@ screens:
     page: feedback-thread
     title: Personal reservation saved
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    proposed: true
+    scenario: report-personal
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: personal
+    evidence:
+      - "One personal credit is shown separately from the team balance."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/personal-reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/personal-reserved/compact-light.webp
@@ -19720,8 +19845,12 @@ screens:
     page: feedback-thread
     title: After sending, reserve from the private report
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-after-send
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: after-send
+    evidence:
+      - "The new report can be prioritized after it has been sent."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/received/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/received/compact-light.webp
@@ -19731,8 +19860,12 @@ screens:
     page: feedback-thread
     title: Choose the team budget and see the projected balance
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-choose
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: choose
+    evidence:
+      - "The proposed amount is editable before review."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-light.webp
@@ -19742,8 +19875,13 @@ screens:
     page: feedback-thread
     title: Reserve the free personal credit
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    proposed: true
+    scenario: report-free
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: free
+    evidence:
+      - "One credit can be requested for review."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve/compact-light.webp
@@ -19753,8 +19891,12 @@ screens:
     page: feedback-thread
     title: Team reservation saved on the report
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-reserved
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: reserved
+    evidence:
+      - "The reservation is visible on the originating report."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserved/compact-light.webp
@@ -19764,8 +19906,12 @@ screens:
     page: feedback-thread
     title: Credits returned when support resolves the report locally
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-released
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: released
+    evidence:
+      - "The closed report retains the returned credit history."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/returned/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/returned/compact-light.webp
@@ -19775,8 +19921,12 @@ screens:
     page: feedback-thread
     title: Private report with screenshot and files
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-attachments
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: attachments
+    evidence:
+      - "Only this report can retrieve the submitted evidence."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-light.webp
@@ -19786,8 +19936,12 @@ screens:
     page: feedback-thread
     title: Choose a support allocation
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-allocate
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: allocate
+    evidence:
+      - "A review is created before any credits are deducted."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-light.webp
@@ -19797,8 +19951,12 @@ screens:
     page: feedback-thread
     title: Credits counted on a proposal
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-counted
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: counted
+    evidence:
+      - "The linked public proposal is available from the report."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/compact-light.webp
@@ -19808,8 +19966,12 @@ screens:
     page: feedback-thread
     title: Reservation expired
     review: draft
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: report-expired-end
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: expired-end
+    evidence:
+      - "An expired allocation has no active balance."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/compact-light.webp
@@ -19819,8 +19981,12 @@ screens:
     page: feedback-thread
     title: Paid funding reversed
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-reversed
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: reversed
+    evidence:
+      - "Reversed credits no longer contribute to the report."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/compact-light.webp
@@ -19830,8 +19996,16 @@ screens:
     page: feedback-thread
     title: Credits reserved
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-reserve
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: reserve
+    evidence:
+      - "Credits can be reviewed against the current funding team."
+    actions:
+      - label: "Open credit review"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/reserved/compact-light.webp
@@ -19841,8 +20015,12 @@ screens:
     page: feedback-thread
     title: Unused credits returned
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-returned
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: returned
+    evidence:
+      - "Returned credits remain distinguishable from used credits."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/compact-light.webp
@@ -19852,8 +20030,12 @@ screens:
     page: feedback-thread
     title: Credits used for support
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-used
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: used
+    evidence:
+      - "Support use is visible without an outstanding reservation."
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/compact-light.webp
@@ -19863,8 +20045,16 @@ screens:
     page: feedback-list
     title: Track my feedback
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-mine
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: mine
+    evidence:
+      - "Selecting a report opens its private replies."
+    actions:
+      - label: "Open report"
+        destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/team-credits-draft/compact-light.webp
@@ -19874,8 +20064,12 @@ screens:
     page: feedback-submit
     title: Submit feedback iframe
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-form
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: form
+    evidence:
+      - "The widget accepts a message without requiring attachments."
     references:
       compact-dark: embed/support/platfolio/submit/compact-dark.webp
       compact-light: embed/support/platfolio/submit/compact-light.webp
@@ -19885,8 +20079,12 @@ screens:
     page: feedback-submit
     title: Files ready to send
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-files
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: files
+    evidence:
+      - "The file chooser retains the prepared text attachment."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/attachments/compact-light.webp
@@ -19896,8 +20094,12 @@ screens:
     page: feedback-submit
     title: Screenshot unavailable with upload fallback
     review: draft
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: report-unavailable
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: unavailable
+    evidence:
+      - "A file can be selected when capture is unavailable."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-light.webp
@@ -19907,8 +20109,12 @@ screens:
     page: feedback-submit
     title: Open Feedback in the Platfolio workspace
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-dock
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: dock
+    evidence:
+      - "The Feedback tab opens without replacing the current workspace."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/compact-light.webp
@@ -19918,8 +20124,12 @@ screens:
     page: feedback-submit
     title: Embed origin rejected
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-rejected
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: rejected
+    evidence:
+      - "An unapproved origin cannot post feedback."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/origin-blocked/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/origin-blocked/compact-light.webp
@@ -19929,8 +20139,12 @@ screens:
     page: feedback-submit
     title: Redacted screenshot ready to send
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-redacted
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: redacted
+    evidence:
+      - "The redacted example can be removed before submission."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-light.webp
@@ -19940,8 +20154,12 @@ screens:
     page: feedback-submit
     title: Inspect redactions at full size
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-expand
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: expand
+    evidence:
+      - "The capture editor allows additional masks and undo."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-light.webp
@@ -19951,8 +20169,12 @@ screens:
     page: feedback-submit
     title: Review a redacted screenshot in the dock
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: report-preview
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: preview
+    evidence:
+      - "The reviewer can discard or attach the redacted image."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-light.webp
@@ -19962,8 +20184,12 @@ screens:
     page: feedback-submit
     title: Retry an interrupted file upload
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-upload-retry
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: upload-retry
+    evidence:
+      - "An interrupted upload retains its file and draft until retry."
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-light.webp
@@ -19973,8 +20199,12 @@ screens:
     page: feedback-submit
     title: Feedback widget in hosted Starter Web
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: report-external
+    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    state: external
+    evidence:
+      - "The external reporter keeps its own message separate from operator access."
     references:
       compact-dark: embed/support/starter-web/submit/team-credits-draft/compact-dark.webp
       compact-light: embed/support/starter-web/submit/team-credits-draft/compact-light.webp
@@ -20442,8 +20672,16 @@ screens:
     page: feedback-credit-review
     title: Review support priority on the hub
     review: draft
-    implementation: reference
+    implementation: interactive
+    scenario: report-review
+    url: "/priority-credits/feedback/review-dns"
     state: review
+    evidence:
+      - "The review identifies the project, team, exact reservation and current period."
+    actions:
+      - label: "Reserve from Fractal Synapse"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
+        kind: submit
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/compact-dark.webp
       compact-light: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/compact-light.webp
@@ -20453,8 +20691,12 @@ screens:
     page: feedback-credit-review
     title: Support allocation confirmed
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: report-confirmed
+    url: "/priority-credits/feedback/review-dns"
+    state: confirmed
+    evidence:
+      - "Approved credits are deducted once. The reporter can return to the conversation."
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/confirmed/compact-dark.webp
       compact-light: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/confirmed/compact-light.webp
@@ -20464,8 +20706,16 @@ screens:
     page: feedback-credit-review
     title: Create a team for this support allocation
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: report-no-team
+    url: "/priority-credits/feedback/review-dns"
+    state: no-team
+    evidence:
+      - "An account without an eligible team can start team creation."
+    actions:
+      - label: "Create team"
+        destination: dashboard-create-team-team-credits-draft-06a700bf
+        kind: open
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/no-team/compact-dark.webp
       compact-light: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/no-team/compact-light.webp
@@ -20475,8 +20725,16 @@ screens:
     page: feedback-credit-review
     title: Support review needs refresh
     review: draft
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: report-stale
+    url: "/priority-credits/feedback/review-dns"
+    state: stale
+    evidence:
+      - "A stale review offers no active confirmation button."
+    actions:
+      - label: "Reopen report"
+        destination: embed-support-platfolio-feedback-pf-1047-4e13caa5
+        kind: recovery
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/stale/compact-dark.webp
       compact-light: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/stale/compact-light.webp

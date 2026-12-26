@@ -1,3 +1,4 @@
+import { prepareReport } from '../../../fixtures/runtime/reporter.ts';
 import { scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
 // Adapt destinations in the design document only. The real gateway always owns its own origin.
 export function bridge(prefix: string, scenario: Scenario, start: string) {
@@ -88,5 +89,8 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       }
     });
   }
-  return '<script>(' + install.toString() + ')(' + JSON.stringify(prefix) + ',' + JSON.stringify(scenario) + ',' + JSON.stringify(start) + ',' + JSON.stringify(config) + ')</script>';
+  const report=scenario.startsWith('report-')?scenario.slice(7):'';
+  const seed=report && start.endsWith('/domains') ? '<script>document.documentElement.dataset.report='+JSON.stringify(report)+
+    ';document.addEventListener("DOMContentLoaded",()=>{if(location.pathname==='+JSON.stringify(prefix+start)+')('+prepareReport.toString()+')('+JSON.stringify(report)+')})</script>' : '';
+  return seed+'<script>(' + install.toString() + ')(' + JSON.stringify(prefix) + ',' + JSON.stringify(scenario) + ',' + JSON.stringify(start) + ',' + JSON.stringify(config) + ')</script>';
 }

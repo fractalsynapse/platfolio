@@ -59,7 +59,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     url.search = new URLSearchParams({project:'platfolio',origin:'https://studio.example',
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
-  const authenticated = path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
+  const authenticated = path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
   ctx.locals.browserOrigin = origin;
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
@@ -69,6 +69,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       if (job.data?.state==='succeeded') return ctx.redirect(base+new URL(job.data.link.href).pathname,303);
     }
     if (path === '/dashboard/search.json') return search({ ...ctx, url });
+    if (path.startsWith('/priority-credits/feedback/')) {
+      ctx.locals.gateway=composeWebGateway({PLATFOLIO_DEPLOY_PROFILE:'hub'});
+      const intent=w.intents.get(path.slice('/priority-credits/feedback/'.length));
+      if (intent?.confirmed && ctx.request.method==='GET') {
+        url.pathname='/feedback-result';
+        url.searchParams.set('id',intent.id);
+      }
+    }
     if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
       return feedback(new Request(url,ctx.request),w);
     }

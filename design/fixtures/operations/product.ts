@@ -1,3 +1,4 @@
+import { creditOperation } from './credits.ts';
 import { priorityOperation } from './priorities.ts';
 import { createHash } from 'node:crypto';
 import { domainOperation } from './domains.ts';
@@ -215,6 +216,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       && (!query.has('category') || query.get('category')===v.category)));
     case 'getIntegration': return ok(w.integrations.find(v=>v.id===path.integrationId));
     case 'listIntegrationPackageReleases': return page([]);
+    case 'getFeedbackCreditReview': case 'approveFeedbackCredit': return creditOperation(w,operation,path,body);
     case 'listProposals': case 'getProposal': case 'listProposalRevisions':
     case 'getTeamBallot': case 'setTeamBallot': case 'listTeamPriorityProposals':
       return priorityOperation(w,operation,path,query,body,request);

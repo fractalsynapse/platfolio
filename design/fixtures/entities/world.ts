@@ -1,3 +1,4 @@
+import { reporter } from '../operations/credits.ts';
 import { priorities } from './priorities.ts';
 import { domains } from '../operations/domains.ts';
 import { commerce } from './commerce.ts';
@@ -34,7 +35,7 @@ export function world(scenario: Scenario, origin: string) {
   if (book.teamId==='northstar-studio') directory.push(team('northstar-studio','Northstar Studio'));
   if (book.teamId==='harbor-studio') directory.push(team('harbor-studio','Harbor Studio'));
   const joining = base.endsWith('invitee');
-  const teams = scenario === 'newcomer' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
+  const teams = scenario === 'newcomer' || scenario==='report-no-team' ? [] : directory.filter(t => t.slug !== 'open-tools' &&
     !(joining && t.slug === 'fractalsynapse') && (spoke || t.slug !== 'product-engineering'));
   const target = directory[joining ? 0 : 3]!;
   const invitations: Model['Invitation'][] = ['empty','newcomer','unavailable'].includes(scenario) ? [] : [
@@ -121,8 +122,7 @@ export function world(scenario: Scenario, origin: string) {
   if (dns.workspace) Object.assign(spokes[1]!,{site:'https://studio.example.test',state:'succeeded'});
   const deployments = journal(installation,apps,timestamp,scenario);
   return { domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:support(scenario==='support-revised'), owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
-    apps, deployments, listings, releases, attachments: new Map<string,{metadata: Model['Attachment']; file: File}>(),
-    messages: new Map<string, Model['ThreadMessage'][]>(), reports: new Map<string, Model['Feedback']>(),
+    apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
     writes: new Map<string, {signature:string | undefined; response:Response}>(), revision: 1 };

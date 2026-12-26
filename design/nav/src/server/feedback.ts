@@ -6,6 +6,10 @@ export async function feedback(request: Request, state: World) {
   const path = new URL(request.url);
   if (path.pathname === '/feedback-handoff') return Response.json({ code: 'x'.repeat(43) });
   if (path.searchParams.has('upload')) {
+    if (state.interrupted && state.mode==='upload-retry') {
+      state.interrupted=false;
+      return new Response(null,{status:503});
+    }
     const form = await request.formData();
     const file = form.get('file');
     if (!(file instanceof File) || file.size > 10_000_000 || state.attachments.size >= 32) return new Response(null,{status:413});
@@ -17,8 +21,20 @@ export async function feedback(request: Request, state: World) {
   const {action,id,payload} = await request.json();
   const report = state.reports.get(id);
   switch(action) {
-    case 'session': return Response.json({sessionCredential:'s'.repeat(43)});
+    case 'session': return state.mode==='rejected'?missing():Response.json({sessionCredential:'s'.repeat(43)});
+    case 'priority': {
+      const credits=payload?.credits;
+      if (!report || !Number.isInteger(credits) || credits<0 || credits>100 ||
+        !['received','clarification_needed','under_review'].includes(report.status)) return missing();
+      const key='review-'+state.intents.size;
+      state.intents.set(key,{id:key,reportId:id,credits,confirmed:false,stale:state.mode==='changed'});
+      return Response.json({href:state.installation.origin+'/priority-credits/feedback/'+key});
+    }
     case 'submit': {
+      if (state.interrupted) {
+        state.interrupted=false;
+        return new Response(null,{status:503});
+      }
       const attachments = (payload.attachmentIds ?? []).map((key:string)=>state.attachments.get(key)?.metadata);
       if (attachments.some((file:unknown)=>!file) || !payload.message) return missing();
       const entry: Model['Feedback'] = {id,kind:payload.kind,context:payload.context,message:payload.message,
