@@ -1375,9 +1375,9 @@ Use these checks from the repository root with the repository's Chromium install
 
 | Command | Evidence |
 | --- | --- |
-| `pnpm run design:check` | Validate catalog references, historical membership, registered routes and fixture types. Generate `test-results/design/coverage.json` and `impact.json`. |
+| `pnpm run design:check` | Validate catalog references, historical membership, registered routes and fixture types. Each page needs a screen or a handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
-| `pnpm run design:parity` | Build both sites and compare text, controls and computed styles on the Apps, Deployments and Activity pages at all fixed widths. The web gateway uses a local synthetic API. |
+| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments and Activity at all fixed widths. The web gateway uses a local synthetic API. |
 | `pnpm run design:replay` | Replay browser actions and inspect interactive states in both themes and all three fixed widths. Read `test-results/design/replay.json`. |
 | `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
 | `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |

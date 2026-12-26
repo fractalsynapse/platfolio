@@ -91,7 +91,8 @@ function details(id:string,key:string) {
   const item = screens[id]!;
   const route = labels[item.page]!.path;
   document.title = item.title + ' · Platfolio mockup viewer';
-  el('reference-details').hidden = el('reference-state').hidden = false;
+  el('reference-state').hidden = false;
+  el('reference-details').hidden = !route;
   el('reference-details').textContent = route;
   el('reference-state').textContent = item.title + (item.scenario ? '' : ' · Historical reference')
     + (item.state === 'proposed' ? ' · Proposed' : '')
@@ -229,7 +230,8 @@ frame.addEventListener('load', () => {
   if (found && found !== active) {
     details(found,journey);
   } else if (!found) {
-    el('reference-details').textContent = product;
+    el('reference-details').hidden = false;
+    el('reference-details').textContent = win.location.pathname.slice(base.length);
     el('reference-state').textContent = win.document.title;
   }
   if (url !== currentUrl) {

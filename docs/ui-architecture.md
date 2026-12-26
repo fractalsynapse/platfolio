@@ -6,6 +6,11 @@ The web gateway and the local design application render the same Astro page view
 
 Compose the signed-in shell from a global header, scope, contextual sidebar, page context, content, optional aside, footer and independent application dock. Use the same ordered destinations for wide and compact navigation. Let regions wrap or collapse as their container narrows. Preserve the site document and each mounted application when selecting another dock tab. Only the design fixture registers Chat. Never give fixture code a production import path.
 
+Keep review controls in the viewer. The selected theme and viewport persist in cookies scoped to `/viewer`.
+Review sessions keep their records in the design server process. A mirrored Astro page in
+`design/nav/src/pages` takes precedence over the corresponding allowlisted web page. Use this for
+local handoffs and proposed inputs to shared views. Keep production session callbacks outside the design server.
+
 ## Visual references
 
 Use this guide to assemble new pages from patterns in the reviewed mockups. Start with the route and workflow in the [design index](../design/index.yaml). Open that page’s wide and compact references in both themes, including its normal outcome and its first actionable blocker. The [product design](../design/README.md) defines the visual rules and the [palette](../design/palette.png) shows the color roles. The [application architecture](architecture.md#astro-and-react) defines the gateway and package boundaries.

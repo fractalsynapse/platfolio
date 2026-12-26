@@ -32,6 +32,9 @@ Sessions expire after an hour of inactivity or a design server restart. Use synt
    `design/nav/test`. Add a page to the design route allowlist only after checking its server dependencies.
 4. Add its screen definition and ordered workflow membership to the YAML catalog. Keep old IDs
    as aliases. Add the first blocker, recovery and expected result. Mark proposals as drafts.
+   For a redirect such as sign-in, set the page’s `handoff` to the visible destination screen.
+   The coverage report lists direct screens and handoffs under `byPage`. Open a route with
+   [the sign-in example](http://127.0.0.1:4328/viewer#reviewed-route/sign-in) or substitute its sitemap ID.
 5. Follow the [verification procedure](../docs/MAINTAINING.md#review-an-interface-change).
    A direct screen visit checks rendering. A replay proves the recorded interactions. Separate both from platform acceptance.
 
@@ -66,6 +69,10 @@ The server fleet and feedback settings use the real page adapters with local reg
 certificate policy, access offers, approved origins and drafts. Registration review places approval and
 rejection on one page. The offline owner setup uses a read-only example password. Installer downloads,
 provider calls and publication stay outside this simulation.
+For rollback, open [the previous production deployment](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-021-rollback-cf2d0a40).
+Expand **Deployment options** and choose **Review image rollback**. The schema mismatch scenario
+blocks approval. Under Workbench staging, create a checkpoint from **Lifecycle** and inspect its
+verification before reviewing a restore. The local progress states simulate provider checks.
 The Starlight article layout is a draft. Production still serves the existing article layout.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.

@@ -45,6 +45,36 @@ async function start(entry: string, api: string, ready: string) {
   return origin;
 }
 
+// Open every entry in the built viewer, including the historical renderer and
+// browser handoffs. A hash must never silently select the public landing.
+async function checkNavigation(page: Page, origin: string) {
+  const frame=page.frameLocator('#product');
+  await page.goto(origin+'/viewer');
+  await expect(page.locator('#review-controls')).toBeVisible();
+  const workflows=Object.values(catalog.workflows).map(w=>({hash:'reviewed-workflow/'+w.anchor,id:w.entry}));
+  const routes=Object.entries(catalog.pages).flatMap(([key,value])=>value.route ? [{
+    hash:'reviewed-route/'+key,
+    id:value.handoff ?? Object.keys(catalog.screens).find(id=>catalog.screens[id]!.page===key),
+  }] : []);
+  for (const {hash,id} of [...workflows,...routes]) {
+    assert.ok(id,hash);
+    await page.evaluate(target=>{location.hash=target;},hash);
+    await expect(page.locator('#screen'),hash).toHaveValue(id);
+    await expect(page.locator('#review-controls')).toBeHidden();
+    await expect(page.locator('#review a[href$="/trace"]')).toHaveCount(0);
+    await expect(page.locator('#reference-state')).not.toContainText('Fixture');
+    if (catalog.pages[catalog.screens[id]!.page]?.identity) await expect(page.locator('#reference-details')).toBeHidden();
+    if (catalog.screens[id]!.scenario) {
+      await expect.poll(()=>page.frames()[1]?.url()).toContain('/'+id+'/');
+      await expect(frame.locator('main')).toBeVisible();
+      await expect(frame.locator('[data-preview-error]')).toHaveCount(0);
+    } else {
+      await expect(frame.locator('#product')).toHaveAttribute('data-state','reviewed/'+id,{timeout:15000});
+    }
+  }
+  console.log(workflows.length,'workflow links and',routes.length,'route links passed.');
+}
+
 async function presentation(page: Page) {
   await page.evaluate(async()=>{await document.fonts.ready;});
   return page.locator('main').evaluate(main=>({
@@ -101,6 +131,9 @@ try {
     }
   }
   console.log(screens.length * 3,'built page comparisons passed.');
+  const viewer=await browser.newPage({reducedMotion:'reduce'});
+  await viewer.route('**/*',route=>new URL(route.request().url()).origin===design ? route.continue() : route.abort());
+  await checkNavigation(viewer,design);
 } finally {
   await browser.close();
   for (const child of children) child.kill();

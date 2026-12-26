@@ -22,7 +22,7 @@ try {
       errors.add('External connection: ' + url.origin);
       return route.abort();
     });
-    page.on('pageerror', e => errors.add(e.message));
+    page.on('pageerror', e => errors.add(e.message+' on '+page.url()));
     page.on('console', msg => { if (msg.type()==='error' && !msg.text().startsWith('Failed to load resource')) errors.add(msg.text()+' on '+page.url()+' at '+msg.location().url); });
     const product = page.frameLocator('#product');
     const go = async (id:string) => {
@@ -30,6 +30,8 @@ try {
       await expect(page.locator('#product')).toHaveAttribute('src',new RegExp('/'+id+'/'));
       await expect(product.locator('main')).toBeVisible();
       await expect.poll(() => page.frames()[1]?.url()).toContain('/'+id+'/');
+      // Wait for interactive controls before navigating away from the server-rendered page.
+      await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
     };
     await page.goto(origin + '/viewer');
     await expect(product.getByRole('heading',{level:1})).toContainText('Bring your apps',{timeout:20000});

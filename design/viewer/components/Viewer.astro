@@ -3,7 +3,8 @@ import { catalog, contract, order } from '../catalog/index.ts';
 import '../styles/viewer.css';
 const labels = Object.fromEntries(Object.entries(catalog.pages).map(([id,page]) => {
   const route = contract.routes[id];
-  return [id,{ title: page.surface ?? (route && 'label' in route ? route.label : id), path: route?.path ?? id }];
+  const title = page.surface ?? (page.identity ? 'Sign-in and recovery' : route && 'label' in route ? route.label : id);
+  return [id,{title, path:route?.path ?? ''}];
 }));
 ---
 <!doctype html>
