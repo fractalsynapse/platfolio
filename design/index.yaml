@@ -6694,8 +6694,16 @@ screens:
     page: integration-reviews
     title: Hub reviewer · Scope, validation and publication eligibility
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-review-scope
+    url: "/dashboard/administration/integration-reviews?submission=pending"
+    state: scope
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/northline-dns/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/northline-dns/compact-light.webp
@@ -6705,8 +6713,16 @@ screens:
     page: integration-reviews
     title: Community artifact · Pending package-control evidence
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: edition-review-challenge
+    url: "/dashboard/administration/integration-reviews?submission=challenge"
+    state: challenge
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-community-blocked/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-community-blocked/compact-light.webp
@@ -6716,8 +6732,16 @@ screens:
     page: integration-reviews
     title: Community artifact · Exact tag verified and ready for decision
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-review-decision
+    url: "/dashboard/administration/integration-reviews?submission=pending"
+    state: decision
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-community-verified/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-community-verified/compact-light.webp
@@ -6727,8 +6751,16 @@ screens:
     page: integration-reviews
     title: Decision history · Published, returned, and withdrawn
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-review-history
+    url: "/dashboard/administration/integration-reviews"
+    state: history
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-community-verified-40477f79
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-decision-history/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-decision-history/compact-light.webp
@@ -6738,8 +6770,16 @@ screens:
     page: integration-reviews
     title: Official artifact · Trusted release attestation review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-review-official
+    url: "/dashboard/administration/integration-reviews?submission=official"
+    state: official
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-official-review/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-official-review/compact-light.webp
@@ -6749,8 +6789,16 @@ screens:
     page: integration-reviews
     title: Hub Administration · Queue of exact pending releases
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: edition-review-queue
+    url: "/dashboard/administration/integration-reviews"
+    state: queue
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-pending/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-pending/compact-light.webp
@@ -6760,8 +6808,16 @@ screens:
     page: integration-reviews
     title: Stale decision · Reload immutable release evidence
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: edition-review-stale
+    url: "/dashboard/administration/integration-reviews?submission=pending"
+    state: stale
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-stale-review/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-stale-review/compact-light.webp
@@ -6771,8 +6827,16 @@ screens:
     page: integration-reviews
     title: Published artifact · Review withdrawal impact
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-review-withdrawal
+    url: "/dashboard/administration/integration-reviews?submission=community"
+    state: withdrawal
+    evidence:
+      - "Only the exact reviewed artifact can receive a publication or withdrawal decision."
+    actions:
+      - label: "Review decisions"
+        destination: dashboard-administration-integration-reviews-store-decision-history-fa1dcebb
+        kind: open
     references:
       compact-dark: dashboard/administration/integration-reviews/store-withdraw-review/compact-dark.webp
       compact-light: dashboard/administration/integration-reviews/store-withdraw-review/compact-light.webp
@@ -13942,8 +14006,16 @@ screens:
     page: hub-publishing
     title: Publishing
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-hub
+    url: "/dashboard/teams/fractalsynapse/publishing"
+    state: hub
+    evidence:
+      - "Publishing. Confirm the team, release and applicable next action."
+    actions:
+      - label: "View listing"
+        destination: dashboard-teams-fractalsynapse-publishing-published-4b840460
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/compact-light.webp
@@ -13953,8 +14025,16 @@ screens:
     page: listing-editor
     title: Publisher status · Approved and published for spokes
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-approved
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=approved"
+    state: package-approved
+    evidence:
+      - "Publisher status · Approved and published for spokes. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/published/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/published/compact-light.webp
@@ -13964,8 +14044,16 @@ screens:
     page: listing-editor
     title: Changes requested · Reason and next exact version
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-changes
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=changes"
+    state: package-changes
+    evidence:
+      - "Changes requested · Reason and next exact version. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-changes-requested/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-changes-requested/compact-light.webp
@@ -13975,8 +14063,16 @@ screens:
     page: listing-editor
     title: Publisher dashboard · Empty state
     review: historical
-    implementation: reference
-    state: empty
+    implementation: interactive
+    scenario: edition-package-empty
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations"
+    state: package-empty
+    evidence:
+      - "Publisher dashboard · Empty state. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Submit integration"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-empty/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-empty/compact-light.webp
@@ -13986,8 +14082,16 @@ screens:
     page: listing-editor
     title: Publisher dashboard · Decisions across releases
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-package-decisions
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations"
+    state: package-decisions
+    evidence:
+      - "Publisher dashboard · Decisions across releases. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Submit integration"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-submit-f57a68d4
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-history/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-history/compact-light.webp
@@ -13997,8 +14101,16 @@ screens:
     page: listing-editor
     title: In review · Community npm package-control challenge
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-package-challenge
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=challenge"
+    state: package-challenge
+    evidence:
+      - "In review · Community npm package-control challenge. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-package-control/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-package-control/compact-light.webp
@@ -14008,8 +14120,16 @@ screens:
     page: listing-editor
     title: Community release · Published for private workspaces
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-community
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=community"
+    state: package-community
+    evidence:
+      - "Community release · Published for private workspaces. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-published-community/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-published-community/compact-light.webp
@@ -14019,8 +14139,16 @@ screens:
     page: listing-editor
     title: Official release · Published and linked to Marketplace
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-official
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=official"
+    state: package-official
+    evidence:
+      - "Official release · Published and linked to Marketplace. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-published-official/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-published-official/compact-light.webp
@@ -14030,8 +14158,16 @@ screens:
     page: listing-editor
     title: Exact release submission · Package and source
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-submit
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submit=1"
+    state: package-submit
+    evidence:
+      - "Exact release submission · Package and source. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-submit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-submit/compact-light.webp
@@ -14041,8 +14177,16 @@ screens:
     page: listing-editor
     title: Ready to submit · Exact artifact and capabilities verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-package-validated
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submit=1"
+    state: package-validated
+    evidence:
+      - "Ready to submit · Exact artifact and capabilities verified. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-validated/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-validated/compact-light.webp
@@ -14052,8 +14196,16 @@ screens:
     page: listing-editor
     title: Validation blocked · Official release requires attestation
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: edition-package-rejected
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submit=1"
+    state: package-rejected
+    evidence:
+      - "Validation blocked · Official release requires attestation. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-validation-blocked/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-validation-blocked/compact-light.webp
@@ -14063,8 +14215,16 @@ screens:
     page: listing-editor
     title: Withdrawn release · Decision remains visible
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-package-withdrawn
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=withdrawn"
+    state: package-withdrawn
+    evidence:
+      - "Withdrawn release · Decision remains visible. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/store-withdrawn/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/store-withdrawn/compact-light.webp
@@ -14074,8 +14234,16 @@ screens:
     page: listing-editor
     title: Validate the exact npm release and publisher proof
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-package-verify
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submit=1"
+    state: package-verify
+    evidence:
+      - "Validate the exact npm release and publisher proof. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/submit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/submit/compact-light.webp
@@ -14085,8 +14253,16 @@ screens:
     page: listing-editor
     title: Publisher status · Submitted for hub review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-package-pending
+    url: "/dashboard/teams/fractalsynapse/publishing?view=integrations&submission=pending"
+    state: package-pending
+    evidence:
+      - "Publisher status · Submitted for hub review. Confirm the team, release and applicable next action."
+    actions:
+      - label: "All submissions"
+        destination: dashboard-teams-fractalsynapse-publishing-integrations-store-history-7dc2411f
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/integrations/submitted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/integrations/submitted/compact-light.webp
@@ -14096,8 +14272,16 @@ screens:
     page: hub-publishing
     title: Published release on the hub team
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-hub-release
+    url: "/dashboard/teams/fractalsynapse/publishing/field-notes?release=0.2.1"
+    state: hub-release
+    evidence:
+      - "Published release on the hub team. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-fractalsynapse-publishing-2044df54
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/publishing/published/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/publishing/published/compact-light.webp
@@ -18447,8 +18631,16 @@ screens:
     page: receipts
     title: Acquisitions
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-library
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
+    state: library
+    evidence:
+      - "Acquisitions. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open receipt"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/compact-light.webp
@@ -18458,8 +18650,16 @@ screens:
     page: receipt
     title: Buyer sees coverage ended and opens an acquired version
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-ended
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
+    state: ended
+    evidence:
+      - "Buyer sees coverage ended and opens an acquired version. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open receipt"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/coverage-ended/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/coverage-ended/compact-light.webp
@@ -18469,8 +18669,16 @@ screens:
     page: receipt
     title: Buyer sees a covered update while the old release runs
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-update
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
+    state: update
+    evidence:
+      - "Buyer sees a covered update while the old release runs. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open receipt"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/coverage-granted/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/coverage-granted/compact-light.webp
@@ -18480,8 +18688,16 @@ screens:
     page: receipt
     title: Open the exact acquisition receipt
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-receipt
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-021"
+    state: receipt
+    evidence:
+      - "Open the exact acquisition receipt. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/compact-light.webp
@@ -18491,8 +18707,16 @@ screens:
     page: receipt
     title: Sign in to the selected private workspace
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-sign-in
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-021?authenticate=1"
+    state: sign-in
+    evidence:
+      - "Sign in to the selected private workspace. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/local-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/local-access/compact-light.webp
@@ -18502,8 +18726,16 @@ screens:
     page: receipt
     title: Existing receipt still opens the retained version
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-retained
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-021"
+    state: retained
+    evidence:
+      - "Existing receipt still opens the retained version. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/previously-acquired/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/previously-acquired/compact-light.webp
@@ -18513,8 +18745,16 @@ screens:
     page: receipt
     title: Verified private copy ready to deploy
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-ready
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-021"
+    state: ready
+    evidence:
+      - "Verified private copy ready to deploy. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/ready/compact-light.webp
@@ -18524,8 +18764,16 @@ screens:
     page: receipt
     title: Find a covered update in the spoke
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-covered
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
+    state: covered
+    evidence:
+      - "Find a covered update in the spoke. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open receipt"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/update-available/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-021/update-available/compact-light.webp
@@ -18535,8 +18783,16 @@ screens:
     page: receipt
     title: See the new receipt and existing pins
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-pins
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions"
+    state: pins
+    evidence:
+      - "See the new receipt and existing pins. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open receipt"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-41719765
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-022/acquired/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-022/acquired/compact-light.webp
@@ -18546,8 +18802,16 @@ screens:
     page: receipt
     title: Private-upstream receipt when scoped pulls are blocked
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: edition-private-blocked
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-023"
+    state: private-blocked
+    evidence:
+      - "Private-upstream receipt when scoped pulls are blocked. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/access-blocked/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/access-blocked/compact-light.webp
@@ -18557,8 +18821,16 @@ screens:
     page: receipt
     title: Private-upstream receipt with verified scoped access
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-private
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-023"
+    state: private
+    evidence:
+      - "Private-upstream receipt with verified scoped access. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/compact-light.webp
@@ -18568,8 +18840,16 @@ screens:
     page: receipt
     title: Upstream unavailable before a local copy is retained
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: edition-public-blocked
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-023"
+    state: public-blocked
+    evidence:
+      - "Upstream unavailable before a local copy is retained. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/origin-unavailable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/origin-unavailable/compact-light.webp
@@ -18579,8 +18859,16 @@ screens:
     page: receipt
     title: Available offline on the original receipt and digest
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-offline
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-023"
+    state: offline
+    evidence:
+      - "Available offline on the original receipt and digest. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/retained/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/field-notes-023/retained/compact-light.webp
@@ -18590,8 +18878,16 @@ screens:
     page: receipt
     title: Public-upstream receipt with anonymous pull verification
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-public
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/field-023"
+    state: public
+    evidence:
+      - "Public-upstream receipt with anonymous pull verification. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/public-upstream/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/public-upstream/compact-light.webp
@@ -18601,8 +18897,16 @@ screens:
     page: receipt
     title: Shared Identity receipt shows the verified local copy
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-identity
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/identity-130"
+    state: identity
+    evidence:
+      - "Shared Identity receipt shows the verified local copy. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/retained/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/shared-identity-130/retained/compact-light.webp
@@ -18612,8 +18916,16 @@ screens:
     page: receipt
     title: See the verified receipt and configure deployment
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-ready-deploy
+    url: "/dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040"
+    state: ready-deploy
+    evidence:
+      - "See the verified receipt and configure deployment. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Back to acquisitions"
+        destination: dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/marketplace/acquisitions/workbench-040/compact-light.webp
@@ -18847,8 +19159,16 @@ screens:
     page: publishing
     title: Publishing
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-list
+    url: "/dashboard/teams/product-engineering/publishing"
+    state: list
+    evidence:
+      - "Publishing. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open listing"
+        destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/compact-light.webp
@@ -18858,8 +19178,16 @@ screens:
     page: listing-editor
     title: Image unavailable in the private registry
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: edition-unavailable
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release"
+    state: unavailable
+    evidence:
+      - "Image unavailable in the private registry. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/artifact-unverified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/artifact-unverified/compact-light.webp
@@ -18869,8 +19197,16 @@ screens:
     page: listing-editor
     title: Buyer coverage and acquired releases
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-coverage
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?view=coverage"
+    state: coverage
+    evidence:
+      - "Buyer coverage and acquired releases. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/buyer-coverage/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/buyer-coverage/compact-light.webp
@@ -18880,8 +19216,16 @@ screens:
     page: listing-editor
     title: Choose an already verified deployment
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-deployment
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release&pinned=1"
+    state: deployment
+    evidence:
+      - "Choose an already verified deployment. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/choose-build/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/choose-build/compact-light.webp
@@ -18891,8 +19235,16 @@ screens:
     page: listing-editor
     title: Open the listing and its release history
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-history
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: history
+    evidence:
+      - "Open the listing and its release history. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/compact-light.webp
@@ -18902,8 +19254,16 @@ screens:
     page: listing-editor
     title: Edit public listing details
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-edit
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?edit=1"
+    state: edit
+    evidence:
+      - "Edit public listing details. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/edit-listing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/edit-listing/compact-light.webp
@@ -18913,8 +19273,16 @@ screens:
     page: listing-editor
     title: Active publisher grant and eligible versions
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-grant
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?view=coverage"
+    state: grant
+    evidence:
+      - "Active publisher grant and eligible versions. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/grant-active/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/grant-active/compact-light.webp
@@ -18924,8 +19292,16 @@ screens:
     page: listing-editor
     title: Choose a buyer team and grant end date
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-buyer
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?view=coverage"
+    state: buyer
+    evidence:
+      - "Choose a buyer team and grant end date. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/grant-buyer-coverage/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/grant-buyer-coverage/compact-light.webp
@@ -18935,8 +19311,16 @@ screens:
     page: listing-editor
     title: Grant ended, existing coverage contributions remain visible
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-expired
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?view=coverage"
+    state: expired
+    evidence:
+      - "Grant ended, existing coverage contributions remain visible. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/grant-ended/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/grant-ended/compact-light.webp
@@ -18946,8 +19330,16 @@ screens:
     page: listing-editor
     title: Listing details saved with release pins preserved
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-saved
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: saved
+    evidence:
+      - "Listing details saved with release pins preserved. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/listing-details-saved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/listing-details-saved/compact-light.webp
@@ -18957,8 +19349,16 @@ screens:
     page: listing-editor
     title: Manage listing and published releases
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-manage
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: manage
+    evidence:
+      - "Manage listing and published releases. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/manage-listing/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/manage-listing/compact-light.webp
@@ -18968,8 +19368,16 @@ screens:
     page: listing-editor
     title: Choose how an OCI release will be delivered
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-delivery
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release"
+    state: delivery
+    evidence:
+      - "Choose how an OCI release will be delivered. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-delivery/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/oci-delivery/compact-light.webp
@@ -18979,8 +19387,16 @@ screens:
     page: listing-editor
     title: Select the OCI package for Platfolio registry upload
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-upload
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release&pinned=1"
+    state: upload
+    evidence:
+      - "Select the OCI package for Platfolio registry upload. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-hub-registry/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/oci-hub-registry/compact-light.webp
@@ -18990,8 +19406,16 @@ screens:
     page: listing-editor
     title: Select the private upstream and exact OCI bundle
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-upstream
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release"
+    state: upstream
+    evidence:
+      - "Select the private upstream and exact OCI bundle. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/compact-light.webp
@@ -19001,8 +19425,16 @@ screens:
     page: listing-editor
     title: Preview the public listing privately
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: edition-preview
+    url: "/marketplace/field-notes"
+    state: preview
+    evidence:
+      - "Preview the public listing privately. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/preview/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/preview/compact-light.webp
@@ -19012,8 +19444,16 @@ screens:
     page: listing-editor
     title: Public pull is ineligible for a private image
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-ineligible
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release"
+    state: ineligible
+    evidence:
+      - "Public pull is ineligible for a private image. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/public-delivery-unavailable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/public-delivery-unavailable/compact-light.webp
@@ -19023,8 +19463,16 @@ screens:
     page: listing-editor
     title: Published release in the private listing
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-published
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: published
+    evidence:
+      - "Published release in the private listing. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/published/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/published/compact-light.webp
@@ -19034,8 +19482,16 @@ screens:
     page: listing-editor
     title: Published release delivery record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-record
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?release=0.2.1"
+    state: record
+    evidence:
+      - "Published release delivery record. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/release-delivery-record/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/release-delivery-record/compact-light.webp
@@ -19045,8 +19501,16 @@ screens:
     page: listing-editor
     title: Draft the version and public release notes
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-release
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release&pinned=1"
+    state: release
+    evidence:
+      - "Draft the version and public release notes. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/release-draft/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/release-draft/compact-light.webp
@@ -19056,8 +19520,16 @@ screens:
     page: listing-editor
     title: Release pins and delivery modes
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-pins-list
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: pins-list
+    evidence:
+      - "Release pins and delivery modes. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/releases-and-delivery/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/releases-and-delivery/compact-light.webp
@@ -19067,8 +19539,16 @@ screens:
     page: listing-editor
     title: Retired listing record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-retired
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: retired
+    evidence:
+      - "Retired listing record. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/retired/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/retired/compact-light.webp
@@ -19078,8 +19558,16 @@ screens:
     page: listing-editor
     title: Unlisted listing record
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-unlisted
+    url: "/dashboard/teams/product-engineering/publishing/field-notes"
+    state: unlisted
+    evidence:
+      - "Unlisted listing record. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/unlisted/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/unlisted/compact-light.webp
@@ -19089,8 +19577,16 @@ screens:
     page: listing-editor
     title: Choose published, unlisted, or retired
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-visibility
+    url: "/dashboard/teams/product-engineering/publishing/field-notes?view=visibility"
+    state: visibility
+    evidence:
+      - "Choose published, unlisted, or retired. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/field-notes/visibility-options/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/field-notes/visibility-options/compact-light.webp
@@ -19100,8 +19596,16 @@ screens:
     page: publishing
     title: Open the private team’s Publishing queue
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: edition-from-app
+    url: "/dashboard/teams/product-engineering/publishing?app=product-engineering-workbench"
+    state: from-app
+    evidence:
+      - "Open the private team’s Publishing queue. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open listing"
+        destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/from-app/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/from-app/compact-light.webp
@@ -19111,8 +19615,16 @@ screens:
     page: publishing
     title: Draft a listing for the app
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-create
+    url: "/dashboard/teams/product-engineering/publishing?app=product-engineering-workbench&create=1&deployment=verified-release&pinned=1"
+    state: create
+    evidence:
+      - "Draft a listing for the app. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Open listing"
+        destination: dashboard-teams-product-engineering-publishing-field-notes-04e05502
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/new-from-deployment/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/new-from-deployment/compact-light.webp
@@ -19122,8 +19634,16 @@ screens:
     page: listing-editor
     title: Select a verified public upstream for Shared Identity
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: edition-identity-release
+    url: "/dashboard/teams/product-engineering/publishing/shared-identity?deployment=verified-release"
+    state: identity-release
+    evidence:
+      - "Select a verified public upstream for Shared Identity. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/shared-identity/oci-public-upstream/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/shared-identity/oci-public-upstream/compact-light.webp
@@ -19133,8 +19653,16 @@ screens:
     page: listing-editor
     title: Draft the pinned Starter Web source project
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: edition-source
+    url: "/dashboard/teams/product-engineering/publishing/starter-web"
+    state: source
+    evidence:
+      - "Draft the pinned Starter Web source project. Confirm the team, release and applicable next action."
+    actions:
+      - label: "Publishing"
+        destination: dashboard-teams-product-engineering-publishing-d39e0da2
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/publishing/starter-web/source-draft/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/publishing/starter-web/source-draft/compact-light.webp

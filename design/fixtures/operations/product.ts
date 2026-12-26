@@ -1,3 +1,4 @@
+import { editionOperation } from './editions.ts';
 import { storeOperation } from './store.ts';
 import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
@@ -26,6 +27,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const edition=editionOperation(w,operation,path,body,request);
+  if (edition) return edition;
   const packages=storeOperation(w,operation,path,body);
   if (packages) return packages;
   const connection = connectionOperation(w,operation,path,body);
@@ -181,9 +184,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
     case 'getSpokePackage': return missing;
-    case 'getCoverage': return missing;
     case 'listOffers':
-    case 'listReceipts':
     case 'listSpokePackages': return page([]);
     case 'listDeployments':
     case 'listEnvironmentDeployments': {

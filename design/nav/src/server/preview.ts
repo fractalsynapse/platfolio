@@ -45,6 +45,30 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state.startsWith('edition-')) {
+        const mode=state.slice(8);
+        const values:Record<string,string>={};
+        if (mode.startsWith('package-')&&mode!=='package-submit') {
+          Object.assign(values,{package:mode==='package-rejected'?'@platfolio/github':'@northline/zone-tools',version:'1.2.0',
+            notes:'Manage records only for approved zones.',source:'https://example.test/northline/zone-tools',proof:'package_control_challenge'});
+        }
+        if (['delivery','upstream','upload','release','source','identity-release','ineligible','unavailable'].includes(mode)) {
+          Object.assign(values,{version:'0.2.4',delivery:mode==='upstream'?'mixed':mode==='upload'||mode==='release'?'hub_registry':'public_upstream',
+            changes:'Keep the verified application state after reopening the workspace.'});
+        }
+        if (['grant','buyer','expired'].includes(mode)) Object.assign(values,{buyerTeamId:'product-engineering',localEnd:mode==='expired'?'2026-10-01T12:00':'2027-04-01T12:00'});
+        if (mode.startsWith('review-')) values.reason='The release matches the declared capabilities and verified digest.';
+        for (const [key,value] of Object.entries(values)) {
+          const input=document.querySelector<HTMLInputElement>('main [name="'+key+'"]:not([type=hidden])');
+          if (input) input.value=value;
+        }
+        if (['package-rejected','ineligible','unavailable','review-stale'].includes(mode) && !document.querySelector('.workspace-error,main [role=alert]')) {
+          const action=mode==='review-stale'?'button[value=approve_and_publish]':mode==='package-rejected'?'input[name=package]':'select[name=delivery]';
+          const control=document.querySelector<HTMLInputElement>(action);
+          if (mode==='review-stale') control?.click();
+          else control?.form?.requestSubmit();
+        }
+      }
       if (state.startsWith('store-')) {
         const mode=state.split('-').slice(3).join('-');
         if (['managed','masked','inherited','active','disabled'].includes(mode)) {

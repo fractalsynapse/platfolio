@@ -5,6 +5,8 @@ const env = app + '/environments/[environment]';
 const runner = team + '/connections/server-runners/';
 const support = team + '/support/[projectId]/';
 export const adapters = [
+  'dashboard/administration/integration-reviews',
+  team+'/publishing/index',team+'/publishing/[listingId]',team+'/marketplace/acquisitions/index',team+'/marketplace/acquisitions/[receiptId]',
   team + '/projects/[projectId]/priorities', team + '/projects/[projectId]/proposals',
   'priority-credits/feedback/[intentId]', 'embed/support/[projectId]/feedback',
   env + '/domains',team + '/spokes/[spokeId]/domains',

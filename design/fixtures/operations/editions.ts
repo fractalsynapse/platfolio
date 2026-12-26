@@ -1,0 +1,206 @@
+import { createHash } from 'node:crypto';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import type { World } from '../entities/world.ts';
+import { recordDecision,submittedDecision } from './decisions.ts';
+import { denied,missing,ok,problem } from './response.ts';
+
+const time='2026-12-26T15:24:00Z';
+const digest=(v:string)=>'sha256:'+createHash('sha256').update(v).digest('hex');
+const conflict=(detail:string)=>({status:409,data:{...problem(409,detail).data,detail}});
+const statuses:Record<string,Model['IntegrationSubmission']['status']>={
+  approved:'published',changes:'changes_requested',challenge:'verification_pending',community:'published',official:'published',
+  withdrawn:'withdrawn',pending:'in_review',
+};
+function submission(id:string,pkg:string,version:string,status:Model['IntegrationSubmission']['status']):Model['IntegrationSubmission'] {
+  return {id,package:pkg,version,bundleDigest:digest(pkg+version),submittedAt:time,status,
+    proofStatus:status==='verification_pending'?'pending':'verified',
+    ...(status==='published'?{releaseId:'integration-'+id}:{}),
+    ...(status==='verification_pending'?{ownerInstruction:'Confirm control of the npm package with the publisher challenge.'}:{}),
+    ...(status==='changes_requested'?{reviewNote:'Remove the unused write permission and submit the next exact version.'}:{}),
+    ...(status==='withdrawn'?{reviewNote:'This version was withdrawn. Existing installations retain their pin.'}:{})};
+}
+function receipt(id:string,teamId:string,platformTitle:string,version:string,mode:string):Model['Receipt'] {
+  const repo=mode.startsWith('private')?'private.studio.example':'registry.example';
+  return {id,teamId,releaseId:version,version,platformTitle,acquiredAt:time,orderId:'PF-1048',
+    coverageUntil:mode==='ended'?'2026-10-01T00:00:00Z':'2027-04-01T00:00:00Z',
+    pin:{kind:'release',releaseId:version,digest:digest(id),recipeDigest:digest('recipe-'+id),
+      images:[{service:'web',digest:digest('web-'+id),repository:repo+'/'+id}]}};
+}
+function retainedCopy(item:Model['Receipt']):Model['Pin'] {
+  return {...item.pin,images:(item.pin.images??[]).map(image=>({...image,repository:'registry.studio.example/'+item.id}))};
+}
+export function editionsFor(scenario:string,spoke:boolean,publicList:Model['Listing'][],published:Model['Release'][],apps:Model['App'][]) {
+  const mode=scenario.replace(/^edition-/,'');
+  const teamId=spoke?'product-engineering':'fractalsynapse';
+  const receipts:Model['Receipt'][]=[];
+  const retained=new Map<string,Model['RetainedRelease']>();
+  const submissions:Model['IntegrationSubmission'][]=[];
+  const listings=structuredClone(publicList);
+  const releases=structuredClone(published);
+  const coverage=new Map<string,Model['Coverage']>();
+  if (scenario.startsWith('edition-')) {
+    receipts.push(receipt('field-021',teamId,'Field Notes','0.2.1',mode),receipt('identity-130',teamId,'Shared Identity','1.3.0',mode));
+    receipts.push(receipt('workbench-040',teamId,'Workbench','0.4.0',mode));
+    if (['pins','covered','update'].includes(mode)) receipts.unshift(receipt('field-022',teamId,'Field Notes','0.2.2',mode));
+    if (['public-blocked','private-blocked','private','offline','public'].includes(mode)) receipts.unshift(receipt('field-023',teamId,'Field Notes','0.2.3',mode));
+    for (const row of receipts) {
+      const failed=mode.endsWith('-blocked');
+      const ready=!failed && !['private','public','receipt'].includes(mode);
+      retained.set(row.id,{id:'registry-'+row.id,receiptId:row.id,releaseId:row.releaseId,
+        status:failed?'failed':ready?'verified_offline':'upstream_only',...(ready?{pin:retainedCopy(row)}:{}),
+        evidence:[{source:'provider',freshness:'current',observedAt:time,result:failed?'failed':'verified',
+          reference:failed?'The upstream image could not be read.':'Recipe and image digests match.'}]});
+    }
+    const field=listings[0]!;
+    listings.push({...field,id:'shared-identity',slug:'shared-identity',title:'Shared Identity',kind:'shared_service',summary:'Sign-in shared by linked applications.'});
+    if (['edit','saved','preview'].includes(mode)) {
+      field.status='draft';
+      if (mode==='saved') field.summary='Collect research and decisions with your team.';
+      for (const release of releases.filter(r=>r.listingId===field.id)) release.status='draft';
+    }
+    if (mode==='unlisted'||mode==='retired') field.status=mode;
+    if (mode==='source') apps.push({id:teamId+'-starter-web',slug:'starter-web',displayName:'Starter Web',kind:'starter_template',
+      teamId,state:'running',environments:['staging'],source:{kind:'source',sourceTag:'v0.2.0',sourceCommit:'a'.repeat(40),composeDigest:digest('source'),digest:digest('starter')}});
+    for (const release of releases) {
+      release.delivery=mode==='upstream'?'private_proxy':release.id==='0.2.1'?'hub_registry':'public_upstream';
+      release.pin.images=[{service:'web',digest:digest(release.id),repository:'registry.studio.example/'+release.listingId}];
+      release.changes='Keep the verified application state when reopening the workspace.';
+    }
+    coverage.set(teamId,{teamId,listingId:field.id,state:['expired','ended'].includes(mode)?'expired':'active',
+      endsAt:receipts[0]!.coverageUntil!,initialReleaseId:'0.2.1',coveredReleaseIds:receipts.filter(r=>r.platformTitle==='Field Notes').map(r=>r.releaseId)});
+    if (mode!=='package-empty') for (const [id,status] of Object.entries(statuses)) {
+      submissions.push(submission(id,id==='official'?'@platfolio/github':'@northline/zone-tools','1.0.'+submissions.length,status));
+    }
+    if (mode==='review-official') submissions.find(s=>s.id==='official')!.status='in_review';
+  }
+  return {refreshed:false,teamId,mode,receipts,retained,submissions,listings,releases,coverage};
+}
+const handled=new Set(['listReceipts','getReceipt','getRetainedRelease','retainRelease','acquireRelease','getCoverage',
+  'listPublishingListings','createListing','getPublishingListing','updateListing','listPublishingReleases','draftRelease',
+  'planPublication','planCoverage','planListingVisibility','listIntegrationSubmissions','getIntegrationSubmission','submitIntegrationPackage']);
+export function editionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {
+  if (['listIntegrationReviews','getIntegrationReview','decideIntegrationReview'].includes(op)) {
+    if (!w.editions.mode.startsWith('review-')||w.installation.role!=='hub') return denied;
+    const {submissions,mode}=w.editions;
+    if (op==='listIntegrationReviews') return ok({items:mode==='review-queue'?submissions.filter(item=>item.status==='in_review'):submissions});
+    const item=submissions.find(entry=>entry.id===path.submissionId);
+    if (!item) return missing;
+    if (op==='getIntegrationReview') return ok(item);
+    if (mode==='review-stale' && !w.editions.refreshed) {
+      w.editions.refreshed=true;
+      return conflict('This release changed. Reload the current evidence before deciding.');
+    }
+    if (body.expectedStatus!==item.status || body.expectedDigest!==item.bundleDigest || item.proofStatus!=='verified') return conflict('Review the current version.');
+    if (body.action==='withdraw' && item.status==='published') item.status='withdrawn';
+    else if (item.status==='in_review' && body.action==='approve_and_publish') {
+      item.status='published';
+      item.releaseId='integration-'+item.id;
+    } else if (item.status==='in_review' && body.action==='request_changes') item.status='changes_requested';
+    else return conflict('This release is not eligible for that decision.');
+    item.reviewNote=body.reason!;
+    return ok(item,201);
+  }
+  if (!handled.has(op)) return;
+  const team=w.teams.find(t=>t.id===path.teamId);
+  if (!team) return missing;
+  const {teamId,mode,receipts,retained,submissions,listings,releases,coverage}=w.editions;
+  const own=teamId===team.id;
+  const row=receipts.find(r=>r.id===path.receiptId && r.teamId===team.id);
+  const record=retained.get(path.receiptId!);
+  const grant=coverage.get(team.id);
+  if (op==='getCoverage') return grant?.listingId===path.listingId?ok(grant):missing;
+  if (op==='listReceipts') return ok({items:own?receipts:[]});
+  if (op==='getReceipt') return ok(row);
+  if (op==='getRetainedRelease') return row?ok(record):missing;
+  if (!own||team.role!=='owner') return denied;
+  const scope={installationId:w.installation.id,teamId};
+  const base='/dashboard/teams/'+team.slug;
+  const pub=base+'/publishing';
+  const draft=releases.find(r=>r.id===body.draftReleaseId&&r.status==='draft');
+  const listing=listings.find(r=>r.id===(path.listingId??body.listingId??draft?.listingId));
+  switch(op) {
+    case 'acquireRelease': {
+      const release=w.releases.find(r=>r.id===body.releaseId && r.status==='published');
+      const product=w.listings.find(l=>l.id===release?.listingId && l.status==='published');
+      if (!release||!product) return missing;
+      if (receipts.some(r=>r.releaseId===release.id && r.platformTitle===product.title)) return conflict('Already acquired.');
+      const item=receipt('receipt-'+w.revision,teamId,product.title,release.version,mode);
+      item.releaseId=release.id;
+      item.pin=structuredClone(release.pin);
+      delete item.orderId;
+      receipts.push(item);
+      retained.set(item.id,{id:'registry-'+item.id,releaseId:item.releaseId,receiptId:item.id,status:'upstream_only'});
+      return ok(item,201);
+    }
+    case 'retainRelease': {
+      if (!record || !row || row.pin.kind!=='release') return missing;
+      if (record.status==='copying') return conflict('A registry copy is already in progress.');
+      const change=submittedDecision(w.installation,time,{id:'retain-'+row.id,action:'retain_release',scope,
+        back:base+'/marketplace/acquisitions/'+row.id,
+        record:{target:row.platformTitle+' '+row.version,submit:'Verify retained copy',proof:'Image digests verified in the workspace registry.',
+          changes:['Copy the acquired images into the workspace registry.','Check the copied image and recipe against the receipt.']},
+        complete:()=>{record.status='verified_offline';record.pin=retainedCopy(row);row.retainedArtifactId=record.id;}});
+      w.change=change;
+      record.status='copying';
+      return ok(recordDecision(change,change.decision!,'applying'),202);
+    }
+    case 'listIntegrationSubmissions':return ok({items:submissions});
+    case 'getIntegrationSubmission':return ok(submissions.find(s=>s.id===path.submissionId));
+    case 'submitIntegrationPackage': {
+      if (body.package!.startsWith('@platfolio/') && body.proof!=='provenance') return conflict('Official releases require a provenance attestation.');
+      if (submissions.some(s=>s.package===body.package && s.version===body.version)) return conflict('Submit a new exact version.');
+      const item=submission('submission-'+w.revision,body.package!,body.version!,body.proof==='provenance'?'in_review':'verification_pending');
+      submissions.unshift(item);
+      return ok(item,201);
+    }
+    case 'listPublishingListings':return ok({items:listings});
+    case 'getPublishingListing':return ok(listing);
+    case 'listPublishingReleases':return listing?ok({items:releases.filter(r=>r.listingId===listing.id)}):missing;
+    case 'createListing':
+    case 'updateListing': {
+      if (listings.some(r=>r.slug===body.slug && r!==listing)) return conflict('This listing address is in use.');
+      const input=body as unknown as Model['Listing'];
+      if (op==='createListing') {
+        const item:Model['Listing']={...input,id:body.slug!,publisher:team.profile!,status:'draft'};
+        listings.unshift(item);
+        return ok(item,201);
+      }
+      if (!listing || listing.status!=='draft') return missing;
+      if (request.headers.get('if-match')!=='"'+w.revision+'"') return problem(412,'Review the current listing.');
+      Object.assign(listing,input);
+      return ok(listing);
+    }
+    case 'draftRelease': {
+      if (!listing || listing.status==='retired') return missing;
+      if (mode==='unavailable'||(mode==='ineligible'&&body.delivery==='public_upstream')) return conflict('Verify registry access or choose a private delivery method.');
+      const version=body.version||'0.2.4';
+      if (releases.some(r=>r.listingId===listing.id && r.version===version)) return conflict('Choose a new version.');
+      const release:Model['Release']={id:listing.id+'-'+version,listingId:listing.id,kind:listing.kind,version,
+        delivery:body.delivery as NonNullable<Model['Release']['delivery']>,changes:body.changes??'',status:'draft',
+        pin:body.pin as unknown as Model['Pin']??{kind:'release',digest:digest(version),recipeDigest:digest('recipe-'+version),releaseId:version}};
+      releases.unshift(release);
+      return ok(release,201);
+    }
+  }
+  if (!listing) return missing;
+  const publish=op==='planPublication';
+  if (publish && (!draft || draft.pin.digest!==body.expectedPinDigest)) return conflict('The selected release changed.');
+  const access=op==='planCoverage';
+  const target=access?body.buyerTeamId:publish?draft!.version:body.state;
+  const label=access?body.action==='grant'?'Grant coverage':'Revoke coverage':publish?'Publish release':'Change visibility';
+  w.change=submittedDecision(w.installation,time,{id:listing.id+'-'+op+'-'+w.revision,action:op,scope,back:pub+'/'+listing.id,
+    record:{target:listing.title,submit:label,changes:[label+' · '+target,access && body.endsAt?'Ends '+body.endsAt:'Keep existing acquisition receipts.'],proof:'Verified '+target},
+    complete:()=>{
+      if (access) coverage.set(body.buyerTeamId!,{teamId:body.buyerTeamId!,listingId:listing.id,state:body.action==='grant'?'active':'revoked',...(body.endsAt?{endsAt:body.endsAt}:{})});
+      else if (publish && draft) {
+        draft.status='published';draft.publishedAt=time;listing.latestReleaseId=draft.id;listing.status='published';
+        w.releases.unshift(structuredClone(draft));
+      } else listing.status=body.state as Model['Listing']['status'];
+      if (!access) {
+        const entry=w.listings.find(row=>row.id===listing.id);
+        if (entry) Object.assign(entry,structuredClone(listing));
+        else w.listings.push(structuredClone(listing));
+      }
+    }});
+  return ok(w.change.plan,201);
+}

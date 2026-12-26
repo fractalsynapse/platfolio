@@ -61,7 +61,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
   const authenticated = path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
-  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role });
+  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:w.scenario.startsWith('edition-package-')||w.scenario.startsWith('edition-review-')?'on':'off' });
   ctx.locals.browserOrigin = origin;
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
   return context.run({...run,state:w}, async () => {
@@ -108,7 +108,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       });
       return new Response(null,{status:result.response.status});
     }
-    const identity = linking || Object.hasOwn(templates,path);
+    const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
+      path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
+    const identity = receiptLogin || linking || Object.hasOwn(templates,path);
     if (!identity && !path.startsWith(route) && ctx.request.method==='GET') {
       const archived = historicalDestination(path);
       if (archived) {
@@ -136,7 +138,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       url.pathname='/provider';
       url.searchParams.set('team',provider[1]!);
     }
-    const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke') : await next(url);
+    const response = identity ? identityPage(linking || receiptLogin ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke',receiptLogin ? path : undefined) : await next(url);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);

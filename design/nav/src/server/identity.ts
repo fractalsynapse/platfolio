@@ -25,11 +25,11 @@ export async function identityAsset(name:string) {
   const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.ico') ? 'image/x-icon' : file.endsWith('.png') ? 'image/png' : 'image/webp';
   return new Response(await readFile(new URL('../'+file,designRoot)),{headers:{'Content-Type':type}});
 }
-export function identityPage(path: keyof typeof templates, base: string, link = false, step='', spoke=false) {
+export function identityPage(path: keyof typeof templates, base: string, link = false, step='', spoke=false, continuation?:string) {
   const example = identityExample(step,path);
   const privateForm = spoke && !link && (path==='/sign-in' || path==='/identity/update-password');
   const file = templates[path] + (privateForm ? '-private' : '') + (example?.github ? '-github' : '');
-  const next = example?.next ?? destinations[path] ?? '/sign-in';
+  const next = continuation ?? example?.next ?? destinations[path] ?? '/sign-in';
   const target = base + (link ? '/identity/link/complete' : next);
   let html = readDesign('fixtures/identity/'+file+'.html')
     .replace('<head>',`<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`)
