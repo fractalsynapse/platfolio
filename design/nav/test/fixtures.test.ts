@@ -163,3 +163,24 @@ test('activity uses the same approved operation and exposes only the requested t
   const unavailable = await invokeTool(state,'platfolio_list_activity',{teamId:'open-tools'});
   assert.equal(unavailable.status,404);
 });
+
+test('account settings enforce verification, preserve linked recipients and reject stale edits', async () => {
+  const {client,state} = fixture('spoke');
+  const choose = (emailId:string) => client.POST('/account/emails/{emailId}/primary',{params:{...params,path:{emailId}}});
+  assert.equal((await choose('alerts')).response.status,422);
+  assert.equal((await choose('work')).data?.primary,true);
+  assert.equal(state.session.verifiedPrimaryEmail,'adrian@work.example');
+  assert.equal((await client.DELETE('/account/emails/{emailId}',{params:{...params,path:{emailId:'work'}}})).response.status,409);
+  const settings = await client.GET('/account/notification-preferences');
+  const revision = settings.response.headers.get('etag')!;
+  const update = (key:string) => client.PUT('/account/notification-preferences',{body:{email:false},
+    params:{header:{'If-Match':revision,'Idempotency-Key':key}}});
+  assert.equal((await update(crypto.randomUUID())).data?.email,false);
+  assert.equal((await update(crypto.randomUUID())).response.status,412);
+  const rules = await client.GET('/account/notification-rules');
+  assert.equal(rules.data?.items.length,3);
+  assert.ok(rules.data?.items.every(rule=>rule.emailStatus==='disabled'));
+  assert.equal((await fixture('hub').client.GET('/account/notification-preferences')).data?.email,true);
+  assert.equal((await fixture('relay-unavailable').client.POST('/account/password-reset',{params})).response.status,503);
+  assert.equal((await fixture('unverified').client.POST('/account/password-reset',{params})).response.status,422);
+});

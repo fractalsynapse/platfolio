@@ -10,7 +10,7 @@ import { adapters } from './routes.mjs';
 const path = name => fileURLToPath(new URL(name, import.meta.url));
 const web = path('../../apps/web/src/');
 const services = new Set(['product', 'feedback'].map(name => resolve(web, 'server', name + '.ts')));
-const localOrigins = new Set(['dashboard/notifications', 'dashboard/teams/[teamSlug]/activity']
+const localOrigins = new Set(['dashboard/account/sign-in-methods', 'dashboard/notifications', 'dashboard/teams/[teamSlug]/activity']
   .map(file => resolve(web, 'pages/' + file + '.astro')));
 export default defineConfig({
   output: 'server',
@@ -51,7 +51,7 @@ export default defineConfig({
         server.watcher.add(['index','sitemap','openapi','mcp'].map(name=>path('../'+name+'.yaml')));
       },
       resolveId(id, importer) {
-        if (importer && localOrigins.has(importer) && resolve(dirname(importer),id) === resolve(web,'server/oidc.ts')) {
+        if (importer && localOrigins.has(importer) && ['oidc','hub-sign-in'].some(name=>resolve(dirname(importer),id) === resolve(web,'server/'+name+'.ts'))) {
           return path('src/server/session.ts');
         }
         if (importer && resolve(dirname(importer),id) === resolve(web,'server/session-service.ts')) return path('src/server/session.ts');

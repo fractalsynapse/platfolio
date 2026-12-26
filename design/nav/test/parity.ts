@@ -10,6 +10,7 @@ import { catalog } from '../../viewer/catalog/index.ts';
 // Check the emitted CSS as well as the shared source. Astro can order the same
 // styles differently when the two sites import different sets of routes.
 const screens = [
+  'dashboard-account-notifications-a46cbb3f', 'dashboard-account-notifications-add-rule-b866175d',
   'dashboard-teams-product-engineering-apps-510aa6c7',
   'dashboard-teams-product-engineering-apps-workbench-9c521e1f',
   'dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383',

@@ -5,7 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
-- Review shared Platfolio pages in a local Astro viewer with linked team and deployment records, search and dock tabs. Desktop, tablet and mobile previews fit the window. Only the initial gateway opens with the viewer controls expanded.
+- Review shared Platfolio pages in a local Astro viewer with linked account, team and deployment records, search and dock tabs. Desktop, tablet and mobile previews fit the window. The viewer remembers theme and width in local cookies. Only the initial gateway opens with the viewer controls expanded.
 
 - Centralize the design contracts, decision records and historical mockups under `design/`.
 

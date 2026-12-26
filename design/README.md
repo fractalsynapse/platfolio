@@ -42,6 +42,11 @@ readable index before approving visual changes. The historical invitation review
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
 The shared contributor view currently displays the application heading, tier lists and team links.
 The project selector and recognition explanation in the historical design remain pending review.
+In [workflow 4.6](workflows.md#manage-people-and-account-settings), change the primary address in **Emails**.
+Use the account menu to check **Password** and **Notification preferences** in the same session.
+The offline sign-in handoff uses example values. No mail is sent. The notification relay outage currently
+shows the shared load error instead of specific relay guidance. The verified email state shows the
+updated address without an extra confirmation banner.
 In [workflow 4.2](workflows.md#inspect-or-retry-a-build-or-deployment), open
 [staging work needing attention](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383).
 Open the Workbench blocker and use **Deployments** in the breadcrumb to return with both filters.

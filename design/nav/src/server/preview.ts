@@ -26,6 +26,10 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     },true);
     document.addEventListener('DOMContentLoaded', () => {
       if (location.pathname+location.search !== base+start) return;
+      if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
+        history.replaceState(null,'',location.pathname);
+        document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();
+      }
       if (state.startsWith('feedback')) document.querySelector<HTMLButtonElement>('[data-feedback-toggle]')?.click();
       if (initial.query !== undefined) {
         const trigger = document.querySelector<HTMLButtonElement>('.search-trigger');

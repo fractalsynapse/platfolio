@@ -1,0 +1,86 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { randomUUID } from 'node:crypto';
+import RuleEditor from '@platfolio/ui/regions/RuleEditor.tsx';
+import { eventLabels, frequencyLabels, inboxHref, kindLabels, settingsHref } from '@platfolio/ui/regions/options.ts';
+import '@platfolio/ui/styles/settings.css';
+type M = components['schemas'];
+interface Props {
+  message: string | undefined;
+  email: boolean | undefined;
+  revision: string | null | undefined;
+  knownTeams: M['Team'][];
+  apps: M['App'][];
+  follows: M['Listing'][];
+  addresses: M['EmailEntry'][];
+  rules: M['NotificationRule'][] | undefined;
+  editable: boolean;
+  rule: M['NotificationRule'] | undefined;
+  ruleRevision: string;
+}
+const { message, email, revision, knownTeams, apps, follows, addresses, rules, editable, rule, ruleRevision } = Astro.props;
+const primary = addresses.find(({ primary }) => primary);
+function sourceLabel(source: components['schemas']['NotificationRule']['source']) {
+  const ofKind = source.platformKind && kindLabels[source.platformKind];
+  if (source.kind === 'managed') return [knownTeams.find(({ id }) => id === source.teamId)?.displayName,
+    apps.find(({ id }) => id === source.appId)?.displayName ?? ofKind, source.environment].filter(Boolean).join(' · ');
+  const platform = follows?.find(({ id }) => id === source.listingId);
+  const publisher = follows?.find(({ publisher }) => publisher.handle === source.publisherId)?.publisher.displayName;
+  return [platform?.publisher.displayName ?? publisher, platform?.title ?? ofKind, 'Following'].filter(Boolean).join(' · ');
+}
+---
+<header class="workspace-heading">
+  <h1 class="workspace-title">Notification preferences</h1>
+  <p>Choose the updates you want from your teams and the platforms you follow.</p>
+</header>
+{message && <p class="workspace-error" role="alert">{message}</p>}
+{!message && Astro.url.searchParams.get('saved') === '1' && <p class="account-saved" role="status">Notification settings saved.</p>}
+{email !== undefined && revision && <section class="panel notification-delivery">
+  <form method="post" class="notification-delivery-row" data-email-preference>
+    <div><h2>Email delivery</h2>
+      <p class="muted">{primary ? <>The default address is {primary.address}. Rules can use another verified address.</>
+        : <>Add a verified primary address for email delivery.</>}</p>
+    </div>
+    <input name="request" type="hidden" value={randomUUID()} />
+    <input name="revision" type="hidden" value={revision} />
+    <input name="action" type="hidden" value="email" />
+    <div class="workspace-actions">
+      <label><input name="email" type="checkbox" checked={email} /> Send by email</label>
+      <noscript><button class="button secondary" type="submit">Save</button></noscript>
+    </div>
+  </form>
+  <div class="notification-delivery-links"><a href="/dashboard/account/emails">Manage email addresses</a> <a href={inboxHref}>Open notification inbox</a></div>
+</section>}
+{rules && <section class="workspace-block workspace-full" aria-labelledby="notification-rules">
+  <div class="notification-section-heading">
+    <div><h2 id="notification-rules">Notification rules</h2><p class="muted">Choose a source, an event, and how often you want an email.</p></div>
+    {!editable && <a class="button primary" href={settingsHref + '?add=1'}>Add rule</a>}
+  </div>
+  {editable && <RuleEditor client:load request={randomUUID()} teams={knownTeams} {apps} follows={follows ?? []} emails={addresses}
+    {...(rule ? { rule, revision: ruleRevision } : {})} />}
+  {rules.length ? <ul class="panel notification-rule-list">
+    {rules.map((rule) => {
+      const address = addresses.find((entry) => rule.recipient.kind === 'primary' ? entry.primary : entry.id === rule.recipient.emailId);
+      return <li>
+        <div><strong>{eventLabels[rule.event]}</strong><p class="muted">{sourceLabel(rule.source)}</p></div>
+        <div><strong>{frequencyLabels[rule.frequency]}</strong><p class="muted">{rule.recipient.kind === 'primary' ? 'Primary' : address?.address}
+          {address && rule.recipient.kind === 'primary' && <> · {address.address}</>}</p>
+          {rule.emailStatus === 'recipient_unverified' && <p class="notification-recipient-warning">Choose a verified email address.</p>}
+          {rule.paused && <p class="muted">Paused</p>}
+        </div>
+        <form class="workspace-actions" method="post">
+          <input name="request" type="hidden" value={randomUUID()} /><input name="id" type="hidden" value={rule.id} />
+          <input name="paused" type="hidden" value={rule.paused ? '0' : '1'} />
+          <a class="button secondary" href={settingsHref + '?edit=' + encodeURIComponent(rule.id)} aria-label={'Edit ' + eventLabels[rule.event] + ' rule'}>Edit</a>
+          <button class="button secondary" name="action" value="pause" aria-label={(rule.paused ? 'Resume ' : 'Pause ') + eventLabels[rule.event] + ' rule'}>{rule.paused ? 'Resume' : 'Pause'}</button>
+        </form>
+      </li>;
+    })}
+  </ul> : !editable && <p>No notification rules yet.</p>}
+</section>}
+
+
+<script>
+const delivery = document.querySelector<HTMLFormElement>('form[data-email-preference]');
+delivery?.querySelector('input[type="checkbox"]')?.addEventListener('change', () => delivery.requestSubmit());
+</script>

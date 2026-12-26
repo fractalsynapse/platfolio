@@ -1,3 +1,5 @@
+import { accountOperation } from './account.ts';
+import { ok, problem, missing, denied, empty } from './response.ts';
 import { activity } from '../entities/activity.ts';
 import { history } from '../entities/deployments.ts';
 import { approve, transition } from './lifecycle.ts';
@@ -10,15 +12,6 @@ export const hostingReadTimeout = 18000;
 const routes = [...contract.operations.values()].map(op => ({
   ...op, pattern: new RegExp('^' + op.path.replaceAll('.', '\\.').replace(/\{(\w+)\}/g, '(?<$1>[^/]+)') + '$'),
 }));
-
-const problem = (status: number, title: string) => ({ status, data: {
-  type: 'about:blank', title, status, requestId: 'design', retryable: false,
-  code: status === 403 ? 'permission_denied' : status === 404 ? 'not_found' : status === 409 ? 'idempotency_conflict' : 'invalid_request',
-} });
-const missing = problem(404, 'Record unavailable');
-const denied = problem(403, 'Owner access required');
-const ok = (data: unknown, status = 200) => data == null ? missing : { data, status };
-const empty = { data: undefined, status: 204 };
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
   const change = w.change;
@@ -63,6 +56,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
   const role = body.role === 'owner' ? 'owner' : 'member';
   if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
+  const account = accountOperation(w, operation, path, body, request, page);
+  if (account) return account;
   switch (operation) {
     case 'listContributors': return path.projectId==='platfolio' ? page(w.contributors) : missing;
     case 'getSession': return ok(w.session);
@@ -151,7 +146,6 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
     case 'getSpokePackage': return missing;
-    case 'listPlatformFollows':
     case 'listOffers':
     case 'listReceipts':
     case 'listRestorePoints':

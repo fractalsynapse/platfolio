@@ -2,6 +2,8 @@
 import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
   ...lifecycle,
+  'email-verified': {world:'hub'}, unverified: {world:'hub'}, 'relay-unavailable': {world:'spoke'},
+  'hub-linked': {world:'spoke'}, 'hub-disabled': {world:'spoke'},
   managed: {world:'spoke'},
   'endpoint-down': {world:'spoke'}, 'health-overdue': {world:'spoke'},
   'source-built': {world:'spoke'}, 'source-running': {world:'spoke'},

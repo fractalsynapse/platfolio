@@ -1,3 +1,5 @@
+import { productClient } from '../../fixtures/operations/product.ts';
+import { linkState } from '../../fixtures/operations/account.ts';
 import { historicalDestination } from './server/archive.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
@@ -62,7 +64,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       tick(w.change,path.slice('/dashboard/operations/'.length));
     }
     const start = w.traces.length;
-    const identity = Object.hasOwn(templates,path);
+    const linking = path==='/identity/link' && w.account.linkPending;
+    if (path==='/identity/link/complete' && ctx.request.method==='POST' && w.account.linkPending) {
+      const result = await productClient().POST('/account/hub-link/confirmation', {
+        body:{state:linkState,issuer:w.account.federation.issuer!,code:'example'},
+      });
+      return new Response(null,{status:result.response.status});
+    }
+    const identity = linking || Object.hasOwn(templates,path);
     if (!identity && !path.startsWith(route) && ctx.request.method==='GET') {
       const archived = historicalDestination(path);
       if (archived) {
@@ -72,7 +81,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
           {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
       }
     }
-    const response = identity ? identityPage(path as keyof typeof templates,base) : await next(url);
+    const response = identity ? identityPage(linking ? '/sign-in' : path as keyof typeof templates,base,linking) : await next(url);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);

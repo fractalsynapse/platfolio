@@ -24,9 +24,9 @@ export async function identityAsset(name:string) {
   const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.ico') ? 'image/x-icon' : file.endsWith('.png') ? 'image/png' : 'image/webp';
   return new Response(await readFile(new URL('../'+file,designRoot)),{headers:{'Content-Type':type}});
 }
-export function identityPage(path: keyof typeof templates, base: string) {
+export function identityPage(path: keyof typeof templates, base: string, link = false) {
   const file = templates[path];
-  const target = base + (destinations[path] ?? '/sign-in');
+  const target = base + (link ? '/identity/link/complete' : destinations[path] ?? '/sign-in');
   const html = readDesign('fixtures/identity/'+file+'.html')
     .replace('<head>',`<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`)
     .replace(/<input\b[^>]*>/g, tag=>{
@@ -38,7 +38,9 @@ export function identityPage(path: keyof typeof templates, base: string) {
     .replaceAll('/identity/continue',destinations[path] ?? '/sign-in')
     .replace(/<body([^>]*)>/,'<body$1><main data-region="page"><p role="note" style="text-align:center;font-size:.85rem">Offline preview · Example values only</p>')
     .replace('</body>',`</main><script>
-      document.addEventListener('submit', e=>{ e.preventDefault(); location.assign('${target}'); });
+      document.addEventListener('submit', e=>{ e.preventDefault();
+        ${link ? "fetch('"+target+"',{method:'POST'}).then(r=>location.assign('"+base+"/dashboard/account/sign-in-methods?link='+(r.ok?'linked':'retry')))" : "location.assign('"+target+"')"};
+       });
       for (const button of document.querySelectorAll('button[aria-controls]')) {
         button.onclick=()=>{ const field=document.getElementById(button.getAttribute('aria-controls'));
           if (field) field.type=field.type==='password'?'text':'password'; };
