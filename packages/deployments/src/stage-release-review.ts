@@ -22,7 +22,7 @@ function isNewer(candidate: string, installed: string): boolean {
 }
 
 export async function imageReleaseCandidate(store: StoreReads, address: DeploymentAddress, app: AppDraft,
-  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string; reviewSchemaChange?: boolean },
+  settings: AppEnvironmentDraft, applied: DeploymentReview, current: Applied, selected: { releaseId: string; receiptId?: string; reviewSchemaChange?: boolean; keepDependencies?: boolean },
   capabilities?: DependencyCapabilities) {
   const { releaseId, receiptId } = selected;
   const sourceReceipt = applied.artifactReceiptId ?? app.acquisition?.receiptId;
@@ -45,7 +45,7 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   const compiled = compileAcquiredPlan({ ...app, acquisition },
     { ...settings, mappings: { ...settings.mappings, definitionDigest: acquisition.recipeDigest } }, release, applied.providerPlan.provider, capabilities);
   const blockers: Issue[] = [...compiled.issues];
-  if (compiled.dependencyPlacements?.length || applied.dependencyPlacements?.length) {
+  if (!selected.keepDependencies && (compiled.dependencyPlacements?.length || applied.dependencyPlacements?.length)) {
     blockers.push({ code: 'unsupported_capability', message: 'Use a deployment review to reconcile deployment dependencies before switching images.' });
   }
   const originalPlan = applied.providerPlan.environments.find(({ name }) => name === address.environment);
@@ -67,5 +67,5 @@ export async function imageReleaseCandidate(store: StoreReads, address: Deployme
   if (!current.projectId) {
     blockers.push({ code: 'precondition_failed', message: 'Reverify the current deployment to record its Railway project before upgrading.' });
   }
-  return { acquisition, release, blockers, previousProbe: before.dataRecovery, previousVersion: prior.manifest.metadata.version, ...(providerPlan ? { providerPlan } : {}) };
+  return { acquisition, release, blockers, previousProbe: before.dataRecovery, previousVersion: prior.manifest.metadata.version, dependencyPlacements: compiled.dependencyPlacements, ...(providerPlan ? { providerPlan } : {}) };
 }

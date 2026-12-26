@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type MarketplaceReleasePin,
+import { RailwayInfraProvider, ReleaseSwitchBlocked, physicalServiceName, samplePlan, type HostingTarget, type ImageSwitchPin, type MarketplaceReleasePin,
   type StateSnapshot } from '@platfolio/contracts';
 import { RailwayMock } from '../../../packages/contracts/test/railway-mock.ts';
 import { privateRailwayExecution } from '../../../packages/deployments/src/hosting/private-railway-execution.ts';
@@ -554,4 +554,54 @@ test('production promotion rechecks live staging and production, and reconciles 
   assert.equal(pin(promoted, 'production', 'b').services[0]?.digest, staged.services[0]?.digest);
   assert.equal(pin(promoted, 'staging', 'b').services[0]?.deploymentId, staged.services[0]?.deploymentId);
   assert.ok(prod.variables.has('BINDING_ENDPOINT'));
+});
+
+test('a reviewed image update preserves Railway storage and service inputs and reconciles without another deploy', async () => {
+  const mock = new RailwayMock({ simulateDatabaseVolume: true, allowWorkspaceServiceActions: true, settleAfter: 0 });
+  const plan = samplePlan({ provider: 'railway' });
+  const target = { id: plan.instanceId, teamId: plan.teamId, provider: 'railway', workspaceId: 'ws-1', name: 'fixture-app' };
+  const execution = privateRailwayExecution(plan.teamId, async () => ({ token: (await mock.workspace()).token, workspaceId: 'ws-1' }),
+    { retained: async () => undefined, published: async () => assert.fail('This Compose upload has no receipt') }, mock);
+  plan.environments = plan.environments.filter(({ name }) => name === 'production');
+  const [environment] = plan.environments;
+  assert.ok(environment);
+  environment.domains = [];
+  environment.buckets = [];
+  const [api] = environment.services;
+  assert.ok(api);
+  api.secrets = [];
+  const initial = await execution.bindInstance!(target).applyPlan(plan);
+  assert.equal(initial.verified, true, JSON.stringify(initial.failures));
+  const snapshot = await execution.observeSettled(target);
+  const serviceName = physicalServiceName(api.name, 'production');
+  const app = snapshot.services.find(({ name }) => name === serviceName);
+  assert.ok(app?.deploymentId && app.deployedDigest);
+  const previous: ImageSwitchPin = {
+    projectId: snapshot.projectExternalId, environment: 'production', planHash: plan.planHash,
+    verifiedAt: snapshot.capturedAt, services: [{ name: api.name, digest: app.deployedDigest, deploymentId: app.deploymentId }],
+  };
+  const runtime = [...mock.instances.values()].find(({ deploymentId }) => deploymentId === app.deploymentId);
+  assert.ok(runtime);
+  const volumes = structuredClone(mock.volumes);
+  assert.ok(volumes.length);
+  const candidate = structuredClone(plan);
+  candidate.environments[0]!.services[0]!.digest = 'sha256:' + 'e'.repeat(64);
+  const update = { target, plan: candidate, previous, update: { bindingVariables: { [api.name]: ['OIDC_ISSUER'] } } };
+  const deploys = mock.deploys;
+  await assert.rejects(execution.rollbackImages({ ...update, readOnly: 'check' }), { code: 'production-configuration' });
+  runtime.variables.add('OIDC_ISSUER');
+  const { witness } = await execution.rollbackImages({ ...update, readOnly: 'check' });
+  assert.ok(witness.volumes.length);
+  assert.equal(mock.deploys, deploys);
+  assert.equal(runtime.deploymentId, app.deploymentId);
+  await assert.rejects(execution.rollbackImages({ ...update, witness: { volumes: [] } }), { code: 'existing-volume-changed' });
+  assert.equal(mock.deploys, deploys);
+  const replaced = await execution.rollbackImages({ ...update, witness });
+  assert.equal(replaced.snapshot.projectExternalId, previous.projectId);
+  assert.equal(replaced.snapshot.services.find(({ name }) => name === serviceName)?.deployedDigest, 'sha256:' + 'e'.repeat(64));
+  assert.equal(mock.deploys, deploys + 1);
+  assert.ok(runtime.variables.has('OIDC_ISSUER'));
+  assert.deepEqual(mock.volumes, volumes);
+  await execution.rollbackImages({ ...update, witness, readOnly: 'verify' });
+  assert.equal(mock.deploys, deploys + 1);
 });

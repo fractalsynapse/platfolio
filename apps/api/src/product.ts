@@ -483,7 +483,12 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           if (response.ok) return ImageRollbackResultSchema.safeParse(response.body).data;
           if (response.status !== 409) return;
           switch ((response.detail as { code?: unknown } | undefined)?.code) {
-            case 'rollback-changed': return 'pin_changed';
+            case 'rollback-changed':
+            case 'production-changed':
+            case 'staging-changed': return 'pin_changed';
+            case 'production-configuration': return 'production_configuration';
+            case 'production-unhealthy': return 'production_unhealthy';
+            case 'staging-unhealthy': return 'staging_unhealthy';
             case 'existing-volume-changed': return 'volume_changed';
             case 'rollback-unhealthy': return 'rollback_unhealthy';
             case 'rollback-recovery-required': return 'recovery_required';

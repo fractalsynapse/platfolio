@@ -37,7 +37,9 @@ type Promotion = ({ origin: 'acquired'; previous: MarketplaceReleasePin; staged:
   { origin: 'build'; previous: ImageSwitchPin; staged: ImageSwitchPin }) & { reviewedStagingPlan: InfraPlan };
 type StagingBuild = { origin: 'build-stage'; previous: ImageSwitchPin };
 type Rollback = { origin: 'rollback'; previous: ImageSwitchPin; probe?: ReviewedImageRollback['probe']; witness?: ImageRollbackResult['witness'] };
-export type ImageChange = Promotion | StagingBuild | Rollback |
+type ReviewedUpdate = { origin: 'image-update'; previous: ImageSwitchPin; update: NonNullable<ReviewedImageRollback['update']>;
+  witness?: ImageRollbackResult['witness'] };
+export type ImageChange = Promotion | StagingBuild | Rollback | ReviewedUpdate |
   { origin: 'acquired-stage'; previous: MarketplaceReleasePin; recovery?: StagingRecovery };
 type RestoreIssue = 'restore_approval' | 'restore_writers' | 'restore_data' | 'restore_volume' | 'registry' | 'pin_changed';
 type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recovery-apply' }>['body'];
@@ -268,7 +270,31 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       }
       if (!promotion) return 'settings_changed';
     }
-    if (action === 'deploy' && prior) {
+    if (action === 'deploy' && review.imageUpdate) {
+      const { previousRevision, previousPlanHash, witness } = review.imageUpdate;
+      if (!prior || prior.revision !== previousRevision || plan.provider !== 'railway' || review.firstAdministrator ||
+          review.localDependencyReviews?.length || app.kind === 'starter_template' || Boolean(candidate) !== Boolean(review.artifactReceiptId)) return 'pin_changed';
+      const found = await store.readAppDeploymentEvidence({ ...prior, personId: actorId });
+      const applied = found?.review as DeploymentReview | undefined;
+      const former = applied?.providerPlan;
+      const previous = former && switchEvidence(prior, former);
+      if (!previous || !applied || former?.planHash !== previousPlanHash || applied.providerTarget !== workspace ||
+          applied.plan.targetConnection !== targetConnection || applied.plan.proposed?.digest !== review.plan.expected?.digest ||
+          !sameDeploymentRecipe(former.environments[0], plan.environments[0]) ||
+          !isDeepStrictEqual(applied.dependencyPlacements, review.dependencyPlacements)) return 'pin_changed';
+      const bindingVariables: { [service: string]: string[] } = Object.create(null);
+      for (const dependency of review.dependencyPlacements ?? []) {
+        const { placement, capability, inputs } = dependency;
+        if (placement.mode === 'shared') {
+          const latest = await approvedDependencyRequest(store, { installationId: scope.installationId, teamId,
+            appId: scope.appId, environment: scope.environment }, placement.requestId, capability);
+          const { mode: _mode, omittedImage: _image, ...saved } = placement;
+          if (!isDeepStrictEqual(latest, saved)) return 'settings_changed';
+        }
+        for (const { service, input } of inputs) (bindingVariables[service] ??= []).push(input);
+      }
+      change = { origin: 'image-update', previous, update: { bindingVariables }, ...(witness ? { witness } : {}) };
+    } else if (action === 'deploy' && prior) {
       if (scope.environment !== 'staging' || app.acquisition) return 'settings_changed';
       const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
       const applied = found?.review as DeploymentReview | undefined;
@@ -296,13 +322,13 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     return { target, prior, change: promotion ?? change };
   }
 
-  function requestRollback(target: HostingTarget, plan: InfraPlan, change: Rollback, readOnly?: 'check' | 'verify') {
+  function requestRollback(target: HostingTarget, plan: InfraPlan, change: Rollback | ReviewedUpdate, readOnly?: 'check' | 'verify') {
     const { origin: _origin, ...input } = change;
     return worker.rollback({ target, plan, ...input, ...(readOnly ? { readOnly } : {}) });
   }
 
   async function checkImageChange(target: HostingTarget, plan: InfraPlan, change: Exclude<ImageChange, { origin: 'acquired-stage' }>, readOnly?: 'check' | 'verify') {
-    if (change.origin === 'rollback') {
+    if (change.origin === 'rollback' || change.origin === 'image-update') {
       const result = await requestRollback(target, plan, change, readOnly);
       if (typeof result === 'string') return result;
       return result && isDeepStrictEqual(result.witness, change.witness) ? result.snapshot : undefined;
@@ -417,6 +443,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       await applyReviewedRedeploy(current, review, target, prior, worker, write);
       return;
     }
+    if (change?.origin === 'image-update' && !change.witness) {
+      await write(current, { state: 'failed', attempts: current.attempts, reason: 'pin_changed' });
+      return;
+    }
     if (change) { await executeReleaseSwitch(current, plan, target, change, { write, worker, checkImageChange }); return; }
     if (current.attempts) {
       const resumed = await worker.observe(target);
@@ -511,9 +541,9 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     async previewRollback(review: DeploymentReview, personId: string) {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
-      if (resolved.change?.origin !== 'rollback' || !review.providerPlan) return { blocker: issue('pin_changed') };
+      if ((resolved.change?.origin !== 'rollback' && resolved.change?.origin !== 'image-update') || !review.providerPlan) return { blocker: issue('pin_changed') };
       if (resolved.target.provider === 'server') {
-        const compatible = !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan, review);
+        const compatible = resolved.change.origin === 'rollback' && !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan, review);
         return compatible ? { witness: { volumes: [] } } : { blocker: issue('pin_changed') };
       }
       const checked = await requestRollback(resolved.target, review.providerPlan, resolved.change, 'check');

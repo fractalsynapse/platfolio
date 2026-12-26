@@ -83,6 +83,8 @@ const previousStagingPin = environment === 'staging' &&
   (sourceCommit && activePin?.kind === 'source' ||
     definition.sourceKind === 'compose_document' && savedHosting?.integrationId === 'server' && activePin?.kind === 'release')
   ? activePin : undefined;
+const composeUpdate = definition.sourceKind === 'compose_document' && !sourceCommit &&
+  savedHosting?.integrationId === 'railway' ? applied?.reference : undefined;
 const setupConnections = verifiedHosting ?? [];
 let setupRevision = read.data.revision;
 let setupConnectionId = read.data.mappings.connectionId;
@@ -110,7 +112,7 @@ if (fromPlan && firstAdministrator !== undefined) {
 }
 const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
 const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
-  source: 'github', change: app.id, environment,
+  source: definition.compose?.repository ? 'github' : 'file', change: app.id, environment,
 }).toString();
 const preparedImageId = Astro.url.searchParams.get('images');
 const preparedOperation = preparedImageId ? await client.GET('/operations/{operationId}', {
@@ -320,9 +322,12 @@ if (Astro.request.method === 'POST' && setup) {
       }
       if (result?.data && form.get('intent') === 'review') {
         const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
-        const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+        const planner = composeUpdate && Astro.locals.identity.state === 'authenticated'
+          ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+        const review = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
           params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
-          body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}) },
+          body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}),
+            ...(composeUpdate ? { previousDeploymentId: composeUpdate, ...(activePin ? { expectedAppliedDigest: activePin.digest } : {}) } : {}) },
         }).catch(() => null);
         if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
         proposed = result.data.mappings;
@@ -438,7 +443,7 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       : <ComposeSource definition={definition} source={original?.data} {defaultsSource} expanded />}
     {owner ? <form class="workspace-form hosting-editor" method="post">
       <h2>Platfolio hosting settings</h2>
-      {definition.compose?.repository && <a href={changeSourceHref}>Change source</a>}
+      {definition.compose && <a href={changeSourceHref}>Change source</a>}
       {definition.hostingDefaults && <p>Defaults from <code>{definition.hostingDefaults.filename}</code></p>}
       {imagesReady && <p role="status">Images verified in this workspace’s registry.</p>}
       {starterProduction && <p>Production uses the starter images verified in <a href={routes.environment('staging')}>Staging</a>.</p>}
@@ -484,8 +489,8 @@ const addresses = domains?.activeAddresses?.filter(({ service, source }) => sour
       <div class="workspace-actions">
         {!acquired && !starterProduction && !imagesReady && <button type="submit" class="button primary"
           name="intent" value="prepare-images">Prepare images</button>}
-        <button type="submit" class:list={['button', (imagesReady || acquired || starterProduction) && 'primary']}
-          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : 'Save and review deployment'}</button>
+        <button type="submit" class:list={['button', (imagesReady || acquired || starterProduction || composeUpdate) && 'primary']}
+          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : composeUpdate ? 'Save and review image update' : 'Save and review deployment'}</button>
         <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
         <a href={sourceHref}>Back to source</a>
       </div>
