@@ -12741,8 +12741,16 @@ screens:
     page: app-new
     title: Select a tagged source and open Compose options
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-tag
+    url: "/dashboard/teams/product-engineering/apps/new?source=github"
+    state: tag
+    evidence:
+      - "Select a tagged source and open Compose options. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/new/compose-to-release/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/new/compose-to-release/compact-light.png
@@ -12752,8 +12760,16 @@ screens:
     page: app-new
     title: Detected in the selected tag
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-detected
+    url: "/dashboard/teams/product-engineering/apps/new?source=github"
+    state: detected
+    evidence:
+      - "Detected in the selected tag. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/compact-light.png
@@ -12763,8 +12779,16 @@ screens:
     page: app-new
     title: Invalid service mapping
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-invalid
+    url: "/dashboard/teams/product-engineering/apps/new?source=github"
+    state: invalid
+    evidence:
+      - "Invalid service mapping. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/invalid/compact-light.png
@@ -12774,8 +12798,16 @@ screens:
     page: app-new
     title: Optional file alongside a Compose upload
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-upload-defaults
+    url: "/dashboard/teams/product-engineering/apps/new?source=file"
+    state: upload-defaults
+    evidence:
+      - "Optional file alongside a Compose upload. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/upload/compact-light.png
@@ -12785,8 +12817,16 @@ screens:
     page: configuration
     title: Prefilled settings, workspace override, and Vault input
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-defaults
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: defaults
+    evidence:
+      - "Prefilled settings, workspace override, and Vault input. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/starter-web/environments/staging/configuration/hosting-defaults/compact-light.png
@@ -12796,8 +12836,16 @@ screens:
     page: configuration
     title: Choose an image source and check runtime inputs
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-image-source
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: image-source
+    evidence:
+      - "Choose an image source and check runtime inputs. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-dark.png
       compact-light: dashboard/teams/fractalsynapse/apps/treedx/environments/staging/configuration/compose-to-release/compact-light.png
@@ -12822,8 +12870,16 @@ screens:
     page: deployment
     title: GitHub access expired during the saved build
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-expired
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build"
+    state: expired
+    evidence:
+      - "GitHub access expired during the saved build. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/github-expired/compact-light.webp
@@ -12833,8 +12889,16 @@ screens:
     page: deployment
     title: GitHub reconnected, same build review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: app-reconnected
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build"
+    state: reconnected
+    evidence:
+      - "GitHub reconnected, same build review. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reconnected/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reconnected/compact-light.webp
@@ -12844,8 +12908,16 @@ screens:
     page: deployment
     title: Reuse GitHub for the same repository and commit
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-reuse
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build"
+    state: reuse
+    evidence:
+      - "Reuse GitHub for the same repository and commit. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reuse-github/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/deployments/example-build/reuse-github/compact-light.webp
@@ -17781,8 +17853,16 @@ screens:
     page: deployment
     title: Verify the applied release and image digest
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-purchase
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging"
+    state: purchase
+    evidence:
+      - "Verify the applied release and image digest. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/first-deploy/compact-light.webp
@@ -17805,8 +17885,16 @@ screens:
     page: configuration
     title: View the applied plan
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-applied
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration"
+    state: applied
+    evidence:
+      - "View the applied plan. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-light.webp
@@ -17816,8 +17904,16 @@ screens:
     page: configuration
     title: Find the deployment definition after launch
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-definition
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration"
+    state: definition
+    evidence:
+      - "Find the deployment definition after launch. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/compact-light.webp
@@ -17827,8 +17923,16 @@ screens:
     page: configuration
     title: Edit the environment’s hosting settings
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-hosting
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?hosting=edit"
+    state: hosting
+    evidence:
+      - "Edit the environment’s hosting settings. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/hosting/compact-light.webp
@@ -17838,8 +17942,16 @@ screens:
     page: deployment
     title: Open the verified Compose app
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-deployed
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging"
+    state: deployed
+    evidence:
+      - "Open the verified Compose app. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/compact-light.webp
@@ -17849,8 +17961,16 @@ screens:
     page: deployment
     title: Start from the verified staging deployment
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-publication
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-staging"
+    state: publication
+    evidence:
+      - "Start from the verified staging deployment. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/publishing-entry/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/first-deploy/publishing-entry/compact-light.webp
@@ -17860,8 +17980,16 @@ screens:
     page: app-new
     title: Choose a source
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-choose
+    url: "/dashboard/teams/product-engineering/apps/new"
+    state: choose
+    evidence:
+      - "Choose a source. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Import Docker Compose"
+        destination: dashboard-teams-product-engineering-apps-new-compose-bc64150e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/compact-light.webp
@@ -17871,8 +17999,16 @@ screens:
     page: app-new
     title: Select a GitHub repository and Compose file
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-github
+    url: "/dashboard/teams/product-engineering/apps/new?source=github"
+    state: github
+    evidence:
+      - "Select a GitHub repository and Compose file. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/compose/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/compose/compact-light.webp
@@ -17882,8 +18018,16 @@ screens:
     page: app-new
     title: Required database mapping still missing
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-unmapped
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: unmapped
+    evidence:
+      - "Required database mapping still missing. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-compose-unmapped/compact-light.webp
@@ -17893,8 +18037,16 @@ screens:
     page: app-new
     title: Source alongside editable hosting settings
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-mapping
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: mapping
+    evidence:
+      - "Source alongside editable hosting settings. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-compose/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-compose/compact-light.webp
@@ -17904,8 +18056,16 @@ screens:
     page: app-new
     title: Configure a marketplace app
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-market
+    url: "/dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?setup=target"
+    state: market
+    evidence:
+      - "Configure a marketplace app. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-market/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-market/compact-light.webp
@@ -17915,8 +18075,16 @@ screens:
     page: app-new
     title: Configure the first staging build
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-staging
+    url: "/dashboard/teams/product-engineering/apps/new?draft=product-engineering-studio-web"
+    state: staging
+    evidence:
+      - "Configure the first staging build. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configure hosting"
+        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/configure-studio-web/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/configure-studio-web/compact-light.webp
@@ -17926,8 +18094,16 @@ screens:
     page: app-new
     title: Upload a Compose file
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-upload
+    url: "/dashboard/teams/product-engineering/apps/new?source=file"
+    state: upload
+    evidence:
+      - "Upload a Compose file. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/file/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/file/compact-light.webp
@@ -17937,8 +18113,16 @@ screens:
     page: app-new
     title: Connect Railway if a usable connection is missing
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-railway
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: railway
+    evidence:
+      - "Connect Railway if a usable connection is missing. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/hosting/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/hosting/compact-light.webp
@@ -17948,8 +18132,16 @@ screens:
     page: app-new
     title: Inspect services from an uploaded file
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-inspect-file
+    url: "/dashboard/teams/product-engineering/apps/new?draft=product-engineering-workbench"
+    state: inspect-file
+    evidence:
+      - "Inspect services from an uploaded file. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configure hosting"
+        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/inspect-file/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/inspect-file/compact-light.webp
@@ -17959,8 +18151,16 @@ screens:
     page: app-new
     title: Inspect detected services
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-inspect
+    url: "/dashboard/teams/product-engineering/apps/new?draft=product-engineering-workbench"
+    state: inspect
+    evidence:
+      - "Inspect detected services. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configure hosting"
+        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/inspect/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/inspect/compact-light.webp
@@ -17970,8 +18170,16 @@ screens:
     page: app-new
     title: Acquire and verify the free release
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-acquire
+    url: "/dashboard/teams/product-engineering/apps/new?release=0.2.3"
+    state: acquire
+    evidence:
+      - "Acquire and verify the free release. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/market/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/market/compact-light.webp
@@ -17981,8 +18189,16 @@ screens:
     page: app-new
     title: Configure the purchased app
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-paid
+    url: "/dashboard/teams/product-engineering/apps/new?receipt=field-021"
+    state: paid
+    evidence:
+      - "Configure the purchased app. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/paid-release/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/paid-release/compact-light.webp
@@ -17992,8 +18208,16 @@ screens:
     page: app-new
     title: Choose the destination repository for the starter
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-starter
+    url: "/dashboard/teams/product-engineering/apps/new?receipt=starter-010&destination=existing"
+    state: starter
+    evidence:
+      - "Choose the destination repository for the starter. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/starter/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/starter/compact-light.webp
@@ -18003,8 +18227,16 @@ screens:
     page: app-new
     title: Find the service blocked by the hosting target
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-unsupported
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?hosting=edit"
+    state: unsupported
+    evidence:
+      - "Find the service blocked by the hosting target. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/new/unsupported/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/new/unsupported/compact-light.webp
@@ -18074,8 +18306,16 @@ screens:
     page: environment
     title: The new label in Starter Web
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-label
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging"
+    state: label
+    evidence:
+      - "The new label in Starter Web. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/app-header-verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/app-header-verified/compact-light.webp
@@ -18085,8 +18325,16 @@ screens:
     page: configuration
     title: View the app’s public header label
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-display
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?view=app-settings"
+    state: display
+    evidence:
+      - "View the app’s public header label. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/app-settings/compact-light.webp
@@ -18096,8 +18344,16 @@ screens:
     page: configuration
     title: Edit the label and preview it in staging
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: app-edit-label
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?view=app-settings&edit=display"
+    state: edit-label
+    evidence:
+      - "Edit the label and preview it in staging. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "App settings"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/edit-label/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/edit-label/compact-light.webp
@@ -18107,8 +18363,16 @@ screens:
     page: configuration
     title: App settings after verified change
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-changed
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?view=app-settings"
+    state: changed
+    evidence:
+      - "App settings after verified change. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "App settings"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-app-settings-c4a5662e
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/label-verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration/label-verified/compact-light.webp
@@ -18222,8 +18486,16 @@ screens:
     page: app
     title: Repository and verified CI workflow ready
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-prepared
+    url: "/dashboard/teams/product-engineering/apps/new?draft=product-engineering-studio-web"
+    state: prepared
+    evidence:
+      - "Repository and verified CI workflow ready. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configure hosting"
+        destination: dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/source-ready/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/source-ready/compact-light.webp
@@ -18567,8 +18839,16 @@ screens:
     page: configuration
     title: Add a nonsensitive variable
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-add-variable
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?variable="
+    state: add-variable
+    evidence:
+      - "Add a nonsensitive variable. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/add-variable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/add-variable/compact-light.webp
@@ -18578,8 +18858,16 @@ screens:
     page: configuration
     title: App access policy and verified identity binding
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-access
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?view=app-access"
+    state: access
+    evidence:
+      - "App access policy and verified identity binding. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Invite a user"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-invite-app-user-dc775662
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-access/compact-light.webp
@@ -18589,8 +18877,16 @@ screens:
     page: configuration
     title: App invitation sent from Configuration
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-invited
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?view=app-access&invited=guest"
+    state: invited
+    evidence:
+      - "App invitation sent from Configuration. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-invite-sent/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/app-invite-sent/compact-light.webp
@@ -18600,8 +18896,16 @@ screens:
     page: configuration
     title: Variables and secret presence
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-variables
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration"
+    state: variables
+    evidence:
+      - "Variables and secret presence. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Add variable"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-add-variable-daa0c39f
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/compact-light.webp
@@ -18611,8 +18915,16 @@ screens:
     page: configuration
     title: Edit an environment override
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-edit-variable
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?variable=UI_BRAND"
+    state: edit-variable
+    evidence:
+      - "Edit an environment override. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/edit-variable/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/edit-variable/compact-light.webp
@@ -18622,8 +18934,16 @@ screens:
     page: configuration
     title: Invite a user to the staging app role
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-invite
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?view=app-access&invite=1"
+    state: invite
+    evidence:
+      - "Invite a user to the staging app role. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Send invitation"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-app-invite-sent-5b1a31c9
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/invite-app-user/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/invite-app-user/compact-light.webp
@@ -18633,8 +18953,16 @@ screens:
     page: configuration
     title: Public app registration enabled in Configuration
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-public
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?view=app-access"
+    state: public
+    evidence:
+      - "Public app registration enabled in Configuration. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/public-registration/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/public-registration/compact-light.webp
@@ -18644,8 +18972,16 @@ screens:
     page: configuration
     title: Replace a secret
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-replace-secret
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?secret=SESSION_KEY"
+    state: replace-secret
+    evidence:
+      - "Replace a secret. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/rotate-secret/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/rotate-secret/compact-light.webp
@@ -18655,8 +18991,16 @@ screens:
     page: configuration
     title: Secret presence verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-secret-saved
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?secretSaved=SESSION_KEY"
+    state: secret-saved
+    evidence:
+      - "Secret presence verified. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-saved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-saved/compact-light.webp
@@ -18666,8 +19010,16 @@ screens:
     page: configuration
     title: Secret presence unverified
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-unknown-secret
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration"
+    state: unknown-secret
+    evidence:
+      - "Secret presence unverified. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-unverified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/secret-unverified/compact-light.webp
@@ -18677,8 +19029,16 @@ screens:
     page: configuration
     title: Set a declared secret
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-set-secret
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?secret=SESSION_KEY"
+    state: set-secret
+    evidence:
+      - "Set a declared secret. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/set-secret/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/set-secret/compact-light.webp
@@ -18688,8 +19048,16 @@ screens:
     page: configuration
     title: Variable saved for the next deploy
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: app-saved-variable
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration?saved=variable&savedName=UI_BRAND"
+    state: saved-variable
+    evidence:
+      - "Variable saved for the next deploy. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/variable-saved/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/configuration/variable-saved/compact-light.webp
@@ -18959,8 +19327,16 @@ screens:
     page: deployment
     title: Verified running environment evidence
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: app-retained
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/87f6a3fc-e332-4dd4-a094-128482dcf067"
+    state: retained
+    evidence:
+      - "Verified running environment evidence. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/resume-retained/compact-light.webp
@@ -20573,8 +20949,16 @@ screens:
     page: app-new
     title: GitHub import · Repository grant needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: app-github-required
+    url: "/dashboard/teams/product-engineering/apps/new?source=github"
+    state: github-required
+    evidence:
+      - "GitHub import · Repository grant needed. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-repository/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-repository/compact-light.webp
@@ -20584,8 +20968,16 @@ screens:
     page: configuration
     title: Acquired Shared Identity recipe and planned PostgreSQL · Draft
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-identity
+    url: "/dashboard/teams/product-engineering/apps/shared-identity/environments/production/configuration?setup=services"
+    state: identity
+    evidence:
+      - "Acquired Shared Identity recipe and planned PostgreSQL · Draft. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/compact-light.webp
@@ -24356,8 +24748,16 @@ screens:
     page: app-new
     title: Choose a repository name in the team organization
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-organization
+    url: "/dashboard/teams/product-engineering/apps/new?receipt=starter-010"
+    state: organization
+    evidence:
+      - "Choose a repository name in the team organization. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       desktop-light: composed
       desktop-dark: composed
@@ -24367,8 +24767,16 @@ screens:
     page: app-new
     title: Choose another repository name
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: app-taken
+    url: "/dashboard/teams/product-engineering/apps/new?receipt=starter-010"
+    state: taken
+    evidence:
+      - "Choose another repository name. Confirm the application, deployment source and target environment."
+    actions:
+      - label: "Choose a source"
+        destination: dashboard-teams-product-engineering-apps-new-d5ae839b
+        kind: open
     references:
       desktop-light: composed
       desktop-dark: composed

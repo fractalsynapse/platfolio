@@ -38,7 +38,7 @@ export function editionsFor(scenario:string,spoke:boolean,publicList:Model['List
   const listings=structuredClone(publicList);
   const releases=structuredClone(published);
   const coverage=new Map<string,Model['Coverage']>();
-  if (scenario.startsWith('edition-')) {
+  if (scenario.startsWith('edition-')||scenario.startsWith('app-')) {
     receipts.push(receipt('field-021',teamId,'Field Notes','0.2.1',mode),receipt('identity-130',teamId,'Shared Identity','1.3.0',mode));
     receipts.push(receipt('workbench-040',teamId,'Workbench','0.4.0',mode));
     if (['pins','covered','update'].includes(mode)) receipts.unshift(receipt('field-022',teamId,'Field Notes','0.2.2',mode));

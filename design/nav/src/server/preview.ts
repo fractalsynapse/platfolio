@@ -28,6 +28,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     }
     const fetch = window.fetch.bind(window);
     window.fetch = (input, init) => {
+      if (input instanceof URL && input.origin===location.origin && input.pathname.startsWith("/dashboard/")) input=local(input.href);
       if (typeof input === 'string' && /^\/(dashboard\/search|dashboard\/operations\/|feedback-handoff|embed\/support)/.test(input)) input = local(input);
       return fetch(input,init);
     };
@@ -58,6 +59,31 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
         if (input) input.value='studio-sandbox';
       }
       if (start.endsWith('?credential=owner')) document.querySelector<HTMLButtonElement>('button[value=first-sign-in]')?.click();
+      if (state.startsWith('app-') && !document.querySelector('.workspace-error,main [role=alert]')) {
+        const mode=state.slice(4);
+        const values:Record<string,string>={};
+        if (['tag','detected','invalid','organization','taken','starter','paid'].includes(mode)) {
+          Object.assign(values,{displayName:'Studio Notes',slug:'studio-notes',repositoryName:mode==='taken'?'studio-web':'studio-notes',
+            repository:'fractalsynapse/platfolio-starter-web',tag:'v0.1.0',composePath:'compose.yaml'});
+          if (mode==='invalid'||mode==='detected') {
+            values.hostingDefaultsPath=mode==='invalid'?'invalid.yaml':'platfolio/hosting.yaml';
+            document.querySelector('input[name=hostingDefaultsPath]')?.closest('details')?.setAttribute('open','');
+          }
+        }
+        if (mode==='edit-label') values.variableValue='Studio Field Log';
+        if (mode==='invite') Object.assign(values,{address:'guest@studio.example',role:'member'});
+        if (mode==='add-variable') Object.assign(values,{variableName:'LOG_LEVEL',variableValue:'info'});
+        for (const [name,value] of Object.entries(values)) {
+          const field=document.querySelector<HTMLInputElement>('main [name="'+name+'"]:not([type=hidden])');
+          if (field) {
+            field.value=value;
+            field.dispatchEvent(new Event('input',{bubbles:true}));
+          }
+        }
+      }
+      if (["app-invalid","app-taken"].includes(state) && !document.querySelector(".workspace-error,main [role=alert]")) {
+        document.querySelector<HTMLInputElement>("main input[name=displayName]")?.form?.requestSubmit();
+      }
       if (state.startsWith('edition-')) {
         const mode=state.slice(8);
         const values:Record<string,string>={};

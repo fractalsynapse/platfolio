@@ -1,3 +1,4 @@
+import { appOperation } from './apps.ts';
 import { serviceOperation } from './services.ts';
 import { launchOperation } from './launch.ts';
 import { administrationOperation } from './administration.ts';
@@ -30,6 +31,8 @@ const routes = [...contract.operations.values()].map(op => ({
 }));
 
 function handle(w: World, operation: string, path: Record<string,string>, query: URLSearchParams, body: Record<string,string>, request: Request) {
+  const appResult=appOperation(w,operation,path,body,query,request);
+  if (appResult) return appResult;
   const service=serviceOperation(w,operation,path,body,query);
   if (service) return service;
   const launch=launchOperation(w,operation,path,body);
@@ -206,7 +209,6 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
     case 'listEnvironments': return page(app!.environments.map(environment));
-    case 'getAppDeploymentDefinition': return missing;
     case 'checkEnvironment': {
       if (t!.role!=='owner') return denied;
       const target = environment(path.environment!);

@@ -1,3 +1,4 @@
+import { startApps } from '../operations/apps.ts';
 import { startMaintenance } from '../operations/services.ts';
 import { startLaunch } from '../operations/launch.ts';
 import { startStoreReview } from '../operations/store.ts';
@@ -38,6 +39,7 @@ export function session(id: string, screen: string, scenario: Scenario, origin: 
   startStoreReview(run.state);
   startLaunch(run.state);
   startMaintenance(run.state);
+  startApps(run.state);
   initialized.add(run);
   runs.set(id, run);
   return run;

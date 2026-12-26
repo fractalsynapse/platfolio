@@ -78,7 +78,7 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
           if (!staging && (scenario==='outage' || scenario.startsWith('rollback'))) {
             add('field-notes-021-production',release('0.2.1','b'),180);
           }
-          if (scenario==='field-source') {
+          if (scenario==='field-source' || ['app-purchase','app-deployed','app-publication'].includes(scenario)) {
             if (staging) add('field-notes-staging',source('381f7ac','d'),56);
           } else {
             add('field-notes-022-'+name,{...release('0.2.2','c'),recipeDigest:digest('e')},staging?120:37,

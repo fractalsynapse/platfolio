@@ -1,3 +1,4 @@
+import { appRecords } from '../operations/apps.ts';
 import { services } from '../operations/services.ts';
 import { administration } from '../operations/administration.ts';
 import { editionsFor } from '../operations/editions.ts';
@@ -90,6 +91,7 @@ export function world(scenario: Scenario, origin: string) {
     apps.push({id:'northline-identity',slug:'northline-identity',teamId:'northline',kind:'shared_service',displayName:'Northline Identity',state:'running',environments:['production']},
       {id:'product-engineering-starter-worker',slug:'starter-worker',teamId:'product-engineering',kind:'hosted_application',displayName:'Starter Worker',state:'running',environments:['staging']});
   }
+  if (scenario.startsWith('app-')) apps.push({id:'product-engineering-shared-identity',teamId:'product-engineering',slug:'shared-identity',displayName:'Shared Identity',kind:'shared_service',state:'ready',environments:['production']});
   const publisher = directory[0]!.profile;
   const listings: Model['Listing'][] = [
     { id: 'field-notes', slug: 'field-notes', title: 'Field Notes', publisher, kind: 'hosted_application',
@@ -123,7 +125,7 @@ export function world(scenario: Scenario, origin: string) {
       kind:'shared_service',state:'running',environments:['production']},
       {id:teamId+'-studio-web',slug:'studio-web',teamId,displayName:'Studio Web',
         kind:'starter_template',state:'running',environments:['staging']});
-    if (scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
+    if (scenario.startsWith('app-') || scenario==='outage' || scenario.startsWith('rollback') || scenario==='field-source' || scenario==='field-release' || change?.plan.action==='promote_release') apps.push({id:teamId+'-field-notes',slug:'field-notes',teamId,
       displayName:'Field Notes',kind:'hosted_application',state:'running',environments:['production','staging']});
   }
   if (change?.decision && change.plan.scope.appId && !apps.some(app=>app.id===change.plan.scope.appId)) {
@@ -138,7 +140,7 @@ export function world(scenario: Scenario, origin: string) {
   const deployments = journal(installation,apps,timestamp,scenario);
   const desk=support(scenario==='support-revised');
   const inbox=triage(scenario,origin,desk.drafts[0]!);
-  return { services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
+  return { appRecords:appRecords(scenario),services:services(scenario),admin:administration(scenario,origin), editions:editionsFor(scenario,spoke,listings,releases,apps), store:store(scenario,integrations,installation),triage:inbox,access:providerAccounts(scenario,teams,spoke),domains:dns, commerce:book, backups:checkpoints(installation,scenario), fleet:fleet(installation,scenario), support:desk, owner:ownerSetup(scenario==='identity-owner'?'setup-mail':scenario,installation), account:account(scenario==="admin-federation-disabled"?"hub-disabled":scenario,session,spoke), change, contributors:contributors(scenario==='credit-tiers'), scenario, integrations, priorities:votes, installation, session, profile, teams, directory, members, invitations, notifications, spokes,
     apps, deployments, listings, releases, ...reporter(scenario,origin,book.budget),
     toolTraces: [] as Record<string,unknown>[],
     traces: [] as { operation: string; status: number; method: string; path: string; issue?: string; fields?: string[]; query?: string[] }[],
