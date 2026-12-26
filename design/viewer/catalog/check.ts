@@ -81,7 +81,7 @@ const routes = ['index',...adapters].map(page => {
   const file = resolve(web,page+'.astro');
   assert.ok(existsSync(file),file);
   const pattern = ('/'+page).replace(/\/index$/, '') || '/';
-  return {file, pattern:new RegExp('^'+pattern.replace(/\[[^\]]+\]/g,'[^/]+')+'$')};
+  return {file, pattern:new RegExp('^'+pattern.replace(/\[\w+\]/g,'[^/]+').replace('/[...thread]','(?:/feedback/[^/]+)?')+'$')};
 });
 const imports = new Map<string,string[]>();
 function dependencies(file:string, seen = new Set<string>()) {

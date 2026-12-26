@@ -1,3 +1,4 @@
+import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
 import { priorityOperation } from './priorities.ts';
@@ -30,6 +31,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (trade) return trade;
   const fleet = fleetOperation(w,operation,path,body);
   if (fleet) return fleet;
+  const inbox = triageOperation(w,operation,path,body,request);
+  if (inbox) return inbox;
   const support = supportOperation(w,operation,path,body,request);
   if (support) return support;
   const change = w.change;
@@ -51,6 +54,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
     if (operation==='approvePlan' || operation==='applyPlan') {
+      if (change.decision && 'current' in change.decision && change.decision.current?.()===false) return conflict;
       if (plan.blockers.length || body.digest!==plan.digest) return conflict;
       if (operation==='approvePlan') return ok(approve(change));
       if (!change.approval || change.approval.id!==body.approvalId) return denied;

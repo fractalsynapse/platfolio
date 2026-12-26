@@ -78,6 +78,11 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         url.searchParams.set('id',intent.id);
       }
     }
+    if (path.startsWith('/dashboard/teams/fractalsynapse/support/platfolio/feedback/') && path.endsWith('/files/note')) {
+      const entry=w.triage.queue.find(item=>item.report.id===path.split('/').at(-3));
+      if (!entry?.report.attachments?.length || !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner')) return new Response(null,{status:404});
+      return new Response(w.triage.file,{headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}});
+    }
     if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
       return feedback(new Request(url,ctx.request),w);
     }
@@ -149,7 +154,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     if (!response.headers.get('content-type')?.includes('text/html')) return response;
     // Resolve embedded documents before their module scripts mount.
-    const html = (await response.text()).replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
+    const html = (await response.text()).replace('href="https://auth.openai.com/example-only"','href="/support-authorization"').replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
       const dest = new URL(src,origin);
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';

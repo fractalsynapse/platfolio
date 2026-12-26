@@ -72,6 +72,28 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (state==='access-replacement' && !document.querySelector('#oci-key-token,.workspace-error')) {
         document.querySelector<HTMLButtonElement>('button[value=rotate]')?.click();
       }
+      if (state.startsWith('triage-')) {
+        const mode=state.slice(7);
+        if (['issue','pull','running','actions','templates','run','denied','tool','allowed','worker-review','worker-ok'].includes(mode)) {
+          const section=document.querySelector<HTMLDetailsElement>('main details');
+          if (section) section.open=true;
+        }
+        if (['general','acknowledged'].includes(mode)) {
+          const section=document.querySelector<HTMLDetailsElement>('main details');
+          if (section) section.open=true;
+        }
+        if (mode==='authorize' && !document.querySelector('.workspace-error')) document.querySelector<HTMLButtonElement>('button[value=authorize]')?.click();
+        const draft:Record<string,string>={};
+        if (mode==='boosted') Object.assign(draft,{kind:'substantive',message:'We reproduced the missing status and are checking the refresh.'});
+        if (['decision','risks','ranked'].includes(mode)) Object.assign(draft,{decision:'accepted',rationale:'The verified status must survive navigation.',feasibility:'Keep the latest observation during refresh.',cost:'One interface change and a regression check.',risk:'Do not hide stale evidence.'});
+        if (mode==='link') draft.pullRequest='https://example.test/review/14';
+        if (mode==='return') draft.reason='Status resets when reopening Domains.';
+        if (mode==='candidate') Object.assign(draft,{listingId:'field-notes',releaseId:'0.2.1'});
+        for (const [key,value] of Object.entries(draft)) {
+          const field=document.querySelector<HTMLInputElement>('main [name="'+key+'"]');
+          if (field) field.value=value;
+        }
+      }
       if (state==='relay-unavailable' && start.endsWith('/password?request=1')) {
         history.replaceState(null,'',location.pathname);
         document.querySelector<HTMLFormElement>('.account-recovery + form')?.requestSubmit();

@@ -14853,8 +14853,16 @@ screens:
     page: support-agent
     title: Reconnect after authorization expires
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-expired
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: expired
+    evidence:
+      - "The worker must reconnect before taking another job."
+    actions:
+      - label: "Connect support account"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-awaiting-auth-918d8f1e
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/auth-expired/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/auth-expired/compact-light.webp
@@ -14864,8 +14872,16 @@ screens:
     page: support-agent
     title: Authorize the Codex App Server worker
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-authorize
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: authorize
+    evidence:
+      - "Only an example authorization code is shown."
+    actions:
+      - label: "Authorize"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-agent-f06b81be
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/awaiting-auth/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/awaiting-auth/compact-light.webp
@@ -14875,8 +14891,16 @@ screens:
     page: support-agent
     title: Support agent status and worker activity
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-status
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: status
+    evidence:
+      - "The worker state and last observation are visible."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/compact-light.webp
@@ -14886,8 +14910,16 @@ screens:
     page: support-agent
     title: Set agent scope, schedule, and allowed actions
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-configure
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: configure
+    evidence:
+      - "The worker configuration includes cadence, concurrency and constraints."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/configure/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/configure/compact-light.webp
@@ -14897,8 +14929,16 @@ screens:
     page: support-agent
     title: Inspect an issue template draft
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: triage-issue
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: issue
+    evidence:
+      - "The draft action has no automatic issue publication permission."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/issue-template/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/issue-template/compact-light.webp
@@ -14908,8 +14948,16 @@ screens:
     page: support-agent
     title: Inspect a pull request template draft
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: triage-pull
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: pull
+    evidence:
+      - "The worker can prepare a change without approving it."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/pr-template/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/pr-template/compact-light.webp
@@ -14919,8 +14967,16 @@ screens:
     page: support-agent
     title: Support agent and run evidence
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-running
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: running
+    evidence:
+      - "The active run is distinguishable from pending reports."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/team-credits-draft/compact-light.webp
@@ -14930,8 +14986,16 @@ screens:
     page: support-agent
     title: Reviewable issue and PR template drafts
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-templates
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: templates
+    evidence:
+      - "The maintainer can inspect draft-only actions."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/agent/templates/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/agent/templates/compact-light.webp
@@ -14941,8 +15005,16 @@ screens:
     page: support
     title: Triage queue
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-age
+    url: "/dashboard/teams/fractalsynapse/support/platfolio"
+    state: age
+    evidence:
+      - "Ready reports retain their age-based priority."
+    actions:
+      - label: "Read feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-d3ca2c00
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/compact-light.webp
@@ -14978,8 +15050,16 @@ screens:
     page: proposal-draft
     title: Compare draft with the existing proposal
     review: draft
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: triage-compare
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
+    state: compare
+    evidence:
+      - "The draft identifies the existing proposal before linking."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compare/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compare/compact-light.webp
@@ -15015,8 +15095,16 @@ screens:
     page: proposal-draft
     title: Review a private proposal draft
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-draft
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
+    state: draft
+    evidence:
+      - "Private proposal text can be revised without publishing."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/team-credits-draft/compact-light.webp
@@ -15026,8 +15114,16 @@ screens:
     page: proposal-draft
     title: Review a distinct proposal draft
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-distinct
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
+    state: distinct
+    evidence:
+      - "The new draft describes a distinct outcome."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-015/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-015/compact-light.webp
@@ -15050,8 +15146,16 @@ screens:
     page: support-report
     title: Open the reporter’s redacted attachment
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-attachment
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
+    state: attachment
+    evidence:
+      - "The submitted attachment is scoped to its report."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/attachment/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/attachment/compact-light.webp
@@ -15061,8 +15165,16 @@ screens:
     page: support-report
     title: Private feedback and reporter conversation
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-thread
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
+    state: thread
+    evidence:
+      - "The private conversation remains distinct from proposal text."
+    actions:
+      - label: "Send response"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-waiting-7837fe16
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/compact-light.webp
@@ -15072,8 +15184,16 @@ screens:
     page: support-report
     title: Inspect the reporter’s text attachment
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-text
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
+    state: text
+    evidence:
+      - "The text evidence opens without exposing a storage credential."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/log/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/log/compact-light.webp
@@ -15083,8 +15203,16 @@ screens:
     page: support-report
     title: Review and answer a boosted case
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-boosted
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
+    state: boosted
+    evidence:
+      - "The team boost is visible before a substantive response is sent."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/team-credits-draft/compact-light.webp
@@ -15094,8 +15222,16 @@ screens:
     page: support-report
     title: Clarification recorded and waiting for reporter
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: triage-waiting
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
+    state: waiting
+    evidence:
+      - "The question appears under the reporter’s message."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/waiting/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1047/waiting/compact-light.webp
@@ -15105,8 +15241,16 @@ screens:
     page: support-report
     title: Feedback acknowledged without opening work
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-acknowledged
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171002"
+    state: acknowledged
+    evidence:
+      - "An acknowledged report can be reopened."
+    actions:
+      - label: "Reopen"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-fff39528
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/acknowledged/compact-light.webp
@@ -15116,8 +15260,16 @@ screens:
     page: support-report
     title: General feedback ready to acknowledge
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-general
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171002"
+    state: general
+    evidence:
+      - "The maintainer can acknowledge a general message without starting work."
+    actions:
+      - label: "Save decision"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1053-acknowledged-7a934b83
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/feedback/pf-1053/compact-light.webp
@@ -15127,8 +15279,16 @@ screens:
     page: review-queue
     title: Ranked technical review queue
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-technical
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews"
+    state: technical
+    evidence:
+      - "The technical queue orders proposals by rank."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accept-8a57c7ce
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/compact-light.webp
@@ -15138,8 +15298,16 @@ screens:
     page: proposal-review
     title: Review the decision and public update
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-decision
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: decision
+    evidence:
+      - "The form keeps rationale and public status separate."
+    actions:
+      - label: "Accept for implementation"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accepted-3835539b
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accept/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accept/compact-light.webp
@@ -15149,8 +15317,16 @@ screens:
     page: proposal-review
     title: Proposal accepted for implementation
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-accepted
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: accepted
+    evidence:
+      - "An accepted proposal can record implementation."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/accepted/compact-light.webp
@@ -15160,8 +15336,16 @@ screens:
     page: proposal-review
     title: Record feasibility, risks, and the vote snapshot
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-risks
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: risks
+    evidence:
+      - "Cost, feasibility and risk are reviewed together."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/compact-light.webp
@@ -15171,8 +15355,16 @@ screens:
     page: proposal-review
     title: Published release and delivery notifications
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-released
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: released
+    evidence:
+      - "The release link is present after delivery."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/delivered/compact-light.webp
@@ -15182,8 +15374,16 @@ screens:
     page: proposal-review
     title: Implementation recorded and hub progress shared
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: triage-implementing
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: implementing
+    evidence:
+      - "The maintainer can record a verified staging candidate."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/implementing/compact-light.webp
@@ -15193,8 +15393,16 @@ screens:
     page: proposal-review
     title: Link the implementation pull request
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-link
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: link
+    evidence:
+      - "The implementation URL is editable before submission."
+    actions:
+      - label: "Record implementation"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-implementing-cb165619
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/link-implementation/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/link-implementation/compact-light.webp
@@ -15204,8 +15412,16 @@ screens:
     page: proposal-review
     title: Open overlapping proposals from technical review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-overlap
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: overlap
+    evidence:
+      - "The maintainer can inspect the overlapping proposal."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/merge-candidate/compact-light.webp
@@ -15215,8 +15431,16 @@ screens:
     page: proposal-review
     title: Review why the staging candidate is returned
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-return
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: return
+    evidence:
+      - "Returning a candidate requires a reason."
+    actions:
+      - label: "Return for revision"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-revisions-d245470a
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/return-for-revisions/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/return-for-revisions/compact-light.webp
@@ -15226,8 +15450,16 @@ screens:
     page: proposal-review
     title: Revised candidate passes staging checks
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-revised
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: revised
+    evidence:
+      - "The latest observation identifies the revised candidate."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revised/compact-light.webp
@@ -15237,8 +15469,16 @@ screens:
     page: proposal-review
     title: Stage candidate returned with history retained
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-returned
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: returned
+    evidence:
+      - "The returned proposal is back in implementation."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/revisions/compact-light.webp
@@ -15248,8 +15488,16 @@ screens:
     page: proposal-review
     title: First staging candidate needs review
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: triage-first
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: first
+    evidence:
+      - "The first candidate awaits an explicit decision."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/staging/compact-light.webp
@@ -15259,8 +15507,16 @@ screens:
     page: proposal-review
     title: Review the exact release candidate
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-candidate
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: candidate
+    evidence:
+      - "The release ID is required before declaring delivery."
+    actions:
+      - label: "Verify release"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-delivered-d830aa40
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/candidate/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/candidate/compact-light.webp
@@ -15270,8 +15526,16 @@ screens:
     page: proposal-review
     title: Record the priority decision
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-ranked
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: ranked
+    evidence:
+      - "Rank and decision are visible at the same time."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/compact-light.webp
@@ -15281,8 +15545,16 @@ screens:
     page: proposal-review
     title: Read verified release evidence
     review: draft
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: triage-delivery
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
+    state: delivery
+    evidence:
+      - "Delivery includes a verified release reference."
+    actions:
+      - label: "Technical review"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/guided-custom-domains/team-credits-draft/delivered/compact-light.webp
@@ -15292,8 +15564,16 @@ screens:
     page: review-queue
     title: Ranked technical review queue
     review: draft
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-priority
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews"
+    state: priority
+    evidence:
+      - "A selected item opens the matching proposal decision."
+    actions:
+      - label: "Guide custom domain setup"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-accept-8a57c7ce
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/reviews/team-credits-draft/compact-light.webp
@@ -15303,8 +15583,16 @@ screens:
     page: support
     title: Support queue
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-queue
+    url: "/dashboard/teams/fractalsynapse/support/platfolio"
+    state: queue
+    evidence:
+      - "Queue rows link to the private conversation."
+    actions:
+      - label: "Read feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-d3ca2c00
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/compact-light.webp
@@ -15314,8 +15602,16 @@ screens:
     page: support
     title: Support queue without hub priority
     review: draft
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: triage-offline
+    url: "/dashboard/teams/fractalsynapse/support/platfolio"
+    state: offline
+    evidence:
+      - "An unavailable hub ranking does not hide local reports."
+    actions:
+      - label: "Read feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-d3ca2c00
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/priority-unavailable/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/team-credits-draft/priority-unavailable/compact-light.webp
@@ -19880,8 +20176,16 @@ screens:
     page: support-agent
     title: Codex support agent · Worker account needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: triage-worker
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: worker
+    evidence:
+      - "The missing worker identity prevents automatic processing."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-codex-authorize/compact-light.webp
@@ -19891,8 +20195,16 @@ screens:
     page: support-agent
     title: Codex support agent · Run evidence and draft
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: triage-run
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: run
+    evidence:
+      - "The account and last run are traceable to the project."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-codex-complete/compact-light.webp
@@ -19902,8 +20214,16 @@ screens:
     page: support-agent
     title: Codex · Enable from the blocked support task
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: triage-enable
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: enable
+    evidence:
+      - "The disabled account can be connected locally."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-enable-first/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-enable-first/compact-light.webp
@@ -19913,8 +20233,16 @@ screens:
     page: support-agent
     title: Codex scoped tool approval · Tool request declined
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: triage-denied
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: denied
+    evidence:
+      - "The failed action leaves the worker configuration intact."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-declined/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-declined/compact-light.webp
@@ -19924,8 +20252,16 @@ screens:
     page: support-agent
     title: Codex scoped tool approval · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-tool
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: tool
+    evidence:
+      - "The proposed tool scope can be inspected before saving."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-review/compact-light.webp
@@ -19935,8 +20271,16 @@ screens:
     page: support-agent
     title: Codex scoped tool approval · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: triage-allowed
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: allowed
+    evidence:
+      - "Only the configured tools are visible."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-tool-approval-verified/compact-light.webp
@@ -19946,8 +20290,16 @@ screens:
     page: support-agent
     title: Codex support worker account and run · Review
     review: historical
-    implementation: reference
-    state: review
+    implementation: interactive
+    scenario: triage-worker-review
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: worker-review
+    evidence:
+      - "The account and allowed scope are reviewed together."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-review/compact-light.webp
@@ -19957,8 +20309,16 @@ screens:
     page: support-agent
     title: Codex support worker account and run · Verified result
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: triage-worker-ok
+    url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
+    state: worker-ok
+    evidence:
+      - "The connected account shows its permitted actions."
+    actions:
+      - label: "Feedback"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/support/platfolio/agent/integration-worker-run-verified/compact-light.webp

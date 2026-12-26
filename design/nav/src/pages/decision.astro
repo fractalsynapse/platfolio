@@ -17,7 +17,7 @@ const path = {planId:id};
 const { data:plan } = await client.GET('/plans/{planId}',{params:{path}});
 const team = state.teams.find(t=>t.id===plan?.scope.teamId);
 if (!plan || !team) return new Response('This plan is unavailable.',{status:404});
-const record = decisions[id];
+const record = 'record' in change.decision ? change.decision.record : decisions[change.decision.id];
 const agent = id.startsWith('mcp-') ? 'Deployment assistant · GR-061' : undefined;
 const confirmation = plan.action==='remove_private_workspace'?'Studio Sandbox':plan.action==='remove'?'workbench/staging':undefined;
 const opPath = {operationId:id};
@@ -64,5 +64,5 @@ const retry = agent ? 'Retry readiness check' : plan.action==='retain_release' ?
     approved={Boolean(change.approval)} requestKey={randomUUID()} {agent} {confirmation} {retry}
     note={!change.summary && ['ready','entered','confirm','approved'].includes(phase)?note:undefined}
     readOnly={team.role==='member'?'Only a team owner can approve this request.':undefined}
-    submit={record.submit} cancel={'/dashboard/teams/'+team.slug} />
+    submit={record.submit} cancel={'back' in change.decision ? change.decision.back : '/dashboard/teams/'+team.slug} />
 </Workspace>

@@ -1,0 +1,17 @@
+---
+import { current } from '../../../fixtures/runtime/session.ts';
+import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
+import AccessReview from '@platfolio/ui/views/AccessReview.astro';
+const {state}=current();
+const team=state.teams.find(t=>t.id==='fractalsynapse' && t.role==='owner');
+const back='/dashboard/teams/fractalsynapse/support/platfolio/agent';
+if (!team || state.installation.role!=='spoke') return Astro.rewrite('/404');
+if (Astro.request.method==='POST') {
+  state.triage.agent.state='ready';
+  return Astro.redirect(back,303);
+}
+---
+<Workspace title="Authorize support worker" {team} teams={state.teams}>
+  <AccessReview title="Authorize support worker" description="Connect the example support account for Fractal Synapse."
+    evidence="This local handoff only permits reading reports and writing drafts." next="authorize" label="Authorize" {back} />
+</Workspace>

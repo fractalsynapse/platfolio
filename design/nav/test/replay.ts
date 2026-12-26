@@ -1,3 +1,4 @@
+import { triage } from './triage.ts';
 import { access } from './access.ts';
 import { reports } from './reports.ts';
 import { priorities } from './priorities.ts';
@@ -170,6 +171,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await triage(page,go);
+    runs.push({clicked:'clarify a support report, accept a technical review, approve staging and verify release'});
     await access(page,go);
     runs.push({clicked:'confirm provider scope, reject mismatch and rotate a scoped registry key'});
     await reports(page,go);

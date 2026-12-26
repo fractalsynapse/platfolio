@@ -1,0 +1,132 @@
+import type { Model } from '../../nav/src/server/contracts.ts';
+import type { World } from '../entities/world.ts';
+import { ok,empty,denied,missing,problem } from './response.ts';
+
+const time='2026-12-26T15:24:00Z';
+const dns='0e256f54-b389-47fe-8920-9ceff2171001';
+const thanks='0e256f54-b389-47fe-8920-9ceff2171002';
+const reviewId='review-dns';
+const stale=problem(412,'This item changed. Review the current version.');
+function observation(reference:string,link?:Model['Link']): Model['Observation'] {
+  return {reference,source:'platfolio',observedAt:time,result:'verified',freshness:'current',...(link && {link})};
+}
+
+export function triage(scenario:string,origin:string,draft:Model['ProposalDraft']) {
+  const mode=scenario.replace(/^triage-/,'');
+  const queue:Model['TriageReport'][]=[];
+  const context={origin,path:'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains'};
+  const report:Model['Feedback']={id:dns,kind:'issue',status:mode==='waiting'?'clarification_needed':'received',context,createdAt:time,
+    message:'DNS verification status disappears after I reopen Domains'};
+  const file=new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+  if (mode==='text'||mode==='attachment') report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
+  queue.push({report,priority:{severity:'normal',reason:mode==='offline'?'priority_unavailable':mode==='age'?'age':'team_boost',readySince:time,observedAt:time}});
+  queue.push({report:{id:thanks,kind:'other',status:mode==='acknowledged'?'closed':'received',context,createdAt:time,message:'Thanks for the improved setup email'}});
+  const messages:Model['ThreadMessage'][]=[{id:'first-note',authorKind:'reporter',createdAt:time,message:'The DNS record remains valid but the verified status disappears after reloading.'}];
+  if (mode==='waiting') messages.push({id:'reply-1',authorKind:'maintainer',createdAt:time,message:'Does this also happen when you reopen the details without refreshing?'});
+  const agent:Model['AgentStatus']={
+    state:['expired','authorize','worker','enable'].includes(mode)?'awaiting_auth':mode==='denied'?'failed':mode==='running'?'busy':'ready',
+    config:{enabled:true,revision:1,persona:'Triage incoming support reports.',objectives:['Clarify reports before proposing changes.'],
+      measures:['Reports awaiting clarification'],constraints:['No publication or deployment'],allowedActions:['readSupportIntake','writeSupportDraft'],
+      maxConcurrent:1,cadenceMinutes:15,
+      yaml:['persona: Support triage','cadenceMinutes: 15','maxConcurrent: 1','allowedActions:','  - readSupportIntake','  - writeSupportDraft',
+        'constraints:','  - Never publish a proposal','  - Keep private reports internal'].join('\n')},
+    tools:['readSupportIntake','writeSupportDraft'],active:mode==='running'?1:0,queued:2,lastObservedAt:time,
+  };
+  const runs:Record<string,string>={
+    issue:'Issue draft · Preserve verified DNS while refreshing. Reproduce by reopening Domains.',
+    pull:'Pull request draft · Retain the verified status and check the stale response.',
+    running:'Run 1047 · Inspecting the latest DNS report',templates:'Draft templates · Issue and pull request pending review',
+    run:'Run 1047 · Draft dp-014 ready for review',denied:'Declined · No report data was shared.',
+    tool:'Awaiting approval · Read report 1047 only',allowed:'Approved · Read report 1047 only',
+    'worker-review':'Review the worker account · Read intake and prepare drafts only',
+    'worker-ok':'Worker connected · Draft preparation verified',
+  };
+  if (runs[mode]) agent.sources=[runs[mode]!];
+  if (mode==='denied'||mode==='tool') agent.tools=[];
+  if (mode==='allowed') agent.tools=['readSupportIntake'];
+  if (mode==='compare') draft.content.duplicateOf='guided-custom-domains';
+  if (mode==='distinct') {draft.content.title='Warn before a DNS record expires';draft.content.outcome='Send a notification to the current domain owner.';}
+  if (scenario.startsWith('triage-')) draft.content.feedbackIds=[dns];
+  const state:Model['ReviewItem']['state']=['accepted','link'].includes(mode)?'accepted':
+    ['released','delivery'].includes(mode)?'delivered':['implementing','returned'].includes(mode)?'implementing':
+    ['return','revised','first','candidate'].includes(mode)?'staging':['open','risks','overlap'].includes(mode)?'under_review':'ready';
+  const stage=observation(mode==='revised'?'Revised candidate 2 passed staging checks.':'Candidate 1 · DNS status verified on staging.',
+    {rel:'staging',href:origin+'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging'});
+  const release=observation('Version 0.2.1 · Delivery verified and reporters notified.',{rel:'release',href:origin+'/marketplace/field-notes/releases/0.2.1'});
+  const review:Model['ReviewItem']={id:reviewId,projectId:'platfolio',draftId:draft.id,publicProposalId:'guided-custom-domains',state,
+    rank:1,rankObservedAt:time,evidence:[observation(mode==='overlap'?'Compare overlapping DNS proposals':'Guide custom domain setup'),
+      ...(state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
+  const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
+    rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
+  return {mode,agent,queue,messages,reviews,stage,release,file,approved:false};
+}
+const supported=new Set(['listTriageReports','getTriageReport','listTriageMessages','sendClarification','triageFeedback',
+  'getSupportAgent','configureSupportAgent','authorizeSupportAgent','disconnectSupportAgent','listReviewQueue','getReview','setTechnicalReview','trackProposalDelivery']);
+export function triageOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,request:Request) {
+  if (!supported.has(op)) return;
+  if (path.projectId!=='platfolio' || path.teamId!=='fractalsynapse' || w.installation.role!=='spoke') return missing;
+  if (!w.teams.some(t=>t.id===path.teamId && t.role==='owner')) return denied;
+  const state=w.triage;
+  const {agent,queue,reviews,messages}=state;
+  const entry=queue.find(row=>row.report.id===path.reportId);
+  const review=reviews.find(row=>row.id===path.reviewId);
+  const fresh=request.headers.get('If-Match')==='"'+w.revision+'"';
+  switch(op) {
+    case 'listTriageReports':return ok({items:queue});
+    case 'getTriageReport':return entry?ok(entry):missing;
+    case 'listTriageMessages':return entry?ok({items:entry.report.id===dns?messages:[]}):missing;
+    case 'sendClarification': {
+      if (!entry || entry.report.status==='closed') return missing;
+      const note:Model['ThreadMessage']={id:'message-'+w.revision,authorKind:'maintainer',createdAt:time,message:body.message!};
+      messages.push(note);
+      entry.report.status=body.kind==='clarification'?'clarification_needed':'under_review';
+      return ok(note,201);
+    }
+    case 'triageFeedback':
+      if (!entry) return missing;
+      if (body.decision==='mark_duplicate' && (!queue.some(row=>row.report.id===body.duplicateOf) || body.duplicateOf===path.reportId)) return problem(422,'Select another report.');
+      entry.report.status=body.decision==='reopen'?'received':'closed';
+      return ok(entry.report);
+    case 'getSupportAgent':return ok(agent);
+    case 'configureSupportAgent':
+      if (!fresh || Number(body.revision)!==agent.config.revision) return stale;
+      agent.config.yaml=body.yaml!;
+      agent.config.revision++;
+      return ok(agent);
+    case 'authorizeSupportAgent':return ok({id:'worker',href:'https://auth.openai.com/example-only',userCode:'EXAMPLE-ONLY'});
+    case 'disconnectSupportAgent':agent.state='awaiting_auth';return empty;
+    case 'listReviewQueue':return ok({items:reviews});
+    case 'getReview':return review?ok(review):missing;
+    case 'setTechnicalReview':
+      if (!review) return missing;
+      if (!fresh) return stale;
+      review.state=body.decision as Model['ReviewItem']['state'];
+      review.evidence!.push(observation(body.rationale!));
+      return review?ok(review):missing;
+    case 'trackProposalDelivery': {
+      if (!review) return missing;
+      const action=body.state;
+      if (action==='implementing' && review.state==='accepted' && body.pullRequest) {
+        review.state='implementing';
+        review.evidence!.push(observation('Implementation linked.'));
+      } else if (action==='staging' && review.state==='implementing' && body.candidateDeploymentId) {
+        review.state='staging';
+        review.evidence!.unshift(state.stage);
+        state.approved=false;
+      } else if (action==='return_for_revision' && review.state==='staging' && body.reason) {
+        review.state='implementing';
+        review.evidence!.push(observation(body.reason));
+        state.approved=false;
+      } else if (action==='approve_candidate' && review.state==='staging') {
+        state.approved=true;
+        const stage=review.evidence!.find(item=>item.link?.rel==='staging');
+        if (stage) stage.reference='Candidate approved for release.';
+      } else if (action==='delivered' && review.state==='staging' && state.approved && body.releaseId==='0.2.1' && body.listingId==='field-notes') {
+        review.state='delivered';
+        review.evidence!.push(state.release);
+        queue[0]!.report.status='delivered';
+      } else return problem(409,'Verify the current candidate and release before continuing.');
+      return review?ok(review):missing;
+    }
+  }
+}

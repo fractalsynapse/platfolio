@@ -9,6 +9,7 @@ export const adapters = [
   'priority-credits/feedback/[intentId]', 'embed/support/[projectId]/feedback',
   env + '/domains',team + '/spokes/[spokeId]/domains',
   team+'/connections/index',team+'/connections/registry',team+'/connections/[connectionId]',
+  support+'[...thread]',support+'agent',support+'reviews/index',support+'reviews/[reviewId]',
   team + '/development', team + '/seller', team + '/orders/index', team + '/orders/[orderId]',
   'setup/server-owner', 'feedback-connect', support+'embed', support+'drafts/index', support+'drafts/[draftId]',
   ...['index','[runnerId]','access','certificates','reviews/[planId]','updates/[rolloutId]','tls-settings',
