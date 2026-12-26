@@ -1,3 +1,4 @@
+import { matchesRailwayMemoryLimit } from '../../../contracts/src/railway-service.ts';
 import { r2Input } from '../../../contracts/src/app-provider-integrations.ts';
 import { CONTRACT_VERSION, KEEP_DATA_FEATURE, HostingProjectNotFound, HttpRailwayTransport, MarketplaceRecoveryBlocked, RailwayInfraProvider,
   ReleaseSwitchBlocked, existingVolumeSelections, physicalServiceName,
@@ -343,7 +344,8 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
         if (checkOnly) {
           if (!resize || !service) return 'ready';
           const limits = await driver.reviewedServiceMemory({ instanceId: target.id, environment, projectId: resize.projectId, service });
-          return limits?.cpu === resize.cpu && limits.memoryMB === resize.previousMemoryMiB ? 'ready' : 'stale';
+          return limits?.cpu === resize.cpu && matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)
+            ? 'ready' : 'stale';
         }
         const r2 = resize ? undefined : target.appIntegrations?.r2;
         const attachedInputs: { name: string; value: string }[] = [];

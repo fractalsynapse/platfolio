@@ -17,7 +17,7 @@ import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomai
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
 import { appDomainReadinessProbe, observeRailwayAppDomains, railwayIngress } from './railway-app-domains.ts';
 import { redactCredentialShaped } from './managed-action.ts';
-import { configureRailwayService, configureRailwayServiceLimits, readRailwayServiceLimits, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
+import { configureRailwayService, configureRailwayServiceLimits, matchesRailwayMemoryLimit, readRailwayServiceLimits, createRailwayServiceDomain, deleteRailwayVariable, deployRailwayService, placeNamedRailwayServiceDomain, readRailwayServiceVariableNames, writeRailwayServiceVariables, writeRailwayVariable } from './railway-service.ts';
 import { reportableWorkerServices } from './worker-report-grant.ts';
 import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type IdentityActivationInputs, type SuccessorIdentityInputs } from './service-binding-peer.ts';
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
@@ -1959,13 +1959,17 @@ export class RailwayInfraProvider implements InfraProvider {
         const access = { transport: this.transport, credential: token };
         const placement = { environmentId: env.id, serviceId };
         const limits = await readRailwayServiceLimits(access, placement);
-        if (limits.cpu !== resize.cpu || ![resize.previousMemoryMiB, resize.memoryMiB].includes(limits.memoryMB)) {
+        const expectedBytes = resize.memoryMiB * 2 ** 20;
+        if (limits.cpu !== resize.cpu || limits.memoryBytes !== expectedBytes &&
+            !matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)) {
           throw new Error('The service limits changed after review');
         }
-        if (limits.memoryMB !== resize.memoryMiB) {
-          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB });
+        if (limits.memoryBytes !== expectedBytes) {
+          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB }, true);
           const applied = await readRailwayServiceLimits(access, placement);
-          if (applied.cpu !== resize.cpu || applied.memoryMB !== resize.memoryMiB) throw new Error('Railway did not confirm the reviewed memory limit');
+          if (applied.cpu !== resize.cpu || applied.memoryBytes !== expectedBytes) {
+            throw new Error('Railway did not confirm the reviewed memory limit');
+          }
         }
         const current = await this.instanceStatus(project.id, env.id, serviceId, token);
         if (current?.image !== expectedImage || current?.observedDeployment?.id !== expectedDeploymentId) {

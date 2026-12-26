@@ -77,20 +77,27 @@ export async function readRailwayServiceLimits({ transport, credential }: Access
     query: 'query ($environmentId: String!, $serviceId: String!) { serviceInstanceLimits(environmentId: $environmentId, serviceId: $serviceId) }',
     variables: placement,
   });
-  if (!serviceInstanceLimits || typeof serviceInstanceLimits !== 'object' ||
-      !('memoryGB' in serviceInstanceLimits) || typeof serviceInstanceLimits.memoryGB !== 'number' ||
-      !('vCPUs' in serviceInstanceLimits) || typeof serviceInstanceLimits.vCPUs !== 'number') {
+  const containers = serviceInstanceLimits && typeof serviceInstanceLimits === 'object' && 'containers' in serviceInstanceLimits
+    ? serviceInstanceLimits.containers : undefined;
+  if (!containers || typeof containers !== 'object' || !('cpu' in containers) || typeof containers.cpu !== 'number' ||
+      !('memoryBytes' in containers) || typeof containers.memoryBytes !== 'number' || !Number.isSafeInteger(containers.memoryBytes)) {
     throw new Error('Railway did not report the service limits');
   }
-  return { cpu: serviceInstanceLimits.vCPUs, memoryMB: Math.round(serviceInstanceLimits.memoryGB * 1024) };
+  return { cpu: containers.cpu, memoryBytes: containers.memoryBytes };
+}
+
+export function matchesRailwayMemoryLimit(memoryBytes: number, recordedMiB: number) {
+  // Original Railway placements sent a binary GiB value to a decimal GB API.
+  return memoryBytes === recordedMiB * 2 ** 20 || memoryBytes === Math.round(recordedMiB / 1024 * 1e9);
 }
 
 export async function configureRailwayServiceLimits({ transport, credential }: Access, placement: ServicePlacement,
-  limits: { cpu: number; memoryMB: number }) {
+  limits: { cpu: number; memoryMB: number }, exactMiB = false) {
+  const memoryGB = exactMiB ? (limits.memoryMB * 2 ** 20) / 1e9 : limits.memoryMB / 1024;
   await transport.graphql({
     operation: 'serviceInstanceLimitsUpdate', credential,
     query: 'mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }',
-    variables: { input: { ...placement, memoryGB: limits.memoryMB / 1024, vCPUs: limits.cpu } },
+    variables: { input: { ...placement, memoryGB, vCPUs: limits.cpu } },
   });
 }
 

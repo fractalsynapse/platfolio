@@ -8958,6 +8958,7 @@ export interface components {
             configurationChange?: components["schemas"]["PlannedConfigurationChange"];
             serviceMemoryChange?: {
                 service: components["schemas"]["Slug"];
+                /** @description Limit recorded in the applied deployment plan. */
                 previousMemoryMiB: number;
                 memoryMiB: number;
             };

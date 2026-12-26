@@ -226,7 +226,7 @@ test('a reviewed memory resize verifies the cap and redeploys only the same pinn
   const target = { instanceId: INST, environment: 'staging', service: 'api' };
   const resize = { projectId: state.projectExternalId, cpu: 1, previousMemoryMiB: 512, memoryMiB: 1536 };
   const before = await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId });
-  assert.deepEqual(before, { cpu: 1, memoryMB: 512 });
+  assert.deepEqual(before, { cpu: 1, memoryBytes: 500_000_000 });
   const deploys = mock.deploys;
   const writes = mock.writtenVariables.length;
   await assert.rejects(provider.redeploy(target, stage.image, stage.deploymentId, undefined, undefined,
@@ -241,9 +241,15 @@ test('a reviewed memory resize verifies the cap and redeploys only the same pinn
   assert.notEqual(updated?.deploymentId, stage.deploymentId);
   assert.equal(updated?.deployedDigest, stage.deployedDigest);
   assert.deepEqual(after.services.filter(({ name }) => name !== 'api-staging'), state.services.filter(({ name }) => name !== 'api-staging'));
-  assert.deepEqual(await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId }), { cpu: 1, memoryMB: 1536 });
+  assert.deepEqual(await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId }), { cpu: 1, memoryBytes: 1_610_612_736 });
   assert.equal(mock.deploys, deploys + 1);
   assert.equal(mock.writtenVariables.length, writes);
+
+  assert.ok(updated?.deploymentId);
+  const restored = await provider.redeploy(target, updated.image, updated.deploymentId, undefined, undefined,
+    { ...resize, previousMemoryMiB: 1536, memoryMiB: 512 });
+  assert.equal(restored.verified, true);
+  assert.deepEqual(await provider.reviewedServiceMemory({ ...target, projectId: resize.projectId }), { cpu: 1, memoryBytes: 536_870_912 });
 });
 
 test('a deploy the provider accepts but does not act on is reported, not claimed as a restart', async () => {

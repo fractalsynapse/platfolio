@@ -20607,17 +20607,22 @@ async function readRailwayServiceLimits({ transport, credential }, placement) {
     query: "query ($environmentId: String!, $serviceId: String!) { serviceInstanceLimits(environmentId: $environmentId, serviceId: $serviceId) }",
     variables: placement
   });
-  if (!serviceInstanceLimits || typeof serviceInstanceLimits !== "object" || !("memoryGB" in serviceInstanceLimits) || typeof serviceInstanceLimits.memoryGB !== "number" || !("vCPUs" in serviceInstanceLimits) || typeof serviceInstanceLimits.vCPUs !== "number") {
+  const containers = serviceInstanceLimits && typeof serviceInstanceLimits === "object" && "containers" in serviceInstanceLimits ? serviceInstanceLimits.containers : void 0;
+  if (!containers || typeof containers !== "object" || !("cpu" in containers) || typeof containers.cpu !== "number" || !("memoryBytes" in containers) || typeof containers.memoryBytes !== "number" || !Number.isSafeInteger(containers.memoryBytes)) {
     throw new Error("Railway did not report the service limits");
   }
-  return { cpu: serviceInstanceLimits.vCPUs, memoryMB: Math.round(serviceInstanceLimits.memoryGB * 1024) };
+  return { cpu: containers.cpu, memoryBytes: containers.memoryBytes };
 }
-async function configureRailwayServiceLimits({ transport, credential }, placement, limits) {
+function matchesRailwayMemoryLimit(memoryBytes, recordedMiB) {
+  return memoryBytes === recordedMiB * 2 ** 20 || memoryBytes === Math.round(recordedMiB / 1024 * 1e9);
+}
+async function configureRailwayServiceLimits({ transport, credential }, placement, limits, exactMiB = false) {
+  const memoryGB = exactMiB ? limits.memoryMB * 2 ** 20 / 1e9 : limits.memoryMB / 1024;
   await transport.graphql({
     operation: "serviceInstanceLimitsUpdate",
     credential,
     query: "mutation ($input: ServiceInstanceLimitsUpdateInput!) { serviceInstanceLimitsUpdate(input: $input) }",
-    variables: { input: { ...placement, memoryGB: limits.memoryMB / 1024, vCPUs: limits.cpu } }
+    variables: { input: { ...placement, memoryGB, vCPUs: limits.cpu } }
   });
 }
 async function deployRailwayService({ transport, credential }, placement) {
@@ -23354,13 +23359,16 @@ var RailwayInfraProvider = class {
         const access = { transport: this.transport, credential: token };
         const placement = { environmentId: env.id, serviceId };
         const limits = await readRailwayServiceLimits(access, placement);
-        if (limits.cpu !== resize.cpu || ![resize.previousMemoryMiB, resize.memoryMiB].includes(limits.memoryMB)) {
+        const expectedBytes = resize.memoryMiB * 2 ** 20;
+        if (limits.cpu !== resize.cpu || limits.memoryBytes !== expectedBytes && !matchesRailwayMemoryLimit(limits.memoryBytes, resize.previousMemoryMiB)) {
           throw new Error("The service limits changed after review");
         }
-        if (limits.memoryMB !== resize.memoryMiB) {
-          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB });
+        if (limits.memoryBytes !== expectedBytes) {
+          await configureRailwayServiceLimits(access, placement, { cpu: resize.cpu, memoryMB: resize.memoryMiB }, true);
           const applied = await readRailwayServiceLimits(access, placement);
-          if (applied.cpu !== resize.cpu || applied.memoryMB !== resize.memoryMiB) throw new Error("Railway did not confirm the reviewed memory limit");
+          if (applied.cpu !== resize.cpu || applied.memoryBytes !== expectedBytes) {
+            throw new Error("Railway did not confirm the reviewed memory limit");
+          }
         }
         const current = await this.instanceStatus(project.id, env.id, serviceId, token);
         if (current?.image !== expectedImage || current?.observedDeployment?.id !== expectedDeploymentId) {

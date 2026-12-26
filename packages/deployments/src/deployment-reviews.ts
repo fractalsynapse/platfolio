@@ -137,7 +137,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
   async function resizeMemory(address: Address, input: Intent, requestKey: string, settings: AppEnvironmentDraft,
     current: Awaited<ReturnType<Store['latestAppDeployment']>>) {
     const { service, memoryMiB } = input;
-    if (input.action !== 'redeploy' || !service || !memoryMiB || !Number.isSafeInteger(memoryMiB) || memoryMiB < 1 ||
+    if (input.action !== 'redeploy' || !service || !memoryMiB || !Number.isSafeInteger(memoryMiB * 2 ** 20) || memoryMiB < 1 || !Number.isInteger(memoryMiB) ||
         !input.previousDeploymentId || input.renewDependencyId || input.candidateReleaseId || input.stagingDeploymentId ||
         input.restorePointId || input.firstAdministrator || input.approveWorkspaceRequests?.length) {
       return { status: 422, reason: 'Choose one deployed Railway service and its new memory limit.' } as const;
@@ -191,7 +191,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         services: projection(providerPlan, 'update').filter((entry) => entry.service === service),
         serviceMemoryChange: { service, previousMemoryMiB: memoryResize.previousMemoryMiB, memoryMiB },
         changes: [
-          `Change ${service} from ${memoryResize.previousMemoryMiB} MiB to ${memoryMiB} MiB per replica.`,
+          `Set ${service} to ${memoryMiB} MiB per replica. The current deployment plan records ${memoryResize.previousMemoryMiB} MiB.`,
           'Redeploy the selected container with its current image and CPU limit.',
         ],
         review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },

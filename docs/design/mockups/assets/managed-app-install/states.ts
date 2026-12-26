@@ -80,7 +80,7 @@ export const screens: Screen[] = [
   screen('resize-service', 'configuration', 'Configuration', 'Shared Identity Smoke · Production', [],
     [], { label: 'Configure service memory' }),
   screen('resize-review', 'review-plan', 'Review memory change', 'Shared Identity Smoke · Production', [
-    contents('Hosting plan', prose('Change keycloak from 512 MiB to 1536 MiB per replica.'),
+    contents('Hosting plan', prose('Set keycloak to 1536 MiB per replica. The current deployment plan records 512 MiB.'),
       prose('Redeploy the selected container with its current image and CPU limit.'))
   ], [action('Approve memory change', 'resize-verified'), back('Back to configuration', 'resize-service')]),
   screen('resize-verified', 'operation', 'Cold redeploy verified', 'Shared Identity Smoke · Production', [

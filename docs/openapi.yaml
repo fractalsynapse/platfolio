@@ -19122,7 +19122,10 @@ components:
           required: [ service, previousMemoryMiB, memoryMiB ]
           properties:
             service: { $ref: "#/components/schemas/Slug" }
-            previousMemoryMiB: { type: integer, minimum: 1 }
+            previousMemoryMiB:
+              type: integer
+              minimum: 1
+              description: Limit recorded in the applied deployment plan.
             memoryMiB: { type: integer, minimum: 1 }
         stagingSchemaUpgrade:
           $ref: "#/components/schemas/PlannedStagingSchemaUpgrade"
