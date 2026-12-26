@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Show the seller's public team handle when saving, reopening and reviewing marketplace offers.
+
 - Carry the configured hub artifact registry into signed Server workspace installs so Fleet publishers can retain verified release images.
 
 - Keep the signed Fleet staging predecessor mounted so gateway reports and work polling continue during the pinned app update rollout.

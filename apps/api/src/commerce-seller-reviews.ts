@@ -27,7 +27,7 @@ function wording(amountMinor: number) {
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(amountMinor / 100);
 }
 
-function offerView(quote: MarketplaceOfferRevision, releaseId?: string, publisher = 'Platfolio'): Model['Offer'] | undefined {
+function offerView(quote: MarketplaceOfferRevision, sellerHandle: string, releaseId?: string): Model['Offer'] | undefined {
   const offer = quote.offer;
   if (offer.kind === 'service') return;
   return {
@@ -36,7 +36,7 @@ function offerView(quote: MarketplaceOfferRevision, releaseId?: string, publishe
     // The fulfillment URL and Stripe account ID are separate from the public terms.
     terms: offer.description ?? offer.title, interval: offer.kind === 'release' ? offer.coverageInterval ?? 'once' : 'once', id: quote.id, revision: quote.revision,
     state: offer.available ? 'active' : offer.sellerRevisionState ?? 'inactive',
-    seller: { handle: quote.sellerTeamId, displayName: offer.connectedSeller?.name ?? publisher, public: true },
+    seller: { handle: sellerHandle, displayName: offer.connectedSeller?.name ?? sellerHandle, public: true },
     price: { amountMinor: offer.price.amountMinor, currency: offer.price.currency.toLowerCase() },
     benefit: offer.kind === 'service-delivery' ? 'service_delivery' : offer.releaseAccessOnly ? 'release_access' : 'maintenance_coverage',
     ...(offer.kind === 'release' && !offer.releaseAccessOnly && !offer.coverageInterval ? { coverageDays: offer.maintenanceDays } : {}),
@@ -75,8 +75,10 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
   const offers = bindOperatorReader(contract, context, 'listSellerOffers', async (actor, { path, query }) => {
     const teamId = String(path.teamId);
     if (!await owner(teamId, actor)) return missing;
+    const team = await store.getTeam(teamId);
+    if (!team.ok) return missing;
     const records = await store.listSellerMarketplaceOffers(teamId);
-    const views = await Promise.all(records.map(async row => offerView(row, (await publication(row))?.releaseId)));
+    const views = await Promise.all(records.map(async row => offerView(row, team.value.name, (await publication(row))?.releaseId)));
     const items = views.filter((row): row is Model['Offer'] => !!row);
     return { status: 200, body: paginateById(items, Number(query.limit ?? 30),
       typeof query.cursor === 'string' ? query.cursor : undefined, ['seller-offers', teamId]) };
@@ -86,6 +88,8 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
     const teamId = String(path.teamId);
     const actor = operator.person.id;
     if (!await owner(teamId, actor)) return missing;
+    const team = await store.getTeam(teamId);
+    if (!team.ok) return missing;
     const input = body as Model['OfferWrite'];
     const processor = connected(teamId);
     const platform = firstParty?.teamId === teamId;
@@ -122,9 +126,8 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
     const revision = MarketplaceOfferRevisionSchema.safeParse({ id, sellerTeamId: teamId, revision: (input.expectedRevision ?? 0) + 1, offer });
     if (!revision.success) return { status: 422, reason: 'Check the price, coverage length, and HTTPS delivery link.' };
     const saved = await store.saveMarketplaceOfferRevision(revision.data, actor);
-    const view = saved.ok && offerView(saved.value, input.kind === 'release' ? exact?.releaseId : undefined);
-    const team = await store.getTeam(teamId);
-    return view && team.ok ? { status: 201, body: view, location: '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/seller#offer-' + view.id } : stale;
+    const view = saved.ok && offerView(saved.value, team.value.name, input.kind === 'release' ? exact?.releaseId : undefined);
+    return view ? { status: 201, body: view, location: '/dashboard/teams/' + encodeURIComponent(team.value.name) + '/seller#offer-' + view.id } : stale;
   });
 
   const reviews = (['planOfferChange', 'planRefund', 'planSellerDisconnect'] as const).map(name =>
@@ -161,7 +164,7 @@ export function bindCommerceSellerReviews(contract: ProductContract, context: Ke
         command = { kind: 'offer', terms: { ...record, revision: record.revision + 1,
           offer: { ...offer, available, ...(!available ? { sellerRevisionState: 'inactive' as const } : {}) } } };
         const published = await publication(record);
-        const viewed = offerView(record, offer.kind === 'release' ? published?.releaseId : undefined);
+        const viewed = offerView(record, team.value.name, offer.kind === 'release' ? published?.releaseId : undefined);
         if (!viewed) return missing;
         sellerOfferReview = { offer: viewed, ...(offer.kind === 'service-delivery' ? { serviceDelivery: { rel: 'service', href: offer.deliveryUrl } } : {}) };
         changes = [available ? 'Activate this offer' : 'Withdraw this offer from checkout', wording(offer.price.amountMinor)];
