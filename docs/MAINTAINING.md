@@ -591,6 +591,14 @@ This uses the protected staging hub environment and the normal deployment
 verification. The dispatch keeps the current Server installer inventory and
 skips Server workspace publication and Server candidate delivery.
 
+The official hub deploy records the applied plan before the public HTTPS checks.
+If a check times out, retry the same deployment job with the original image
+candidate and configuration. The retry reads Railway and finishes verification
+without resubmitting service deployments. A fresh dispatch can build a different
+candidate. Keep the approved sandbox seller in `PLATFOLIO_STRIPE_CONNECT_PILOT`
+in the protected staging hub environment so the deploy and the payout listener
+use the same account while checkout is paused.
+
 For a staging spoke update that uses the already approved Server fleet, add
 `-f publish-workspace=true` to the same dispatch. The workflow signs and
 publishes the matching Server workspace installer. Open the rehearsal spoke in
