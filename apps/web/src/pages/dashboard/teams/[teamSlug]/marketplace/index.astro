@@ -24,16 +24,26 @@ const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
 const base = teamPath + '/marketplace';
 const role = Astro.locals.gateway.role;
 if (owner && role === 'spoke') rememberDeploymentSetup(Astro, teamPath);
-const view = Astro.url.searchParams.get('view') ?? (role === 'hub' ? 'integrations' : undefined);
-const integration = view === 'integrations' || view === 'installed'
-  ? await teamIntegrations(Astro.request, team.id, owner, role, client) : undefined;
-if (integration?.next) return redirect(integration.next);
 const selected = Astro.url.searchParams.get('listing');
 const releaseId = Astro.url.searchParams.get('release');
 if (releaseId && !selected) return Astro.rewrite('/404');
 const search = Astro.url.searchParams.get('q')?.trim();
 const kind = Astro.url.searchParams.get('kind') === 'shared_service' ? 'shared_service' as const : undefined;
-const catalog = base + (kind ? '?kind=' + kind : '');
+const view = Astro.url.searchParams.get('view') ??
+  (role === 'hub' && !selected && !kind ? 'integrations' : 'platforms');
+const integration = view === 'integrations' || view === 'installed'
+  ? await teamIntegrations(Astro.request, team.id, owner, role, client) : undefined;
+if (integration?.next) return redirect(integration.next);
+const platformView = role === 'hub' ? 'view=platforms' : '';
+const catalogQuery = new URLSearchParams(platformView);
+if (kind) catalogQuery.set('kind', kind);
+const catalog = base + (catalogQuery.size ? '?' + catalogQuery : '');
+function listingHref(listing: string, release?: string) {
+  const query = new URLSearchParams(catalogQuery);
+  query.set('listing', listing);
+  if (release) query.set('release', release);
+  return base + '?' + query;
+}
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
 const [list, listing, releases, detail, coverage] = integration ? [] : await Promise.all([
   selected ? undefined : client.GET('/platforms', { params: { query: {
@@ -57,7 +67,7 @@ const canFollow = status === 'published';
 const canAcquire = owner && (status === 'published' || status === 'unlisted');
 if (Astro.request.method === 'POST' && canFollow && listing?.data) {
   const result = await applyPlatformFollow(client, Astro.request, listing.data.id).catch(() => undefined);
-  if (result?.response.ok) return redirect(base + '?' + new URLSearchParams({ listing: listing.data.id, ...(kind ? { kind } : {}) }));
+  if (result?.response.ok) return redirect(listingHref(listing.data.id));
   Astro.response.status = result?.response.status ?? 503;
   followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
 }
@@ -65,11 +75,7 @@ const follows = canFollow && await readPlatformFollows(client);
 const unavailable = selected ? !listing?.data || (releaseId ? !detail?.data : !releases?.data) : !list?.data;
 const nextCursor = selected ? releases?.data?.nextCursor : list?.data?.nextCursor;
 const showKind = { starter_template: 'Source starter', hosted_application: 'Hosted application', shared_service: 'Shared service' };
-const next = new URLSearchParams();
-if (kind) next.set('kind', kind);
-const listingHref = (listing: string, release?: string) => base + '?' + new URLSearchParams({
-  listing, ...(release ? { release } : {}), ...(kind ? { kind } : {}),
-});
+const next = new URLSearchParams(catalogQuery);
 if (selected) next.set('listing', selected);
 if (search) next.set('q', search);
 if (nextCursor) next.set('cursor', nextCursor);
@@ -115,9 +121,10 @@ if (nextCursor) next.set('cursor', nextCursor);
       </section>
     </> : <>
       <form class="workspace-form" method="get"><label>Search platforms <input name="q" value={search ?? ''} maxlength="120" /></label>
+        {platformView && <input type="hidden" name="view" value="platforms" />}
         {kind && <input type="hidden" name="kind" value={kind} />}
         <button class="button secondary" type="submit">Search</button></form>
-      {kind && <p>Shared services <a href={base}>View all platforms</a></p>}
+      {kind && <p>Shared services <a href={base + (platformView ? '?' + platformView : '')}>View all platforms</a></p>}
       {list?.data?.items.length ? <ul class="panel workspace-list">
         {list.data.items.map((item) => <li><div><a href={listingHref(item.id)}>{item.title}</a>
           <span>{showKind[item.kind]} · {item.publisher.displayName}</span><span>{item.summary}</span></div></li>)}
