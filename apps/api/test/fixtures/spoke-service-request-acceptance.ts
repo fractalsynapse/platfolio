@@ -49,11 +49,19 @@ async function startSpoke(t: TestContext, type: 'provider' | 'consumer', enrollm
   let dropAck = type === 'provider';
   const grants = fixtureAppAccessGrants();
   const recoveryDispatches: string[] = [];
+  let checkingAppAccess = false;
   const worker: typeof fetch = async (url, init) => {
     if (String(url) === env.PLATFOLIO_IDENTITY_JWKS_URI) return Response.json({ keys: [identity.jwk] });
     assert.equal(String(url), workerUrl + '/launch');
     assert.equal(new Headers(init?.headers).get('authorization'), 'Bearer ' + workerKey);
     const command = CustomerHostingCommandSchema.parse(JSON.parse(String(init?.body)));
+    if (command.action === 'app-access-grants' || command.action === 'app-sign-in-recovery') {
+      // The Railway worker excludes concurrent hosting observations of this consumer.
+      if (checkingAppAccess) return new Response(null, { status: 503 });
+      checkingAppAccess = true;
+      await delay(5);
+      checkingAppAccess = false;
+    }
     if (command.action === 'setup') return Response.json({ railway: 'connected', railwayTarget: 'fixture-workspace' });
     if (command.action === 'hosting-app-domains') {
       assert.ok(delivery);
