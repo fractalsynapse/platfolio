@@ -50,7 +50,7 @@ async function checkNavigation(page: Page, origin: string) {
     await expect(page.locator('#reference-state')).not.toContainText('Fixture');
     if (catalog.pages[catalog.screens[id]!.page]?.identity) await expect(page.locator('#reference-details')).toBeHidden();
     await expect.poll(()=>page.frames()[1]?.url()).toContain('/'+id+'/');
-    await expect(frame.locator('main')).toBeVisible();
+    await expect(frame.locator('main, body.platfolio-auth:not(:has(main))')).toBeVisible();
     await expect(frame.locator('[data-preview-error]')).toHaveCount(0);
   }
   console.log(workflows.length,'workflow links and',routes.length,'route links passed.');
@@ -105,7 +105,7 @@ try {
     startApps(records);
     const pages = await Promise.all([live.goto(web+screen.url),preview.goto(design+'/preview/'+crypto.randomUUID()+'/'+id+screen.url)]);
     assert.deepEqual(pages.map(page=>page?.status()),[200,200],id);
-    await expect(live.locator('main h1')).toBeVisible();
+    await expect(live.locator('main h1, #kc-page-title')).toBeVisible();
     await expect(preview.locator('[data-preview-error]')).toHaveCount(0);
     for (const width of [1440,768,360]) {
       await Promise.all([live,preview].map(page=>page.setViewportSize({width,height:950})));

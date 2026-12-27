@@ -1,8 +1,0 @@
----
-import ChangeReviewPage from '@platfolio/ui/views/pages/ChangeReviewPage.astro';
-import { decisionPage as load } from '../server/decision.ts';
-const pageProps = await load(Astro, false);
-if (pageProps instanceof Response) return pageProps;
-const view = { decision: pageProps };
----
-<ChangeReviewPage {...view} />

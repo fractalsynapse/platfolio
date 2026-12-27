@@ -79,5 +79,5 @@ export function releaseRecord(platform: Platform, previous = false) {
   const id = product.title.toLowerCase() + '-' + version;
   return { id, listingId: platform, version, kind: product.kind, status: previous ? 'withdrawn' : 'published',
     publishedAt: previous ? previousDate : date, changes: platformDetails[platform].notes[previous ? 1 : 0],
-    pin: { kind: 'release', digest: 'sha256:' + createHash('sha256').update('design-fixture:' + id).digest('hex'), releaseId: id } } as const;
+    pin: { kind: 'release', recipeDigest: 'sha256:' + createHash('sha256').update('recipe:' + id).digest('hex'), digest: 'sha256:' + createHash('sha256').update('design-fixture:' + id).digest('hex'), releaseId: id } } as const;
 }

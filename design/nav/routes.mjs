@@ -34,3 +34,18 @@ export const adapters = [
   team + '/activity', team + '/apps/index', team + '/deployments',
   app + '/index', env + '/index', env + '/lifecycle', env + '/deployments/index', env + '/deployments/[deploymentId]', 'embed/support/[projectId]/submit',
 ];
+
+// Review shell, local handoffs and scenario-specific projections are not product routes.
+export const reviewRoutes = [
+  "enroll.astro",
+  "feedback-result.astro",
+  "history/[...file].ts",
+  "identity/provider.astro",
+  "payments/[id].astro",
+  "preview/[...path].ts",
+  "provider.astro",
+  "reference.astro",
+  "report-host.astro",
+  "support-authorization.astro",
+  "viewer.astro"
+];

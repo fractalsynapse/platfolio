@@ -76,13 +76,14 @@ for(const p of pairs){
   for(const id of p.screens)if(byId.has(id))byId.get(id).deps=p.deps;
 }
 options('component',distinct(pairs.flatMap(p=>p.deps).filter(f=>/\.(astro|tsx|css)$/.test(f))).map(f=>f));
-el('revision').textContent=summary.revision;
-el('overview').textContent=summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
+el('revision').textContent=summary.revision+' · '+data.revisions.label;
+el('overview').textContent=summary.peers+' file pairs · '+summary.treeErrors+' tree differences · '+summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
 if(summary.comparisons)el('overview').textContent+=' · State parity '+Object.entries(summary.parity).map(([name,n])=>n+' '+name).join(', ');
-const tabs=['Screens','Handlers','Source','Assets'];
+const tabs=['Screens','Page files','Handlers','Source','Assets'];
 const hints=[
   'Direct matches use ordinary entry. Controls indicate browser replay. Inputs indicate the same web pages in an isolated build with simulated data or display capture. These checks do not establish live availability. The original comparisons remain below. Initializer rows matched without the preview setup script. Different rows still differed in that second run. Seeded screens include simulated decisions or a notification on arrival. Differences include fixture effects. Open a screen for all six comparisons and any additional interaction.',
-  'Shared handlers mount the same file. Delegates wrap a production page with fixture inputs. Equivalent adapters have matching presentation trees. Alternate routes appear separately.',
+  'The entire page tree is checked for missing, extra and misplaced paths. Astro handlers must match after rebasing relative imports. Endpoints must export the same HTTP methods. Service behavior is simulated in design.',
+  'Equivalent handlers have matching presentation trees. Keycloak compares a real theme rendering with its offline example. External application documents are tracked separately from their operator routes.',
   'Existing debt remains visible. Review items are candidates for inspection. A source location shared by both builds can violate ownership without changing any pixels.',
   'Product assets and SHA-256 fingerprints. References to artwork owned elsewhere appear under Source.'
 ];
@@ -133,6 +134,18 @@ function render(more=false){
     list=subset.filter(s=>(!rule||rule==='Parity · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
       match([s.id,s.title,s.url,s.scenario,s.web,s.design,...s.fields,...s.notes,...(s.replay?.notes??[]),...s.errors].join(' ')));
     format=screen;
+  }else if(tab==='Page files'){
+    const entries=data.tree.pairs.map(p=>({...p,issue:data.tree.issues.find(i=>i.file===p.design)}));
+    for(const issue of data.tree.issues)if(!entries.some(p=>p.design===issue.file))entries.push({design:issue.file,issue});
+    for(const row of data.revisions.differences) {
+      const design='design/nav/src/pages/'+row.path;
+      const issue={rule:'tree.revision',detail:row.problems.join(' · ')};
+      const entry=entries.find(p=>p.design===design);
+      if(entry) entry.issue??=issue;
+      else entries.unshift({design,web:'apps/web/src/pages/'+row.path,issue});
+    }
+    list=entries.filter(p=>(!flow&&!page&&!component||relevant(p.design))&&match([p.web,p.design,p.comparison,p.issue?.rule].join(' ')));
+    format=p=>'<p>'+mark(p.issue?.rule||p.comparison,!p.issue)+esc(p.issue?.detail)+'<br><code>'+esc(p.web)+'<br>'+esc(p.design)+'</code></p>';
   }else if(tab==='Handlers'){
     list=handlers.filter(p=>(!rule||p.mode===rule)&&match(p.deps.join(' ')));format=handler;
   }else if(tab==='Source'){

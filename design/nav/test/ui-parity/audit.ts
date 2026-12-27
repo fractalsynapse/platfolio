@@ -1,7 +1,11 @@
+import { pageRevisions } from './revisions.ts';
+import { parse } from 'yaml';
+import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
+import { comparePages } from '../../pages.mjs';
 import { entries, sessionScreen } from './probes.ts';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { catalog, order } from '../../../viewer/catalog/index.ts';
+import { catalog, order, readDesign } from '../../../viewer/catalog/index.ts';
 import {
   alternatePage,
   applicationHost,
@@ -12,9 +16,11 @@ import {
 import { adapters } from '../../routes.mjs';
 import { analyze, artwork, digest, nav, shared, web, type Issue, type Source, type Part } from './source.ts';
 
+const review = 'design/nav/src/review/';
 const shells = new Set(['reference.astro', 'viewer.astro']);
 const handoffs = new Set([
   'payments/[id].astro',
+  'provider.astro',
   'support-authorization.astro',
   'identity/provider.astro',
   'feedback-result.astro',
@@ -121,7 +127,7 @@ export function fingerprint(issues: Issue[]) {
   });
 }
 
-export function audit() {
+export function audit(against?: string) {
   const issues: Issue[] = [];
   const add = (rule: string, file: string, detail: string, review = false) =>
     issues.push({ file, detail, rule, line: 1, severity: review ? 'review' : 'error' });
@@ -144,7 +150,7 @@ export function audit() {
   for (const file of physical) {
     const asset = artwork.test(file);
     if (!asset && !/\.(?:astro|css|tsx?|m?js)$/.test(file)) continue;
-    if (file.startsWith(nav) && shells.has(file.slice(nav.length))) continue;
+    if (file.startsWith(review) && shells.has(file.slice(review.length))) continue;
     const bytes = readFileSync(file);
     if (asset || /\.(?:astro|tsx|css)$/.test(file)) {
       const hash = digest(bytes);
@@ -183,21 +189,67 @@ export function audit() {
         for (const part of from[field])
           if (!to[field].includes(part)) add('graph.' + field, other, 'Only web · ' + file + ' · ' + part);
         for (const part of to[field])
-          if (!from[field].includes(part)) add('graph.' + field, other, 'Only design · ' + file + ' · ' + part);
+          if (!from[field].includes(part))
+            add('graph.' + field, other, 'Only design · ' + file + ' · ' + part);
       }
     const result = { web: file, design: other, from, to, mode, screens: [] as string[] };
     pairs.set(name, result);
     return result;
   }
+  const tree = comparePages();
+  const revisions = pageRevisions(tree.pairs, against);
+  // Report pending paths while editing. A requested branch comparison is
+  // strict even when local, uncommitted files have repaired the checkout.
+  if (against)
+    for (const row of revisions.differences)
+      tree.issues.push({
+        file: nav + row.path,
+        rule: 'tree.revision',
+        detail: row.problems.join(' · ') + ' · ' + web + row.path,
+      });
+  for (const issue of tree.issues) add(issue.rule, issue.file, issue.detail);
+  const identityViews = parse(readDesign('sitemap.yaml')).identityProvider.views;
+  const theme = 'apps/identity/themes/platfolio/login/';
+  function challenge(id: string, address: string, view: string) {
+    const url = new URL(address, 'http://localhost');
+    const step = formContext(
+      url.pathname as keyof typeof initialIdentity,
+      url.searchParams.get('step') ?? '',
+    );
+    const template = identityViews[view]?.template;
+    // The verify-email template is inherited from the pinned Keycloak parent.
+    const file = theme + (template === 'login-verify-email.ftl' ? 'theme.properties' : template);
+    const offline = 'design/fixtures/identity/' + step + '.html';
+    if (!template || !existsSync(file)) add('issuer.template', file, 'Missing Keycloak template for ' + id);
+    if (!existsSync(offline)) add('issuer.fixture', offline, 'Missing offline rendering of ' + template);
+    const key = file + '|' + offline;
+    if (!pairs.has(key)) {
+      const from = collect('', sources),
+        to = collect('', sources);
+      from.files = [
+        ...new Set([
+          file,
+          theme + 'theme.properties',
+          ...files(theme + 'messages'),
+          ...files(theme + 'resources'),
+          ...['brand', 'palette'].map((name) => shared + 'styles/' + name + '.css'),
+        ]),
+      ].sort();
+      to.files = [offline, 'design/nav/src/server/identity.ts', 'design/fixtures/scenarios/identity.ts'];
+      pairs.set(key, { web: file, design: offline, from, to, mode: 'keycloak', screens: [] });
+    }
+    return pairs.get(key)!;
+  }
   const mapped = new Set(Object.values(catalog.pages).flatMap((page) => page.views ?? []));
   const routes = ['index', ...adapters].sort(specificity).map((page) => {
     const file = web + page + '.astro';
     const local = nav + page + '.astro';
-    const matching = pair(file, sources.has(local) ? local : file);
+    const matching = pair(file, local);
     return { pattern: routePattern(page), file, matching };
   });
   for (const file of inventory) {
-    if (!mapped.has(file.slice(web.length))) add('route.not-indexed', file, 'Missing design/index.yaml page view');
+    if (!mapped.has(file.slice(web.length)))
+      add('route.not-indexed', file, 'Missing design/index.yaml page view');
     if (!routes.some((r) => r.file === file))
       add('route.not-mounted', file, 'Missing design/nav/routes.mjs adapter');
   }
@@ -215,17 +267,13 @@ export function audit() {
     if (host) {
       // Audit both graphs. The app host is an independent local document, never
       // the design handler for the signed-in environment or domain page.
-      const file = nav + host + '.astro';
+      const file = review + host + '.astro';
       if (!sources.has(file)) add('route.missing', file, 'Missing application host for ' + id);
       const document = pair('', file);
       document.mode = 'external';
       document.screens.push(id);
     }
-    const target = identity
-      ? undefined
-      : alternate && !host
-        ? pair(route?.file ?? '', nav + alternate + '.astro')
-        : route?.matching;
+    const target = identity ? challenge(id, url, meta?.identity ?? s.page) : route?.matching;
     if (!target && !identity) add('screen.unmatched', 'design/index.yaml', id + ' · ' + url);
     if (!workflows.length) add('screen.workflow', 'design/index.yaml', id);
     if (!s.scenario || !s.url) add('screen.fixture', 'design/index.yaml', id);
@@ -241,8 +289,8 @@ export function audit() {
       url,
       workflows,
       proposed: !!s.proposed || s.state === 'proposed',
-      external: identity,
-      ...(host && { gateway: s.gateway, host: nav + host + '.astro' }),
+      owner: identity ? 'keycloak' : 'web',
+      ...(host && { gateway: s.gateway, host: review + host + '.astro' }),
       hash: 'reviewed-workflow/' + anchor + '/' + parent,
       web: target?.web ?? '',
       design: target?.design ?? '',
@@ -272,8 +320,12 @@ export function audit() {
     }
   const auxiliary: string[] = [];
   for (const file of sources.keys())
-    if (file.startsWith(nav) && file.endsWith('.astro') && ![...pairs.values()].some((p) => p.design === file)) {
-      if (!handoffs.has(file.slice(nav.length)))
+    if (
+      file.startsWith(review) &&
+      file.endsWith('.astro') &&
+      ![...pairs.values()].some((p) => p.design === file)
+    ) {
+      if (!handoffs.has(file.slice(review.length)))
         add('route.design-only', file, 'No paired production route or scenario');
       auxiliary.push(file);
     }
@@ -283,6 +335,8 @@ export function audit() {
   );
   return {
     workflows,
+    tree,
+    revisions,
     screens,
     findings,
     pairs: [...pairs.values()],

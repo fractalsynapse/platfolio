@@ -1,0 +1,80 @@
+---
+import RunnerView from '@platfolio/ui/views/pages/RunnerView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+import type { components } from '@platfolio/api-contract/product-types';
+
+const hub = Astro.locals.gateway.role === 'hub';
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections/server-runners';
+const path = { teamId: team.id, runnerId: Astro.params.runnerId! };
+const [result, managed] = await Promise.all([
+  hub ? client.GET('/teams/{teamId}/server-runners/{runnerId}', { params: { path } }).catch(() => null) : null,
+  client.GET('/teams/{teamId}/server-runners/{runnerId}/tls-policy', { params: { path } }).catch(() => null),
+]);
+if (!result?.data && managed?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data && !managed?.data) return sessionUnavailable();
+const runner = result?.data;
+const policy = managed?.data;
+const defaults = policy ? await client.GET('/teams/{teamId}/server-runner-tls-policy', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
+const choices = defaults?.data?.dnsChoices.flatMap(choice => ((choice.state === 'available' || choice.state === 'authorization_required') ? choice.zones ?? [] : []).map(zone =>
+  ({ choice, zone, id: choice.connectionId + '/' + zone.id }))) ?? [];
+let error: string | undefined;
+if (Astro.request.method === 'POST' && policy) {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get('action');
+  const header = { 'Idempotency-Key': String(form?.get('key') ?? '') };
+  if (action === 'revoke') {
+    const body = { expectedBindingRevision: policy.bindingRevision, reason: String(form?.get('reason') ?? '').trim() };
+    const response = await client.POST('/teams/{teamId}/server-runners/{runnerId}/binding-revocation', {
+      params: { path, header }, body,
+    }).catch(() => null);
+    if (response?.data) return redirect(base + '/fabrics');
+    if (response?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'revokeServerRunnerProfileBinding', path, header['Idempotency-Key'], body);
+    error = response?.error?.detail ?? 'Platfolio couldn’t revoke the runner.';
+  } else {
+    const selected = form?.get('mode');
+    const target = choices.find(row => row.id === selected);
+    const override: components['schemas']['ServerRunnerTlsPreference'] | null | undefined = selected === 'inherit' ? null :
+      selected === 'existing' ? { mode: 'existing_certificate', certificateSlot: String(form?.get('certificate') ?? ''), keySlot: String(form?.get('privateKey') ?? '') } :
+        target ? { mode: 'dns_01', connectionId: target.choice.connectionId, connectionRevision: target.choice.connectionRevision,
+          dnsReleaseId: target.choice.releaseId, bundleDigest: target.choice.bundleDigest, zoneId: target.zone.id, zoneName: target.zone.name,
+          ...(target.choice.credentialMode ? { credentialMode: target.choice.credentialMode } : {}),
+          ...(target.choice.providerAccountId ? { providerAccountId: target.choice.providerAccountId } : {}) } : undefined;
+    if (override === undefined) error = 'Choose a supported certificate policy.';
+    else {
+      const body = { expectedRevision: policy.revision, expectedBindingRevision: policy.bindingRevision, override };
+      const response = await client.PUT('/teams/{teamId}/server-runners/{runnerId}/tls-policy', {
+        params: { path, header }, body,
+      }).catch(() => null);
+      if (response?.data) return redirect(Astro.url.pathname);
+      if (response?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'setServerRunnerTlsOverride', path, header['Idempotency-Key'], body);
+      error = response?.error?.detail ?? 'Platfolio couldn’t save the certificate policy.';
+    }
+  }
+}
+if (Astro.request.method === 'POST' && runner && runner.state !== 'revoked') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('key') ?? '');
+  const body = { expectedBindingRevision: Number(form?.get('revision')), reason: String(form?.get('reason') ?? '') };
+  const revoked = await client.POST('/teams/{teamId}/server-runners/{runnerId}/revocation', {
+    params: { path, header: { 'Idempotency-Key': key } }, body,
+  }).catch(() => null);
+  if (revoked?.data) return redirect(Astro.url.pathname);
+  if (revoked?.response.status === 403 && revoked.error?.code === 'verification_required') {
+    return confirmRunnerAction(Astro, team.id, 'revokeServerRunner', path, key, body);
+  }
+  error = revoked?.error?.title ?? 'Platfolio couldn’t revoke this runner.';
+}
+const statuses = { checking: 'Waiting for verified heartbeat', ready: 'Ready for deployment', offline: 'Runner unreachable',
+  needs_attention: 'Host checks need attention', revoked: 'Runner revoked' };
+
+const pageProps = { policy, team, teams, base, error, choices, runner, statuses, teamPath } as const;
+---
+<RunnerView {...pageProps} />

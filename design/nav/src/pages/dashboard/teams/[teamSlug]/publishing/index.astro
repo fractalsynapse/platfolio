@@ -1,0 +1,74 @@
+---
+import PublishingView from '@platfolio/ui/views/pages/PublishingView.astro';
+import { integrationSubmissions } from '../../../../../../../../apps/web/src/server/integration-submissions.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const hub = Astro.locals.gateway.role === 'hub';
+const integrations = hub && Astro.locals.gateway.runtimeIntegrations
+  ? await integrationSubmissions(Astro.request, client, team.id, team.role === 'owner') : undefined;
+if (integrations?.created) return redirect(base + '?view=integrations&submission=' + encodeURIComponent(integrations.created));
+if (integrations?.selected?.response.status === 404) return Astro.rewrite('/404');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const deploymentId = Astro.url.searchParams.get('deployment') ?? '';
+const deploymentQuery = deploymentId ? '?' + new URLSearchParams({
+  deployment: deploymentId, ...(Astro.url.searchParams.get('pinned') === '1' ? { pinned: '1' } : {}),
+}) : '';
+const appId = Astro.url.searchParams.get('app') ?? '';
+const create = team.role === 'owner' && (Astro.url.searchParams.has('create') || Boolean(deploymentId));
+const kinds = { hosted_application: 'Hosted app', shared_service: 'Shared service', starter_template: 'Starter template' } as const;
+let error: string | undefined;
+if (!integrations && Astro.request.method === 'POST' && create) {
+  const form = await Astro.request.formData().catch(() => null);
+  const kind = String(form?.get('kind') ?? '');
+  if (!Object.hasOwn(kinds, kind)) return Astro.rewrite('/404');
+  const input = { kind: kind as components['schemas']['PlatformKind'],
+    title: String(form?.get('title') ?? '').trim(), slug: String(form?.get('slug') ?? '').trim(),
+    summary: String(form?.get('summary') ?? '').trim() };
+  const saved = await client.POST('/teams/{teamId}/listings', {
+    params: { path: { teamId: team.id }, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } }, body: input,
+  }).catch(() => null);
+  if (saved?.data) return redirect(base + '/' + encodeURIComponent(saved.data.id) +
+    deploymentQuery);
+  if (saved?.response.status === 409 && deploymentId) {
+    const listings = await client.GET('/teams/{teamId}/listings', { params: { path: { teamId: team.id }, query: { limit: 100 } } }).catch(() => null);
+    const existing = listings?.data?.items.find(({ slug }) => slug === input.slug);
+    if (existing) return redirect(base + '/' + encodeURIComponent(existing.id) + deploymentQuery);
+  }
+  error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
+}
+const result = integrations ? undefined : await client.GET('/teams/{teamId}/listings', { params: {
+  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
+} }).catch(() => null);
+if (!integrations && !result?.data) return sessionUnavailable();
+const app = appId && create ? (await client.GET('/teams/{teamId}/apps/{appId}', {
+  params: { path: { teamId: team.id, appId } },
+}).catch(() => null))?.data : undefined;
+const seller = hub && team.role === 'owner' ? await client.GET('/teams/{teamId}/seller', {
+  params: { path: { teamId: team.id } },
+}).catch(() => undefined) : undefined;
+const items = result?.data?.items ?? [];
+const nextCursor = result?.data?.nextCursor;
+
+const pageProps = {
+  team,
+  teams,
+  seller,
+  integrations,
+  create,
+  base,
+  error,
+  app,
+  items,
+  kinds,
+  deploymentQuery,
+  nextCursor,
+} as const;
+---
+<PublishingView {...pageProps} />

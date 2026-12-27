@@ -1,0 +1,188 @@
+---
+import DeploymentView from '@platfolio/ui/views/pages/DeploymentView.astro';
+import { appRoutes, deployedWebUrl, lastProviderDeployment, deploymentPlacement, deploymentReceipt, sameAppliedPin } from '@platfolio/ui/regions/app-overview.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+import { verifiedServiceImage } from '@platfolio/ui/regions/service-image.ts';
+import { readAppPage } from '../../../../../../../../../../../../apps/web/src/server/app.ts';
+import { deploymentReturn, withDeploymentReturn } from '../../../../../../../../../../../../apps/web/src/server/deployment-navigation.ts';
+import { productClient } from '../../../../../../../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readAppPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const { environment, deploymentId } = Astro.params;
+if (!environment || !deploymentId) return Astro.rewrite('/404');
+const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+  params: { path: { teamId: team.id, appId: app.id, environment, deploymentId } },
+}).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const { desired, applied, evidence, operationId, state, buildRun, publicationVersionRequired, scope: deploymentScope } = result.data;
+const build = evidence.some(({ source }) => source === 'ci');
+const verifiedImages = evidence.flatMap((item) => {
+  const image = verifiedServiceImage(item);
+  return image ? [{ ...image, observedAt: item.observedAt }] : [];
+});
+const deploymentVerified = !build && state === 'succeeded' && Boolean(applied) && verifiedImages.length > 0;
+const observedAt = verifiedImages.find((item) => item.observedAt)?.observedAt;
+const matchedPin = sameAppliedPin(applied, desired);
+const needsAttention = state === 'failed' || state === 'uncertain';
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const routes = appRoutes(team.slug, app.slug);
+const environmentPath = routes.environment(environment);
+const candidate = Astro.url.searchParams.get('from');
+const ordinaryReturn = deploymentReturn(candidate, teamPath, environmentPath);
+// Only a recorded promotion can carry same-app staging history into production evidence.
+const stagingReturn = !ordinaryReturn && environment === 'production'
+  ? deploymentReturn(candidate, teamPath, routes.environment('staging')) : undefined;
+const operation = (needsAttention || stagingReturn) && operationId ? (await client.GET('/operations/{operationId}', {
+  params: { path: { operationId } },
+}).catch(() => null))?.data : undefined;
+const recorded = operation && operation.id === operationId && operation.state === state &&
+  operation.scope.installationId === deploymentScope.installationId && operation.scope.teamId === team.id &&
+  operation.scope.appId === app.id && operation.scope.environment === environment ? operation : undefined;
+const blocker = recorded?.blockers[0];
+const githubAuthorization = build && blocker?.code === 'provider_authorization_required';
+const collection = environmentPath + '/deployments';
+const cursor = Astro.url.searchParams.get('cursor');
+const environmentHistory = cursor ? collection + '?' + new URLSearchParams({ cursor }) : collection;
+const from = ordinaryReturn ?? (recorded?.action === 'promote_release' ? stagingReturn : undefined);
+const activityReturn = from?.kind === 'activity' ? from.href : undefined;
+const history = from?.kind === 'history' ? from.href : environmentHistory;
+const returnHref = from?.href ?? (cursor ? environmentHistory : undefined);
+const operationPath = operationId && withDeploymentReturn('/dashboard/operations/' + encodeURIComponent(operationId), returnHref);
+const blockerAction = githubAuthorization && team.role === 'owner'
+  ? { href: teamPath + '/connections/github', label: 'Review GitHub connection' }
+  : operationPath ? { href: operationPath, label: 'Review operation' } : undefined;
+const title = build ? 'Build evidence' : state === 'succeeded' ? 'Deployment complete' : 'Deployment evidence';
+const imageCheckFailed = build && evidence.some(({ source, result }) => source === 'registry' && result === 'failed');
+const status = build ? state === 'succeeded' ? 'The spoke registry verified the exact build images.'
+  : imageCheckFailed ? 'Image verification needs attention.' : state === 'failed' || state === 'uncertain' ? 'The GitHub run needs attention.'
+  : state === 'verifying' ? 'Waiting for verified registry images.' : 'Checking the GitHub run.'
+  : state === 'succeeded' ? 'The deployment operation completed.'
+  : state === 'failed' || state === 'uncertain' || state === 'cancelled' ? 'The deployment needs attention.'
+  : 'The provider is still checking the selected environment.';
+const pinLabel = (pin: typeof desired) => pin?.sourceTag ?? pin?.releaseId ?? 'Recorded source';
+const settings = routes.environment(environment) + '/configuration?hosting=edit';
+const canRedeploy = team.role === 'owner' && state === 'succeeded' && applied;
+const verifiedStaging = environment === 'staging' && canRedeploy;
+const canStage = verifiedStaging && applied?.kind === 'release';
+const mayPromote = verifiedStaging && (canStage || Boolean(applied?.images?.length));
+const production = mayPromote && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.id, environment: 'production' } },
+}).catch(() => null);
+const productionPin = production && production.data?.applied;
+const canPromote = mayPromote && productionPin && productionPin.digest !== applied?.digest;
+const supportedRollback = Boolean(canRedeploy && !build && (environment === 'production' || environment === 'staging'));
+const active = state === 'succeeded' && applied && !build ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.id, environment } },
+}).catch(() => null) : undefined;
+const webUrl = deployedWebUrl(active?.data, deploymentId);
+const activePin = supportedRollback && active?.data?.applied;
+const receipt = deploymentReceipt(evidence, team.slug);
+const canUpdate = Boolean(environment === 'production' && canRedeploy && app.kind !== 'starter_template' &&
+  applied?.kind === 'release' && receipt && active?.data && lastProviderDeployment(active.data)?.reference === deploymentId);
+const earlier = activePin && activePin.digest === applied?.digest && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments', {
+  params: { path: { teamId: team.id, appId: app.id, environment }, query: { limit: 20 } },
+}).catch(() => null);
+const rollbackTarget = activePin && applied && applied.digest !== activePin.digest ? deploymentId
+  : earlier && earlier.data?.items.find((record) => record.state === 'succeeded' && record.applied && record.applied.digest !== activePin?.digest)?.id;
+const viewOperation = blocker && blockerAction?.href === operationPath ? undefined : operationPath;
+const showOptions = canRedeploy || rollbackTarget || viewOperation || buildRun || team.role === 'owner';
+const acquisitionPath = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions';
+const placementEvidence = deploymentPlacement(evidence);
+const serviceChecks = evidence.filter(({ link }) => link?.rel !== 'receipt' && link?.rel !== 'railway-project');
+const receiptHref = deploymentVerified && applied?.kind === 'release' ? receipt?.href : undefined;
+const acquisitions = (canStage || canUpdate) && await client.GET('/teams/{teamId}/receipts', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).catch(() => null);
+const stageLifecycle = routes.environment(environment) + '/lifecycle';
+const restorePoints = canStage && await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', {
+  params: { path: { teamId: team.id, appId: app.id, environment } },
+}).catch(() => null);
+const checkpoints = (restorePoints && restorePoints.data?.items || []).filter(({ status, pin, schemaVersion }) =>
+  status === 'verified' && Boolean(schemaVersion) && pin?.digest === applied?.digest);
+const candidates = (acquisitions && acquisitions.data?.items || []).filter(({ pin }) => pin.kind === 'release' && pin.digest !== applied?.digest);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  if (!canRedeploy) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  const staging = form?.get('action') === 'stage_release';
+  const promote = form?.get('action') === 'promote_release';
+  const rollback = form?.get('action') === 'rollback_images';
+  const update = form?.get('action') === 'update';
+  if (staging && !canStage || promote && !mayPromote || rollback && !supportedRollback || update && !canUpdate) return Astro.rewrite('/404');
+  const candidateReleaseId = String(form?.get('releaseId') ?? '');
+  const restorePointId = String(form?.get('restorePointId') ?? '');
+  const body: components['schemas']['LifecyclePlanInput'] = rollback
+    ? { action: 'rollback_images', previousDeploymentId: String(form?.get('previousDeploymentId') ?? ''),
+      expectedAppliedDigest: String(form?.get('currentDigest') ?? '') }
+    : update ? { action: 'deploy', candidateReleaseId, previousDeploymentId: deploymentId, expectedAppliedDigest: canRedeploy.digest }
+    : promote ? { action: 'promote_release' as const, stagingDeploymentId: deploymentId,
+    expectedAppliedDigest: String(form?.get('productionDigest') ?? '') }
+    : { expectedAppliedDigest: canRedeploy.digest, ...(staging ? { action: 'stage_release' as const, candidateReleaseId, ...(restorePointId ? { restorePointId } : {}) } : { action: 'redeploy' as const }) };
+  const planner = (rollback || update) && Astro.locals.identity.state === 'authenticated'
+    ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+  const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    body,
+    params: { path: { teamId: team.id, appId: app.id, environment: promote ? 'production' : environment },
+      header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+  }).catch(() => null);
+  if (reviewed?.data) return redirect(withDeploymentReturn('/dashboard/changes/' + encodeURIComponent(reviewed.data.id),
+    returnHref ?? (promote ? environmentHistory : undefined)));
+  error = reviewed?.error?.detail ?? reviewed?.error?.title ?? 'Platfolio couldn’t prepare the deployment review.';
+}
+
+const pageProps = {
+  title,
+  team,
+  teams,
+  routes,
+  app,
+  environment,
+  history,
+  activityReturn,
+  needsAttention,
+  state,
+  collection,
+  blocker,
+  blockerAction,
+  deploymentVerified,
+  observedAt,
+  status,
+  error,
+  build,
+  serviceChecks,
+  matchedPin,
+  pinLabel,
+  desired,
+  applied,
+  receiptHref,
+  placementEvidence,
+  recorded,
+  verifiedImages,
+  canPromote,
+  productionPin,
+  canStage,
+  canUpdate,
+  candidates,
+  checkpoints,
+  stageLifecycle,
+  acquisitionPath,
+  webUrl,
+  environmentPath,
+  showOptions,
+  canRedeploy,
+  rollbackTarget,
+  activePin,
+  publicationVersionRequired,
+  teamPath,
+  deploymentId,
+  viewOperation,
+  buildRun,
+  settings,
+} as const;
+---
+<DeploymentView {...pageProps} />

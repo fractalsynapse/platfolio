@@ -55,7 +55,7 @@ export function analyze(file: string, source: string): Source {
   const result: Source = { issues: [], parts: [], imports: [], regions: [], slots: [], components: [] };
   const names = new Map<string, string>();
   const ui = file.startsWith(shared);
-  const page = file.startsWith(nav) || file.startsWith(web);
+  const page = file.startsWith('design/nav/src/review/') || file.startsWith(nav) || file.startsWith(web);
   const add = (rule: string, line: number, detail: string, review = false) =>
     result.issues.push({
       rule,

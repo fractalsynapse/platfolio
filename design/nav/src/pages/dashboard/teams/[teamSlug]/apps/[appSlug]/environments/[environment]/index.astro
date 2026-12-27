@@ -1,0 +1,122 @@
+---
+import EnvironmentOverviewView from '@platfolio/ui/views/pages/EnvironmentOverviewView.astro';
+import { randomUUID } from 'node:crypto';
+import { appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
+  environmentStatus, environmentName, lastProviderDeployment, openAppUrl, sameAppliedPin, sourceRepositoryHref } from '@platfolio/ui/regions/app-overview.ts';
+import { readAppPage } from '../../../../../../../../../../../apps/web/src/server/app.ts';
+import { hostingReadTimeout } from '../../../../../../../../../../../apps/web/src/server/product.ts';
+import { redirect, rememberEnvironment, sessionUnavailable } from '../../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readAppPage(Astro, hostingReadTimeout);
+const name = Astro.params.environment;
+if (scope.state === 'hidden' || !name) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const path = routes.environment(name);
+const response = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', {
+  params: { path: { teamId: team.id, appId: app.id, environment: name } },
+}).catch(() => null);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+if (!response?.data) return new Response('Platfolio could not read deployment status. Try again in a moment.', { status: 503 });
+const environment = response.data;
+const label = environmentName(environment.name);
+const title = app.displayName + ' · ' + label;
+const status = environmentStatus(environment);
+const removed = environmentRemovalEvidence(environment);
+if (!removed && app.state !== 'archived' && Astro.request.method === 'GET') {
+  await rememberEnvironment(Astro.cookies, { teamId: team.id, appId: app.id, environment: environment.name });
+}
+const observed = lastProviderDeployment(environment);
+const provider = environment.evidence.find(({ source, freshness, reference, link }) =>
+  source === 'provider' && freshness === 'current' && !reference && !link);
+const endpointCheck = environment.evidence.find(({ source }) => source === 'application');
+const deploymentId = observed?.reference;
+const deployment = deploymentId && path + '/deployments/' + encodeURIComponent(deploymentId);
+const recordedAt = observed?.observedAt;
+const applied = environment.applied;
+const desired = sameAppliedPin(environment.desired, applied) ? undefined : environment.desired;
+const canCheck = team.role === 'owner' && applied && !removed && environment.state !== 'stopped';
+const canCheckWorkers = canCheck && environment.workerProcessing !== undefined;
+const openUrl = environment.openAppDestination || environment.state === 'healthy' ? openAppUrl(environment) : undefined;
+const canCheckEndpoint = canCheck && (!canCheckWorkers || Boolean(environment.webUrl || endpointCheck));
+let checkError: string | undefined;
+let requestKey = randomUUID().toString();
+if (Astro.request.method === 'POST') {
+  if (!canCheck) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  if (!form) return Astro.rewrite('/404');
+  const intent = form.get('intent');
+  const kind = intent === 'worker_processing' && canCheckWorkers ? 'worker_processing'
+    : intent === 'health' && canCheckEndpoint ? 'health' : undefined;
+  if (!kind) return Astro.rewrite('/404');
+  const key = String(form.get('requestKey') ?? '');
+  const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/checks', {
+    params: { path: { teamId: team.id, appId: app.id, environment: name }, header: { 'Idempotency-Key': key } },
+    body: { kind },
+  }).catch(() => null);
+  if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id) + '?from=verification');
+  if (!result || result.response.status === 503) requestKey = key;
+  checkError = result?.error?.detail ?? 'Platfolio couldn’t check this environment. Try again.';
+}
+const [record, definition] = await Promise.all([
+  deploymentId ? client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments/{deploymentId}', {
+    params: { path: { teamId: team.id, appId: app.id, environment: name, deploymentId } },
+  }).then(({ data }) => appliedDeployment(data, environment, team.id, app.id)).catch(() => undefined) : undefined,
+  applied?.kind === 'source' ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', {
+    params: { path: { teamId: team.id, appId: app.id } },
+  }).then(({ data }) => data?.compose).catch(() => undefined) : undefined,
+]);
+const evidence = record?.evidence ?? [];
+const receipt = applied?.kind === 'release' ? deploymentReceipt(evidence, team.slug) : undefined;
+const placement = deploymentPlacement(evidence)?.reference;
+const revision = applied && (receipt?.version ?? deploymentPin(applied));
+const repository = applied && sourceRepositoryHref(applied, definition);
+const stopped = environment.state === 'stopped';
+const endpointFailed = endpointCheck?.result === 'failed' && endpointCheck.freshness === 'current';
+const bothPassed = endpointCheck?.result === 'verified' && endpointCheck.freshness === 'current' && provider?.result === 'verified';
+const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', tone: 'danger', time: endpointCheck.observedAt,
+  description: provider?.result === 'verified' ? 'The HTTPS check failed. Railway still reports the expected workloads running.' : 'The HTTPS check failed. Check the running app and try again.' }
+  : provider?.result === 'failed' ? { heading: 'Hosting unavailable', tone: 'danger', time: provider.observedAt,
+    description: 'Railway reports a workload unavailable. Review the deployment and check again.' }
+  : bothPassed ? { heading: 'Health checks passed', tone: 'success', time: endpointCheck.observedAt,
+    description: 'The endpoint responded over HTTPS. Railway reports the expected workloads running.' }
+  : environment.state === 'unknown' ? { heading: 'Current health unconfirmed', tone: 'attention', time: endpointCheck?.observedAt,
+    description: endpointCheck?.freshness === 'stale' ? 'The last endpoint check has expired. Run a fresh check to confirm availability.'
+      : endpointCheck?.freshness === 'unknown' ? 'The last check could not confirm the endpoint. Run the check again.'
+      : endpointCheck?.result === 'verified' ? 'The endpoint responded over HTTPS. Railway availability still needs a fresh observation.'
+      : 'Past deployments show which image was applied. Current service availability needs a fresh check.' } : undefined;
+
+const pageProps = {
+  title,
+  team,
+  teams,
+  routes,
+  app,
+  label,
+  status,
+  environment,
+  openUrl,
+  path,
+  healthNotice,
+  canCheck,
+  requestKey,
+  canCheckEndpoint,
+  canCheckWorkers,
+  checkError,
+  applied,
+  stopped,
+  receipt,
+  revision,
+  repository,
+  endpointCheck,
+  provider,
+  evidence,
+  removed,
+  deployment,
+  recordedAt,
+  desired,
+  placement,
+} as const;
+---
+<EnvironmentOverviewView {...pageProps} />

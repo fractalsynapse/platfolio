@@ -16,6 +16,7 @@ const { values, positionals } = parseArgs({
     watch: { type: 'boolean' },
     changed: { type: 'boolean' },
     base: { type: 'string' },
+    against: { type: 'string' },
     strict: { type: 'boolean' },
     'no-build': { type: 'boolean' },
     'record-baseline': { type: 'boolean' },
@@ -50,7 +51,7 @@ function execute(args: string[]) {
 function main() {
   if (values.help) {
     console.log(
-      'pnpm run ui:check [--watch] [--changed --base ref] [--strict]\npnpm run ui:parity [--no-build]\npnpm run ui:report\nFilters · --workflow ID --screen ID --page ID --component filename',
+      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build]\npnpm run ui:report\nFilters · --workflow ID --screen ID --page ID --component filename',
     );
     return;
   }
@@ -92,8 +93,19 @@ function main() {
     refresh();
     return;
   }
-  const a = audit();
+  if (values.against !== undefined && !values.against.trim())
+    throw Error('Expected a Git reference with --against');
+  const a = audit(values.against);
+  console.log(a.revisions.label);
+  for (const row of a.revisions.differences) console.log('  ' + row.path + ' · ' + row.problems.join(' · '));
+  if (a.tree.issues.length) {
+    process.exitCode = 1;
+    for (const issue of a.tree.issues.filter((item) => item.rule !== 'tree.revision'))
+      console.log(issue.file + ' · ' + issue.rule + ' · ' + issue.detail);
+  }
   const scope = select(a, filters);
+  if (values['record-baseline'] && a.tree.issues.length)
+    throw Error('Page tree differences must be fixed before recording a baseline.');
   const file = 'design/ui-baseline.json';
   if (values['record-baseline']) {
     // Keep the baseline reviewable by grouping signatures under their rule and file.
@@ -124,6 +136,16 @@ function main() {
   if (!check) {
     const manifest = join(output, 'run.json');
     const ids = focused.screens.map((s) => s.id);
+    if (a.tree.issues.length && mode === 'parity') {
+      console.log(
+        'Resolve the page file differences before running browser comparisons. Previous evidence retained.',
+      );
+      const failure = output + '-files';
+      mkdirSync(failure, { recursive: true });
+      report(failure, focused, results, debt, revision);
+      console.log('Report · ' + join(failure, 'report.html'));
+      return;
+    }
     if (!ids.length) {
       console.log('No impacted browser screens.');
       return;
@@ -171,6 +193,14 @@ function main() {
       summary.probes +
       ' supplemental routes',
   );
+  console.log(
+    summary.peers +
+      ' page file pairs · ' +
+      summary.endpoints +
+      ' endpoints · ' +
+      summary.treeErrors +
+      ' tree differences',
+  );
   console.log('Source findings', summary.rules);
   console.log(summary.newErrors + ' new source errors · ' + summary.stale + ' obsolete baseline entries');
   for (const f of focused.findings.filter((f) => added.has(f.id) || values.strict).slice(0, 15))
@@ -184,6 +214,7 @@ function main() {
   }
   console.log('Report · ' + join(output, 'report.html'));
   if (
+    a.tree.issues.length ||
     added.size ||
     debt.stale.length ||
     (values.strict && summary.severity.error) ||

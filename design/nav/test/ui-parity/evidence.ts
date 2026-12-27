@@ -26,13 +26,6 @@ export interface Result {
 }
 
 export function missingMatrix(row: Result) {
-  if (
-    row.status === 'external' ||
-    (row.status === 'proposed' &&
-      !row.results.length &&
-      row.notes.some((n) => n.includes('no matching production URL')))
-  )
-    return [];
   const actual = new Set(row.results.filter((v) => v.state === 'entry').map((v) => v.width + '-' + v.theme));
   return [1440, 768, 360]
     .flatMap((w) => ['light', 'dark'].map((t) => w + '-' + t))
@@ -102,13 +95,35 @@ export function withState(root: string, id: string) {
   return entry;
 }
 
-export function parity(entry: Result): 'direct' | 'controls' | 'inputs' | 'outside' | 'failed' {
-  if (entry.errors.length || ['different', 'unverified', 'routing', 'missing'].includes(entry.status))
+// Identical error documents on both sides are not a successful comparison.
+// Only explicitly exercised blockers may return a non-200 status.
+const expectedStatus = new Map([
+  ['404-0ae11177', 404],
+  ['dashboard-invitations-unavailable-9c4bad33', 404],
+  ['dashboard-account-password-relay-unavailable-2f75a763', 503],
+  ['priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb', 409],
+]);
+function complete(row: Result, replay = false) {
+  const expected = expectedStatus.get(row.id) ?? 200;
+  return (
+    row.statuses?.length === 2 &&
+    row.statuses.every((n) => n === expected) &&
+    !row.errors.length &&
+    !missingMatrix(row).length &&
+    row.results.filter((v) => v.state === 'entry').length === 6 &&
+    row.results.every(
+      (v) => v.label === [row.id + (replay ? '-state' : ''), v.width, v.theme, v.state].join('-'),
+    )
+  );
+}
+
+export function parity(entry: Result): 'direct' | 'controls' | 'inputs' | 'failed' {
+  if (!['match', 'initializer', 'seeded', 'proposed', 'handoff'].includes(entry.status) || !complete(entry))
     return 'failed';
-  if (!entry.results.length)
-    return entry.status === 'external' || entry.status === 'proposed' ? 'outside' : 'failed';
   if (!entry.results.some(changed)) return 'direct';
   return entry.replay?.status === 'match' &&
+    entry.replay.id === entry.id &&
+    complete(entry.replay, true) &&
     !entry.replay.results.some(changed) &&
     entry.replay.mode &&
     entry.replay.mode !== 'entry'
@@ -135,6 +150,7 @@ export function inputs() {
     'apps/web/src',
     'packages/ui/src',
     'apps/identity/themes',
+    'design/nav/test/issuer',
     'design/fixtures',
     'design/nav/src',
     'design/viewer',
@@ -142,6 +158,8 @@ export function inputs() {
   ];
   const files = [
     'pnpm-lock.yaml',
+    'apps/identity/Dockerfile',
+    'design/nav/pages.mjs',
     'design/nav/test/server.ts',
     'design/nav/test/ui-parity/state.config.mjs',
     ...['host', 'ready', 'inputs', 'state-middleware', 'browser', 'handoffs', 'probes', 'inspect'].map(
@@ -156,7 +174,11 @@ export function inputs() {
   for (const dir of dirs) {
     for (const name of readdirSync(dir, { encoding: 'utf8', recursive: true })) {
       if (dir === 'integrations' && !name.includes('/web/')) continue;
-      if (/\.(?:[cm]?[jt]sx?|astro|mdx?|json|css|html|svg|png|ico|webp|ftl|woff2?)$/.test(name))
+      if (
+        /\.(?:[cm]?[jt]sx?|astro|mdx?|json|css|html|svg|png|ico|webp|ftl|properties|sh|java|woff2?)$/.test(
+          name,
+        )
+      )
         files.push(join(dir, name));
     }
   }
@@ -173,7 +195,7 @@ export function select(a: Audit, filters: Filters) {
   const { workflow, component, page, screen, changed } = filters;
   const hit = (file: string) => file.toLowerCase().includes(component?.toLowerCase() ?? '');
   const all = changed?.some((file) =>
-    /^(?:design\/(?:[\w-]+\.yaml|fixtures\/|viewer\/|nav\/(?:routes|astro|test\/ui-parity|src\/(?:server|middleware)))|apps\/web\/(?:astro|src\/(?:server|middleware))|pnpm-lock)/.test(
+    /^(?:design\/(?:[\w-]+\.yaml|fixtures\/|viewer\/|nav\/(?:pages|routes|astro|test\/(?:issuer|ui-parity)|src\/(?:server|middleware)))|apps\/identity\/|apps\/web\/(?:astro|src\/(?:server|middleware))|pnpm-lock)/.test(
       file,
     ),
   );
@@ -202,8 +224,6 @@ export function select(a: Audit, filters: Filters) {
     candidates.forEach((id) => ids.add(id));
     deps.forEach((f) => files.add(f));
   }
-  if (!component && (!changed || all))
-    for (const s of a.screens) if (s.external && matches.has(s.id)) ids.add(s.id);
   if (explicit && !ids.size && !files.size) throw Error('No matching workflow, page, component or screen');
   return { ids, files, filtered: explicit || !!changed, all };
 }

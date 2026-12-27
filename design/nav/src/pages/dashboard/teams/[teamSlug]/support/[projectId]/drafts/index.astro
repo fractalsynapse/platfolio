@@ -1,0 +1,36 @@
+---
+import ProposalDraftsView from '@platfolio/ui/views/pages/ProposalDraftsView.astro';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const { projectId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const report = Astro.url.searchParams.get('report') ?? '';
+const cursor = Astro.url.searchParams.get('cursor');
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const key = String(form.get('key') ?? '');
+  const feedbackIds = String(form.get('report') ?? '').trim().split(/[\s,]+/).filter(Boolean);
+  const result = await client.POST('/teams/{teamId}/support/projects/{projectId}/proposals/drafts', {
+    params: { path, header: { 'Idempotency-Key': key } }, body: { feedbackIds, title: String(form.get('title') ?? ''),
+      problem: String(form.get('problem') ?? ''), outcome: String(form.get('outcome') ?? ''), evidenceIds: [] },
+  }).catch(() => undefined);
+  if (result?.data) return redirect(base + '/drafts/' + encodeURIComponent(result.data.id));
+  error = result?.error?.detail ?? 'Platfolio couldn’t save the draft.';
+  Astro.response.status = result?.response.status ?? 503;
+}
+const queue = await client.GET('/teams/{teamId}/support/projects/{projectId}/proposals/drafts', {
+  params: { path, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (queue?.response.status === 404) return Astro.rewrite('/404');
+
+const pageProps = { team, teams, base, error, queue, report } as const;
+---
+<ProposalDraftsView {...pageProps} />

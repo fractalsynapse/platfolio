@@ -1,0 +1,276 @@
+---
+import NewAppView from '@platfolio/ui/views/pages/NewAppView.astro';
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import { receiptLabel } from '../../../../../../../../apps/web/src/features/deployment/receipt-label.ts';
+import { readGithubTags } from '../../../../../../../../apps/web/src/server/github-tags.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/apps';
+const tagsEndpoint = base + '/new?source=github&options=tags';
+const filesEndpoint = base + '/new?source=github&options=compose-files';
+if (Astro.request.method === 'GET' && Astro.url.searchParams.get('options') === 'compose-files') {
+  const result = await client.GET('/teams/{teamId}/connections/github/compose-files', {
+    params: { path: { teamId: team.id }, query: { repository: Astro.url.searchParams.get('repository') ?? '',
+      tag: Astro.url.searchParams.get('tag') ?? '', limit: 100 } },
+  }).catch(() => null);
+  return Response.json(result?.data ?? {}, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
+}
+if (Astro.request.method === 'GET' && Astro.url.searchParams.get('options') === 'tags') {
+  const repository = Astro.url.searchParams.get('repository') ?? '';
+  const result = await readGithubTags(client, team.id, repository, Astro.url.searchParams.get('cursor') ?? undefined);
+  return Response.json(result?.data ?? {}, { status: result?.response.status ?? 503, headers: { 'Cache-Control': 'no-store' } });
+}
+const appId = Astro.url.searchParams.get('draft');
+const editId = Astro.url.searchParams.get('change');
+const editEnvironment = Astro.url.searchParams.get('environment');
+const receiptId = Astro.url.searchParams.get('receipt');
+const requestedRelease = !appId && !receiptId ? Astro.url.searchParams.get('release') : null;
+const receiptResult = !appId && receiptId ? await client.GET('/teams/{teamId}/receipts/{receiptId}', {
+  params: { path: { teamId: team.id, receiptId } },
+}).catch(() => null) : undefined;
+if (receiptResult?.response.status === 404) return Astro.rewrite('/404');
+if (receiptId && !appId && !receiptResult?.data) return sessionUnavailable();
+const receipt = receiptResult?.data;
+const existingReleaseDrafts = receipt?.pin.kind === 'release' ? (await client.GET('/teams/{teamId}/apps', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).catch(() => null))?.data?.items.filter(({ state, source }) => state === 'ready' && source?.kind === 'release') ?? [] : [];
+const sourceChoice = !appId && !requestedRelease && !receipt ? Astro.url.searchParams.get('source') : null;
+const githubSource = sourceChoice === 'github';
+const composeImport = githubSource || sourceChoice === 'file';
+const editing = editId && composeImport && editEnvironment && /^[a-z0-9][a-z0-9-]{0,62}$/.test(editEnvironment)
+  ? (await client.GET('/teams/{teamId}/apps/{appId}', { params: { path: { teamId: team.id, appId: editId } } }).catch(() => null))?.data
+  : undefined;
+if (editId && !editing) return Astro.rewrite('/404');
+const editingHref = editing && base + '/' + encodeURIComponent(editing.slug) + '/environments/' + encodeURIComponent(editEnvironment!) + '/configuration?hosting=edit';
+const sourceHref = (kind: 'github' | 'file') => base + '/new?' + new URLSearchParams({
+  source: kind, ...(editing ? { change: editing.id, environment: editEnvironment! } : {}),
+});
+const chooseSource = !appId && !requestedRelease && !receipt && !composeImport;
+const starter = receipt?.pin.kind === 'source';
+const github = !appId && (githubSource || starter)
+  ? await client.GET('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, query: { integrationId: 'github' } } }).catch(() => null)
+  : undefined;
+const githubConnection = github?.data?.items.find((connection) => connection.status === 'verified');
+const repos = githubConnection?.allowedResources ?? [];
+const starterOrganization = starter && githubConnection?.githubOrganization?.repositoryCreation
+  ? githubConnection.githubOrganization : undefined;
+const createStarterRepository = Boolean(starterOrganization && Astro.url.searchParams.get('destination') !== 'existing');
+const starterDestination = (value: 'new' | 'existing') => {
+  const url = new URL(Astro.url);
+  if (value === 'existing') url.searchParams.set('destination', value);
+  else url.searchParams.delete('destination');
+  return url.pathname + url.search;
+};
+const sourceConnection = teamPath + '/connections/github?' + new URLSearchParams(
+  starter && receiptId ? { import: 'starter', receipt: receiptId } : { import: 'compose' }).toString();
+let error: string | undefined;
+let app: components['schemas']['App'] | undefined;
+let source: components['schemas']['AppComposeSource'] | undefined;
+let inspection: components['schemas']['AppDeploymentDefinition'] | undefined;
+let slug = '';
+let displayName = '';
+let repository = githubSource ? repos[0] ?? '' : '';
+let repositoryName = '';
+let repositoryVisibility = 'private';
+let tag = '';
+let composePath = 'compose.yaml';
+let overrideText = '';
+let profileText = '';
+let hostingDefaultsPath = '';
+let skipHostingDefaults = false;
+let requestKey = randomUUID().toString();
+
+if (Astro.request.method === 'POST' && !appId && !chooseSource) {
+  const form = await Astro.request.formData().catch(() => null);
+  slug = String(form?.get('slug') ?? '').trim();
+  displayName = String(form?.get('displayName') ?? '').trim();
+  slug ||= displayName.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '').slice(0, 63).replace(/-$/, '');
+  if (form) requestKey = String(form.get('requestKey') ?? '');
+  const replacement = existingReleaseDrafts.find(({ id }) => id === form?.get('existingApp'));
+  let selected: components['schemas']['AppSource'] | undefined;
+  if (requestedRelease && form) {
+    const result = await client.POST('/teams/{teamId}/receipts', {
+      params: { path: { teamId: team.id }, header: { 'Idempotency-Key': requestKey } },
+      body: { releaseId: requestedRelease },
+    }).catch(() => null);
+    if (result?.data) return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace/acquisitions/' +
+      encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t acquire the selected release.';
+  } else if (receipt?.pin.kind === 'release') {
+    selected = { kind: 'acquisition', receiptId: receipt.id, releaseId: receipt.releaseId };
+  } else if (receipt && starter) {
+    repository = String(form?.get('repository') ?? '');
+    if (createStarterRepository && starterOrganization) {
+      repositoryName = String(form?.get('repositoryName') ?? '').trim() || slug;
+      repositoryVisibility = String(form?.get('repositoryVisibility') ?? 'private');
+      if (/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,99}$/.test(repositoryName) && !repositoryName.toLowerCase().endsWith('.git') &&
+        (repositoryVisibility === 'private' || repositoryVisibility === 'public')) {
+        selected = { kind: 'starter', connectionId: 'github', releaseId: receipt.releaseId,
+          repository: starterOrganization.login + '/' + repositoryName, createRepository: { visibility: repositoryVisibility } };
+      } else error = 'Enter a valid GitHub repository name and visibility.';
+    } else if (repos.includes(repository)) selected = { kind: 'starter', connectionId: 'github', repository, releaseId: receipt.releaseId };
+    else error = 'Choose an approved destination repository.';
+  } else if (githubSource) {
+    repository = String(form?.get('repository') ?? '');
+    tag = String(form?.get('tag') ?? '');
+    composePath = String(form?.get('composePath') ?? '').trim();
+    overrideText = String(form?.get('overrides') ?? '');
+    profileText = String(form?.get('profiles') ?? '');
+    hostingDefaultsPath = String(form?.get('hostingDefaultsPath') ?? '').trim();
+    skipHostingDefaults = form?.get('skipHostingDefaults') === 'on';
+    const lines = (text: string) => text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const overrides = lines(overrideText);
+    const profiles = lines(profileText);
+    if (repos.includes(repository) && tag && composePath) {
+      selected = { kind: 'compose', connectionId: 'github', repository, tag, composePath,
+        ...(overrides.length ? { overrides } : {}), ...(profiles.length ? { profiles } : {}),
+        ...(skipHostingDefaults ? { hostingDefaultsPath: null } : hostingDefaultsPath ? { hostingDefaultsPath } : {}) };
+    } else error = 'Choose an approved repository, Git tag, and Compose path.';
+  } else {
+    const file = form?.get('compose');
+    const defaults = form?.get('hostingDefaults');
+    if (file instanceof File && file.size > 0 && file.size <= 1_048_576) {
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await file.arrayBuffer());
+        if (defaults instanceof File && defaults.size > 131072) error = 'Choose hosting YAML up to 128 KiB.';
+        else selected = { kind: 'compose_document', filename: file.name, text,
+          ...(defaults instanceof File && defaults.size > 0 ? { hostingDefaults: { filename: defaults.name,
+            text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await defaults.arrayBuffer()) } } : {}) };
+      } catch { error = 'Choose Compose and hosting files encoded as UTF-8.'; }
+    }
+    error ??= selected ? undefined : 'Choose a UTF-8 Compose file up to 1 MiB.';
+  }
+  if (form?.has('existingApp') && !replacement) error = 'Choose a saved app.';
+  if (selected && form && !slug && !editing && !replacement) error ??= 'Enter a URL name using lowercase letters and numbers.';
+  if (selected && form && !error && (slug || editing || replacement)) {
+    const existing = editing ?? replacement;
+    const result = await client.POST('/teams/{teamId}/apps', { params: { path: { teamId: team.id },
+      header: { 'Idempotency-Key': requestKey } },
+      body: existing ? { appId: existing.id, source: selected } : { slug, displayName, source: selected } }).catch(() => null);
+    if (result?.data?.planId && result.data.state === 'waiting') return redirect('/dashboard/changes/' + encodeURIComponent(result.data.planId));
+    if (result?.data?.scope.appId) return redirect(editingHref || base + '/new?draft=' + encodeURIComponent(result.data.scope.appId));
+    error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare this app.';
+    if (result?.response.status === 409) requestKey = randomUUID().toString();
+  }
+}
+
+if (appId) {
+  const params = { path: { teamId: team.id, appId } };
+  const [appResult, definitionResult, sourceResult] = await Promise.all([
+    client.GET('/teams/{teamId}/apps/{appId}', { params }),
+    client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params }),
+    client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params }),
+  ]).catch(() => [null, null, null]);
+  if (appResult?.response.status === 404) return Astro.rewrite('/404');
+  app = appResult?.data;
+  source = sourceResult?.data;
+  inspection = definitionResult?.data;
+  if (!app || !inspection) return sessionUnavailable();
+  const acquired = inspection.sourceKind === 'acquisition';
+  const starterApp = app.kind === 'starter_template';
+  const setupEnvironment = starterApp || (acquired && !inspection.deploymentEnvironments?.includes('production') &&
+    inspection.deploymentEnvironments?.includes('staging')) ? 'staging' : 'production';
+  const optionalStaging = acquired && inspection.deploymentEnvironments?.includes('staging') && setupEnvironment === 'production';
+  const setupHref = (name: string) => base + '/' + encodeURIComponent(app!.slug) + '/environments/' +
+    encodeURIComponent(name) + '/configuration' + (acquired ? '?setup=target' : '?hosting=edit');
+  if ((acquired || starterApp && app.environments.includes('production')) && !optionalStaging &&
+      app.environments.includes(setupEnvironment) && Astro.request.method === 'GET') {
+    return redirect(setupHref(setupEnvironment));
+  }
+  if (Astro.request.method === 'POST') {
+    const form = await Astro.request.formData().catch(() => null);
+    const name = acquired || starterApp ? setupEnvironment : String(form?.get('environment') ?? '');
+    if (form) {
+      const names = (starterApp || optionalStaging && form.get('staging') === 'on')
+        ? ['staging', 'production'] : [name];
+      for (const environment of names) {
+        if ((acquired || starterApp) && app.environments.includes(environment)) continue;
+        const result = await client.POST('/teams/{teamId}/apps/{appId}/environments', {
+          params: { ...params, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') + (acquired || starterApp ? '-' + environment : '') } },
+          body: { name: environment },
+        }).catch(() => null);
+        if (!result?.data) {
+          error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t prepare ' + environment + '.';
+          break;
+        }
+      }
+      if (!error) return redirect(setupHref(name));
+    } else error = 'Platfolio couldn’t read the environment choices.';
+  }
+}
+const tags = githubSource && repos.includes(repository) ? await readGithubTags(client, team.id, repository) : undefined;
+const defaultsSource = appId && inspection?.hostingDefaults ? (await client.GET(
+  '/teams/{teamId}/apps/{appId}/deployment-definition/compose', {
+    params: { path: { teamId: team.id, appId }, query: { path: inspection.hostingDefaults.filename, definitionDigest: inspection.definitionDigest } },
+  }).catch(() => null))?.data : undefined;
+const fromAcquisition = inspection?.sourceKind === 'acquisition';
+const fixedEnvironment = fromAcquisition ? inspection?.deploymentEnvironments?.includes('production') === false ? 'Staging' : 'Production'
+  : app?.kind === 'starter_template' ? 'Staging and Production' : undefined;
+const offeredStaging = fromAcquisition && inspection?.deploymentEnvironments?.includes('staging') &&
+  inspection.deploymentEnvironments.includes('production');
+const title = inspection ? (fixedEnvironment ? 'App and target' : 'Inspect Compose services')
+  : requestedRelease ? 'Acquire release' : starter ? 'Start a project' : receipt ? 'Prepare acquired app' : composeImport ? 'Import Docker Compose' : 'Add app';
+const description = app ? `See how ${app.displayName} maps to its hosting target.` : requestedRelease ? 'Save this release to ' + team.displayName + '’s acquisitions.'
+  : receipt ? receiptLabel(receipt) : composeImport ? 'Use the same Compose definition you use to develop the project.' : `Choose what you want to run in ${team.displayName}.`;
+const choices = [
+  { glyph: '▦', name: 'Deploy from marketplace', description: 'Choose a release, deploy an app or shared service, or start a source project from a starter template.', action: 'Browse marketplace', href: teamPath + '/marketplace' },
+  { glyph: '⌘', name: 'Bring a Compose project', description: 'Select a repository or upload a Docker Compose file you already use.', action: 'Import Docker Compose', href: base + '/new?source=github' },
+];
+
+const pageProps = {
+  title,
+  team,
+  teams,
+  description,
+  base,
+  app,
+  composeImport,
+  inspection,
+  fromAcquisition,
+  error,
+  chooseSource,
+  choices,
+  teamPath,
+  fixedEnvironment,
+  requestKey,
+  offeredStaging,
+  source,
+  defaultsSource,
+  requestedRelease,
+  sourceHref,
+  githubSource,
+  starter,
+  repos,
+  createStarterRepository,
+  sourceConnection,
+  receipt,
+  editing,
+  displayName,
+  slug,
+  starterOrganization,
+  repositoryName,
+  repositoryVisibility,
+  starterDestination,
+  repository,
+  tagsEndpoint,
+  tags,
+  tag,
+  filesEndpoint,
+  composePath,
+  overrideText,
+  profileText,
+  hostingDefaultsPath,
+  skipHostingDefaults,
+  editingHref,
+  existingReleaseDrafts,
+} as const;
+---
+<NewAppView {...pageProps} />

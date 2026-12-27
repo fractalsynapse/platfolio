@@ -1,3 +1,5 @@
+import { issuer } from '../issuer/server.ts';
+import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
 import { feedbackReady, settledInputs } from './ready.ts';
 import { changed, type Result } from './evidence.ts';
 import { needsServerInputs } from './inputs.ts';
@@ -141,14 +143,72 @@ async function runCase(
     status: 'unverified',
   };
   const path = s.gateway ?? s.url!.split('?')[0]!;
-  if (catalog.pages[s.page]?.identity || s.scenario === 'managed' || identityTarget(s)) {
-    record.status = s.scenario === 'managed' ? 'proposed' : 'external';
-    record.notes.push(
-      s.scenario === 'managed'
-        ? 'Managed prototype has no matching production URL.'
-        : 'Identity or provider document is outside the Astro gateway.',
+  if (catalog.pages[s.page]?.identity || identityTarget(s)) {
+    if (!keycloak) throw Error('Missing Keycloak renderer');
+    const url = new URL(s.url!, design);
+    const step = formContext(
+      url.pathname as keyof typeof initialIdentity,
+      url.searchParams.get('step') ?? '',
     );
-    return record;
+    const challenge = new URL('/realms/platfolio/design/' + step, keycloak.origin);
+    if (step === 'hub')
+      challenge.search = new URLSearchParams({
+        platfolio_hub_sign_in: '1',
+        state: 'x'.repeat(43),
+        redirect_uri: keycloak.origin + '/callback',
+      }).toString();
+    const prefix = '/preview/' + crypto.randomUUID() + '/' + id;
+    const pages = await Promise.all(
+      [challenge.href, design + prefix + s.url].map(async (address) => {
+        const p = await browser.newPage({
+          locale: 'en-US',
+          timezoneId: 'UTC',
+          reducedMotion: 'reduce',
+          serviceWorkers: 'block',
+        });
+        await p.addInitScript('window.__name = fn => fn');
+        await p.route('**/*', (route) =>
+          new URL(route.request().url()).origin === new URL(address).origin
+            ? route.continue()
+            : route.abort(),
+        );
+        p.on('pageerror', (error) => record.errors.push(error.message));
+        p.on('response', (response) => {
+          if (response.status() >= 400)
+            record.errors.push('Issuer asset unavailable ' + new URL(response.url()).pathname);
+        });
+        return p;
+      }),
+    );
+    try {
+      const statuses = await Promise.all(
+        pages.map(async (p, i) => {
+          const address = i ? design + prefix + s.url : challenge.href;
+          const resp = await p.goto(address);
+          if (
+            p.url() !== address ||
+            resp?.status() !== 200 ||
+            !(await p.locator('#kc-page-title').isVisible())
+          )
+            throw Error('Missing identity challenge ' + step);
+          return resp.status();
+        }),
+      );
+      for (const theme of themes)
+        for (const width of widths)
+          results.push(await sample(pages[0]!, pages[1]!, prefix, id, width, theme));
+      record.notes.push(
+        'Keycloak login forms provider · ' + step + ' · disposable realm with synthetic inputs',
+      );
+      record.status = record.errors.length ? 'unverified' : results.some(changed) ? 'different' : 'match';
+      return { ...record, statuses };
+    } catch (error) {
+      record.errors.push(String(error));
+      return record;
+    } finally {
+      await Promise.all(pages.map((p) => p.close()));
+      await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } });
+    }
   }
   const dock =
     (s.scenario!.startsWith('report-') && path.endsWith('/domains')) || s.scenario!.startsWith('feedback');
@@ -366,6 +426,8 @@ async function runCase(
       observations.add('Relay failure missing');
     if (statuses[0] !== statuses[1] || statuses.some((n) => !n || n >= 400))
       record.notes.push('HTTP web/design ' + statuses.join('/'));
+    if (s.scenario?.startsWith('managed') && statuses.some((status) => status !== 200))
+      observations.add('Managed state must reach a successful product document');
     const redirect = pages.some((p, i) => p.url() !== addresses[i]);
     if (redirect)
       record.notes.push(
@@ -502,9 +564,11 @@ const browser = await chromium.launch({ args: ['--disable-partial-raster'] }).ca
   design.stop();
   throw e;
 });
+let keycloak: Awaited<ReturnType<typeof issuer>> | undefined;
 let count = 0;
 
 try {
+  if (jobs.some(([, s]) => catalog.pages[s.page]?.identity || identityTarget(s))) keycloak = await issuer();
   await Promise.all(
     Array.from({ length: Math.min(6, total) }, async () => {
       const service = await lane();
@@ -524,6 +588,7 @@ try {
     }),
   );
 } finally {
+  keycloak?.close();
   await browser.close();
   design.stop();
 }

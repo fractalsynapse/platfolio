@@ -1,8 +1,0 @@
----
-import AdministrationPage from '@platfolio/ui/views/pages/AdministrationPage.astro';
-import { inspectionPage as load } from '../server/inspection.ts';
-const pageProps = await load(Astro);
-if (pageProps instanceof Response) return pageProps;
-const view = { inspection: pageProps };
----
-<AdministrationPage {...view} />

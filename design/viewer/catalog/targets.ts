@@ -47,7 +47,6 @@ export function alternatePage(screen: Screen) {
   const query = url.searchParams;
   const scenario = screen.scenario!;
   const decision = url.pathname.startsWith('/dashboard/operations/') ? 'operation-decision' : 'decision';
-  if (scenario === 'managed') return 'dashboard/mockup-managed-app/[state]';
   const submitted = scenario === 'store-spoke-cloudflare-disconnect' || scenario === 'service-backup';
   if ((submitted || Object.hasOwn(decisionScenarios, scenario)) && !gatewayDecision(scenario)) return decision;
   const host = applicationHost(screen);

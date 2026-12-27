@@ -1,7 +1,0 @@
----
-import SettingsPage from '@platfolio/ui/views/pages/SettingsPage.astro';
-import { agentInputs } from '../server/agents.ts';
-const settingsPage = await agentInputs(Astro);
-if (settingsPage instanceof Response) return settingsPage.status === 404 ? Astro.rewrite('/404') : settingsPage;
----
-<SettingsPage {...settingsPage} />

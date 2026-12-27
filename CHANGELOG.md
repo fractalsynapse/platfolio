@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Mirror the web page tree in the design app. The UI validator reports missing files, handler drift and mismatched endpoint methods. Workflow 3.5 uses the platform pages and sign-in comparisons use the pinned Keycloak theme.
+
 - Check Vault permissions before reviewing and applying a managed PostgreSQL deployment on Server Fleet. Show a retry while an existing Vault starts.
 - Compare initialized forms, dock workflows, review records and simulated outcomes in the web and design builds. Retain separate evidence for ordinary entry and matched inputs.
 

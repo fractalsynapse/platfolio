@@ -43,7 +43,7 @@ export function appConfiguration(mode:string,app:Model['App'],environment:string
 }
 export function appRecords(scenario:string) {
   const mode=scenario.slice(4);
-  return {mode,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
+  return {mode,reviewRecipient:undefined as string|undefined,settings:new Map<string,ReturnType<typeof appConfiguration>>(),sources:new Map<string,Source>()};
 }
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
@@ -164,7 +164,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       compose:data.text,inventory:'web, database',images:[{service:'web',reference:'registry.studio.example/web@'+digest('web')}]});
     case 'getHostingMappings':return ok(hosting);
     case 'setHostingMappings': {
-      if (!current) return stale;
+      if (request.headers.get('if-match')!==hosting.revision) return stale;
       hosting.mappings=body as unknown as Model['HostingMappings'];
       hosting.revision=String(Number(hosting.revision)+1);
       hosting.issues=[];
@@ -206,6 +206,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   const action=body.action??'build_source';
   const environment=w.deployments.environments.get(app.id)?.find(row=>row.name===name);
   const grant=grants.find(g=>g.id===body.grantId);
+  const administrator=w.scenario==='managed' && body.action==='deploy' ? body.firstAdministrator : undefined;
   const label=action==='apply_configuration'?'Apply configuration':action==='deploy'?'Deploy application':action==='build_source'?'Build images':
     action==='change_enrollment'?'Change enrollment':action==='revoke_app_grant'?'Remove app access':action==='recover_app_account'?'Recover sign-in':'Redeploy application';
   const description=config.nonsecretValues.find(v=>v.name===body.configurationName);
@@ -219,6 +220,9 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
         op==='planAppAccessChange'?'Restrict this change to this application and environment.':'Verify the health check and retain the existing data.']},
     complete:()=>{
+      if (administrator && !grants.some(g=>g.address===administrator)) {
+        grants.unshift({id:'first-admin',address:administrator,role:'admin',status:'pending',delivery:'sent'});
+      }
       if (action==='change_enrollment') access.mode=body.mode as Model['AppRegistrationMode'];
       if (grant&&action==='revoke_app_grant') grant.status='revoked';
       if (environment&&['deploy','redeploy','apply_configuration'].includes(action)) {
@@ -230,6 +234,20 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       }
     }});
   if (environment) change.environment=environment;
+  if (action==='redeploy' && body.service && body.memoryMiB) {
+    const memoryMiB = Number(body.memoryMiB);
+    change.plan.serviceMemoryChange = {service:body.service,previousMemoryMiB:1024,memoryMiB};
+    change.plan.changes[0] = body.service+' · 1024 MiB → '+memoryMiB+' MiB';
+  }
+  if (action==='redeploy' && body.renewDependencyId)
+    change.plan.changes[0]='Renew credentials for '+body.renewDependencyId+' · '+app.displayName;
+  if (w.scenario==='managed') {
+    records.reviewRecipient = action==='recover_app_account' ? grant?.address : administrator;
+    if (administrator) change.plan.firstAdministratorRequested=true;
+  }
+  if (w.scenario==='managed' && action==='deploy')
+    change.plan.changes[0]=[definition.releaseId,app.displayName,hosting.mappings?.connectionId,
+      ...(hosting.mappings?.dependencies??[]).map(dep=>dep.serviceRequestId??dep.id)].filter(Boolean).join(' · ');
   if (action==='redeploy' && environment?.applied) change.plan.expected=environment.applied;
   w.change=change;
   if (op==='requestBuild') return ok(recordDecision(change,change.decision!,'applying'),202);

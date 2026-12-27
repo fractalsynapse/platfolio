@@ -1,33 +1,37 @@
 import { expect, type Page } from '@playwright/test';
 
-export async function identity(page:Page,go:(id:string)=>Promise<void>) {
-  const product=page.frameLocator('#product');
+export async function identity(page: Page, go: (id: string) => Promise<void>) {
+  const product = page.frameLocator('#product');
   await go('keycloak-sign-in');
-  await expect(product.locator('#password')).toHaveAttribute('readonly','');
-  await product.getByRole('link',{name:'Forgot password?'}).click();
+  await product.locator('#password').pressSequentially('sample');
+  await expect(product.locator('#password')).toHaveValue('');
+  await product.getByRole('link', { name: 'Forgot password?' }).click();
   await expect(product.locator('#kc-reset-password-form')).toBeVisible();
   await product.locator('#kc-reset-password-form button[type=submit]').click();
   await expect(product.locator('#kc-passwd-update-form')).toBeVisible();
   await product.locator('#kc-passwd-update-form button[type=submit]').click();
-  await expect(product.locator('main')).toContainText('password has been updated');
+  await expect(product.locator('#kc-page-title')).toContainText('password has been updated');
   await go('keycloak-register');
   await product.locator('#kc-register-form button[type=submit]').click();
   await expect(product.locator('h1')).toContainText('Verify your email');
   await go('keycloak-session-expired');
-  await product.getByRole('link',{name:'Resume sign-in'}).click();
+  await product.getByRole('link', { name: 'Resume sign-in' }).click();
   await product.locator('#kc-login').click();
   await expect(product.locator('h1')).toContainText('Your workspaces');
   await go('realms-platfolio-login-actions-action-token-expired-link-9482839a');
-  await product.getByRole('link',{name:'Request a new reset link'}).click();
+  await product.getByRole('link', { name: 'Back to sign in' }).click();
+  await product.getByRole('link', { name: 'Forgot password?' }).click();
+  await expect(product.locator('#kc-reset-password-form')).toBeVisible();
+  await go('realms-platfolio-login-actions-reset-credentials-3c9de481');
   await product.locator('#kc-reset-password-form button[type=submit]').click();
-  await product.getByRole('link',{name:'Open reset link'}).click();
+  await product.getByRole('link', { name: 'Continue to Platfolio' }).click();
   await expect(product.locator('#kc-passwd-update-form')).toBeVisible();
   await go('realms-platfolio-protocol-openid-connect-auth-hub-github-sign-in-ea54a006');
   await product.locator('#social-github').click();
-  await product.getByRole('button',{name:'Cancel'}).click();
-  await expect(product.locator('main')).toContainText('GitHub sign-in could not finish');
+  await product.getByRole('button', { name: 'Cancel' }).click();
+  await expect(product.locator('#kc-content')).toContainText('GitHub sign-in could not finish');
   await product.locator('#social-github').click();
-  await product.getByRole('button',{name:'Continue',exact:true}).click();
+  await product.getByRole('button', { name: 'Continue', exact: true }).click();
   await expect(product.locator('h1')).toContainText('GitHub account verified');
   await go('realms-platfolio-protocol-openid-connect-auth-spoke-linked-hub-option-3306ee21');
   await expect(product.locator('#platfolio-hub-link')).toBeVisible();

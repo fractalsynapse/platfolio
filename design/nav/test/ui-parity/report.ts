@@ -66,6 +66,10 @@ export function report(
     revision,
     workflows: Object.keys(a.workflows).length,
     pages: a.pages,
+    peers: a.tree.pairs.length,
+    endpoints: a.tree.pairs.filter((row) => row.web.endsWith('.ts')).length,
+    treeErrors: a.tree.issues.length,
+    owners: counts(total.map((s) => s.owner)),
     files: a.files,
     screens: total.length,
     probes: screens.length - total.length,
@@ -90,6 +94,42 @@ export function report(
   const save = (name: string, text: string) => writeFileSync(join(output, name), text);
   const data = JSON.stringify(report);
   save('report.json', data);
+  save(
+    'page-revisions.csv',
+    csv([
+      [
+        'Relative page path',
+        'Web ' + a.revisions.head,
+        'Design ' + a.revisions.head,
+        'Web ' + a.revisions.against + ' ' + a.revisions.reference,
+        'Local pair',
+        'Path result',
+      ],
+      ...a.revisions.rows.map((row) => [
+        row.path,
+        row.web ?? '',
+        row.design ?? '',
+        row.reference ?? '',
+        row.working ? 'yes' : 'no',
+        row.problems.join(' · ') || 'match',
+      ]),
+    ]),
+  );
+  save(
+    'page-files.csv',
+    csv([
+      ['Web file', 'Design file', 'Comparison', 'Result'],
+      ...a.tree.pairs.map((pair) => [
+        pair.web,
+        pair.design,
+        pair.comparison,
+        a.tree.issues.find((issue) => issue.file === pair.design)?.rule ?? 'match',
+      ]),
+      ...a.tree.issues
+        .filter((issue) => !a.tree.pairs.some((pair) => pair.design === issue.file))
+        .map((issue) => ['', issue.file, issue.detail, issue.rule]),
+    ]),
+  );
   save(
     'report.html',
     readFileSync(new URL('report.html', import.meta.url), 'utf8').replace('/*DATA*/', () =>
@@ -210,13 +250,26 @@ export function report(
       '',
       'Open the [interactive report](report.html) to inspect each handler, source finding and screen. The [screen inventory](screens.csv), [comparison inventory](comparisons.csv) and [source inventory](source.csv) contain individual observations.',
       '',
+      '## Physical page trees',
+      '',
+      a.revisions.label + ' · [Committed page inventory](page-revisions.csv)',
+      '',
+      summary.peers +
+        ' corresponding files including ' +
+        summary.endpoints +
+        ' endpoints. ' +
+        summary.treeErrors +
+        ' differences. See [all file pairs](page-files.csv).',
+      '',
+      'Astro sources must match after resolving relative import paths. Endpoint checks compare exported HTTP methods. The design server simulates service behavior.',
+      '',
       '## State parity',
       '',
       '| Evidence | Screens |',
       '|---|---:|',
       list(summary.parity),
       '',
-      'Direct matches compare ordinary entry. Controls replay browser inputs in the normal web build. Inputs use the same web pages with simulated server data or display capture in an isolated build. Outside means no paired page. Failed includes missing evidence. The ' +
+      'Direct matches compare ordinary entry. Controls replay browser inputs in the normal web build. Inputs use the same web pages with simulated server data or display capture in an isolated build. Failed includes missing evidence. The ' +
         summary.replayComparisons +
         ' additional comparisons preserve the initialized design state. Matching a proposed view cannot establish production availability.',
       '',
@@ -246,7 +299,7 @@ export function report(
       '|---|---:|',
       list(summary.statuses),
       '',
-      'Direct entries use loopback fixtures in both builds. A difference can reflect a prefilled control, a proposed view, a gateway restriction or a presentation change. Initializer rows matched in a second run without the preview setup script. Different rows still diverged in the second run. Seeded views include decisions and outcomes supplied only in the preview. Routing and unverified rows need investigation before visual approval. Handoff rows verify the anonymous challenge, the destination, the external scenario and a paired signed-in gateway capture. The external page itself has no production pixel comparison. External documents and unpaired prototypes have no comparable product capture. A match covers only sampled states.',
+      'Direct entries use loopback fixtures in both builds. A difference can reflect a prefilled control, a proposed view, a gateway restriction or a presentation change. Initializer rows matched in a second run without the preview setup script. Different rows still diverged in the second run. Seeded views include decisions and outcomes supplied only in the preview. Routing and unverified rows need investigation before visual approval. Handoff rows verify the anonymous challenge, the destination, the external scenario and a paired signed-in gateway capture. The external page itself has no production pixel comparison. Keycloak comparisons render the pinned theme in a disposable realm against offline examples with the same synthetic challenges. A match covers only sampled states.',
       '',
       '| Viewport and theme | Entries |',
       '|---|---:|',
@@ -268,7 +321,7 @@ export function report(
       '',
       '## Workflow coverage',
       '',
-      '| Workflow | Screens | Exact matches | Differences including fixture states | Unverified or routing |',
+      '| Workflow | Screens | State matches | Entry differences | Failed |',
       '|---|---:|---:|---:|---:|',
       ...Object.entries(a.workflows).flatMap(([id, title]) => {
         const rows = total.filter((s) => s.workflows.includes(id));
@@ -281,11 +334,11 @@ export function report(
                 ' | ' +
                 rows.length +
                 ' | ' +
-                rows.filter((s) => s.status === 'match').length +
+                rows.filter((s) => ['direct', 'controls', 'inputs'].includes(s.parity)).length +
                 ' | ' +
                 rows.filter((s) => s.changed).length +
                 ' | ' +
-                rows.filter((s) => ['unverified', 'routing', 'missing'].includes(s.status)).length +
+                rows.filter((s) => s.parity === 'failed').length +
                 ' |',
             ]
           : [];

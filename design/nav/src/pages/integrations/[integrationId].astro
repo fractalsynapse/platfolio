@@ -1,0 +1,20 @@
+---
+import IntegrationPage from '@platfolio/ui/views/pages/IntegrationPage.astro';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+
+const action = Astro.locals.gateway.integrationAction;
+const integrationId = Astro.params.integrationId!;
+const client = productClient(Astro.request);
+const result = await client.GET('/integrations/{integrationId}', { params: { path: { integrationId } } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+const item = result?.data;
+if (!item) Astro.response.status = 503;
+const railway = item?.id === 'railway';
+const releases = item ? (await client.GET('/integrations/{integrationId}/releases', {
+  params: { path: { integrationId }, query: { limit: 30 } },
+}).catch(() => undefined))?.data?.items ?? [] : [];
+
+const pageProps = { item, railway, action, releases } as const;
+const view = Astro.locals.pageInputs?.integration ?? { listing: pageProps };
+---
+<IntegrationPage {...view} />

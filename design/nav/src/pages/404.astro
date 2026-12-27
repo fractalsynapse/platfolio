@@ -1,0 +1,9 @@
+---
+import UnavailableView from '@platfolio/ui/views/pages/UnavailableView.astro';
+const outage = Astro.locals.catalogUnavailable === true;
+Astro.response.status = outage ? 503 : 404;
+const title = outage ? 'Marketplace temporarily unavailable' : 'Page unavailable';
+
+const pageProps = { title, outage } as const;
+---
+<UnavailableView {...pageProps} />

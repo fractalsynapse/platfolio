@@ -1,0 +1,86 @@
+---
+import FleetView from '@platfolio/ui/views/pages/FleetView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+const hub = Astro.locals.gateway.role === 'hub';
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/connections/server-runners';
+const params = { path: { teamId: team.id } };
+const runnerCursor = Astro.url.searchParams.get('servers');
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const shared = await client.GET('/extensions/server/teams/{teamId}/fleet', { params: {
+  ...params, query: cursor ? { cursor } : {},
+} }).catch(() => null);
+const fleet = shared?.data;
+const certificates = fleet?.mode === 'owner' ? await client.GET('/extensions/server/teams/{teamId}/fleet/certificates', {
+  params: { ...params, query: { limit: 1 } },
+}).catch(() => null) : null;
+const discovered = fleet?.mode === 'owner' && (fleet.awaitingApproval.length || fleet.servers.length)
+  ? await client.GET('/teams/{teamId}/server-runner-discovery', { params: { ...params, query: { limit: 100 } } }).catch(() => null)
+  : null;
+let actionError: string | undefined;
+if (fleet?.mode === 'owner' && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const action = form?.get('action');
+  const key = String(form?.get('requestKey') ?? '');
+  if (action === 'download' && Astro.locals.identity.state === 'authenticated') {
+    const body = { action: 'enroll', expectedRevision: fleet.revision } as const;
+    const result = await downloadFleetInstaller(client, Astro.locals.identity.access, team.id, key, body);
+    if (result instanceof Response) return result;
+    if ('stepUp' in result) return confirmRunnerAction(Astro, team.id, 'prepareSharedServerFleetInstaller', params.path, key, body);
+    actionError = result.error;
+  } else if (action === 'approve' || action === 'reject') {
+    const runnerId = String(form?.get('runnerId') ?? '');
+    if (fleet.awaitingApproval.some(row => row.id === runnerId)) {
+      const expectedDigest = String(form?.get('reviewDigest') ?? '');
+      const path = { teamId: team.id, runnerId };
+      const body = action === 'approve' ? { action: 'approve' as const, expectedDigest, keyFingerprint: String(form?.get('fingerprint') ?? '').trim() }
+        : { action: 'reject' as const, expectedDigest, reason: String(form?.get('reason') ?? '').trim() };
+      const decision = await client.POST('/teams/{teamId}/server-runner-discovery/{runnerId}/decision', {
+        params: { path, header: { 'Idempotency-Key': key } }, body,
+      }).catch(() => null);
+      if (decision?.error?.code === 'verification_required') return confirmRunnerAction(Astro, team.id, 'decideDiscoveredServerRunner', path, key, body);
+      if (decision?.data) return redirect(Astro.url.pathname);
+      actionError = decision?.error?.detail ?? 'Check the current registration and terminal fingerprint.';
+    } else {
+      actionError = 'This registration has changed. Review the current runner status.';
+    }
+  }
+}
+if (fleet) Astro.response.headers.set('Cache-Control', 'no-store');
+const requestCursor = Astro.url.searchParams.get('requests');
+const [inventory, registrations, fabrics] = await Promise.all([
+  !fleet && hub ? client.GET('/teams/{teamId}/server-runners', { params: { ...params, query: { ...(runnerCursor ? { cursor: runnerCursor } : {}) } } }).catch(() => null) : null,
+  !fleet && hub ? client.GET('/teams/{teamId}/server-runner-registrations', { params: { ...params, query: { ...(requestCursor ? { cursor: requestCursor } : {}) } } }).catch(() => null) : null,
+  !fleet ? client.GET('/teams/{teamId}/server-fabrics', { params }).catch(() => null) : null,
+]);
+const status = { checking: 'Checking host', ready: 'Ready', offline: 'Offline', needs_attention: 'Needs attention', revoked: 'Revoked' } as const;
+const tone = { checking: 'info', ready: 'success', offline: 'attention', needs_attention: 'attention', revoked: 'neutral' } as const;
+const registrationStatus = { pending: 'Pending approval', approved: 'Approved', rejected: 'Rejected' } as const;
+
+const pageProps = {
+  team,
+  teams,
+  teamPath,
+  hub,
+  fabrics,
+  fleet,
+  base,
+  certificates,
+  actionError,
+  discovered,
+  inventory,
+  status,
+  tone,
+  registrations,
+  registrationStatus,
+} as const;
+---
+<FleetView {...pageProps} />

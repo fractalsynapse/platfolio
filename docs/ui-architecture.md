@@ -2,7 +2,7 @@
 
 ## Shared application and design views
 
-The web gateway and the local design application render the same Astro page views and React islands. Put reusable visuals, styles, assets, text and typed inputs in `packages/ui/src`. Keep identity, permission checks, loading, submissions and redirects in the gateway. The design server supplies local request state and substitutes a typed fixture transport for the production SDK transport. Its allowlist of page adapters excludes production middleware, callbacks and machine ingress. Review changes using the [design workspace](../design/README.md#interactive-review).
+The web gateway and the local design application render the same Astro page views and React islands. Put reusable visuals, styles, assets, text and typed inputs in `packages/ui/src`. Keep identity, permission checks, loading, submissions and redirects in the gateway. The design server supplies local request state and substitutes a typed fixture transport for the production SDK transport. Both Astro applications own a physical page tree with the same paths. Production middleware, callbacks and machine ingress stay outside the design runtime. Review changes using the [design workspace](../design/README.md#interactive-review).
 
 Put page compositions in `packages/ui/src/views/pages`. Use typed inputs for
 alternate states of a route. Only the gateway resolves which input the caller may
@@ -12,7 +12,7 @@ query switch for them. Layouts receive a request-scoped presentation adapter via
 navigation context. Share the brand artwork and stylesheet from the UI package
 with the identity theme when assembling the Keycloak image.
 
-The [UI parity validator](MAINTAINING.md#investigate-ui-parity) compares the presentation contract of paired handlers. Data loading, authentication, links and component input values belong to adapters. Component identities, nesting, order, guards, named slots, hydration and literal markup are comparable. The dependency report follows static imports and includes conditional branches. It does not establish that a branch was rendered. Preserve the product asset root and shared styles in both builds.
+The [UI parity validator](MAINTAINING.md#investigate-ui-parity) compares physical files, exported HTTP methods, Astro source after rebasing imports, and the presentation contract of paired handlers. Data loading, authentication, links and component input values belong to adapters. Component identities, nesting, order, guards, named slots, hydration and literal markup are comparable. The dependency report follows static imports and includes conditional branches. It does not establish that a branch was rendered. Preserve the product asset root and shared styles in both builds.
 
 Use a local `/external/` address for application-owned documents. Record the
 operator URL in the screen's `gateway` field. The impact report follows both
@@ -26,22 +26,28 @@ Compose the signed-in shell from a global header, scope, contextual sidebar, pag
 
 Documentation articles use the same Starlight custom page, catalog, search form, tokens and navigation
 in both builds. Register the integration through `apps/web/docs.mjs`. Keep article content and section
-links in `packages/catalog`. The design adapter mounts the production route.
+links in `packages/catalog`. Both page trees use the same routes and reading components.
 
 Keep review controls in the viewer. The selected theme and viewport persist in cookies scoped to `/viewer`.
-Review sessions keep their records in the design server process. A mirrored Astro page in
-`design/nav/src/pages` takes precedence over the corresponding allowlisted web page. Use this for
-local handoffs and proposed inputs to shared views. Keep production session callbacks outside the design server.
-Every production page must resolve through this adapter registry. For example, the app setup and
-configuration pages reuse the web forms and resolve their SDK calls through the session’s fixture
+The design server keeps each session in memory. Every file under `apps/web/src/pages`
+has a regular file at the same relative path in `design/nav/src/pages`. The adapter
+list in `design/nav/routes.mjs` defines which Astro handlers are safe to synchronize.
+Review the production handler and run `pnpm run design:sync` after changing it.
+Keep fixture bindings in the design Vite configuration and request middleware.
+Supply proposed page inputs through `design/nav/src/server/projection.ts`. Keep the
+viewer and simulated handoff documents under `design/nav/src/review`. Only these
+auxiliary routes use Astro route injection. Keep production session callbacks outside
+the design server. Maintain a local implementation of each browser endpoint or
+delegate to a reviewed handler with its data transport bound to the fixture session.
+The app setup and configuration pages reuse the web forms and resolve their SDK calls through the session’s fixture
 transport. Provider and app-user handoffs stay in the design server. Changes to an app role affect
 only the selected environment. Keep identity registration separate from invitation acceptance.
 Use shared review components for proposed changes and show the resulting provider evidence
 after verification. The viewer never loads the historical renderer to fill missing routes.
 
-The managed installation pages compose the [shared deployment views](../packages/ui/src/views/deployment/)
-and use the same hosting connection field as Marketplace setup. The [managed fixtures](../design/fixtures/managed/)
-keep draft selections separate from installed application records. After deployment, use the app
+Workflow 3.5 opens the public marketplace, team marketplace, configuration, review and operation
+handlers. The [managed fixtures](../design/fixtures/managed/) seed applications, hosting mappings,
+dependencies, access grants and change records for these pages. After deployment, use the app
 and environment identifiers for access, recovery and team inventory. Use the optional
 `WorkspaceOutcome` region for an action receipt on a returning page. Its copy lives in the
 UI package. Supply the relevant record from the gateway only while that receipt applies.

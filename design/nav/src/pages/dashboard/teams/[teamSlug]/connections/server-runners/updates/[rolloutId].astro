@@ -1,0 +1,21 @@
+---
+import RunnerUpdateView from '@platfolio/ui/views/pages/RunnerUpdateView.astro';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const result = await client.GET('/extensions/server/teams/{teamId}/fleet/rollouts/{rolloutId}', {
+  params: { path: { teamId: team.id, rolloutId: Astro.params.rolloutId! } },
+}).catch(() => null);
+const rollout = result?.data;
+if (!rollout) return Astro.rewrite('/404');
+const statuses = { checking: 'Checking', ready: 'Verified', queued: 'Waiting to update', draining: 'Draining deployments',
+  upgrading: 'Updating', rolled_back: 'Previous version restored', blocked: 'Needs attention', offline: 'Offline', revoked: 'Revoked' };
+
+const pageProps = { team, teams, base, rollout, statuses } as const;
+---
+<RunnerUpdateView {...pageProps} />

@@ -8,7 +8,7 @@ const compared=new Set(catalog.comparisons.flatMap(group=>group.states.flat()));
 // Compare what a reviewer can read and change. Hidden request keys, session
 // prefixes and unrelated shell controls must never count as a distinction.
 async function fingerprint(frame:FrameLocator) {
-  return frame.locator('main').evaluate(main=>{
+  return frame.locator('main, body.platfolio-auth:not(:has(main))').evaluate(main=>{
     const fields=Array.from(main.querySelectorAll<HTMLInputElement>('input,select,textarea,details,button[aria-pressed]'))
       .filter(el=>el.getClientRects().length && el.type!=='password')
       .map(el=>[el.name,el.files?.[0]?.name ?? el.value,el.checked,el.hasAttribute('open'),el.getAttribute('aria-pressed')]);

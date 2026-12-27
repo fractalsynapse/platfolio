@@ -1,0 +1,13 @@
+---
+import EmbeddedFeedbackView from '@platfolio/ui/views/pages/EmbeddedFeedbackView.astro';
+import { feedbackProject } from '../../../../../../../apps/web/src/server/feedback.ts';
+const project = await feedbackProject(Astro.request);
+if (project?.role !== 'private' || project.id !== Astro.params.projectId || project.intakeOrigin !== Astro.locals.browserOrigin) {
+  return Astro.rewrite('/404');
+}
+Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+Astro.response.headers.set('Content-Security-Policy', "frame-ancestors 'none'");
+
+const pageProps = {} as const;
+---
+<EmbeddedFeedbackView {...pageProps} />

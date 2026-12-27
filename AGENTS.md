@@ -45,6 +45,11 @@ and its original bookmarks available for comparison. Mark drafts and proposed be
 Register an HTML scenario, expected result, and transitions for each new screen. Keep all
 production pages, HTTP operations and MCP tools linked to the workflows they support.
 Use `pnpm run design:check` to detect coverage gaps and `pnpm run design:replay` for browser evidence.
+Keep the physical page trees under `apps/web/src/pages` and `design/nav/src/pages` aligned.
+Review Astro handler dependencies before running `pnpm run design:sync`. Pair endpoint
+methods manually and keep review-only routes under `design/nav/src/review`.
+Before merging a parity repair, use `pnpm run ui:check --against origin/staging`
+to compare the committed file inventories and the local checkout in one report.
 Use `pnpm run ui:check` for UI regressions and [compare affected screens](docs/MAINTAINING.md#investigate-ui-parity) with `pnpm run ui:parity --workflow <id>`.
 Run `pnpm run design:verify` for the shared UI and `pnpm run mockups:verify` for archive integrity.
 For visual acceptance, record the comparison basis and finding under `visualReview` in the index.

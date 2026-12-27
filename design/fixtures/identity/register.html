@@ -1,17 +1,21 @@
 <!DOCTYPE html>
 <html class="" lang="en">
+
 <head>
     <meta charset="utf-8">
     <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+
             <meta name="viewport" content="width=device-width,initial-scale=1"/>
-    <title>Platfolio · Offline identity preview</title>
+    <title>Platfolio</title>
         <link rel="icon" href="/identity-assets/img/favicon.ico" />
-            <link href="/identity-assets/css/palette.css" rel="stylesheet" />
-            <link href="/identity-assets/css/tokens.css" rel="stylesheet" />
-            <link href="/identity-assets/css/components.css" rel="stylesheet" />
-            <link href="/identity-assets/css/brand.css" rel="stylesheet" />
-            <link href="/identity-assets/css/auth.css" rel="stylesheet" />
+        <link href="/identity-assets/css/palette.css" rel="stylesheet" />
+        <link href="/identity-assets/css/tokens.css" rel="stylesheet" />
+        <link href="/identity-assets/css/components.css" rel="stylesheet" />
+        <link href="/identity-assets/css/brand.css" rel="stylesheet" />
+        <link href="/identity-assets/css/auth.css" rel="stylesheet" />
+
 </head>
+
 <body class="platfolio-auth" data-page-id="login-register">
 <div class="">
     <div id="kc-header" class="ui-workspace-header">
@@ -25,8 +29,10 @@
       </header>
       <div id="kc-content">
         <div id="kc-content-wrapper">
+
         <p class="ui-workspace-meta">We’ll email you a link to verify your address. You’ll then choose a password.</p>
-        <form id="kc-register-form" class="platfolio-auth-form" action="/identity/verify-email" method="post">
+        <form id="kc-register-form" class="platfolio-auth-form" action="/identity/continue" method="post">
+
 			<div class="platfolio-auth-field">
 				<div class="">
 					<label for="email" class="ui-workspace-label">Email</label>
@@ -35,10 +41,13 @@
 				<div class="">
 	<input type="text" id="email" name="email" value="" class="ui-workspace-input"
 		aria-invalid=""
+
 		autocomplete="email"
+
 	/>
 				</div>
 			</div>
+
 			<div class="platfolio-auth-field">
 				<div class="">
 					<label for="firstName" class="ui-workspace-label">First name</label>
@@ -47,10 +56,11 @@
 				<div class="">
 	<input type="text" id="firstName" name="firstName" value="" class="ui-workspace-input"
 		aria-invalid=""
-		autocomplete="off"
+
 	/>
 				</div>
 			</div>
+
 			<div class="platfolio-auth-field">
 				<div class="">
 					<label for="lastName" class="ui-workspace-label">Last name</label>
@@ -59,10 +69,11 @@
 				<div class="">
 	<input type="text" id="lastName" name="lastName" value="" class="ui-workspace-input"
 		aria-invalid=""
-		autocomplete="off"
+
 	/>
 				</div>
 			</div>
+
     <div class="platfolio-auth-field">
         <label for="password" class="ui-workspace-label">Password</label>
         <div class="platfolio-auth-password" dir="ltr">
@@ -95,15 +106,13 @@
     </div>
             <div class="platfolio-auth-actions">
                     <button class="ui-workspace-primary ui-hit-primary" type="submit">Create an account</button>
-                <a href="/sign-in">Back to sign in</a>
+                <a href="/realms/platfolio/login-actions/authenticate?client_id=review&amp;tab_id=fixture&amp;client_data=e30">Back to sign in</a>
             </div>
         </form>
+
         </div>
       </div>
-        <nav class="platfolio-auth-footer" aria-label="Platfolio">
-            <a href="/">Back to Platfolio</a>
-            <a href="/docs">Help and documentation</a>
-        </nav>
+
     </div>
   </div>
 </body>

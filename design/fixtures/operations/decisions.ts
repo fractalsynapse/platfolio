@@ -62,6 +62,7 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
     blockers:failed ? [{code:'precondition_failed',message:note}] : [],
     retryable:failed || state==='waiting',cancellable:state==='queued',
     link:{rel:'operation',href:origin+'/dashboard/operations/'+id}};
+  if (plan.firstAdministratorRequested) operation.firstAdministrator=succeeded?'sent':'pending';
   if (plan.evidence) evidence.push(...plan.evidence);
   if (id==='update-studio-sandbox-from-spoke') {
     operation.cancellable=false;

@@ -207,7 +207,11 @@ test('the impact graph follows the actual fixture handler for every plan and ope
       const change = run.state.change;
       const pinned = change?.plan.action === 'redeploy' && change.plan.expected;
       const decision =
-        change?.decision && path.endsWith('/' + change.plan.id) && !pinned && !gatewayDecision(scenario);
+        scenario !== 'managed' &&
+        change?.decision &&
+        path.endsWith('/' + change.plan.id) &&
+        !pinned &&
+        !gatewayDecision(scenario);
       const target = path.startsWith('/dashboard/operations/') ? 'operation-decision' : 'decision';
       assert.equal(alternatePage(screen), decision ? target : undefined, id);
     } finally {
@@ -315,4 +319,138 @@ test('an unavailable invitation leaves capture available outside feedback scenar
       reset(run.id);
     }
   }
+});
+
+test('a shared view cannot hide missing, extra, symlinked or modified handlers or endpoint methods', async (t) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync, symlinkSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { comparePages } = await import('../../pages.mjs');
+  const root = mkdtempSync(join(tmpdir(), 'ui-tree-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const left = join(root, 'apps/web/src/pages');
+  const right = join(root, 'design/nav/src/pages');
+  for (const dir of [left, right]) mkdirSync(join(dir, 'teams'), { recursive: true });
+  const view = '---\nimport Team from "@platfolio/ui/views/Team.astro";\n---\n<Team />';
+  for (const dir of [left, right]) {
+    writeFileSync(join(dir, 'teams/[slug].astro'), view);
+    writeFileSync(join(dir, 'session.ts'), 'export function GET() { return new Response() }');
+  }
+  const rules = () =>
+    comparePages(root)
+      .issues.map((issue) => issue.rule)
+      .sort();
+  assert.deepEqual(rules(), []);
+  rmSync(join(right, 'teams/[slug].astro'));
+  writeFileSync(join(right, 'teams/[id].astro'), view);
+  assert.deepEqual(rules(), ['tree.extra', 'tree.missing']);
+  rmSync(join(right, 'teams/[id].astro'));
+  symlinkSync(join(left, 'teams/[slug].astro'), join(right, 'teams/[slug].astro'));
+  assert.deepEqual(rules(), ['tree.type']);
+  rmSync(join(right, 'teams/[slug].astro'));
+  writeFileSync(join(right, 'teams/[slug].astro'), view.replace('---\nimport', '---\nload();\nimport'));
+  writeFileSync(
+    join(right, 'session.ts'),
+    '// export function GET() {}\nexport const POST = () => new Response();',
+  );
+  assert.deepEqual(rules(), ['tree.handler', 'tree.method']);
+});
+
+test('every page is physically paired and each issuer challenge has a real owner and an offline document', async () => {
+  const { audit } = await import('./audit.ts');
+  const { select } = await import('./evidence.ts');
+  const a = audit();
+  assert.deepEqual(a.tree.issues, []);
+  const pages = a.tree.pairs.filter((pair) => pair.web.endsWith('.astro'));
+  assert.equal(pages.length, a.pages);
+  for (const pair of a.tree.pairs) assert.equal(pair.design, pair.web.replace('apps/web/', 'design/nav/'));
+  for (const pair of pages)
+    assert.ok(a.pairs.some((p) => p.web === pair.web && p.design === pair.design && p.mode === 'equivalent'));
+  const issuer = a.screens.filter((s) => s.owner === 'keycloak');
+  assert.ok(issuer.length > 0);
+  const selection = select(a, { component: 'apps/identity/themes/platfolio/login/' });
+  for (const s of issuer) {
+    assert.match(s.web, /^apps\/identity\/themes\/platfolio\/login\//);
+    assert.match(s.design, /^design\/fixtures\/identity\/[^/]+\.html$/);
+    assert.ok(selection.ids.has(s.id));
+  }
+  assert.ok(a.screens.every((s) => s.web && s.design));
+});
+
+test('unpaired screens, empty captures, identical unexpected error pages and duplicate cells cannot pass', async () => {
+  const { parity } = await import('./evidence.ts');
+  const item: Result = {
+    id: 'page',
+    status: 'match',
+    statuses: [200, 200],
+    notes: [],
+    errors: [],
+    results: [],
+  };
+  assert.equal(parity(item), 'failed');
+  for (const width of [1440, 768, 360])
+    for (const theme of ['light', 'dark'])
+      item.results.push({
+        width,
+        theme,
+        label: ['page', width, theme, 'entry'].join('-'),
+        state: 'entry',
+        changed: 0,
+        counts: {},
+        examples: [],
+      });
+  assert.equal(parity(item), 'direct');
+  assert.equal(parity({ ...item, status: 'outside' }), 'failed');
+  assert.equal(parity({ ...item, statuses: [404, 404] }), 'failed');
+  assert.equal(parity({ ...item, statuses: [] }), 'failed');
+  assert.equal(parity({ ...item, results: [...item.results, item.results[0]!] }), 'failed');
+  item.results[0]!.label = 'another-screen-1440-light-entry';
+  assert.equal(parity(item), 'failed');
+});
+
+test('a complete local checkout cannot conceal an incomplete committed path or a staging-only file', async () => {
+  const { comparePaths } = await import('./revisions.ts');
+  const candidate = new Map([
+    ['index.astro', '100644'],
+    ['teams/[slug].astro', '100644'],
+  ]);
+  const working = new Set(candidate.keys());
+  const design = new Map(candidate);
+  const staging = new Map(candidate);
+  assert.ok(comparePaths(candidate, design, staging, working).every((row) => !row.problems.length));
+  design.delete('teams/[slug].astro');
+  staging.set('status.ts', '100644');
+  const issues = comparePaths(
+    candidate,
+    design,
+    staging,
+    working,
+    new Set(['apps/web/src/pages/index.astro']),
+  );
+  assert.deepEqual(
+    issues.map((row) => row.path),
+    ['index.astro', 'status.ts', 'teams/[slug].astro'],
+  );
+  assert.deepEqual(issues[0]!.problems, ['Uncommitted handler apps/web/src/pages/index.astro']);
+  assert.deepEqual(issues[1]!.problems, [
+    'Missing from committed web pages',
+    'Missing from committed design pages',
+    'No local file pair',
+  ]);
+  assert.deepEqual(issues[2]!.problems, ['Missing from committed design pages']);
+  staging.delete('status.ts');
+  design.set('teams/[slug].astro', '120000');
+  assert.ok(
+    comparePaths(candidate, design, staging, working)[1]!.problems.includes('Expected a regular file'),
+  );
+});
+
+test('the branch audit includes the checked out revision and every committed file pair', async () => {
+  const { comparePages } = await import('../../pages.mjs');
+  const { pageRevisions } = await import('./revisions.ts');
+  const { pairs } = comparePages();
+  const comparison = pageRevisions(pairs, 'HEAD');
+  assert.equal(comparison.reference, comparison.head);
+  assert.equal(comparison.rows.length, pairs.length);
+  assert.ok(comparison.rows.every((row) => row.web && row.design && row.reference && row.working));
 });

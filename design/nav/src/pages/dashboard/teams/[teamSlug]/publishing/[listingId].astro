@@ -1,0 +1,140 @@
+---
+import ListingEditorView from '@platfolio/ui/views/pages/ListingEditorView.astro';
+import { productClient } from '../../../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready' || Astro.locals.identity.state !== 'authenticated') return sessionUnavailable();
+const { team, teams, client } = scope;
+if (team.role !== 'owner') return Astro.rewrite('/404');
+const { listingId } = Astro.params;
+if (!listingId) return Astro.rewrite('/404');
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const deploymentId = Astro.url.searchParams.get('deployment');
+const pinnedDeployment = Astro.url.searchParams.get('pinned') === '1';
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const releaseId = Astro.url.searchParams.get('release');
+const path = { teamId: team.id, listingId };
+const [listing, releases] = await Promise.all([
+  client.GET('/teams/{teamId}/listings/{listingId}', { params: { path } }).catch(() => null),
+  client.GET('/teams/{teamId}/listings/{listingId}/releases', { params: { path, query: { limit: 50, ...(cursor ? { cursor } : {}) } } }).catch(() => null),
+]);
+if (listing?.response.status === 404) return Astro.rewrite('/404');
+if (!listing?.data || !releases?.data) return sessionUnavailable();
+const listingPage = base + '/' + encodeURIComponent(listingId);
+const releaseQuery = new URLSearchParams();
+if (deploymentId) releaseQuery.set('deployment', deploymentId);
+if (pinnedDeployment) releaseQuery.set('pinned', '1');
+if (cursor) releaseQuery.set('cursor', cursor);
+function listingHref(changes: Record<string, string> = {}) {
+  const query = new URLSearchParams(releaseQuery);
+  for (const [name, value] of Object.entries(changes)) query.set(name, value);
+  return listingPage + (query.size ? '?' + query : '');
+}
+const releaseList = listingHref();
+const decisionView = Astro.url.searchParams.get('view');
+const decision = listing.data.status !== 'draft' && (decisionView === 'coverage' || decisionView === 'visibility') ? decisionView : undefined;
+
+const selectedRelease = releaseId && releases.data.items.find(({ id, status }) => id === releaseId && status === 'published');
+if (releaseId && !selectedRelease) return Astro.rewrite('/404');
+const editUrl = listingHref({ edit: '1' });
+const etag = listing.response.headers.get('ETag');
+const canEdit = Boolean(etag) && listing.data.status === 'draft' && releases.data.items.every(({ status }) => status === 'draft');
+const edit = canEdit && Astro.url.searchParams.has('edit');
+const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+  params: { path: { teamId: team.id, appSlug: listing.data.slug } },
+}).catch(() => null))?.data : undefined;
+const starterPin = sourceApp?.source;
+let error: string | undefined;
+
+if (!selectedRelease && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = String(form?.get('requestKey') ?? '');
+  const params = { path: { teamId: team.id }, header: { 'Idempotency-Key': key } };
+  if (decision && (form?.get('action') === 'review-visibility' || form?.get('action') === 'review-coverage')) {
+    const fields = { params, body: { listingId } };
+    const review = decision === 'visibility' ? await client.POST('/teams/{teamId}/listing-visibility-plans', {
+      ...fields, body: { ...fields.body, state: String(form.get('visibility')) as 'published' | 'unlisted' | 'retired' },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/coverage-plans', {
+      ...fields, body: { ...fields.body, buyerTeamId: String(form.get('buyerTeamId') ?? '').trim(),
+        ...(form.get('decision') === 'revoke' ? { action: 'revoke' } as const
+          : { action: 'grant', endsAt: String(form.get('endsAt') ?? '') } as const) },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? review?.error?.title ?? 'Platfolio couldn’t prepare the marketplace review.';
+  }
+  const selected = releases.data.items.find(({ id }) => id === form?.get('draftReleaseId'));
+  let release = selected;
+  if (form?.get('action') === 'edit-listing' && edit && etag) {
+    const kind = form.get('kind');
+    const previousRevision = String(form.get('revision') ?? '');
+    if (kind === 'shared_service' || kind === 'hosted_application' || kind === 'starter_template') {
+      const { slug, presentation, requirements, support } = listing.data;
+      const saved = await client.PUT('/teams/{teamId}/listings/{listingId}', {
+        params: { path, header: { 'Idempotency-Key': key, 'If-Match': previousRevision } },
+        body: { slug, kind, title: String(form.get('title') ?? '').trim(), summary: String(form.get('summary') ?? '').trim(),
+          ...(presentation ? { presentation } : {}), ...(requirements ? { requirements } : {}), ...(support ? { support } : {}) },
+      }).catch(() => null);
+      if (saved?.data) return redirect(releaseList);
+      error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
+    } else error = 'Choose a listing type.';
+  }
+  if (!error && !release && deploymentId && listing.data.kind !== 'starter_template') {
+    const requested = form?.get('delivery');
+    const version = String(form?.get('version') ?? '').trim();
+    const delivery = requested === 'hub_registry' || requested === 'mixed' ? requested : 'public_upstream';
+    const changes = String(form?.get('changes') ?? '').trim();
+    const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
+    const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
+      params, body: { listingId, deploymentId, delivery, visibility: form?.get('visibility') === 'unlisted' ? 'unlisted' : 'published',
+        ...(version ? { version } : {}),
+        ...(form?.get('offer') === 'maintenance' ? { offer: 'maintenance' } : {}),
+        ...(changes ? { changes } : {}) },
+    }).catch(() => null);
+    release = drafted?.data;
+    if (!release) error = drafted?.error?.detail ?? drafted?.error?.title ?? 'Platfolio couldn’t prepare this release.';
+  }
+  if (!error && !release && starterPin?.kind === 'source' && starterPin.sourceTag) {
+    const changes = String(form?.get('changes') ?? '').trim();
+    const publicationWorkflow = String(form?.get('publicationWorkflow') ?? '').trim();
+    const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
+    const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
+      params, body: { listingId, version: starterPin.sourceTag, pin: starterPin, delivery: 'source',
+        ...(changes ? { changes } : {}), ...(publicationWorkflow ? { publicationWorkflow } : {}) },
+    }).catch(() => null);
+    release = drafted?.data;
+    if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t verify this starter’s public source.';
+  }
+  if (release) {
+    const review = await client.POST('/teams/{teamId}/publication-plans', {
+      params, body: { draftReleaseId: release.id, expectedPinDigest: release.pin.digest },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    error = review?.error?.detail ?? 'Platfolio couldn’t open the exact release review.';
+  }
+}
+
+const pageProps = {
+  listing,
+  team,
+  teams,
+  base,
+  selectedRelease,
+  releaseList,
+  decision,
+  canEdit,
+  edit,
+  editUrl,
+  error,
+  listingHref,
+  etag,
+  deploymentId,
+  pinnedDeployment,
+  starterPin,
+  sourceApp,
+  releases,
+} as const;
+---
+<ListingEditorView {...pageProps} />

@@ -1,0 +1,95 @@
+---
+import PrioritiesView from '@platfolio/ui/views/pages/PrioritiesView.astro';
+import { trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
+import type { components, operations } from '@platfolio/api-contract/product-types';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'hub' || !projectId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
+const { q, sort, cursor, topic, state, changedSince } = trackerQuery(Astro.url.searchParams, projectId);
+const votable = Astro.url.searchParams.get('votable') === 'true' ? true : undefined;
+const query: NonNullable<operations['listTeamPriorityProposals']['parameters']['query']> = {
+  ...(q ? { q } : {}), ...(sort ? { sort } : {}), ...(cursor ? { cursor } : {}), ...(topic ? { topic } : {}),
+  ...(state ? { state } : {}), ...(changedSince ? { changedSince } : {}), ...(votable ? { votable } : {}),
+};
+const shortlistCursor = Astro.url.searchParams.get('shortlistCursor');
+const link = (changes: Record<string, string | undefined>) => {
+  const params = new URLSearchParams(Astro.url.search);
+  params.delete('saved');
+  for (const [key, value] of Object.entries(changes)) {
+    if (value === undefined) params.delete(key);
+    else params.set(key, value);
+  }
+  const encoded = params.toString();
+  return encoded ? base + '?' + encoded : base;
+};
+
+const initial = await client.GET('/teams/{teamId}/projects/{projectId}/ballot', { params: { path } }).catch(() => null);
+if (initial?.response.status === 404) return Astro.rewrite('/404');
+const revision = initial?.response.headers.get('ETag');
+if (!initial?.data || !revision) return sessionUnavailable();
+const ballot = initial.data;
+let failure: string | undefined;
+if (Astro.request.method === 'POST') {
+  const values = await Astro.request.formData().catch(() => null);
+  const input = values?.get('ballot');
+  const match = values?.get('revision');
+  const key = values?.get('idempotency');
+  if (typeof input !== 'string' || typeof match !== 'string' || typeof key !== 'string') {
+    return new Response(null, { status: 400 });
+  }
+  let draft: components['schemas']['TeamBallotWrite'];
+  try { draft = JSON.parse(input) as typeof draft; } catch { return new Response(null, { status: 400 }); }
+  const result = await client.PUT('/teams/{teamId}/projects/{projectId}/ballot', {
+    params: { path, header: { 'If-Match': match, 'Idempotency-Key': key } }, body: draft,
+  }).catch(() => null);
+  if (result?.data) return redirect(link({ saved: '1' }));
+  Astro.response.status = result?.response.status ?? 503;
+  failure = result?.error?.title ?? 'Platfolio couldn’t save the ballot.';
+}
+
+const proposalId = Astro.url.searchParams.get('proposalId');
+const revisionId = Astro.url.searchParams.get('revisionId');
+const [directory, shortlist, detail] = await Promise.all([
+  client.GET('/teams/{teamId}/projects/{projectId}/proposals', { params: { path, query } }).catch(() => null),
+  client.GET('/teams/{teamId}/projects/{projectId}/proposals', { params: {
+    path, query: { view: 'shortlisted', limit: 100, ...(shortlistCursor ? { cursor: shortlistCursor } : {}) },
+  } }).catch(() => null),
+  proposalId ? client.GET('/proposals/{proposalId}', { params: {
+    path: { proposalId }, ...(revisionId ? { query: { revisionId } } : {}),
+  } }).catch(() => null) : null,
+]);
+if (detail?.response.status === 404 || (detail?.data && detail.data.projectId !== projectId)) return Astro.rewrite('/404');
+const saved = Astro.url.searchParams.get('saved') === '1';
+const budget = ballot.budget;
+
+const pageProps = {
+  team,
+  teams,
+  ballot,
+  revision,
+  projectId,
+  budget,
+  saved,
+  failure,
+  shortlist,
+  link,
+  detail,
+  base,
+  q,
+  directory,
+  topic,
+  state,
+  sort,
+  changedSince,
+  votable,
+} as const;
+---
+<PrioritiesView {...pageProps} />

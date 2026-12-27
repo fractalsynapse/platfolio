@@ -1,0 +1,46 @@
+---
+import NotificationSettings from '@platfolio/ui/views/NotificationSettings.astro';
+import { settingsHref } from '@platfolio/ui/regions/options.ts';
+import Account from '@platfolio/ui/layouts/Account.astro';
+import { readProductCollection } from '../../../../../../apps/web/src/server/collection.ts';
+import { productClient } from '../../../../../../apps/web/src/server/product.ts';
+import { applyNotificationForm, readPlatformFollows } from '../../../../../../apps/web/src/server/notification-settings.ts';
+import { redirect, sessionUnavailable } from '../../../../../../apps/web/src/server/session.ts';
+import { readWorkspaceTeams } from '../../../../../../apps/web/src/server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let message: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const result = form && await applyNotificationForm(client, form).catch(() => undefined);
+  if (result?.response.ok) return redirect(settingsHref + '?saved=1');
+  Astro.response.status = result?.response.status ?? 503;
+  message = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save these notification settings.';
+}
+const edit = Astro.url.searchParams.get('edit');
+const adding = Astro.url.searchParams.has('add');
+const [preference, rules, teams, follows, emails, selected] = await Promise.all([
+  client.GET('/account/notification-preferences').catch(() => undefined),
+  readProductCollection((cursor) => client.GET('/account/notification-rules', { params: { query: { limit: 100, ...(cursor ? { cursor } : {}) } } })),
+  readWorkspaceTeams(client),
+  readPlatformFollows(client),
+  readProductCollection((cursor) => client.GET('/account/emails', { params: { query: { limit: 100, ...(cursor ? { cursor } : {}) } } })),
+  edit ? client.GET('/account/notification-rules/{ruleId}', { params: { path: { ruleId: edit } } }).catch(() => undefined) : undefined,
+]);
+const editable = adding || Boolean(selected?.data);
+const knownTeams = teams ?? [];
+const needed = editable ? knownTeams : knownTeams.filter(({ id }) => rules?.some(({ source }) => source.kind === 'managed' && source.teamId === id && source.appId));
+const collections = await Promise.all(needed.map(({ id }) => readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
+  params: { path: { teamId: id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+}))));
+const apps = collections.flatMap((list) => list ?? []);
+const addresses = emails ?? [];
+const revision = preference?.response.headers.get('ETag');
+if ((!preference?.data || !rules) && !message) message = preference?.error?.title ?? 'Platfolio couldn’t load your notification settings.';
+if (edit && !selected?.data && !message) message = 'This rule is unavailable. Reload your notification rules.';
+---
+<Account title="Notification preferences">
+  <NotificationSettings {message} email={preference?.data?.email} {revision} {knownTeams} {apps} follows={follows ?? []} {addresses} {rules} {editable} rule={selected?.data} ruleRevision={selected?.response.headers.get('ETag') ?? ''} />
+</Account>

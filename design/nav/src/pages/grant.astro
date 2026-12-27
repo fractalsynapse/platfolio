@@ -1,7 +1,0 @@
----
-import EnvironmentConfigurationPage from '@platfolio/ui/views/pages/EnvironmentConfigurationPage.astro';
-import { grantInputs } from '../server/grant.ts';
-const view = await grantInputs(Astro);
-if (view instanceof Response) return view.status === 404 ? Astro.rewrite('/404') : view;
----
-<EnvironmentConfigurationPage {...view} />

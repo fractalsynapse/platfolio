@@ -1,0 +1,77 @@
+---
+import BackupsView from '@platfolio/ui/views/pages/BackupsView.astro';
+import { appRoutes, backupCadence, environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import { readProductCollection } from '../../../../../../../apps/web/src/server/collection.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const href = base + '/backups';
+const path = { teamId: team.id };
+const status = await client.GET('/teams/{teamId}/backups', { params: { path } }).catch(() => null);
+if ([404, 405].includes(status?.response.status ?? 0)) return Astro.rewrite('/404');
+const revision = status?.response.headers.get('ETag');
+if (!status?.data || !revision) return sessionUnavailable();
+const { policy, coverage, gaps, lastVerifiedAt, potentialDataLossSince } = status.data;
+const editing = Astro.request.method === 'POST' || Astro.url.searchParams.get('edit') === '1';
+const apps = await readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
+  params: { path, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+}));
+if (!apps) return sessionUnavailable();
+apps.sort((a, b) => a.displayName.localeCompare(b.displayName));
+let draft = policy;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const text = (key: string) => String(form?.get(key) ?? '');
+  const selected = form?.getAll('app').map(String) ?? [];
+  draft = { ...policy, enabled: text('enabled') === 'yes', cadenceMinutes: Number(text('cadence')), retentionDays: Number(text('retention')),
+    coverage: text('coverage') === 'selected' ? selected : [] };
+  if (text('coverage') === 'selected' && !selected.length) {
+    error = 'Select at least one app, or choose all apps.';
+    Astro.response.status = 422;
+  } else {
+    const saved = await client.PUT('/teams/{teamId}/backups/policy', { params: { path, header: {
+      'If-Match': text('revision'), 'Idempotency-Key': text('requestKey'),
+    } }, body: draft }).catch(() => null);
+    if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+    Astro.response.status = saved?.response.status ?? 503;
+    error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save the backup policy.';
+  }
+}
+const appEnvironments = apps.flatMap((app) => app.environments.map((environment) => ({ app, environment })));
+const results = editing ? [] : await Promise.all(appEnvironments.map(async ({ app, environment }) => ({
+  label: app.displayName + ' · ' + environmentName(environment),
+  href: appRoutes(team.slug, app.slug).environment(environment) + '/lifecycle',
+  result: await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/restore-points', {
+    params: { path: { ...path, appId: app.id, environment }, query: { limit: 1 } },
+  }).catch(() => null),
+})));
+const points = results.flatMap(({ label, href, result }) => result?.data?.items[0] ? [{ label, href, point: result.data.items[0] }] : []);
+const incomplete = results.some(({ result }) => !result?.data);
+const cadence = backupCadence(policy.cadenceMinutes);
+
+const pageProps = {
+  team,
+  teams,
+  editing,
+  href,
+  error,
+  revision,
+  draft,
+  apps,
+  policy,
+  cadence,
+  lastVerifiedAt,
+  coverage,
+  potentialDataLossSince,
+  gaps,
+  incomplete,
+  points,
+} as const;
+---
+<BackupsView {...pageProps} />

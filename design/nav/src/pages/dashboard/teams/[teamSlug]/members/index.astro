@@ -1,0 +1,39 @@
+---
+import View from '@platfolio/ui/views/Members.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const path = { teamId: team.id, memberId: String(form?.get('member') ?? '') };
+  const header = { 'Idempotency-Key': String(form?.get('idempotency') ?? ''), 'If-Match': String(form?.get('revision') ?? '') };
+  const role = form?.get('role') === 'owner' ? 'owner' : 'member';
+  const action = form?.get('action') === 'remove'
+    ? client.DELETE('/teams/{teamId}/members/{memberId}', { params: { path, header: { 'Idempotency-Key': header['Idempotency-Key'] } } })
+    : client.PUT('/teams/{teamId}/members/{memberId}', { params: { path, header }, body: { role } });
+  const result = await action.catch(() => null);
+  if (result?.response.ok) return redirect(base + '/members');
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title ?? 'Platfolio couldn’t update the member.';
+}
+const members = await client.GET('/teams/{teamId}/members', { params: { path: { teamId: team.id } } }).catch(() => null);
+const rows = await Promise.all((members?.data?.items ?? []).map(async (item) => {
+  const self = item.id === identity.session.subjectId;
+  const editable = team.role === 'owner' && !self;
+  const record = editable ? await client.GET('/teams/{teamId}/members/{memberId}',
+    { params: { path: { teamId: team.id, memberId: item.id } } }).catch(() => null) : undefined;
+  return { item: record?.data ?? item, self, revision: record?.response.headers.get('ETag') };
+}));
+---
+<Workspace title="Team members" team={team} teams={teams}>
+  <View {team} {base} {error} loaded={Boolean(members?.data)} {rows} />
+</Workspace>

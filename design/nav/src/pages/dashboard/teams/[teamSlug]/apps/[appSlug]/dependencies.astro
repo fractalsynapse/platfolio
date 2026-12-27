@@ -1,0 +1,16 @@
+---
+import AppDependenciesView from '@platfolio/ui/views/pages/AppDependenciesView.astro';
+import { appRoutes, environmentRemovalEvidence } from '@platfolio/ui/regions/app-overview.ts';
+import { readAppWithEnvironments } from '../../../../../../../../../apps/web/src/server/app.ts';
+import { sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readAppWithEnvironments(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, environments } = scope;
+const routes = appRoutes(team.slug, app.slug);
+const targets = environments.filter((environment) => !environmentRemovalEvidence(environment));
+
+const pageProps = { team, teams, routes, app, targets } as const;
+---
+<AppDependenciesView {...pageProps} />
