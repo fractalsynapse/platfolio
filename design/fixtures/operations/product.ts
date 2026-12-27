@@ -1,3 +1,5 @@
+import { receipt } from '../entities/receipt.ts';
+import { recordedDecision } from './decision-context.ts';
 import { appOperation } from './apps.ts';
 import { serviceOperation } from './services.ts';
 import { launchOperation } from './launch.ts';
@@ -44,7 +46,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (edition) return edition;
   const packages=storeOperation(w,operation,path,body);
   if (packages) return packages;
-  const connection = connectionOperation(w,operation,path,body,query);
+  const connection = connectionOperation(w,operation,path,body,query,request);
   if (connection) return connection;
   const trade = commerceOperation(w,operation,path,body,query);
   if (trade) return trade;
@@ -68,10 +70,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   }
   if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
-    if (operation==='getPlan') return ok(plan);
+    if (operation==='getPlan') return ok({...plan,decision:recordedDecision(w)?.decision});
     if (operation==='getAppReviewRecipient' && w.scenario==='managed')
       return owner.role!=='owner' ? denied : ok(w.appRecords.reviewRecipient ? { address:w.appRecords.reviewRecipient } : {});
-    if (operation==='getOperation') return ok(job,202);
+    if (operation==='getOperation') return ok(job && {...job,decisionSubject:recordedDecision(w)?.decisionSubject},202);
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
     if (operation==='approvePlan' || operation==='applyPlan') {
@@ -108,10 +110,10 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     change!.environment : w.deployments.environments.get(app!.id)?.find(v=>v.name===name);
   if (path.environment && app && !app.environments.includes(path.environment)) return missing;
   const matches = (name: string) => name.toLowerCase().includes((query.get('q') ?? '').toLowerCase());
-  const page = (items: unknown[]) => {
+  const page = (items: unknown[], attributes: {deploymentActivity?:boolean;checkoutPaused?:boolean}={}) => {
     const offset = Number(query.get('cursor') || 0);
     const end = offset + Number(query.get('limit') || 100);
-    return ok({ items:items.slice(offset,end), ...(end<items.length ? {nextCursor:String(end)} : {}) });
+    return ok({ ...attributes, items:items.slice(offset,end), ...(end<items.length ? {nextCursor:String(end)} : {}) });
   };
   const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
   const role = body.role === 'owner' ? 'owner' : 'member';
@@ -127,7 +129,13 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (account) return account;
   switch (operation) {
     case 'listContributors': return path.projectId==='platfolio' ? page(w.contributors) : missing;
-    case 'getSession': return ok(w.session);
+    case 'getSession': {
+      const event=receipt(w);
+      const activeTeamId=w.scenario.startsWith('priorities-') ? w.commerce.teamId :
+        w.scenario.startsWith('store-') ? w.store.teamId : undefined;
+      return ok({...w.session,...(activeTeamId && {activeTeamId}),
+        ...(event && {recentResult:{eventId:event.id,teamId:event.target.teamId}})});
+    }
     case 'getInstallation': return ok(w.installation);
     case 'getProfile': return ok(w.profile);
     case 'updateProfile':
@@ -214,7 +222,7 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return domainOperation(w,operation,path,body);
     case 'listSpokes': return page(t?.id === 'fractalsynapse' ? w.spokes : []);
     case 'getSpoke': return ok(t?.id === 'fractalsynapse' ? w.spokes.find(v => v.id === path.spokeId) : undefined);
-    case 'listOffers': return page(w.scenario==='checkout-paused' ? w.commerce.offers.filter(offer=>offer.listingId===path.listingId) : []);
+    case 'listOffers': return page(w.scenario==='checkout-paused' ? w.commerce.offers.filter(offer=>offer.listingId===path.listingId) : [], w.scenario==='checkout-paused'?{checkoutPaused:true}:{});
     case 'listDeployments':
     case 'listEnvironmentDeployments': {
       const appId = path.appId ?? query.get('appId');
@@ -224,7 +232,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       return page(rows.filter(row=>(!appId || row.scope.appId===appId) && (!name || row.scope.environment===name)
         && (!state || (state==='needs_attention' ? ['waiting','failed','uncertain'].includes(row.state) : row.state===state))));
     }
-    case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id));
+    case 'listApps': return page(w.apps.filter(v => v.teamId === t!.id),
+      w.scenario==='deployment-work' && t?.id==='product-engineering' ? {deploymentActivity:true} : {});
     case 'getApp': return ok(app);
     case 'resolveApp': return ok(w.apps.find(v => v.teamId === t!.id && v.slug === path.appSlug));
     case 'listEnvironments': return page(app!.environments.map(environment));

@@ -1,4 +1,5 @@
 ---
+import { decisionRecord } from '../../../server/decision.ts';
 import OperationPage from '@platfolio/ui/views/pages/OperationPage.astro';
 import { createHash } from 'node:crypto';
 import { connectionChangeName } from '../../../features/account/connections.ts';
@@ -20,6 +21,8 @@ const [result, teams] = await Promise.all([client.GET('/operations/{operationId}
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) return sessionUnavailable();
 const operation = result.data;
+if (operation.decisionSubject && Astro.request.method === 'POST' && teams?.find(t=>t.id===operation.scope.teamId)?.role !== 'owner')
+  return new Response(null, {status:403});
 const progressRequest = Astro.request.method === 'GET' && Astro.request.headers.get('Accept') === 'application/json';
 const serverSpoke = operation.serverSpoke;
 const fabricPlacement = operation.serverFabricPlacement;
@@ -501,6 +504,11 @@ const pageProps = {
   restoreLink,
   setup,
 } as const;
-const view = Astro.locals.pageInputs?.progress ?? { operation: pageProps };
+const linked = operation.decisionSubject && operation.planId ? await client.GET('/plans/{planId}', {
+  params:{path:{planId:operation.planId}},
+}).catch(()=>null) : undefined;
+const decision = linked?.data && team ? decisionRecord(linked.data, operation, team, teams ?? [team], true, error) : undefined;
+if (operation.decisionSubject && !decision) return sessionUnavailable();
+const view = Astro.locals.pageInputs?.progress ?? (decision ? {decision} : { operation: pageProps });
 ---
 <OperationPage {...view} />

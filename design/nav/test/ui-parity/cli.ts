@@ -1,10 +1,13 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, watch, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { audit, roots } from './audit.ts';
 import { baseline, compareBaseline, withState, parity, inputs, select, type Result } from './evidence.ts';
-import { report } from './report.ts';
+import { entries } from './probes.ts';
+import { digest } from './source.ts';
+import { report, requireInventory } from './report.ts';
+import { verifyArtifacts, verifyDashboard } from './verify-report.ts';
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
@@ -18,12 +21,17 @@ const { values, positionals } = parseArgs({
     base: { type: 'string' },
     against: { type: 'string' },
     strict: { type: 'boolean' },
+    'compare-run': { type: 'string' },
+    recorded: { type: 'boolean' },
     'no-build': { type: 'boolean' },
+    'recheck-journeys': { type: 'boolean' },
+    'repeat-entry': { type: 'boolean' },
     'record-baseline': { type: 'boolean' },
     help: { type: 'boolean' },
   },
 });
-const [mode] = positionals;
+const [command] = positionals;
+const mode = command === 'verify' ? (values.recorded ? 'report' : 'parity') : command;
 const check = mode === 'check';
 const run = (cmd: string, args: string[]) => execFileSync(cmd, args, { encoding: 'utf8' }).trim();
 const git = (...args: string[]) => run('git', args);
@@ -48,15 +56,21 @@ function execute(args: string[]) {
   const status = spawnSync('pnpm', args, { stdio: 'inherit' });
   if (status.status !== 0) throw Error('Failed · pnpm ' + args.slice(0, 4).join(' '));
 }
-function main() {
+async function main() {
   if (values.help) {
     console.log(
-      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build]\npnpm run ui:report\nFilters · --workflow ID --screen ID --page ID --component filename',
+      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build] [--recheck-journeys | --repeat-entry]\npnpm run ui:report [--compare-run path/to/report.json]\npnpm run ui:verify [--recorded] [--compare-run path/to/report.json]\nFilters · --workflow ID --screen ID --page ID --component filename',
     );
     return;
   }
   if (positionals.length !== 1 || !['check', 'parity', 'report'].includes(mode!))
     throw Error('Use ui:check, ui:parity or ui:report');
+  if (values.recorded && command !== 'verify') throw Error('Use --recorded with ui:verify');
+  if (values['compare-run'] !== undefined && (check || !values['compare-run'].trim()))
+    throw Error('Use --compare-run with a previous browser report.json');
+  if (values['recheck-journeys'] && mode !== 'parity') throw Error('Use --recheck-journeys with ui:parity');
+  if (values['repeat-entry'] && (mode !== 'parity' || values['recheck-journeys']))
+    throw Error('Use --repeat-entry by itself with ui:parity');
   const { workflow, page, screen, component } = values;
   const filters = {
     ...(workflow && { workflow }),
@@ -66,6 +80,11 @@ function main() {
     ...(values.changed && { changed: changed() }),
   };
   const filtered = !!Object.keys(filters).length;
+  if (
+    command === 'verify' &&
+    (filtered || values['no-build'] || values['recheck-journeys'] || values['repeat-entry'])
+  )
+    throw Error('ui:verify requires the whole catalog. Use ui:parity for focused or partial runs.');
   if (values['record-baseline'] && (!check || filtered || values.watch))
     throw Error('Use an unfiltered one-off ui:check to review the baseline');
   if (values.watch) {
@@ -96,6 +115,11 @@ function main() {
   if (values.against !== undefined && !values.against.trim())
     throw Error('Expected a Git reference with --against');
   const a = audit(values.against);
+  requireInventory(
+    'Design catalog and supplemental routes',
+    Object.keys(entries),
+    a.screens.map((s) => s.id),
+  );
   console.log(a.revisions.label);
   for (const row of a.revisions.differences) console.log('  ' + row.path + ' · ' + row.problems.join(' · '));
   if (a.tree.issues.length) {
@@ -131,11 +155,19 @@ function main() {
     : a;
   const output = 'test-results/' + (check ? 'ui-check' : 'ui-parity') + (filtered ? '-focused' : '');
   mkdirSync(output, { recursive: true });
+  if (
+    values['compare-run'] &&
+    realpathSync(values['compare-run']) === join(realpathSync(output), 'report.json')
+  )
+    throw Error(
+      'The comparison report would be overwritten. Use a previous report outside the output directory.',
+    );
   const results: Result[] = [];
   const revision = git('rev-parse', '--short', 'HEAD') + (git('status', '--short') ? ' + local changes' : '');
   if (!check) {
     const manifest = join(output, 'run.json');
     const ids = focused.screens.map((s) => s.id);
+    if (!filtered && !ids.length) throw Error('Empty UI parity catalog');
     if (a.tree.issues.length && mode === 'parity') {
       console.log(
         'Resolve the page file differences before running browser comparisons. Previous evidence retained.',
@@ -150,8 +182,15 @@ function main() {
       console.log('No impacted browser screens.');
       return;
     }
+    console.log(
+      mode === 'report'
+        ? 'Regrading recorded browser evidence'
+        : values['recheck-journeys'] || values['repeat-entry']
+          ? 'Reusing previous entries for diagnostic captures'
+          : 'Capturing fresh browser evidence',
+    );
     const signature = inputs();
-    if (mode === 'parity') {
+    if (mode === 'parity' && !values['recheck-journeys'] && !values['repeat-entry']) {
       if (!values['no-build']) {
         execute([
           '--filter',
@@ -164,7 +203,28 @@ function main() {
         ]);
         for (const site of ['web', 'design']) execute(['--filter', '@platfolio/' + site, 'run', 'build']);
       }
-      for (const dir of ['screens', 'details', 'images', 'controls', 'states'])
+      // The previous report links into the directories being replaced. Never
+      // present a stale pass or dangling evidence links during an interrupted run.
+      const pending =
+        'No current verdict. The browser run for ' +
+        ids.length +
+        ' screens and probes has started but has not completed. Review the command output for failures.';
+      writeFileSync(join(output, 'summary.md'), '# UI parity review\n\n' + pending + '\n');
+      writeFileSync(
+        join(output, 'report.html'),
+        '<!doctype html><title>UI parity review</title><p>' + pending + '</p>',
+      );
+      writeFileSync(join(output, 'report.json'), JSON.stringify({ revision, status: 'incomplete', ids }));
+      for (const dir of [
+        'screens',
+        'details',
+        'images',
+        'controls',
+        'states',
+        'journeys',
+        'repeat-1',
+        'repeat-2',
+      ])
         rmSync(join(output, dir), { recursive: true, force: true });
       writeFileSync(manifest, JSON.stringify({ ids, signature }));
       for (const phase of [[], ['--controls'], ['--states']])
@@ -178,11 +238,56 @@ function main() {
         ]);
     }
     const prior = JSON.parse(readFileSync(manifest, 'utf8'));
+    requireInventory('Recorded browser selection', ids, prior.ids);
     if (prior.signature !== inputs() || JSON.stringify(prior.ids) !== JSON.stringify(ids))
       throw Error('Comparison inputs or selection changed. Run ui:parity with this selection.');
-    for (const id of ids) results.push(withState(output, id));
+    // Refresh independent journeys without repeating identical entry captures.
+    // Never accept saved results after changing the browser actions.
+    const journeySource = () =>
+      JSON.stringify(
+        ['reach.ts', 'reach-feedback.ts'].map((name) => readFileSync(new URL(name, import.meta.url), 'utf8')),
+      );
+    const journeys = journeySource();
+    if (mode === 'parity' && !values['repeat-entry']) {
+      rmSync(join(output, 'journeys'), { recursive: true, force: true });
+      execute([
+        'exec',
+        'tsx',
+        'design/nav/test/ui-parity/browser.ts',
+        output,
+        '--journeys',
+        ...(filtered ? ids : []),
+      ]);
+      if (signature !== inputs() || journeys !== journeySource())
+        throw Error('Journey inputs changed during comparison');
+      writeFileSync(manifest, JSON.stringify({ ids, signature, journeys: digest(journeys) }));
+    } else if (prior.journeys !== digest(journeys))
+      throw Error('Journey actions changed. Run ui:parity --recheck-journeys.');
+    if (values['repeat-entry']) {
+      const retry = ids.filter((id) => {
+        if (entries[id]?.parity) return false;
+        const row = withState(output, id);
+        return parity(row) !== 'direct';
+      });
+      // Independent repeats are diagnostic only. Keep original evidence and
+      // do not let a subsequent clean comparison turn a red gate green.
+      if (retry.length) {
+        for (const name of ['repeat-1', 'repeat-2']) {
+          const dir = join(output, name);
+          rmSync(dir, { recursive: true, force: true });
+          execute(['exec', 'tsx', 'design/nav/test/ui-parity/browser.ts', dir, ...retry]);
+        }
+        if (signature !== inputs()) throw Error('Inputs changed during the repeat comparison');
+      }
+    }
+    for (const id of ids) results.push(withState(output, id, entries[id]?.parity?.journey));
   }
-  const summary = report(output, focused, results, debt, revision);
+  const review = report(output, focused, results, debt, revision, values['compare-run']);
+  const { summary } = review;
+  if (summary.changes) {
+    console.log('Previous run comparison', summary.changes);
+    console.log('Verdict transitions', summary.transitions);
+  }
   console.log(
     summary.files +
       ' sources · ' +
@@ -198,23 +303,75 @@ function main() {
       ' page file pairs · ' +
       summary.endpoints +
       ' endpoints · ' +
-      summary.treeErrors +
-      ' tree differences',
+      summary.localTreeErrors +
+      ' local file differences · ' +
+      summary.revisionErrors +
+      ' blocking revision findings',
   );
   console.log('Source findings', summary.rules);
   console.log(summary.newErrors + ' new source errors · ' + summary.stale + ' obsolete baseline entries');
-  for (const f of focused.findings.filter((f) => added.has(f.id) || values.strict).slice(0, 15))
-    console.log(f.file + ':' + f.line + ' ' + f.rule + ' ' + f.detail.slice(0, 115));
+  for (const f of focused.findings.filter(
+    (f) => !f.rule.startsWith('tree.') && (added.has(f.id) || (values.strict && f.severity === 'error')),
+  ))
+    console.log(f.file + ':' + f.line + ' ' + f.rule + ' ' + f.detail);
   const runtime = results.filter((r) => parity(r) === 'failed');
   if (results.length) {
     console.log('Catalog comparisons', summary.statuses, summary.comparisons + ' matrix entries');
-    console.log('Parity with equivalent inputs', summary.parity);
-    for (const row of runtime.slice(0, 10))
+    console.log('Rendering with equivalent inputs', summary.parity);
+    console.log('Independent fixture review', summary.assessment);
+    console.log('Initial differences', summary.differences);
+    console.log('Declared differences by entry label', summary.byEntry);
+    console.log('Additional cases', summary.additional);
+    console.log('Verified exceptions', summary.exceptions);
+    for (const row of runtime)
       console.log(row.status + ' · ' + row.id + ' · ' + (row.errors[0] ?? row.notes[0] ?? 'See comparison'));
   }
+  if (summary.unresolved) {
+    console.log(
+      summary.unresolved +
+        (summary.unresolved === 1 ? ' case needs resolution. See ' : ' cases need resolution. See ') +
+        join(output, 'fixture-review.csv') +
+        ' and screens.csv',
+    );
+    for (const s of review.screens) {
+      if (s.assessment.disposition !== 'resolve') continue;
+      console.log(s.assessment.verdict + ' · ' + s.id + ' · ' + s.assessment.explanation);
+      for (const phase of [s.control, s.replay, s.journey]) {
+        for (const problem of phase?.errors ?? []) console.log('  ' + problem);
+      }
+      if (s.remainingFields.length) console.log('  Differences · ' + s.remainingFields.join(', '));
+      if (s.remaining)
+        console.log(
+          '  ' +
+            s.remaining.path +
+            ' · ' +
+            s.remaining.field +
+            ' · web ' +
+            JSON.stringify(s.remaining.web) +
+            ' · design ' +
+            JSON.stringify(s.remaining.design),
+        );
+    }
+  }
   console.log('Report · ' + join(output, 'report.html'));
+  if (results.length) {
+    verifyArtifacts(output, review, results);
+    await verifyDashboard(output, review);
+    console.log('Verified report · JSON, CSV inventories, summary links and offline browser filters');
+    console.log(
+      summary.screens +
+        ' catalog screens · ' +
+        summary.probes +
+        ' supplemental routes · ' +
+        summary.changedScreens +
+        ' initial differences · ' +
+        summary.unresolved +
+        ' unresolved cases',
+    );
+  }
   if (
     a.tree.issues.length ||
+    summary.unresolved ||
     added.size ||
     debt.stale.length ||
     (values.strict && summary.severity.error) ||
@@ -222,4 +379,4 @@ function main() {
   )
     process.exitCode = 1;
 }
-main();
+await main();

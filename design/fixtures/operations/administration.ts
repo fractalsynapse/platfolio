@@ -51,7 +51,7 @@ export function administrationOperation(w:World,op:string,path:Record<string,str
   }
   if (['listAgentGrants','getAgentGrant','planAgentGrant','listAgentApiKeys','issueAgentApiKey','revokeAgentApiKey'].includes(op)) {
     if (!isOwner||path.teamId!==teamId) return denied;
-    if (op==='listAgentGrants') return ok({items:a.grants});
+    if (op==='listAgentGrants') return ok({items:a.grants,keyManagement:true});
     const grant=a.grants.find(g=>g.id===(path.agentGrantId??body.grantId));
     if (op==='planAgentGrant') {
       const revoke=body.action==='revoke';

@@ -30,6 +30,7 @@ export async function feedbackReady(page: Page, scenario: string) {
 }
 
 export async function settledInputs(page: Page, scenario: string) {
+  if (scenario === 'admin-key-issued') await page.locator('#new-key').waitFor();
   if (scenario.startsWith('search-')) {
     const target =
       scenario === 'search-unavailable' || scenario === 'search-no-results'

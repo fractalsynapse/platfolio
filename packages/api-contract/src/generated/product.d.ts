@@ -6252,6 +6252,13 @@ export interface components {
             commerceMode?: "off" | "sandbox" | "live";
         };
         Session: {
+            /** @description Last team selected by this operator. Check membership and role before use. */
+            activeTeamId?: components["schemas"]["Id"];
+            /** @description Reference to the operator's recent completed activity. The reference grants no access. Reauthorize activity and check its destination before display. */
+            recentResult?: {
+                eventId: components["schemas"]["Id"];
+                teamId: components["schemas"]["Id"];
+            };
             installationId: components["schemas"]["Id"];
             subjectId: components["schemas"]["Id"];
             issuer: components["schemas"]["WebUrl"];
@@ -6421,6 +6428,20 @@ export interface components {
             environment?: components["schemas"]["Slug"];
         };
         Setup: {
+            /** @description Current owner-only installation diagnostic. An advisory step never authorizes a change. */
+            inspection?: {
+                step: string;
+                subject: string;
+                status: string;
+                blocked: boolean;
+                detail: string;
+                facts: {
+                    name: string;
+                    value: string;
+                }[];
+                recommendation: string;
+                confirmation?: string;
+            };
             required: boolean;
             /** @enum {string} */
             currentStep: "change_password" | "verify_mail" | "prepare_vault" | "connect_services" | "ready";
@@ -8075,6 +8096,16 @@ export interface components {
             maintainer?: string;
         };
         Connection: {
+            /** @description Owner-visible step in the host credential lifecycle. Excludes key material and registration tokens. */
+            enrollment?: {
+                step: string;
+                instruction: string;
+                detail: string;
+                observation: string;
+                expired: boolean;
+                next?: string;
+                action?: string;
+            };
             id: components["schemas"]["Id"];
             integrationId: components["schemas"]["Id"];
             teamId: components["schemas"]["Id"];
@@ -8635,6 +8666,17 @@ export interface components {
             value: string;
         };
         Configuration: {
+            /** @description Resource the owner must authorize before continuing the scoped plan. */
+            resourceRequirement?: {
+                task: components["schemas"]["Id"];
+                subject: string;
+                resource: string;
+                reason: string;
+                requirement: string;
+                /** @enum {string} */
+                status: "needed" | "blocked" | "pending" | "verified";
+                planId: components["schemas"]["Id"];
+            };
             nonsecretValues: components["schemas"]["ConfigValue"][];
             secrets: components["schemas"]["SecretPresence"][];
             identityBindingId?: components["schemas"]["Id"];
@@ -8985,6 +9027,17 @@ export interface components {
             appPinsRetained: true;
         };
         Plan: {
+            /** @description Scoped decision for a plan with an explicit approval intent. The API still enforces approval policy, digest, expiration and role. */
+            decision?: {
+                subject: string;
+                target: string;
+                intent: string;
+                approved: boolean;
+                requester?: string;
+                instruction?: string;
+                returnPath?: string;
+                operationId?: components["schemas"]["Id"];
+            };
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverRunnerRollout?: components["schemas"]["ServerRunnerRolloutPlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementPlan"];
@@ -9043,6 +9096,8 @@ export interface components {
             approvalId: components["schemas"]["Id"];
         };
         Operation: {
+            /** @description Current outcome of the linked decision. Read the authorized plan for the approved scope and changes. */
+            decisionSubject?: string;
             serverSpoke?: components["schemas"]["ServerSpokePlanDetails"];
             serverFabricPlacement?: components["schemas"]["ServerFabricPlacementProgress"];
             integrationContribution?: components["schemas"]["RuntimeProductPlan"];
@@ -9823,6 +9878,16 @@ export interface components {
             shortlistChanges?: components["schemas"]["TeamShortlistChange"][];
         };
         TeamBallot: {
+            /** @description Authorized review of proposed allocations in this period. Does not modify the accepted ballot. */
+            draft?: {
+                proposalId: components["schemas"]["Id"];
+                /** @enum {string} */
+                stage: "edit" | "stale" | "saved" | "review";
+                /** @enum {string} */
+                source: "personal" | "team";
+                personalCredits: number;
+                allocations: components["schemas"]["TeamBallotAllocation"][];
+            };
             shortlistedCount: number;
             budget: components["schemas"]["Credits"];
             allocations: components["schemas"]["TeamBallotAllocation"][];
@@ -10010,6 +10075,8 @@ export interface components {
             developmentCredits?: components["schemas"]["DevelopmentCreditQuote"];
         };
         AgentGrantPage: {
+            /** @description The team owner can review grants and request fallback API keys. Each operation independently authorizes the caller. */
+            keyManagement?: boolean;
             items: components["schemas"]["AgentGrant"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
@@ -10055,6 +10122,13 @@ export interface components {
             nextCursor?: components["schemas"]["Cursor"];
         };
         DomainPage: {
+            /** @description Owner's pending DNS verification for this environment. */
+            dnsChoice?: {
+                /** @enum {string} */
+                mode: "wrong-zone" | "missing" | "managed" | "needed" | "failed" | "review" | "verified" | "manual" | "delegation" | "return" | "provider-review" | "choose" | "changed" | "switch" | "authorize";
+                hostname: string;
+                provider: string;
+            };
             items: components["schemas"]["Domain"][];
             nextCursor?: components["schemas"]["Cursor"];
             readonly providerAddresses?: {
@@ -10085,6 +10159,8 @@ export interface components {
             nextCursor?: components["schemas"]["Cursor"];
         };
         AppPage: {
+            /** @description Recent deployment activity available for this team. */
+            deploymentActivity?: boolean;
             items: components["schemas"]["App"][];
             nextCursor?: components["schemas"]["Cursor"];
         };
@@ -10144,6 +10220,7 @@ export interface components {
             state: "unlisted" | "retired" | "published";
         };
         OfferPage: {
+            checkoutPaused?: boolean;
             items: components["schemas"]["Offer"][];
             nextCursor?: components["schemas"]["Cursor"];
         };

@@ -1410,8 +1410,8 @@ Use these checks from the repository root with the repository's Chromium install
 | `pnpm run ui:check` | Compare the Astro presentation trees and transitive imports. Show existing debt and reject new errors or obsolete baseline entries. Use `--watch` for repeat checks, `--changed` for affected dependencies or `--strict` to fail on existing errors. |
 | `pnpm run ui:test` | Test source rules, route priority, comparison logic, baseline and evidence handling. |
 | `pnpm run ui:parity` | Build the design site, ordinary web gateway and isolated web gateway with simulated inputs. Compare indexed screens and supplemental routes in Chromium and write a report. Use `--no-build` only with current outputs. |
-| `pnpm run ui:report` | Rebuild the report from the last matching browser run without changing either application. |
-| `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate and the full browser comparison. |
+| `pnpm run ui:report` | Regrade the last matching browser evidence and verify the generated report. |
+| `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate, a fresh full browser comparison and report verification. Use `--recorded` to regrade existing full captures when the measured inputs and actions are unchanged. |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
 | `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
@@ -1447,8 +1447,12 @@ every discrepancy, including files missing from the commit and uncommitted page 
 The **Page files** tab, `page-revisions.csv` and JSON include the Git comparison.
 Use the same flag with `ui:parity` or `ui:report`. The reference is resolved locally
 and never fetched or checked out by the validator. Ordinary `ui:check` reports the
-current branch and committed inventory while allowing local edits. The working tree
-comparison always runs, including for filtered reports.
+current branch and committed inventory while allowing local edits. Revision
+findings distinguish missing paths and mode differences from pending edits.
+Editing both handlers at one relative path counts as one pending path and two
+uncommitted files. The report separates local file differences from blocking
+revision findings. The working tree comparison always runs, including for
+filtered reports. A local pass does not establish staging readiness.
 
 After editing an Astro handler, review its dependencies, register new page paths
 in `design/nav/routes.mjs` and the design index, then run `pnpm run design:sync`.
@@ -1464,7 +1468,9 @@ forms provider, the production theme and synthetic challenge contexts. It compar
 fresh renderings against the stored offline documents. Missing prerequisites fail
 the comparison. Ordinary viewer sessions require no running Keycloak service.
 
-Start with `pnpm run ui:check` and open `test-results/ui-check/report.html`. Use
+Use the verification commands as the source of parity findings. If a deviation
+requires a separate search, recount or browser check, reproduce it in
+`ui:test` and extend the validator. Start with `pnpm run ui:check`. Use
 `pnpm run ui:parity --workflow 1.4` or `pnpm run ui:parity --component ScopeHeader` to
 compare selected pages. The commands also accept `--screen`, `--page` and `--changed`.
 Combine filters to take their intersection. The default change base is the merge base
@@ -1474,22 +1480,94 @@ it. Changes to global routing or fixture infrastructure select the whole catalog
 The full browser run writes `test-results/ui-parity/report.html`. Filtered commands
 use a separate directory ending in `-focused`. Repeat the same filters with
 `ui:report`. The report checks the input digest, screen selection, six matrix cells
-and referenced evidence. The JSON, CSVs, node differences and screenshots are local
+and referenced evidence. The verification commands check node samples and counts
+against their detail files, reconcile the CSV inventories with the measured
+results, verify the summary links and exercise the generated report filters in
+offline Chromium. Missing evidence and inconsistent outputs fail the command.
+The JSON, CSVs, node differences and screenshots are local
 review artifacts. Keep the directory together. Do not commit the captured pages.
 The viewer links assume the standard local viewer port.
 
-Read **Parity** and **Entry** together. Entry preserves the original direct
-comparison. For any difference, a fresh run keeps the full preview initialized
-and reproduces its state on the web side. **Controls** uses browser events
-against the ordinary web build. **Inputs** runs those same web handlers in
-`test-results/ui-state-web` with a loopback-only middleware for optional view
-inputs, outcomes, or synthetic capture. Each side loads its own records. The
-test build cannot enable features in production. Recorded decisions, proposals
-and external handoffs still require separate live acceptance. **Direct** uses
-the original comparisons. An unpaired screen, unexpected HTTP error or
-incomplete or differing replay fails both `ui:parity` and
-`ui:report`. Keep the `states/` evidence alongside the entry captures.
-Use `--no-build` only when all three builds match the current sources.
+Retain the previous `report.json` outside the output directory before a new run.
+Run `pnpm run ui:verify --compare-run path/to/report.json` to measure all screens
+and account for every previous failure. For a change confined to grading or
+reporting, `pnpm run ui:verify --recorded --compare-run path/to/report.json`
+runs the same checks against matching saved measurements. The full gate rejects
+filters. Focused comparisons accept `--compare-run` on `ui:parity` or `ui:report`.
+
+The command and `summary.md` group resolved cases, outstanding failures and
+regressions by previous and current verdict. The generated `resolution.csv`
+lists each affected ID, its findings and supporting actions. The screen and
+supplemental route IDs must match exactly. Historical results cannot approve
+a current difference. Keep the original directory to retain earlier screenshots.
+
+Read the **verdict** before the entry or rendering result. The initial comparison
+uses synthetic API records. For every difference the validator repeats the
+comparison with matched inputs. **Controls** repeats preview setup in the web
+browser. **Inputs** uses an isolated web build with optional view data or
+synthetic capture. Neither replay on its own proves production reachability.
+A proposed view can render correctly while the production loader omits its data.
+
+Declare a task on the affected screen in `design/index.yaml`. For example, a
+no-results preview can declare the following task.
+
+```yaml
+parity:
+  journey: search
+  region: header
+  reason: Open search with the selected scope and query
+```
+
+Keep the action independent of the preview initializer. Implement the user
+steps under [reach.ts](../design/nav/test/ui-parity/reach.ts) with ordinary
+browser controls. The production bundle calls the loopback API and renders its
+own responses. Never supply missing product markup or local page inputs in this
+test. `route` records a URL that must work on entry. `outcome` records an
+unverified return from a preceding action. Both stay open while the initial
+difference remains. Replace an outcome declaration with a real journey once
+its preceding submission is supported.
+
+For a durable, authenticated result, set `resultActivityTeam` to the
+team slug in the indexed scenario. This adds a required check. The validator
+compares the expected message on both sites, navigates the web application
+to Activity, submits its filter, checks for a leaked notice, follows the
+event link and compares the returned page at all six sizes and themes.
+Removing the declaration while the record is present fails the browser run.
+A result with a separate interaction must also pass that interaction's
+independent journey. See `saved-results.csv` for each return path.
+These checks cover reading a verified record. Keep tests of the originating
+transaction separate. A transient confirmation without a durable record
+still requires the original form submission.
+
+For browser capabilities, simulate the boundary only. Feedback tests feed
+an invented display stream through the product capture and redaction code.
+Railway tests submit an example value to an ephemeral local worker. Never
+use an operator's screen, credentials or external services in parity runs.
+
+A **verified-fixture** requires two independent observations. The pages match
+when preview setup is removed, and the ordinary web controls reproduce the
+initialized preview at 1440, 768 and 360 pixels in both themes. A named
+`exception` requires six additional exact comparisons. **isolated-fixture**
+means the only remaining change was the synthetic SMTP password protection,
+local provider destination or fixture-only Chat registration. The validator
+captures the original documents first, then changes only the declared feature
+in the preview for this last comparison. It never requests display capture.
+See [the evidence rules](../design/nav/test/ui-parity/isolation.ts).
+
+Open `report.html#resolve` for the outstanding cases. Use
+`fixture-review.csv` for the per-screen breakdown of declared tasks
+and `screens.csv` for every verdict, including obsolete declarations.
+`ui:parity` and `ui:report` exit nonzero for unexplained differences, stale
+declarations, missing evidence and incomplete journeys. Keep `screens/`,
+`controls/`, `states/` and `journeys/` together. Use `--no-build` only with
+current builds. After changing just the independent actions or their feedback
+API simulation, run `pnpm run ui:parity --recheck-journeys` with the same
+filters and unchanged builds. A different screen selection, application,
+preview initializer or contract requires fresh entry captures. Use
+`pnpm run ui:parity --repeat-entry` with the same selection to investigate
+additional unexpected or incomplete entries. This records two more ordinary
+captures separately, preserving the initial observation and the failing gate.
+The report flags two clean repeats as `unstable-entry` for investigation.
 
 1. Start with unverified and routing outcomes. Compare HTTP statuses and destination
    paths, then inspect the fixture or gateway handling. A missing body, failed script

@@ -63,7 +63,7 @@
     "ui:test": "tsx --test design/nav/test/ui-parity/*.test.ts",
     "ui:parity": "tsx design/nav/test/ui-parity/cli.ts parity",
     "ui:report": "tsx design/nav/test/ui-parity/cli.ts report",
-    "ui:verify": "pnpm run design:check && pnpm run ui:test && pnpm run ui:check && pnpm run ui:parity",
+    "ui:verify": "pnpm run design:check && pnpm run ui:test && pnpm run ui:check && tsx design/nav/test/ui-parity/cli.ts verify",
     "design:verify": "pnpm run design:check && pnpm run design:test && pnpm --filter @platfolio/design exec astro check && pnpm run design:replay"
   },
   "devDependencies": {

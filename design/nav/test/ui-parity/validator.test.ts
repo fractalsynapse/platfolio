@@ -161,6 +161,16 @@ test('primary evidence is retained when a control matches and missing files fail
   assert.equal(observed.status, 'initializer');
   assert.equal(observed.results[0]?.changed, 2);
   assert.equal(observed.control?.results[0]?.changed, 0);
+  writeFileSync(join(root, 'images/sample-1440-light-diff.png'), '');
+  assert.equal(evidence(root, 'sample').status, 'unverified');
+  row.results[0]!.changed = 0;
+  row.status = 'match';
+  const invalid = { ...row.results[0], changed: null };
+  writeFileSync(
+    join(root, 'screens/sample.json'),
+    JSON.stringify({ ...row, results: [invalid, ...results.slice(1)] }),
+  );
+  assert.equal(evidence(root, 'sample').status, 'unverified');
 });
 
 test('application documents retain a separately audited operator route', async () => {
@@ -253,7 +263,9 @@ test('equivalent inputs require independent complete replay evidence even on a p
   entry.mode = 'entry';
   for (const item of entry.results) item.label = item.label.replace('-state-', '-');
   entry.results[0]!.counts['controls'] = 1;
-  writeFileSync(join(root, 'details', entry.results[0]!.label + '.json'), '[]');
+  entry.results[0]!.examples.push({ path: 'main', field: 'controls', web: 'closed', design: 'open' });
+  const details = join(root, 'details', entry.results[0]!.label + '.json');
+  writeFileSync(details, JSON.stringify(entry.results[0]!.examples));
   writeFileSync(join(root, 'screens/sample.json'), JSON.stringify(entry));
   const read = () => withState(root, 'sample');
   const classify = (row: Result) => {
@@ -266,6 +278,9 @@ test('equivalent inputs require independent complete replay evidence even on a p
   assert.equal(classify({ ...replay, statuses: [403, 200] }), 'failed');
   assert.equal(classify({ ...replay, errors: ['Missing fixture'] }), 'failed');
   assert.equal(classify(replay), 'inputs');
+  writeFileSync(details, '[]');
+  assert.equal(classify(replay), 'failed');
+  writeFileSync(details, JSON.stringify(entry.results[0]!.examples));
   assert.equal(read().status, 'proposed');
   assert.deepEqual(read().results, entry.results);
   assert.equal(classify({ ...replay, mode: 'controls' }), 'controls');
@@ -409,7 +424,7 @@ test('unpaired screens, empty captures, identical unexpected error pages and dup
 });
 
 test('a complete local checkout cannot conceal an incomplete committed path or a staging-only file', async () => {
-  const { comparePaths } = await import('./revisions.ts');
+  const { comparePaths, revisionCounts } = await import('./revisions.ts');
   const candidate = new Map([
     ['index.astro', '100644'],
     ['teams/[slug].astro', '100644'],
@@ -438,6 +453,17 @@ test('a complete local checkout cannot conceal an incomplete committed path or a
     'No local file pair',
   ]);
   assert.deepEqual(issues[2]!.problems, ['Missing from committed design pages']);
+  assert.deepEqual(revisionCounts(issues), {
+    inventoryMismatches: 2,
+    uncommittedPaths: 1,
+    uncommittedFiles: 1,
+  });
+  const both = new Set(['apps/web/src/pages/index.astro', 'design/nav/src/pages/index.astro']);
+  assert.deepEqual(revisionCounts(comparePaths(candidate, candidate, candidate, working, both)), {
+    inventoryMismatches: 0,
+    uncommittedPaths: 1,
+    uncommittedFiles: 2,
+  });
   staging.delete('status.ts');
   design.set('teams/[slug].astro', '120000');
   assert.ok(

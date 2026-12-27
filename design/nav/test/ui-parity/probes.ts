@@ -11,13 +11,17 @@ export const probes = {
     parent: 'embed-support-platfolio-submit-e8edb3d0',
     url: '/embed/support/platfolio/feedback',
   },
-  'probe-submit': { parent: 'embed-support-platfolio-submit-e8edb3d0', url: '/embed/support/platfolio/submit' },
+  'probe-submit': {
+    parent: 'embed-support-platfolio-submit-e8edb3d0',
+    url: '/embed/support/platfolio/submit',
+  },
 } as const;
 export const entries: Record<string, Screen> = { ...catalog.screens };
 for (const [id, { parent, url }] of Object.entries(probes)) {
   const source = catalog.screens[parent];
   if (!source) throw Error('Unknown parent for ' + id);
-  entries[id] = { ...source, url, title: 'Direct route check · ' + url };
+  const { parity: _parentJourney, ...probe } = source;
+  entries[id] = { ...probe, url, title: 'Direct route check · ' + url };
 }
 export function sessionScreen(id: string) {
   return probes[id as keyof typeof probes]?.parent ?? id;

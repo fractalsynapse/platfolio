@@ -1,5 +1,5 @@
 import type { Model } from '../../nav/src/server/contracts.ts';
-import { guided } from '../entities/priorities.ts';
+import { alerts, duplicate, guided } from '../entities/priorities.ts';
 import type { World } from '../entities/world.ts';
 import { ok, problem, denied, missing } from './response.ts';
 
@@ -52,7 +52,18 @@ export function priorityOperation(w:World,operation:string,path:Record<string,st
       matchingCount:matches.length,projectCount:proposals.length,
       topics:[{id:'domains',label:'Domains'},{id:'recovery',label:'Recovery'}]});
   }
-  const ballot=()=>ok({budget,shortlistedCount:shortlist.size,
+  const mode=w.scenario.replace(/^priorities-/,'');
+  const personal=mode.startsWith('personal-');
+  const proposalId=mode==='before-merge'?duplicate:guided;
+  const stage=['stale','outdated'].includes(mode)?'stale':mode.endsWith('review')?'review':
+    mode.endsWith('saved') || mode==='reallocated'?'saved':'edit';
+  const pending:Model['TeamBallot']['draft']=['converted','personal-review','personal-saved','reallocate',
+    'reallocation-review','reallocated','stale','edit','saved','outdated','vote-review','vote-saved','vote','before-merge'].includes(mode)?{
+    proposalId,stage,source:personal?'personal':'team',personalCredits:w.priorities.personal,
+    allocations:(personal?[proposalId]:[proposalId,alerts]).map(id=>({proposalId:id,
+      credits:personal?1:stage==='review' || mode==='reallocate' ? (id===alerts?2:7) : allocations.get(id)??0})),
+  }:undefined;
+  const ballot=()=>ok({budget,shortlistedCount:shortlist.size,...(pending && {draft:pending}),
     allocations:[...allocations].map(([proposalId,credits])=>({proposalId,credits}))});
   if (operation==='getTeamBallot') return ballot();
   if (operation!=='setTeamBallot') return;

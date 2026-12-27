@@ -46,6 +46,15 @@ const [read, definitionResult, original, connections, loadedEnvironment, configu
   accessClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', { params: { path } }).catch(() => null),
   owner && setup ? marketplaceHostingConnections(client, team.id) : undefined,
 ]).catch(() => []);
+const requirement = configuration?.data?.resourceRequirement;
+const resource = owner && requirement && requirement.task === Astro.url.searchParams.get('grant') ? requirement : undefined;
+let resourceError = resource?.status === 'blocked';
+if (resource && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(()=>null);
+  if (form?.get('resource') === resource.resource && resource.status === 'verified')
+    return redirect('/dashboard/changes/' + encodeURIComponent(resource.planId));
+  resourceError = true;
+}
 if (read?.response.status === 404) return Astro.rewrite('/404');
 if (!read?.data || !definitionResult?.data || owner && !setup && definitionResult.data.compose && !original?.data) return sessionUnavailable();
 const invitations = appAccess?.data && Astro.locals.identity.state === 'authenticated'
@@ -150,7 +159,7 @@ function reviewSetting(form: FormData, name: string, afterSave = false) {
   }).catch(() => null);
 }
 
-if (Astro.request.method === 'POST' && setup) {
+if (!resource && Astro.request.method === 'POST' && setup) {
   const form = await Astro.request.formData().catch(() => null);
   const key = form?.get('requestKey');
   const revision = form?.get('revision');
@@ -225,7 +234,7 @@ if (Astro.request.method === 'POST' && setup) {
       }
     }
   }
-} else if (Astro.request.method === 'POST' && !showAppAccess) {
+} else if (!resource && Astro.request.method === 'POST' && !showAppAccess) {
   if (!owner) return Astro.rewrite('/404');
   const form = await Astro.request.formData().catch(() => null);
   const intent = form?.get('intent');
@@ -482,6 +491,10 @@ const pageProps = {
   addresses,
   openAppError,
 } as const;
-const view = Astro.locals.pageInputs?.configuration ?? { configuration: pageProps };
+const grant = resource && {title:resource.subject,team,teams,providerPath:Astro.url.pathname,
+  task:{changes:[resource.reason,resource.requirement] as const,resource:resource.resource},
+  error:resourceError,guidance:resource.status==='needed' ?
+    'Access to '+resource.resource+' is required before this task can continue.' : resource.requirement};
+const view = Astro.locals.pageInputs?.configuration ?? (grant ? {grant} : { configuration: pageProps });
 ---
 <EnvironmentConfigurationPage {...view} />

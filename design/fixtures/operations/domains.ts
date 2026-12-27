@@ -62,6 +62,12 @@ export function domainOperation(w:World,operation:string,path:Record<string,stri
     const active=items.find(row=>row.endpoint==='verified');
     const page:Model['DomainPage']={items,providerAddresses:[{service,url,https:'ready',observedAt:time}],
       activeAddresses:[active?{service,url:'https://'+active.hostname,source:'custom'}:{service,url,source:'provider'}]};
+    if (operation==='listDomains' && team.role==='owner' && w.scenario.startsWith('domains-') &&
+        ['wrong-zone','missing','managed','needed','failed','review','verified','manual','delegation',
+         'return','provider-review','choose','changed','switch','authorize'].includes(d.mode)) {
+      page.dnsChoice={mode:d.mode as NonNullable<Model['DomainPage']['dnsChoice']>['mode'],
+        hostname:d.hostname,provider:d.provider};
+    }
     return ok(page);
   }
   if (team.role!=='owner') return denied;

@@ -1,3 +1,5 @@
+import {stages} from '../scenarios/ssh.ts';
+import { exampleReview, workerPublicKey } from './railway-review.ts';
 import { createHash } from 'node:crypto';
 import type { Model } from '../../nav/src/server/contracts.ts';
 import type { World } from '../entities/world.ts';
@@ -52,8 +54,8 @@ export function settleConnection(w:World) {
     w.access.pending=undefined;
   }
 }
-export function connectionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query?:URLSearchParams) {
-  if (op==='getVault' && !w.owner && w.installation.role==='spoke') return ok({state:'ready',autoUnseal:true,workerPublicKey:'example-only'.repeat(45)});
+export function connectionOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query?:URLSearchParams,request?:Request) {
+  if (op==='getVault' && !w.owner && w.installation.role==='spoke') return ok({state:'ready',autoUnseal:true,workerPublicKey:workerPublicKey(w)});
   const teamId=path.teamId;
   if (!teamId) return;
   const {byTeam,keys,registries,mode,reviews}=w.access;
@@ -65,7 +67,13 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
   const connection=rows.find(r=>r.id===(path.connectionId??body.integrationId??body.connectionId));
   const railway=rows.find(r=>r.id==='railway')!;
   switch(op) {
-    case 'getConnection': return owner?ok(connection):denied;
+    case 'getConnection': {
+      if (!owner) return denied;
+      const step=Object.hasOwn(stages,mode) ? stages[mode] : undefined;
+      if (!step || connection?.id!=='server') return ok(connection);
+      const [instruction,detail,observation,next,action]=step;
+      return ok({...connection,enrollment:{step:mode,instruction,detail,observation,next,action,expired:mode==='expired'}});
+    }
     case 'listConnections':return owner?ok({items:query?.has("integrationId")?rows.filter(row=>row.integrationId===query.get("integrationId")):rows}):denied;
     case 'beginConnection':case 'reauthorizeConnection':
       if (!owner || !connection) return denied;
@@ -86,7 +94,7 @@ export function connectionOperation(w:World,op:string,path:Record<string,string>
     }
     case 'prepareRailwayWorkspaceTokenReview': {
       if (!owner || w.installation.role!=='spoke') return denied;
-      if (body.encryptedHandoff!=='example-railway') return problem(400,'Use the offline workspace example.');
+      if (!exampleReview(w,teamId,request?.headers.get('Idempotency-Key') ?? '',body.action!,body.encryptedHandoff!)) return problem(400,'Use the offline workspace example.');
       if (mode==='mismatch') return problem(409,'This token belongs to a different Railway workspace.');
       const id='token-review-'+w.revision;
       const review:Model['RailwayWorkspaceTokenReview']={id,digest,expiresAt,workspaceName:'Internal Platfolio',action:body.action==='replace'?'replace':'connect'};

@@ -4,7 +4,7 @@ import { productClient } from '../../../fixtures/operations/product.ts';
 import { installationCheck } from '../../../fixtures/scenarios/inspection.ts';
 import { alternatePage } from '../../../viewer/catalog/targets.ts';
 import { catalog, type Screen } from '../../../viewer/catalog/index.ts';
-import { entryOutcome } from '../../src/server/outcome.ts';
+import { entryOutcome } from '../../../fixtures/entities/outcome.ts';
 import { agentInputs } from '../../src/server/agents.ts';
 import { invoiceInputs } from '../../src/server/billing.ts';
 import { decisionPage } from '../../src/server/decision.ts';

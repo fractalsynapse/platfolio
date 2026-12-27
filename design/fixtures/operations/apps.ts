@@ -1,3 +1,5 @@
+import {workerPublicKey} from './railway-review.ts';
+import {providerTask} from './providers.ts';
 import {createHash} from 'node:crypto';
 import type {Model} from '../../nav/src/server/contracts.ts';
 import type {World} from '../entities/world.ts';
@@ -87,7 +89,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   const records=w.appRecords;
   const {mode,settings,sources}=records;
   const local=w.scenario==='managed'||w.scenario.startsWith('app-')||w.scenario.startsWith('edition-')||sources.size>0;
-  if (op==='getVault' && local) return ok({state:'ready',autoUnseal:true,workerPublicKey:'example-only'.repeat(45)});
+  if (op==='getVault' && local) return ok({state:'ready',autoUnseal:true,workerPublicKey:workerPublicKey(w)});
   if (!handled.has(op)) return;
   if (!local && !['prepareApp','getConfiguration','setConfiguration','getAppDeploymentDefinition','getAppComposeSource','getAppAccess','listAppAccessGrants',
     'getAppRecoveryDelegation','inviteAppUser','planAppAccessChange','getAppReleaseRecipe'].includes(op)) return;
@@ -170,7 +172,15 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       hosting.issues=[];
       return ok(hosting);
     }
-    case 'getConfiguration':return ok(config);
+    case 'getConfiguration': {
+      const grant=providerTask(w);
+      if (!grant || !w.change || team.role!=='owner' || app.slug!=='studio-web' || name!=='staging') return ok(config);
+      const [reason,requirement]=grant.changes;
+      const status=grant.phase==='needed'?'needed':grant.phase==='blocked'&&!w.change.approval?'blocked':
+        grant.phase==='authorize'?'pending':'verified';
+      return ok({...config,resourceRequirement:{task:grant.task,subject:grant.subject,resource:grant.resource,
+        reason,requirement,status,planId:w.change.plan.id}});
+    }
     case 'setConfiguration':
       if (!current) return stale;
       config.nonsecretValues=(body as unknown as Model['Configuration']).nonsecretValues;

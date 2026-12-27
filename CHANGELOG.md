@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Verify design fixtures through the web application's controls and saved results. The parity report separates initial differences, proven fixture states and unresolved discrepancies, and tracks changes between runs (#288).
+
 - Add local Demogen acceptance scenes for marketplace discovery and signed-in feedback (#752).
 
 - Mirror the web page tree in the design app. The UI validator reports missing files, handler drift and mismatched endpoint methods. Workflow 3.5 uses the platform pages and sign-in comparisons use the pinned Keycloak theme.

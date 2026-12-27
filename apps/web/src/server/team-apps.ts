@@ -18,5 +18,11 @@ export async function teamApps(Astro: AstroGlobal) {
     .catch(() => null);
   if (!result?.data) return sessionUnavailable();
   const { items, nextCursor } = result.data;
-  return { team, teams, items, nextCursor };
+  const activity = result.data.deploymentActivity
+    ? await client.GET('/teams/{teamId}/deployments', {
+        params: { path: { teamId: team.id }, query: { limit: 100 } },
+      }).catch(() => null)
+    : undefined;
+  if (result.data.deploymentActivity && !activity?.data) return sessionUnavailable();
+  return { team, teams, items, nextCursor, activity: activity?.data?.items };
 }
