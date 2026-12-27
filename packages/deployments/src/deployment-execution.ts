@@ -53,6 +53,7 @@ export type DeploymentWorker = RedeployWorker & {
   dependencyCapabilities?: DependencyCapabilities;
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
+  checkFleetVault?(plan: InfraPlan): Promise<NonNullable<Operation['blockers']>[number] | undefined>;
   serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
     plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | 'released' | undefined>;
   apply(target: HostingTarget, plan: InfraPlan, placements?: DependencyPlacement[]): Promise<ApplyResult | undefined>;
@@ -577,6 +578,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
       if (!resolved.target || (resolved.change?.origin !== 'rollback' && resolved.change?.origin !== 'image-update') || !review.providerPlan) return { blocker: issue('pin_changed') };
       if (resolved.target.provider === 'server') {
+        const blocker = await worker.checkFleetVault?.(review.providerPlan);
+        if (blocker) return { blocker };
         const compatible = resolved.change.origin === 'rollback' && !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan, review);
         return compatible ? { witness: { volumes: [] } } : { blocker: issue('pin_changed') };
       }
@@ -589,6 +592,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (typeof resolved === 'string') return { code: 'precondition_failed', message: deploymentProblems[resolved].message };
       if (!resolved.prior?.observed) return issue('pin_changed');
       if (resolved.target.provider === 'server') {
+        const blocker = review.providerPlan && await worker.checkFleetVault?.(review.providerPlan);
+        if (blocker) return blocker;
         const current = review.providerPlan && await worker.serverApp?.('observe', resolved.target, review.providerPlan);
         return typeof current === 'object' && deploymentObservation(review.providerPlan!, current, resolved.target.workspaceId) ? undefined : issue('pin_changed');
       }
@@ -614,6 +619,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
           : !retainedLifecycleAction(action) || !review.retainedPlacement || !worker.retainedLifecycle)) {
         return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       }
+      const blocker = review.providerPlan && await worker.checkFleetVault?.(review.providerPlan);
+      if (blocker) return { status: 412, reason: blocker.message } as const;
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
         appId: review.plan.scope.appId!, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
         ...(action === 'deploy' && review.firstAdministrator ? { inviteFirstAdministrator: true } : {}),
@@ -673,6 +680,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       }
       const target = await resolve(review, saved.actorId, record.attempts > 0);
       if (typeof target === 'string') return { status: 409, reason: deploymentProblems[target].message } as const;
+      const blocker = review.providerPlan && await worker.checkFleetVault?.(review.providerPlan);
+      if (blocker) return { status: 409, reason: blocker.message } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });
       if (!queued) return { status: 409, reason: 'Reload the deployment to confirm its current state' } as const;
       kick();

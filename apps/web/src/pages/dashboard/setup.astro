@@ -32,7 +32,7 @@ let error: string | undefined = intent && !authorization ? 'Open a fresh marketp
 let relay: components['schemas']['MailStatus'] | undefined;
 let vault: components['schemas']['VaultStatus'] | undefined;
 const marketplaceTeam = setupMarketplaceTeam(setup);
-const repairVault = setup.currentStep === 'ready' && Astro.url.searchParams.get('repairVault') === '1';
+const repairVault = (setup.currentStep === 'ready' || setup.currentStep === 'connect_services') && Astro.url.searchParams.get('repairVault') === '1';
 const [connectionReply, registryReply] = marketplaceTeam ? await Promise.all([
   client.GET('/teams/{teamId}/marketplace-connection', { params: { path: marketplaceTeam } }).catch(() => null),
   client.GET('/teams/{teamId}/registry', { params: { path: marketplaceTeam } }).catch(() => null),
@@ -94,8 +94,14 @@ if (setup.currentStep === 'prepare_vault' || repairVault) {
   if (!vault) Astro.response.status = 503;
 }
 const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
-const download = recoveryId ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
-const title = repairVault ? 'Verify Vault access' : download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+const waitingForVault = vault?.evidence?.reference === 'vault-unavailable' || vault?.state === 'sealed' && vault.autoUnseal;
+const recoveryOffered = !waitingForVault && (repairVault && vault?.state === 'ready' || vault?.state === 'sealed' ||
+  vault?.evidence?.reference === 'vault-worker-access' || vault?.evidence?.reference === 'seal-migration');
+const download = recoveryId && recoveryOffered ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
+const title = waitingForVault ? 'Check secret storage' : repairVault ? 'Verify Vault access' :
+  download ? 'Save the vault recovery file' :
+    setup.currentStep === 'prepare_vault' && vault?.state === 'ready' ? 'Secret storage is ready' :
+      steps[current]?.[1] ?? 'Your workspace is ready';
 const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
 const connected = connection?.state === 'connected';
 const release = setup.currentStep === 'ready' ? recalledMarketplaceSelection(Astro.cookies) : undefined;

@@ -223,7 +223,25 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (connectionId === 'server') return readServerConnection(scope.teamId, scope.appId);
         if (connectionId === 'railway') return spokeRailway?.status();
       };
+      async function checkFleetVault(plan: InfraPlan): Promise<components['schemas']['Issue'] | undefined> {
+        if (plan.provider !== 'server' || !plan.environments.some(environment =>
+          environment.databases.some(database => database.kind === 'postgres'))) return;
+        const response = await worker?.call('setup', { vaultOnly: true, identityPolicy: true });
+        const status = response?.ok ? (response.body as { fleetPostgresPolicy?: unknown } | null)?.fleetPostgresPolicy : undefined;
+        if (status === 'ready') return;
+        if (status === 'stale') return { code: 'provider_authorization_required',
+          message: 'The workspace Vault worker lacks permission for managed PostgreSQL. Verify Vault access, then request a fresh deployment review.',
+          next: { rel: 'verify_vault', href: new URL('/dashboard/setup?repairVault=1', siteOrigin).href } };
+        if (status === 'sealed' || status === 'uninitialized' || status === 'setup-required') {
+          return { code: 'precondition_failed',
+            message: 'Secret storage is not ready. Check Vault in workspace setup, then request a fresh deployment review.',
+            next: { rel: 'vault_setup', href: new URL('/dashboard/setup', siteOrigin).href } };
+        }
+        return { code: 'provider_unavailable', message: 'Platfolio could not check the workspace Vault. Wait for the installation worker and Vault to be ready, then review again.' };
+      }
       const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan, receiptId) => {
+        const blocker = await checkFleetVault(plan);
+        if (blocker) return { blocker };
         const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan, receiptId) : undefined;
         if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
           message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
@@ -409,7 +427,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const appAccess = worker ? bindAppAccess(contract, context, id, worker, siteOrigin) : undefined;
       const localIdentityReady = worker && identityProviderReadiness(contract, context, worker);
       const deploymentExecutor = customer && worker && deploymentExecution(context.store, siteOrigin, customer.teamId, readHosting, {
-        checkVolumes, serverApp, dependencyCapabilities: context.deploymentDependencies,
+        checkVolumes, serverApp, checkFleetVault, dependencyCapabilities: context.deploymentDependencies,
         ...(localIdentityReady ? { localIdentityReady } : {}),
         ...(appAccess ? { inviteFirstAdministrator: appAccess.inviteFirstAdministrator } : {}),
         ...(processingIngress ? { reportTarget: { installationId: id, endpoint: apiOrigin + processingIngress.path } } : {}),

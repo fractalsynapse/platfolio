@@ -55,7 +55,7 @@ export function setupOperation(w:World, operation:string, path:Record<string,str
       if (!w.scenario.startsWith('admin-')) setup.currentStep='prepare_vault';
       return ok(finish('verify_mail'),202);
     case 'getVault':
-      return ok({state:setup.vault,autoUnseal:true,workerPublicKey:'example-only'.repeat(45),
+      return ok({state:setup.vault,autoUnseal:setup.vault!=='sealed',workerPublicKey:'example-only'.repeat(45),
         ...(setup.vault==='sealed' && {recovery:{rel:'recovery',href:w.installation.origin+'/api/v2/setup/vault/recovery/'+recoveryId}})});
     case 'runVaultRecovery':
       if (body.encryptedHandoff!=='example-'+body.action || setup.currentStep!=='prepare_vault') return invalid;

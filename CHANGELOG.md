@@ -5,6 +5,7 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Check Vault permissions before reviewing and applying a managed PostgreSQL deployment on Server Fleet. Show a retry while an existing Vault starts.
 - Compare initialized forms, dock workflows, review records and simulated outcomes in the web and design builds. Retain separate evidence for ordinary entry and matched inputs.
 
 - Share page views, workspace layouts, components and brand assets between web and design. Compare setup, publishing, handovers, sign-in and approval states through their gateway controls and report external handoffs separately.

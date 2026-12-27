@@ -4,7 +4,7 @@ import { openProgress, decryptVaultRecovery, encryptVaultHandoff, makeVaultOwner
 type Credentials = Awaited<ReturnType<typeof makeVaultOwnerKey>>;
 interface OwnerKey extends Credentials { installationId: string }
 type Action = 'initialize' | 'unlock' | 'migrate_seal';
-type Props = { installationId: string; workerPublicKey: string; download?: string; requestKey: string; migration?: boolean; repair?: boolean };
+type Props = { installationId: string; workerPublicKey: string; download?: string; requestKey: string; migration?: boolean; repair?: boolean; recover?: boolean };
 
 class VaultInputError extends Error {}
 
@@ -43,7 +43,7 @@ async function readRecovery(file: File | undefined, ownerKey: Credentials) {
   catch { throw new VaultInputError('This key could not open the recovery file. Use this workspace’s recovery file and the owner key that encrypted it.'); }
 }
 
-export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false, repair = false }: Props) {
+export function VaultRecovery({ installationId, workerPublicKey, download, requestKey, migration = false, repair = false, recover = false }: Props) {
   const [ownerKey, setOwnerKey] = useState<OwnerKey>();
   const [ownerFile, setOwnerFile] = useState<File>();
   const [recoveryFile, setRecoveryFile] = useState<File>();
@@ -51,7 +51,7 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string>();
   const [interrupted, setInterrupted] = useState(false);
-  const recovering = Boolean(download) || repair;
+  const recovering = Boolean(download) || repair || recover;
   const action: Action = recovering ? migration ? 'migrate_seal' : 'unlock' : 'initialize';
 
   async function createKey() {
