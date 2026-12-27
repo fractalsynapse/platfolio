@@ -31,6 +31,7 @@ export type ServerSpokeReview = { kind: 'server-spoke'; plan: Model['ServerSpoke
 export function runnerInstallers(contract: ProductContract, text: string | undefined) {
   const result = new Map<string, Installer>();
   for (const entry of parseInstallerInventory(text)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Server installer inventory contains an invalid release');
     const { packageReleaseId, artifact, installerDigest, profileDigest, provenance } = entry as Installer;
     const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
     if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
