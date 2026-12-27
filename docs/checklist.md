@@ -2348,6 +2348,8 @@ subscriptions and Connect require separate approval and acceptance.
 
 ## Automatic Fleet staging delivery
 
+- [x] Verify the superseded-build guard. Integration published signed candidate `server-52164663494-1` for `a0d260c`, which the staging hub serves. PR #751 advanced staging to `fb44f78f` with CI skipped before discovery. The integration runs API still returned `a0d260c`, the staging ref returned `fb44f78f`, and Platfolio showed no automatic operation for the superseded receipt. The Fleet spoke remained on `22e4fa8b`. Verify automatic runner and spoke delivery from the next signed current staging push. [Superseded Integration run](https://github.com/fractalsynapse/platfolio/actions/runs/52164663494) · [New staging ref](https://github.com/fractalsynapse/platfolio/commit/fb44f78f4d25548d4992ac58588a60e564d194b6)
+
 - [ ] Observe one signed build advance through native runner verification and the existing rehearsal workspace without an interactive update. The `22e4fa8b` candidate was discovered, but a temporary readiness check permanently paused automatic delivery. The preceding `4cd3d063` candidate completed its runner update before the workspace handoff paused. Retry readiness and handoff within the delivery deadline. Stop on changed placement or a superseded build. Record the signed candidate, fleet rollout and verified workspace operation. [Vault candidate’s automatic delivery](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52157468638-1) · [Preceding automatic delivery](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52153894768-1)
 
 ## Shared installation CI
