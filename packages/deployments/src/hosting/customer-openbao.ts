@@ -323,6 +323,26 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   return {
     publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
     recoveryFile: () => readRecoveryFile()?.recovery,
+    async fleetPostgresPassword({ appId, environment, id }: DependencyAddress) {
+      const key = dependencyPlacementPath + dependencyKey(['server-postgresql@1', appId, environment, id]);
+      const scoped = (grant?: { password?: string }) => grant?.password && /^[A-Za-z0-9_-]{43}$/.test(grant.password)
+        ? grant.password : undefined;
+      const current = await read<{ password?: string }>(key);
+      if (current.grant) {
+        const password = scoped(current.grant);
+        if (!password) throw new Error('The stored PostgreSQL credential is invalid.');
+        return password;
+      }
+      const password = randomBytes(32).toString('base64url');
+      try {
+        await write(key, { password }, current.version);
+        return password;
+      } catch (error) {
+        const saved = scoped((await read<{ password?: string }>(key)).grant);
+        if (saved) return saved;
+        throw error;
+      }
+    },
     appSecrets: {
       async provisioner({ appId, environment }: Pick<AppSecretAddress, 'appId' | 'environment'>, service: string) {
         const key = appSecretKey({ appId, environment, name: sharedCredentialProvisionerInput });

@@ -1,6 +1,6 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.sitemap
-version: 0.1.46
+version: 0.1.47
 governance:
   state: versioned
   initialApproval:

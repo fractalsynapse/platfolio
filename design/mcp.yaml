@@ -1,7 +1,7 @@
 # Versioned product contract. Repository review follows the policy in sitemap.yaml.
 contract: platfolio.mcp
 # Delegated capacity, signed workload submission, sealed App Vault inputs and private registry pulls are machine operations.
-version: 0.1.56
+version: 0.1.57
 governanceRef: sitemap.yaml#/governance
 sources: [ README.md, workflows.md ]
 specification:
@@ -2801,6 +2801,7 @@ tools:
       Server app deploy, redeploy, and image rollback may include a fleet placement and exact image pins
       in the app review. For a file-based staging update on the same fleet, pass the current applied
       digest and use the saved private image pins. Show the browser review link for approval.
+      A retained release with managed PostgreSQL needs a fleet release that advertises managed PostgreSQL support.
       To resize a running Railway container, use redeploy with the service, previous deployment ID
       and requested memoryMiB. Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.

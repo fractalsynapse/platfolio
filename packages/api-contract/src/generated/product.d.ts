@@ -5971,6 +5971,11 @@ export interface components {
             descriptorDigest: components["schemas"]["Digest"];
             publisherKeyId: components["schemas"]["Id"];
             appExecutionProfiles?: components["schemas"]["ServerFleetAppExecutionProfile"][];
+            /**
+             * @description The signed native distribution supports managed PostgreSQL.
+             * @constant
+             */
+            managedPostgres?: true;
             /** @description Capabilities advertised in the verified native distribution descriptor for this exact package. */
             workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress" | "floating_workspace_ingress")[];
             /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
@@ -6773,6 +6778,11 @@ export interface components {
             desiredRelease: components["schemas"]["SharedServerFleetRelease"];
             /** @description Profiles supported by the exact admitted fleet release and its eligible verified runners. */
             appExecutionProfiles?: components["schemas"]["ServerFleetAppExecutionProfile"][];
+            /**
+             * @description The admitted fleet release supports managed PostgreSQL.
+             * @constant
+             */
+            managedPostgres?: true;
             /** @description Verified shared private suffix for exposed app routes. */
             appIngressDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             candidates: components["schemas"]["ServerFabricPlacementPlan"]["candidates"];
@@ -6845,6 +6855,16 @@ export interface components {
             /** @description The verified shared fleet ingress suffix bound into this reviewed application recipe. */
             appIngressDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             privateRegistryServices?: components["schemas"]["SharedServerPrivateRegistryServices"];
+            /** @description One private PostgreSQL service with a stable placement volume. Bind named outputs to approved consumers on the same network. The owning spoke seals its Vault-managed database password for this lease. */
+            managedPostgres?: {
+                service: components["schemas"]["Slug"];
+                bindings: {
+                    service: components["schemas"]["Slug"];
+                    variable: string;
+                    /** @enum {string} */
+                    output: "DATABASE_URL" | "PGHOST" | "PGPORT" | "POSTGRES_DB" | "POSTGRES_USER" | "POSTGRES_PASSWORD";
+                }[];
+            };
             services: {
                 name: components["schemas"]["Slug"];
                 image: string;
@@ -6865,6 +6885,11 @@ export interface components {
                 ref: components["schemas"]["Id"];
                 service: components["schemas"]["Slug"];
                 variable: string;
+                /**
+                 * @description An optional Vault input is omitted when absent.
+                 * @constant
+                 */
+                required?: false;
             }[];
         };
         /** @description The exact set of reviewed service names requiring a pull from the originating spoke’s managed registry. */

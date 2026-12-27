@@ -93,6 +93,10 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
         message: 'The spoke registry could not verify image access. Check the registry service and retry the review.' } } as const;
       const base = recipeFor(plan, registry);
       if (!base || base.appId !== target.id) return;
+      if (base.managedPostgres && !current.managedPostgres) {
+        return { blocker: { code: 'unsupported_capability',
+          message: 'Update the Server fleet to a release that supports managed PostgreSQL.' } } as const;
+      }
       const scopedPull = Boolean(base.privateRegistryServices?.length);
       const exposed = base.services.some(service => service.privatePort);
       const suffix = scopedPull && exposed ? current.appIngressDomain : undefined;

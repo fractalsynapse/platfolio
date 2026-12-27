@@ -390,8 +390,9 @@ export const CustomerHostingCommandSchema = z.discriminatedUnion('action', [
     assignmentId: z.uuid(), operationId: z.uuid(), placementId: z.uuid(), servicePlanDigest: z.string().regex(/^sha256:[a-f0-9]{64}$/),
     expiresAt: z.iso.datetime({ offset: true }), ephemeralPublicKey: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
     r2: appIntegrationEvidence.shape.r2,
+    managedPostgres: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(63).optional(),
     inputs: z.array(z.strictObject({ ref: z.string().regex(/^input-[a-f0-9]{64}$/), service: z.string().regex(/^[a-z0-9-]{1,160}$/),
-      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/) })).max(100),
+      variable: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,127}$/), required: z.literal(false).optional() })).max(100),
   })),
   command('hosting-app-provider', z.strictObject({
     adapter: z.enum(['cloudflare', 'railway']),

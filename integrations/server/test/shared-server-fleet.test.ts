@@ -432,6 +432,28 @@ test('a runner can read only the retained plan for its acknowledged, current pla
   assert.equal(readFleetExecutionPlan(fleet, revoked, runnerId, lease.placementId, lease, now + 1000).status, 403);
 });
 
+test('the fleet requires a signed managed PostgreSQL profile before offering a stateful app', () => {
+  const { fleet, state } = enrolled(spoke);
+  const appId = randomUUID();
+  const environment = samplePlan().environments[0]!;
+  const plan = samplePlan({ provider: 'server', teamId: spoke.teamId, instanceId: appId, environments: [{
+    ...environment, buckets: [], domains: [], services: [{ ...environment.services[0]!, replicas: 1,
+      references: [{ database: 'app-db', variable: 'DATABASE_URL' }],
+    }],
+  }] });
+  const target: HostingTarget = { id: appId, teamId: spoke.teamId, name: 'fixture-app', provider: 'server', workspaceId: fleet.id };
+  assert.equal(observeFleetRunner(fleet, state, runnerId, observation(previous, now), false, now).status, 200);
+  const unsupported = reviewFleetApp(fleet, state, target, plan, previous.release.bundleDigest, 1, now);
+  assert.ok(unsupported && 'blocker' in unsupported);
+  assert.match(unsupported.blocker.message, /supports managed PostgreSQL/);
+  const desired = fleet.rollouts[fleet.desiredRolloutId!]!.desired;
+  desired.managedPostgres = true;
+  const selected = reviewFleetApp(fleet, state, target, plan, previous.release.bundleDigest, 1, now);
+  assert.ok(selected && 'placement' in selected);
+  assert.deepEqual(selected.placement.serviceNames, ['api', 'app-db']);
+  assert.equal(selected.placement.resources.storageBytes, 4 * 1024 ** 3);
+});
+
 test('the spoke reviews, leases, and rolls back an exact app recipe on the serving placement', async () => {
   const { fleet, state } = enrolled(spoke);
   const appId = randomUUID();
@@ -458,7 +480,7 @@ test('the spoke reviews, leases, and rolls back an exact app recipe on the servi
     combined.environments[0]!.services[0]!.image = image.image.split('@')[0] + '@' + digest('f');
     assert.equal(fleetRecipeFor(spoke, combined), undefined);
     const selected = reviewFleetApp(fleet, state, target, plan, previous.release.bundleDigest, 1, time);
-    assert.ok(selected);
+    assert.ok(selected && 'placement' in selected);
     const approved = { id: randomUUID(), digest: digest('4'), proposed: { kind: 'source' as const, digest: image.digest, sourceCommit: String(revision + 1).repeat(40), composeDigest: digest('b') },
       serverFabricPlacement: selected.placement };
     assert.equal(canRollbackFleetApp(fleet, approved), rollback);

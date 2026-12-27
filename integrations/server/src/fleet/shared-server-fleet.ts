@@ -23,7 +23,7 @@ type RetainedPlan = Omit<Model['SharedServerFleetExecutionPlan'], 'placementId' 
 type Workload = { id: string; operationId: string; delegationId: string; consumer: Scope; digest: string; execution?: RetainedPlan };
 type Assignment = Model['SharedServerFleetUpdateAssignment'];
 type Review = Model['ServerFabricPlacementPlan'];
-type RecordedRelease = { release: Release; appExecutionProfiles?: Model['IntegrationNativeDistributionEvidence']['appExecutionProfiles']; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
+type RecordedRelease = { release: Release; appExecutionProfiles?: Model['IntegrationNativeDistributionEvidence']['appExecutionProfiles']; managedPostgres?: true; stagingCandidate?: true; native: Record<string, NativePackage>; workspaceFeatures?: Model['IntegrationNativeDistributionEvidence']['workspaceFeatures'] };
 type Update = NonNullable<Observation['update']>;
 
 export type SharedServerFleetJournal = {
@@ -152,6 +152,7 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   const active = activeRollout(fleet)?.desired;
   const desired = active?.release;
   const profile = reviewed.appExecutionProfile;
+  if (recipe?.managedPostgres && !active?.managedPostgres) return failure.invalid;
   if (recipe?.appIngressDomain && (!profile || recipe.appIngressDomain !== fleet.workspaceIngress?.workspaceDomain) ||
       profile && recipe?.services.some(service => service.privatePort) && !recipe.appIngressDomain ||
       Boolean(recipe?.privateRegistryServices?.length) !== Boolean(profile) ||
@@ -293,10 +294,12 @@ export function delegatedFleetCapacity(fleet: SharedServerFleetJournal, managed:
   Model['DelegatedServerFleetCapacity'] | undefined {
   const inventory = fleetInventory(fleet, managed, delegate.consumer, now);
   if (inventory?.mode !== 'delegated' || !inventory.desiredRelease || delegate.state !== 'active') return;
-  const appExecutionProfiles = activeRollout(fleet)?.desired.appExecutionProfiles;
+  const admitted = activeRollout(fleet)?.desired;
+  const appExecutionProfiles = admitted?.appExecutionProfiles;
   return { fleetId: fleet.id, fleetRevision: fleet.revision, delegationRevision: delegate.revision,
     desiredRelease: inventory.desiredRelease,
     ...(appExecutionProfiles ? { appExecutionProfiles } : {}),
+    ...(admitted?.managedPostgres ? { managedPostgres: admitted.managedPostgres } : {}),
     ...(inventory.workspaceIngress?.state === 'ready' ? { appIngressDomain: inventory.workspaceIngress.workspaceDomain } : {}),
     candidates: inventory.servers.slice(0, 100).map(server => ({
       runnerId: server.id, bindingRevision: server.bindingRevision, state: 'eligible',

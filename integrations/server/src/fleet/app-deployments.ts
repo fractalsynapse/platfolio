@@ -31,6 +31,11 @@ export function reviewFleetApp(fleet: SharedServerFleetJournal, managed: Managed
   const release = desired(fleet);
   if (!recipe || !release || target.workspaceId !== fleet.id || target.id !== recipe.appId ||
       target.teamId !== fleet.owner.teamId || release.bundleDigest !== bundleDigest) return;
+  const fleetRelease = fleet.desiredRolloutId && fleet.rollouts[fleet.desiredRolloutId]?.desired;
+  if (recipe.managedPostgres && !(fleetRelease && fleetRelease.managedPostgres)) {
+    return { blocker: { code: 'unsupported_capability',
+      message: 'Update the Server fleet to a release that supports managed PostgreSQL.' } } as const;
+  }
   const serving = servingPlacement(fleet, recipe);
   const holder = serving?.attempt?.assignment;
   const servers = Object.keys(managed.runners).flatMap(id => projectFleetServer(fleet, managed, id, now) ?? []);
@@ -54,7 +59,7 @@ export function reviewFleetAppCandidates(recipe: Recipe, capacity: Pick<Model['D
   const resources = {
     cpuMillis: recipe.services.reduce((total, service) => total + service.cpuMillis, 0),
     memoryBytes: recipe.services.reduce((total, service) => total + service.memoryBytes, 0),
-    storageBytes: 2 * 1024 ** 3,
+    storageBytes: (recipe.managedPostgres ? 4 : 2) * 1024 ** 3,
   };
   const placement: Placement = { fabricId: fleetId, fabricRevision: fleetRevision, subject: {
     kind: 'app_environment', appId: recipe.appId, environment: recipe.environment, releaseId: recipe.releaseId,
