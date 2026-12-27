@@ -99,6 +99,9 @@ async function capture(role: 'hub' | 'spoke', name: string) {
       },
     },
     site: {
+      // The development service bind-mounts this checkout. Astro must leave
+      // generated cache files writable by subsequent local checks.
+      user: process.getuid!() + ':' + process.getgid!(),
       healthcheck: check,
       ports: [bind(web, 4321)],
       environment: { PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_URL: origin, PLATFOLIO_IDENTITY_ISSUER: realm },
