@@ -193,7 +193,7 @@ try {
     await providers(page,go);
     runs.push({clicked:'reject a different repository, verify provider access and dispatch a scoped build'});
     await apps(page,go);
-    runs.push({clicked:'inspect Compose, invite an app user, set a secret and apply a label change'});
+    runs.push({clicked:'inspect Compose, invite an app user, save a new Vault input, review the pinned restart and apply a label change'});
     await services(page,go);
     runs.push({clicked:'request access, approve in provider scope and verify consumer credential',direct:'switch to provider and resume requesting environment'});
     await launch(page,go);

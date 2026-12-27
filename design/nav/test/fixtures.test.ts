@@ -1,3 +1,4 @@
+import { startApps } from '../../fixtures/operations/apps.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { test } from 'node:test';
@@ -263,4 +264,33 @@ test('private alerts and production DNS refer to deployed records in the selecte
   assert.equal(environment?.name,'production');
   assert.ok(environment?.applied);
   assert.equal(starter.domains.items[0]?.endpoint,'verified');
+});
+test('optional Vault inputs follow the acquired release and only apply after a verified restart', async()=>{
+  const path={teamId:'product-engineering',appId:'product-engineering-field-notes',environment:'staging' as const};
+  const config='/teams/{teamId}/apps/{appId}/environments/{environment}/configuration';
+  for (const scenario of ['app-applied','app-optional-vault-saved','app-optional-vault-review','app-optional-vault-verified'] as const) {
+    const {client,state}=fixture(scenario);
+    startApps(state);
+    const production=await client.GET(config,{params:{path:{...path,environment:'production'}}});
+    assert.equal(production.data?.secrets.some(s=>s.name==='EXCHANGE_SECRET'),false);
+    const read=async()=> (await client.GET(config,{params:{path}})).data?.secrets.find(s=>s.name==='EXCHANGE_SECRET');
+    const slot=await read();
+    assert.equal(slot?.destination,'Railway · web',JSON.stringify(state.traces));
+    assert.equal(slot.status,scenario==='app-applied'?'missing':'set');
+    assert.equal(slot.restartRequired,scenario==='app-optional-vault-saved'||scenario==='app-optional-vault-review');
+    if (scenario!=='app-optional-vault-review') continue;
+    const {id:planId,digest,expected}=state.change!.plan;
+    const before=structuredClone(expected);
+    assert.equal(before?.releaseId,'0.2.2');
+    const approval=await client.POST('/plans/{planId}/approvals',{params:{...params,path:{planId}},body:{digest}});
+    const applied=await client.POST('/plans/{planId}/applications',{
+      params:{...params,path:{planId}},body:{digest,approvalId:approval.data!.id}});
+    assert.equal(applied.data?.state,'queued',JSON.stringify(state.traces));
+    for (let i=0;i<3;i++) {
+      assert.equal((await read())?.restartRequired,true);
+      tick(state.change,planId);
+    }
+    assert.deepEqual(state.change!.environment.applied,before);
+    assert.equal((await read())?.restartRequired,false);
+  }
 });

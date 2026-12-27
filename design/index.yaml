@@ -1897,6 +1897,7 @@ workflows:
       - team_owner
       - record_policy
     pages:
+      - configuration
       - team-deployments
       - deployments
       - deployment
@@ -1938,7 +1939,18 @@ workflows:
       - dashboard-operations-retry-studio-web-build-9c1f4c2-a4e375bd
       - dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
       - dashboard-teams-product-engineering-apps-workbench-environments-production-health-unconfirmed-553add8f
+      - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
+      - field-notes-optional-vault-input
+      - field-notes-optional-vault-saved
+      - field-notes-optional-vault-review
+      - field-notes-optional-vault-verified
     operations:
+      - getPlan
+      - approvePlan
+      - applyPlan
+      - getAppDeploymentDefinition
+      - getConfiguration
+      - placeSecret
       - listDeployments
       - getDeployment
       - getOperation
@@ -1950,13 +1962,15 @@ workflows:
       - checkEnvironment
       - listEnvironmentDeployments
     tools:
+      - platfolio_get_plan
+      - platfolio_get_configuration_status
       - platfolio_get_deployment
       - platfolio_get_operation
       - platfolio_plan_deployment
       - platfolio_retry_operation
       - platfolio_cancel_operation
       - platfolio_list_deployments
-    acceptance: The failed step, actual build and prior applied pin are visible. A retry reconciles the original action and verifies its outcome.
+    acceptance: The failed step, actual build and prior applied pin are visible. A retry reconciles the original action and verifies its outcome. A verified acquired update exposes new optional Vault inputs only in the intended service. Saving a value requires a separately reviewed restart to apply it.
     handoffs:
       - dashboard-changes-deploy-studio-web-retried-42bbecb7
       - dashboard-changes-redeploy-studio-web-staging-83e1b0d9
@@ -2072,9 +2086,18 @@ workflows:
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-verified-4acff8c8
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
       - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
+      - field-notes-optional-vault-input
+      - field-notes-optional-vault-saved
+      - field-notes-optional-vault-review
+      - field-notes-optional-vault-verified
     operations:
+      - getPlan
+      - approvePlan
+      - applyPlan
       - getConfiguration
       - placeSecret
+      - planEnvironmentChange
+      - getOperation
       - listDomains
       - planDomain
       - probeDomain
@@ -2091,6 +2114,7 @@ workflows:
       - cancelServerRunnerDnsAuthorization
       - applyServerRunnerDnsChallenge
     tools:
+      - platfolio_get_plan
       - platfolio_get_configuration_status
       - platfolio_list_required_dns_records
       - platfolio_plan_domain
@@ -18539,6 +18563,69 @@ screens:
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-light.webp
       desktop-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/dark.webp
       desktop-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/light.webp
+  field-notes-optional-vault-input:
+    page: configuration
+    title: Set an optional Vault input after an acquired update
+    review: draft
+    implementation: interactive
+    scenario: app-applied
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?secret=EXCHANGE_SECRET
+    state: editing
+    evidence:
+      - The editor targets the web service of Field Notes staging. The prior value is never shown.
+    actions:
+      - label: Save secret
+        destination: field-notes-optional-vault-saved
+        kind: submit
+      - label: Cancel
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
+        kind: recovery
+    references: {}
+  field-notes-optional-vault-saved:
+    page: configuration
+    title: Verify the saved input before restarting the acquired release
+    review: draft
+    implementation: interactive
+    scenario: app-optional-vault-saved
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?secretSaved=EXCHANGE_SECRET
+    state: saved
+    evidence:
+      - Secret presence is verified. A restart still requires review and must preserve the applied release pin.
+    actions:
+      - label: Review apply
+        destination: field-notes-optional-vault-review
+        kind: submit
+    references: {}
+  field-notes-optional-vault-review:
+    page: review-plan
+    title: Review the restart on the verified release
+    review: draft
+    implementation: interactive
+    scenario: app-optional-vault-review
+    url: /dashboard/changes/field-notes-optional-vault
+    state: review
+    evidence:
+      - The owner can review the service, release and input name without exposing its value.
+    actions:
+      - label: Redeploy application
+        destination: field-notes-optional-vault-verified
+        kind: submit
+    references: {}
+  field-notes-optional-vault-verified:
+    page: operation
+    title: Confirm the acquired release restarted on its existing pin
+    review: draft
+    implementation: interactive
+    scenario: app-optional-vault-verified
+    url: /dashboard/operations/field-notes-optional-vault
+    state: verified
+    evidence:
+      - The verified restart keeps the existing pin and clears the pending input change on Staging.
+    actions:
+      - label: Staging
+        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
+        kind: open
+    references: {}
   dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110:
     page: configuration
     title: View the applied plan
@@ -18549,9 +18636,10 @@ screens:
     state: applied
     evidence:
       - "View the applied plan. Confirm the application, deployment source and target environment."
+      - The verified release exposes EXCHANGE_SECRET for web on Staging without requiring it to start.
     actions:
-      - label: "Configuration"
-        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+      - label: Set EXCHANGE_SECRET
+        destination: field-notes-optional-vault-input
         kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration/applied-plan/compact-dark.webp

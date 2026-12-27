@@ -30,6 +30,9 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await expect(main).toContainText('receipt-pf-');
   await page.reload();
   await expect(main).toContainText('Fulfilled');
+  await link('Back to orders');
+  await expect(main.locator('h1')).toHaveText('Orders');
+  await expect(main).toContainText('Harbor Studio');
   await go('dashboard-teams-harbor-studio-orders-pf-1051-payment-due-ad661015');
   await product.getByRole('link',{name:'Pay on Stripe'}).click();
   await click('Confirm payment');

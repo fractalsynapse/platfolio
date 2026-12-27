@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import type {Model} from '../../nav/src/server/contracts.ts';
 import type {World} from '../entities/world.ts';
+import {approve,transition} from './lifecycle.ts';
 import {submittedDecision,recordDecision} from './decisions.ts';
 import {missing,ok,empty,denied,problem} from './response.ts';
 
@@ -47,6 +48,17 @@ export function appRecords(scenario:string) {
 export function startApps(w:World) {
   if (!w.scenario.startsWith('app-')) return;
   const {mode}=w.appRecords;
+  if (mode==='optional-vault-review' || mode==='optional-vault-verified') {
+    // Direct links enter the same review built by the configuration form.
+    const path={teamId,appId:'product-engineering-field-notes',environment:'staging'};
+    const pin=w.deployments.environments.get(path.appId)?.find(row=>row.name===path.environment)?.applied;
+    appOperation(w,'planEnvironmentChange',path,{action:'redeploy',expectedAppliedDigest:pin!.digest},
+      new URLSearchParams(),new Request(w.installation.origin,{method:'POST'}));
+    if (mode==='optional-vault-verified') {
+      approve(w.change!);
+      transition(w.change!,'succeeded');
+    }
+  }
   const connections=w.access.byTeam.get(teamId)!;
   const github=connections.find(c=>c.id==='github')!;
   github.allowedResources=[repo];
@@ -120,6 +132,18 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   const key=app.id+'/'+name;
   if (!settings.has(key)) {
     const record=appConfiguration(mode,app,name,sources.get(app.id));
+    if (key==='product-engineering-field-notes/staging' && (mode==='applied' || mode.startsWith('optional-vault-'))) {
+      const pin=w.deployments.environments.get(app.id)?.find(row=>row.name===name)?.applied;
+      if (pin?.releaseId==='0.2.2') {
+        record.definition.releaseId=pin.releaseId;
+        const field='EXCHANGE_SECRET';
+        const saved=mode.startsWith('optional-vault-');
+        record.definition.services.find(row=>row.name==='web')!.inputs.push(field);
+        record.hosting.mappings!.services.find(row=>row.service==='web')!.inputs.push({input:field,name:field,source:'secret'});
+        for (const secret of record.config.secrets) secret.restartRequired=false;
+        record.config.secrets.push({name:field,status:saved?'set':'missing',destination:'Railway · web',restartRequired:saved});
+      }
+    }
     if (w.enrollment && key==='product-engineering-workbench/staging') {
       if (w.enrollment.access==='invite') record.grants.push({
         id:'invited',address:'reviewer@example.test',role:'member',status:w.scenario==='enroll-projects'?'active':'pending',
@@ -156,6 +180,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
       if (!secret) return missing;
       if (body.value!=='example-app-secret') return denied;
       secret.status='set';
+      secret.restartRequired=true;
       return empty;
     }
     case 'getAppAccess':return ok(access);
@@ -184,19 +209,28 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   const label=action==='apply_configuration'?'Apply configuration':action==='deploy'?'Deploy application':action==='build_source'?'Build images':
     action==='change_enrollment'?'Change enrollment':action==='revoke_app_grant'?'Remove app access':action==='recover_app_account'?'Recover sign-in':'Redeploy application';
   const description=config.nonsecretValues.find(v=>v.name===body.configurationName);
-  const change=submittedDecision(w.installation,time,{id:'app-'+w.revision+'-'+action,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
+  const restart=action==='redeploy' && config.secrets.find(row=>row.name==='EXCHANGE_SECRET' && row.restartRequired);
+  if (action==='redeploy' && body.expectedAppliedDigest && body.expectedAppliedDigest!==environment?.applied?.digest) {
+    return problem(409,'The applied release changed. Review the new pin.');
+  }
+  const id=restart?'field-notes-optional-vault':'app-'+w.revision+'-'+action;
+  const change=submittedDecision(w.installation,time,{id,scope,action,back:op==='planAppAccessChange'?back+'?view=app-access':back,
     record:{target:app.displayName+' · '+name,submit:label,proof:label+' verified.',
-      changes:[description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
+      changes:[restart?'Apply '+restart.name+' to web on the verified release '+definition.releaseId:description?description.name+' → '+description.value:label+' · '+(body.mode??grant?.address??body.sourceTag??name),
         op==='planAppAccessChange'?'Restrict this change to this application and environment.':'Verify the health check and retain the existing data.']},
     complete:()=>{
       if (action==='change_enrollment') access.mode=body.mode as Model['AppRegistrationMode'];
       if (grant&&action==='revoke_app_grant') grant.status='revoked';
       if (environment&&['deploy','redeploy','apply_configuration'].includes(action)) {
         environment.state='healthy';
-        environment.applied={kind:'release',releaseId:definition.releaseId??'local',digest:digest(key+time),recipeDigest:definition.definitionDigest};
+        if (action==='deploy' || !environment.applied) {
+          environment.applied={kind:'release',releaseId:definition.releaseId??'local',digest:digest(key+time),recipeDigest:definition.definitionDigest};
+        }
+        if (action==='redeploy') for (const secret of config.secrets) secret.restartRequired=false;
       }
     }});
   if (environment) change.environment=environment;
+  if (action==='redeploy' && environment?.applied) change.plan.expected=environment.applied;
   w.change=change;
   if (op==='requestBuild') return ok(recordDecision(change,change.decision!,'applying'),202);
   return ok(change.plan,201);

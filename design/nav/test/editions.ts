@@ -13,6 +13,12 @@ export async function editions(page:Page,go:(id:string)=>Promise<void>) {
   await main.locator('input[name=title]').fill('Field Notes for research');
   await click('Save listing');
   await expect(main.locator('h1')).toContainText('Field Notes for research');
+  await go('dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d');
+  await expect(main).toContainText('Available offline');
+  await main.getByRole('link',{name:'Configure deployment'}).click();
+  await expect(main).toContainText('Prepare acquired app');
+  await expect(main).toContainText('Field Notes 0.2.1');
+  await expect(main.getByRole('button',{name:'Verify release images'})).toBeVisible();
   await go('dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-023-access-blocked-e2fa7e9b');
   await click('Retry registry copy');
   await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:16000});

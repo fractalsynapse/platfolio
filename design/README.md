@@ -79,6 +79,10 @@ In [workflow 4.2](workflows.md#inspect-or-retry-a-build-or-deployment), open
 [staging work needing attention](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383).
 Open the Workbench blocker and use **Deployments** in the breadcrumb to return with both filters.
 Use **View deployment activity** to inspect verification events. Select **Approvals** to see who authorized a change. The historical Activity table combined both event types.
+For a verified acquired update, open [Field Notes on Staging](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110).
+Set the optional **EXCHANGE_SECRET** for the web service using a synthetic value. Saving verifies
+presence only. Choose **Review apply** and confirm that the restart keeps release 0.2.2.
+The fixture discards the entered value and records only whether the input is set.
 The **Team Apps shows the latest work per environment** and **Checkout paused** previews test proposed
 presentation. Production keeps its current list and release actions. Choose a private workspace from the
 Workbench or Starter Web release and the selection follows you to the local team chooser. The shared

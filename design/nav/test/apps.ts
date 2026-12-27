@@ -15,6 +15,17 @@ export async function apps(page:Page,go:(id:string)=>Promise<void>) {
   await main.locator('textarea.secret-entry').fill('example-app-secret');
   await click('Save secret');
   await expect(main).toContainText('Replace');
+  await go('dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110');
+  await main.getByRole('link',{name:'Set EXCHANGE_SECRET'}).click();
+  await expect(main).toContainText('Railway · web');
+  await main.locator('textarea.secret-entry').fill('example-app-secret');
+  await click('Save secret');
+  await expect(main).toContainText('Secret presence verified.');
+  await expect(main).not.toContainText('example-app-secret');
+  await click('Review apply');
+  await expect(main).toContainText('Apply EXCHANGE_SECRET to web on the verified release 0.2.2');
+  await click('Redeploy application');
+  await expect(main.locator('.title-status .status-chip')).toContainText('Verified',{timeout:18000});
   await go('dashboard-teams-product-engineering-apps-studio-web-environments-staging-configuration-edit-label-4645460e');
   await click('Review change');
   await click('Apply configuration');
