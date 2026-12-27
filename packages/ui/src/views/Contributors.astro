@@ -19,13 +19,14 @@ const pageLink = (key: string) => '/contributors?' + new URLSearchParams({ proje
         <h2>Teams supporting {name}</h2>
         {data && !data.nextCursor && !Astro.url.searchParams.has('cursor') && <p>{data.items.length} {data.items.length === 1 ? 'team' : 'teams'}</p>}
       </div>
-    <form method="get">
-      <label>Project <select name="projectId">
-        <option value={home.id} selected={projectId === home.id}>{home.title}</option>
-        {projectId !== home.id && <option value={projectId} selected>{name}</option>}
-      </select></label>
-      {projectId !== home.id && <button class="button secondary" type="submit">View contributors</button>}
-    </form>
+      <form method="get">
+        <label for="contributor-project">Project</label>
+        <select id="contributor-project" name="projectId">
+          <option value={home.id} selected={projectId === home.id}>{home.title}</option>
+          {projectId !== home.id && <option value={projectId} selected>{name}</option>}
+        </select>
+        {projectId !== home.id && <button class="button secondary" type="submit">View contributors</button>}
+      </form>
     </div>
     {tiers.map(({ tier, items }) => <section class="supporter-tier" aria-labelledby={'tier-' + tier} data-tier={tier}>
       <h2 id={'tier-' + tier}>Tier {tier}</h2>
