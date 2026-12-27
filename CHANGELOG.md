@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Preserve verified startup arguments and named managed PostgreSQL bindings in portable releases such as Shared Identity.
+
 - Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.
 
 - Resume hub verification after a timeout without redeploying the same Railway workloads, and identify the public check that timed out.
