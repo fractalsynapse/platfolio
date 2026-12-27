@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,11 +10,31 @@ import { samplePlan } from '../../../packages/contracts/src/conformance.ts';
 import { fleetPostgresImage, fleetPostgresVolume } from '../../../packages/contracts/src/fleet-postgres.ts';
 import { fleetAppRecipe } from '../src/fleet/app-recipe.ts';
 import { runnerDocumentDigest, type RunnerSchemas as Model } from '../src/fleet/server-runner-wire.ts';
-import { executeFleetApp, readActiveFleetApps, reconcileFleetApp } from '../src/runner/app-execution.ts';
+import { emptyFleetAppPlacement, executeFleetApp, readActiveFleetApps, reconcileFleetApp } from '../src/runner/app-execution.ts';
 
 const scope = { installationRole: 'spoke', installationId: 'fixture-spoke', teamId: 'fixture-team' } as const;
 const digest = 'sha256:c126f032d43b941ed7c5ccca7d6571596d8eab84d748afd7c86989e48ef07b8f';
 const keycloak = 'keycloak/keycloak:26.8.2@' + digest;
+
+test('only an absent placement with no matching containers, volumes or networks is empty', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'platfolio-fleet-empty-'));
+  const lease = { placementId: randomUUID(), mode: 'reconcile' } as Model['ServerFabricAssignment'];
+  const signal = new AbortController().signal;
+  const filter = ['--quiet', '--filter', 'label=com.docker.compose.project=platfolio-app-' + lease.placementId];
+  const checked: string[][] = [];
+  try {
+    assert.equal(await emptyFleetAppPlacement(root, lease, signal, async args => { checked.push(args); return ''; }), true);
+    assert.deepEqual(checked, [['ps', '--all', ...filter], ['volume', 'ls', ...filter], ['network', 'ls', ...filter]]);
+    for (const part of ['ps', 'volume', 'network']) {
+      assert.equal(await emptyFleetAppPlacement(root, lease, signal, async ([command]) => command === part ? 'retained-resource\n' : ''), false);
+    }
+    await assert.rejects(emptyFleetAppPlacement(root, lease, signal, async () => { throw new Error('Docker unavailable'); }), /Docker unavailable/);
+    await mkdir(join(root, lease.placementId));
+    assert.equal(await emptyFleetAppPlacement(root, lease, signal, async () => assert.fail('existing directory is not empty evidence')), false);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
 
 function sharedIdentityPlan(image: string) {
   const plan = samplePlan({ provider: 'server', teamId: scope.teamId, instanceId: randomUUID() });

@@ -143,7 +143,7 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
           message: 'The spoke registry could not verify the pinned private images. Check that their manifests and layers are available.' } } as const;
       } else if (current.desiredRelease.bundleDigest !== bundleDigest) return;
       const serving = await workload(grant, fleetAppWorkloadId(recipe));
-      const candidates = serving?.placement.runnerId
+      const candidates = serving?.placement.state !== 'blocked' && serving?.placement.runnerId
         ? current.candidates.filter(row => row.runnerId === serving.placement.runnerId) : current.candidates;
       return reviewFleetAppCandidates(recipe, { ...current, candidates }, revision, suffix,
         scopedPull ? { bundleDigest, profile: fleetRegistryProfile } : undefined);
@@ -156,12 +156,13 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       const { recipe, deployment } = approved;
       const workloadId = fleetAppWorkloadId(recipe);
       const current = await workload(grant, workloadId);
-      if (current?.operationId === id) return true;
+      if (current?.operationId === id) return current.placement.state !== 'blocked';
       const prior = deployment.previous ? await approvedRecipe(deployment.previous, true) : undefined;
       const predecessor = prior?.review.plan;
       if (predecessor && (!current?.placement.placementId || current.operationId !== predecessor.id ||
           current.verifiedServicePlanDigest !== target.serverOperation.previous) ||
-          !predecessor && (target.serverOperation.previous || current)) return;
+          !predecessor && (target.serverOperation.previous || current &&
+            (current.placement.state !== 'blocked' || !current.placement.placementId || current.verifiedServicePlanDigest))) return;
       const offer: Model['SharedServerFleetOfferInput'] = { delegationId: grant.id, operationId: id, workloadId, planDigest: digest,
         servicePlanDigest: placement.servicePlanDigest, requirements: placement.resources, desiredPin: proposed,
         ...(predecessor && current?.placement.placementId ? { successor: { action: rollback ? 'rollback' : 'update',
@@ -176,7 +177,10 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       const preliminary = fleetRecipeFor(scope, plan);
       if (!preliminary) return;
       const status = await workload(grant, fleetAppWorkloadId(preliminary));
-      if (!status || operation && status.operationId !== operation || status.placement.state === 'blocked') return;
+      if (!status || operation && status.operationId !== operation) return;
+      if (status.placement.state === 'blocked') {
+        return operation && status.placement.placementId ? 'released' as const : undefined;
+      }
       const saved = await approvedRecipe(status.operationId, true);
       const recipe = saved?.recipe ?? preliminary;
       if (recipe.releaseId !== preliminary.releaseId) return 'pending' as const;

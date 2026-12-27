@@ -160,11 +160,14 @@ export function submitFleetOffer(fleet: SharedServerFleetJournal, scope: Scope, 
   if (!desired || fleet.revision !== reviewed.fabricRevision || fleet.id !== reviewed.fabricId ||
       reviewed.servicePlanDigest !== input.servicePlanDigest || !equals(reviewed.resources, input.requirements) ||
       desired.bundleDigest !== reviewed.integrationDigest) return failure.stale;
-  if (fleet.placements[input.operationId] || Boolean(previous) !== Boolean(input.successor)) return failure.conflict;
+  const current = previous && fleet.placements[previous.operationId];
+  const emptyApp = current?.cancelled && current.released && !current.predecessor && !current.verified &&
+    current.review.subject.kind === 'app_environment' && sameWorkload(current.review.subject, reviewed.subject) &&
+    previous?.delegationId === input.delegationId;
+  if (fleet.placements[input.operationId] || Boolean(previous && !emptyApp) !== Boolean(input.successor)) return failure.conflict;
 
   let predecessor: ServerFabricPlacements[string]['predecessor'];
   if (previous && input.successor) {
-    const current = fleet.placements[previous.operationId];
     const serving = current?.verified ? current : current?.predecessor && fleet.placements[current.predecessor.operationId];
     if (!current || !serving?.verified || serving.released || !serving.attempt ||
         !current.verified && projectFabricPlacement(current, now).state !== 'blocked' ||
@@ -205,12 +208,17 @@ function sameWorkload(left: Review['subject'], right: Review['subject']) {
     right.kind === 'app_environment' && left.appId === right.appId && left.environment === right.environment;
 }
 
+function runnerUpdating(fleet: SharedServerFleetJournal, runnerId: string) {
+  const state = activeRollout(fleet)?.results[runnerId]?.state;
+  return state === 'draining' || state === 'applying';
+}
+
 export function listFleetOffers(fleet: SharedServerFleetJournal, managed: ManagedServerRunners, runnerId: string, now: number) {
   const runner = binding(fleet, managed, runnerId, now);
   if (!runner) return [];
   return Object.values(fleet.workloads).flatMap(row => {
     const placement = fleet.placements[row.operationId];
-    if (!placement) return [];
+    if (!placement || placement.review.subject.kind === 'app_environment' && runnerUpdating(fleet, runnerId)) return [];
     const ingressReady = !placement.workspace?.installer.provenance ||
       fleetSupportsWorkspace(fleet, runnerId) && projectWorkspaceIngress(fleet, managed, now, false)?.state === 'ready';
     return listFabricPlacementOffers({ [row.operationId]: placement }, runner, now)
@@ -225,6 +233,7 @@ export function claimFleetOffer(fleet: SharedServerFleetJournal, managed: Manage
   const workload = Object.values(fleet.workloads).find(row => fleet.placements[row.operationId]?.offerId === claim.offerId);
   if (!workload) return failure.missing;
   const placement = fleet.placements[workload.operationId];
+  if (placement?.review.subject.kind === 'app_environment' && runnerUpdating(fleet, runnerId)) return failure.stale;
   if (!placement?.attempt?.started) {
     if (!canUse(fleet, workload.consumer, workload.delegationId)) return failure.forbidden;
     if (placement && !availableAppProfile(fleet, placement.review)) return failure.stale;
@@ -463,9 +472,13 @@ export function observeFleetRunner(fleet: SharedServerFleetJournal, managed: Man
         Object.entries(rollout.results).some(([id, status]) => id !== runnerId &&
           (status.state === 'blocked' || status.state === 'rolled_back'))) return failure.conflict;
     if (!replay && update.state === 'applying' && !gatewayUpdateEligibility(fleet, managed, rollout!, runnerId, now)) return failure.conflict;
-    if (!replay && update.state === 'applying' && [managed.placements, fleet.placements].some(placements => Object.values(placements).some(placement =>
-      !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started))) {
-      return failure.conflict;
+    if (!replay && update.state === 'applying') {
+      // Draining fences app claims. An expired app lease cannot authorize a write during the update.
+      const unsettled = (placement: ServerFabricPlacements[string]) =>
+        !placement.verified && !placement.cancelled && placement.attempt?.assignment.runnerId === runnerId && placement.attempt.started;
+      if (Object.values(managed.placements).some(unsettled) || Object.values(fleet.placements).some(placement =>
+        unsettled(placement) && (placement.review.subject.kind !== 'app_environment' ||
+          Date.parse(placement.attempt!.assignment.expiresAt) > now))) return failure.conflict;
     }
   }
 

@@ -1,5 +1,5 @@
 import type { LocalJob } from './diagnostics.ts';
-import { readdir, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
@@ -143,6 +143,22 @@ export async function reconcileFleetApp(root: string, lease: Lease, signal: Abor
       runnerDocumentDigest(active.recipe.scope) !== runnerDocumentDigest(lease.scope)) return;
   const verified = await readback(root, lease.placementId, active, signal, dockerRun);
   return verified && { ...verified, recipe: active.recipe };
+}
+
+/** A missing app directory alone cannot establish that a placement has no Docker resources. */
+export async function emptyFleetAppPlacement(root: string, lease: Lease, signal: AbortSignal, runDocker: Docker = dockerRun) {
+  if (lease.mode !== 'reconcile' || !placementPattern.test(lease.placementId)) return false;
+  const missing = await lstat(join(root, lease.placementId)).then(() => false, (error: NodeJS.ErrnoException) => {
+    if (error.code !== 'ENOENT') throw error;
+    return true;
+  });
+  if (!missing) return false;
+  const filter = ['--quiet', '--filter', 'label=com.docker.compose.project=platfolio-app-' + lease.placementId];
+  for (const command of [['ps', '--all'], ['volume', 'ls'], ['network', 'ls']]) {
+    if ((await runDocker([...command, ...filter], { signal })).trim()) return false;
+  }
+  signal.throwIfAborted();
+  return true;
 }
 
 export async function readActiveFleetApps(root: string) {

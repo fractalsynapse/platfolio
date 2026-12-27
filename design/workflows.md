@@ -336,7 +336,7 @@ Choose the app name and target environment. Reuse a compatible authorized hostin
 
 Use literal values and safe interpolation defaults declared by the selected Compose files. Keep discovered names attached to their services. Ask for values only when a required input has no usable value or managed source. Save required credentials through the private Vault before starting services. Keep any prepared provider services idle until their required inputs are verified.
 
-After a failed first deployment, retry the saved review while its settings and approval still apply. If the settings changed, approve a fresh review for the same app and environment. Keep the failed attempt in deployment history. An in-progress, unconfirmed, or applied first deployment continues to reserve that environment.
+After a failed first deployment, retry the saved review while its settings and approval still apply. If the settings changed, approve a fresh review for the same app and environment. Keep the failed attempt in deployment history. An in-progress, unconfirmed, or applied first deployment continues to reserve that environment. For Server Fleet, the original runner can release an unconfirmed first placement after it verifies that neither the local placement directory nor any containers, volumes, or networks for that placement exist. Review a new deployment for the same environment after the empty attempt closes.
 
 When a fresh bundled PostgreSQL service needs a new disk, leave detached storage already scheduled for deletion with the provider. Verify the newly attached disk before starting PostgreSQL. Resolve pending deletion explicitly if it affects an attached or selected disk.
 

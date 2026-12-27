@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let a Server Fleet runner verify an empty first app placement and close the attempt so the owner can review a fresh deployment.
+
 - Bind acquired Server Fleet workloads to the verified buyer registry images from their exact release receipts.
 
 - Keep the installed staging Fleet package connected while the hub adopts the managed PostgreSQL contract.
