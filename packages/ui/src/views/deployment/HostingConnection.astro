@@ -1,0 +1,19 @@
+---
+interface Props {
+  choices: {id: string; label: string; disabled?: boolean}[];
+  value: string | undefined;
+  blocked?: boolean;
+  name?: string;
+  hint?: string;
+}
+const {choices, value, blocked=false, name='connectionId', hint} = Astro.props;
+---
+<label>Hosting connection
+  <select {name} required data-deployment-field={name}>
+    {blocked ? <option value="" selected disabled>Reauthorization required</option>
+      : !value && <option value="">Choose a hosting connection</option>}
+    {choices.map(option => <option value={option.id} disabled={option.disabled}
+      selected={value===option.id}>{option.label}</option>)}
+  </select>
+  {hint && <small>{hint}</small>}
+</label>

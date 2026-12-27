@@ -1,6 +1,7 @@
 ---
+import HostingConnection from './HostingConnection.astro';
 import type { components } from '@platfolio/api-contract/product-types';
-import { serviceChoice, type Requirement } from './marketplace-setup.ts';
+import { serviceChoice, type Requirement } from './requirements.ts';
 import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 
 interface Props {
@@ -47,13 +48,8 @@ const needsSelection = requirements?.some(({ dependency }) => !automatic(depende
     <section class="panel panel-body">
       <h2>Hosting</h2>
       <p><strong>Environment</strong> · {environment}</p>
-      {connections.length ? <label>Hosting connection
-        <select name="connectionId" required>
-          <option value="">Choose a hosting connection</option>
-          {connections.map(({ id, label, integrationId }) =>
-            <option value={id} selected={connectionId === id}>{label ?? integrationId}</option>)}
-        </select>
-      </label> : <p>Connect a hosting provider to deploy {name}.</p>}
+      {connections.length ? <HostingConnection value={connectionId}
+        choices={connections.map(({id,label,integrationId})=>({id,label:label ?? integrationId}))} /> : <p>Connect a hosting provider to deploy {name}.</p>}
       <p><a href={connectionsHref}>Manage hosting connections</a></p>
     </section>
     <button class="button primary" type="submit" disabled={!connections.length}>Continue to workspace services</button>
