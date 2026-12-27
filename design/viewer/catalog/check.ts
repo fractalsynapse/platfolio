@@ -65,6 +65,15 @@ for (const [id,w] of Object.entries(workflows)) {
   const prior = historical.journeys[w.anchor];
   if (prior) assert.deepEqual(w.screens.filter(s=>prior[1].includes(s)),prior[1],id+' historical order');
 }
+function owners(field:'operations'|'tools',ids:Iterable<string>) {
+  return Object.fromEntries(Array.from(ids,id=>{
+    const flows=order.filter(key=>workflows[key]![field].includes(id));
+    assert.ok(flows.length,'Unindexed '+field+' entry '+id);
+    return [id,flows];
+  }));
+}
+const byOperation=owners('operations',contract.operations.keys());
+const byTool=owners('tools',Object.keys(contract.tools));
 for (const a of Object.keys(historical.journeys)) assert.ok(order.some(k=>workflows[k]!.anchor===a),a);
 for (const id of Object.keys(historical.screens)) has(screens,id);
 for (const {file,page} of catalog.previews) {
@@ -109,6 +118,7 @@ for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
   assert.ok(s.state?.trim() && (s.evidence?.some(line=>line.trim()) || pages[s.page]!.acceptance?.trim()),'Missing state or acceptance for '+id);
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
+  assert.ok(s.actions?.length,'Missing workflow transition for '+id);
   coverage[s.implementation]!.push(id);
   for (const action of s.actions ?? []) {
     assert.ok(action.label && (!action.kind || ['open','submit','recovery'].includes(action.kind)),id);
@@ -116,17 +126,15 @@ for (const [id,s] of Object.entries(screens)) {
   }
   for (const [variant,reference] of Object.entries(s.references)) {
     assert.match(variant,/^(desktop|compact)-(light|dark)$/);
-    if (reference!=='composed') asset(reference);
+    if (!reference.startsWith('composed/')) asset(reference);
+    else assert.ok(existsSync(resolve(root,'design/reference/composed',id+'-'+variant+'.webp')),'Missing historical capture '+id+' '+variant);
     variants++;
   }
   const original = historical.screens[id];
   if (original) for (const [key,value] of Object.entries(original[3])) {
-    assert.equal(s.references[key],(value as string[])[0] || 'composed',id);
+    assert.equal(s.references[key],(value as string[])[0] || 'composed/'+id+'-'+key+'.webp',id);
   }
-  if (s.implementation==='reference') {
-    assert.ok(!s.scenario && !s.url && Object.keys(s.references).length,id);
-    continue;
-  }
+  assert.equal(s.implementation,'interactive','Missing HTML preview for '+id);
   assert.ok(s.scenario && s.url?.startsWith('/') && !s.url.startsWith('//'),id);
   has(scenarios,s.scenario);
   if (s.scenario.startsWith('identity-')) {
@@ -164,7 +172,15 @@ for (const [id,s] of Object.entries(screens)) {
     continue;
   }
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
-  const source = existsSync(local) ? local : route.file;
+  const url=new URL(s.url!,'http://localhost');
+  const query=url.searchParams;
+  const adapter=s.scenario.startsWith('enroll-')?'enroll'
+    :s.scenario.startsWith('provider-') && query.has('grant')?'grant'
+    :s.scenario.startsWith('provider-')?'decision'
+    :query.has('agent')?'agents':query.has('inspect')?'inspection'
+    :query.has('choose') && s.scenario.startsWith('store-')?'integration-destination'
+    :query.has('step') && url.pathname.endsWith('/connections/server')?'provider':undefined;
+  const source = adapter ? resolve(root,'design/nav/src/pages/'+adapter+'.astro') : existsSync(local) ? local : route.file;
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 for (const [step,entry] of Object.entries(identityStudies)) {
@@ -175,6 +191,7 @@ const views = new Set(Object.values(pages).flatMap(p=>p.views ?? []));
 assert.deepEqual([...views].sort(),[...allPages].sort(),'Every web page must be mapped in design/index.yaml');
 for (const page of allPages) dependencies(resolve(web,page));
 const routesWithoutAdapter = allPages.filter(page=>!routes.some(r=>r.file===resolve(web,page)));
+assert.deepEqual(routesWithoutAdapter,[],'Every production Astro page needs a viewer adapter');
 const byWorkflow = Object.fromEntries(order.map(id=>{
   const {screens:keys}=workflows[id]!;
   return [id,{interactive:keys.filter(key=>!!screens[key]!.scenario),reference:keys.filter(key=>!screens[key]!.scenario)}];
@@ -187,5 +204,5 @@ const reports = Object.fromEntries(Object.entries(impact).map(([component,affect
 }]));
 mkdirSync(output,{recursive:true});
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
-writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
-console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages');
+writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,byOperation,byTool,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
+console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');

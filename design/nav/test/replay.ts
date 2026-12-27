@@ -1,3 +1,6 @@
+import { execFileSync } from 'node:child_process';
+import { start } from './server.ts';
+import { matrix,selectScreen } from './matrix.ts';
 import { enrollment } from './enrollment.ts';
 import { services } from './services.ts';
 import { apps } from './apps.ts';
@@ -19,10 +22,19 @@ import { dev } from 'astro';
 import { fileURLToPath } from 'node:url';
 import { catalog } from '../../viewer/catalog/index.ts';
 
-const shots = process.argv.includes('--capture');
 const output = fileURLToPath(new URL('../../../test-results/design/', import.meta.url));
-const server = await dev({ root: fileURLToPath(new URL('../', import.meta.url)), server: { host:'127.0.0.1', port: 0 }, logLevel: 'error' });
-const origin = 'http://127.0.0.1:' + server.address.port;
+async function serve() {
+  if (process.argv.includes('--journey')) {
+    const server=await dev({root:fileURLToPath(new URL('../',import.meta.url)),server:{host:'127.0.0.1',port:0},logLevel:'error'});
+    return {origin:'http://127.0.0.1:'+server.address.port,stop:()=>server.stop()};
+  }
+  // Exercise the actual SSR bundle. Development module requests can interfere
+  // with concurrent reloads and do not catch production-only asset pruning.
+  execFileSync('pnpm',['--filter','@platfolio/design','run','build'],{stdio:'inherit'});
+  return start('design/nav/dist/server/entry.mjs',undefined,'/viewer');
+}
+const server=await serve();
+const {origin}=server;
 const runs: object[] = [];
 const errors = new Set<string>();
 try {
@@ -40,15 +52,7 @@ try {
     page.on('pageerror', e => errors.add(e.message+' on '+page.url()));
     page.on('console', msg => { if (msg.type()==='error' && !msg.text().startsWith('Failed to load resource')) errors.add(msg.text()+' on '+page.url()+' at '+msg.location().url); });
     const product = page.frameLocator('#product');
-    const go = async (id:string) => {
-      await page.evaluate(id => {location.hash='reviewed/'+id;},id);
-      await expect(page.locator('#product')).toHaveAttribute('src',new RegExp('/'+id+'/'));
-      await expect(product.locator('main')).toBeVisible();
-      await expect.poll(() => page.frames()[1]?.url()).toContain('/'+id+'/');
-      // Wait for interactive controls before navigating away from the server-rendered page.
-      await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
-      if (['app-taken','app-invalid'].includes(catalog.screens[id]?.scenario??'')) await expect(product.locator('main [role=alert]')).toBeVisible();
-    };
+    const go = (id:string) => selectScreen(page,id);
     await page.goto(origin + '/viewer');
     await expect(product.getByRole('heading',{level:1})).toContainText('Bring your apps',{timeout:20000});
     const controls = page.locator('#review-controls');
@@ -518,45 +522,9 @@ try {
     if (process.argv.includes('--journey')) {
       if (errors.size) throw new Error([...errors].join('\n'));
       console.log('Journeys passed');
-    } else for (const [mode,width] of [['desktop',1440],['tablet',768],['compact',360]] as const) {
-      for (const theme of ['light','dark']) {
-        await page.goto(origin+'/viewer?size='+mode+'&theme='+theme+'#public-home');
-        await expect(product.locator('h1')).toContainText('Bring your apps');
-        await page.getByRole('button',{name:'Expand'}).click();
-        await page.locator('#viewport').selectOption(mode);
-        await page.locator('#theme').selectOption(theme);
-        for (const [id,screen] of Object.entries(catalog.screens)) {
-          if (screen.implementation !== 'interactive') continue;
-          await go(id);
-          const root = product.locator('html');
-          await expect(root).toHaveAttribute('data-theme',theme);
-          const dimensions = await root.evaluate(el=>[el.clientWidth,el.scrollWidth]);
-          if (dimensions[0]!==width || dimensions[1]!>width+1) errors.add(id+' '+mode+' '+dimensions);
-          if (screen.scenario?.startsWith('search')) await expect(product.locator('dialog.workspace-search')).toBeVisible();
-          if (screen.scenario?.startsWith('feedback')) await expect(product.locator('[data-feedback-dock]')).toBeVisible();
-          if (screen.url !== '/404') await expect(product.locator('h1').first()).not.toHaveText('Page unavailable');
-          await expect(product.locator('[data-preview-error]')).toHaveCount(0);
-          if (shots && (!process.argv.some(v=>v.startsWith('--screen=')) || process.argv.includes('--screen='+id))) {
-            await mkdir(output,{recursive:true});
-            const preview = (await page.locator('#product').getAttribute('src'))!;
-            const capture = await page.context().newPage();
-            await capture.setViewportSize({width,height:900});
-            await capture.goto(origin+preview);
-            await capture.evaluate(async()=>{await document.fonts.ready;});
-            const region = process.argv.find(v=>v.startsWith('--region='))?.slice(9);
-            const path = output+'/'+id+'-'+mode+'-'+theme+(region?'-'+region:'')+'.png';
-            if (region && /^[a-z-]+$/.test(region)) {
-              const target = capture.locator('[data-region="'+region+'"]').first();
-              if (await target.isVisible()) await target.screenshot({path,animations:'disabled'});
-            } else {
-              await capture.addStyleTag({content:'.site-region { max-block-size:none !important; overflow:visible !important; }'});
-              await capture.screenshot({path,fullPage:true,animations:'disabled'});
-            }
-            await capture.close();
-          }
-          runs.push({direct:id,width,theme});
-        }
-      }
+    } else {
+      await context.close();
+      await matrix(browser,origin,output,errors,runs);
     }
     if(errors.size) throw new Error([...errors].join('\n'));
   } catch (error) {

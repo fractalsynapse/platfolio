@@ -140,7 +140,9 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (token) {
         const fill=()=>{
           token.value='example-only-workspace';
-          token.readOnly=true;
+          // React can still be attaching the server-rendered form when Astro
+          // dispatches astro:hydrate. Keep its attributes identical during hydration.
+          token.addEventListener('beforeinput',event=>event.preventDefault());
           if (['access-confirm','access-mismatch'].includes(state) && token.form && !document.querySelector('.workspace-error')) {
             const envelope=token.form.querySelector<HTMLInputElement>('input[name=encryptedHandoff]')!;
             envelope.value='example-railway';

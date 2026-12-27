@@ -1,7 +1,6 @@
 import { strict as assert } from 'node:assert';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { once } from 'node:events';
-import { createServer, type Server } from 'node:http';
+import { createServer } from 'node:http';
+import { listen,start as launch } from './server.ts';
 import { chromium, expect, type Page } from '@playwright/test';
 import { world } from '../../fixtures/entities/world.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
@@ -18,34 +17,15 @@ const screens = [
   'dashboard-teams-product-engineering-activity-studio-web-staging-cbece8d2',
   'dashboard-teams-product-engineering-deployments-no-matching-deployments-3bd57787',
 ];
-const host = '127.0.0.1';
 const handle = '4'.repeat(43);
-const children: ChildProcess[] = [];
-
-async function listen(server: Server) {
-  server.listen(0,host);
-  await once(server,'listening');
-  const address = server.address();
-  assert.ok(address && typeof address==='object');
-  return 'http://' + host + ':' + address.port;
+const stops:(()=>void)[]=[];
+async function start(entry:string,api:string|undefined,ready:string) {
+  const server=await launch(entry,api,ready);
+  stops.push(server.stop);
+  return server.origin;
 }
 
-async function start(entry: string, api: string, ready: string) {
-  const probe = createServer();
-  const origin = await listen(probe);
-  await new Promise<void>(resolve=>probe.close(()=>resolve()));
-  const child = spawn(process.execPath,[entry],{stdio:'inherit',env:{
-    NODE_ENV:'production', HOST:host, PORT:new URL(origin).port,
-    PLATFOLIO_DEPLOY_PROFILE:'spoke', PLATFOLIO_SITE_ORIGIN:origin,
-    PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
-    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:api+'/realms/platfolio',
-  }});
-  children.push(child);
-  await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);
-  return origin;
-}
-
-// Open every entry in the built viewer, including the historical renderer and
+// Open every entry in the built viewer, including the identity and
 // browser handoffs. A hash must never silently select the public landing.
 async function checkNavigation(page: Page, origin: string) {
   const frame=page.frameLocator('#product');
@@ -64,13 +44,9 @@ async function checkNavigation(page: Page, origin: string) {
     await expect(page.locator('#review a[href$="/trace"]')).toHaveCount(0);
     await expect(page.locator('#reference-state')).not.toContainText('Fixture');
     if (catalog.pages[catalog.screens[id]!.page]?.identity) await expect(page.locator('#reference-details')).toBeHidden();
-    if (catalog.screens[id]!.scenario) {
-      await expect.poll(()=>page.frames()[1]?.url()).toContain('/'+id+'/');
-      await expect(frame.locator('main')).toBeVisible();
-      await expect(frame.locator('[data-preview-error]')).toHaveCount(0);
-    } else {
-      await expect(frame.locator('#product')).toHaveAttribute('data-state','reviewed/'+id,{timeout:15000});
-    }
+    await expect.poll(()=>page.frames()[1]?.url()).toContain('/'+id+'/');
+    await expect(frame.locator('main')).toBeVisible();
+    await expect(frame.locator('[data-preview-error]')).toHaveCount(0);
   }
   console.log(workflows.length,'workflow links and',routes.length,'route links passed.');
 }
@@ -110,9 +86,9 @@ const browser = await chromium.launch();
 try {
   const api = await listen(service);
   const web = await start('apps/web/dist/server/entry.mjs',api,'/status');
-  const design = await start('design/nav/dist/server/entry.mjs',api,'/viewer');
+  const design = await start('design/nav/dist/server/entry.mjs',undefined,'/viewer');
   const context = await browser.newContext({reducedMotion:'reduce'});
-  await context.addCookies([{name:'platfolio-session',value:handle,domain:host,path:'/'}]);
+  await context.addCookies([{name:'platfolio-session',value:handle,domain:new URL(web).hostname,path:'/'}]);
   await context.route('**/*',route=>[web,design].includes(new URL(route.request().url()).origin)?route.continue():route.abort());
   const live = await context.newPage();
   const preview = await context.newPage();
@@ -136,7 +112,7 @@ try {
   await checkNavigation(viewer,design);
 } finally {
   await browser.close();
-  for (const child of children) child.kill();
+  for (const stop of stops) stop();
   service.closeAllConnections();
   service.close();
 }

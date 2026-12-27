@@ -176,6 +176,7 @@ window.addEventListener('message', event=>{
   if (event.source===frame.contentWindow && event.origin===location.origin && event.data==='preview-ready') syncLocation();
 });
 frame.addEventListener('load',syncLocation);
+let synced:Document|undefined;
 function syncLocation() {
   // A late iframe load must never replace a newer selection before hashchange runs.
   if (selectedHash !== location.hash) return;
@@ -186,6 +187,8 @@ function syncLocation() {
     return;
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
+  if (synced===win.document) return;
+  synced=win.document;
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;
   // Selecting a screen already set the controls. Respect manual expansion while it loaded.

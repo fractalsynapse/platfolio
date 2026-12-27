@@ -202,6 +202,11 @@ workflows:
       - getPlatformRelease
       - getPublicTeam
       - createContinuation
+      - getPublicPerson
+      - listOffers
+      - getReview
+      - listMarketplaceCatalogs
+      - readMarketplaceCatalog
     tools:
       - platfolio_list_integrations
       - platfolio_get_integration
@@ -210,6 +215,9 @@ workflows:
       - platfolio_get_platform
       - platfolio_list_platform_releases
       - platfolio_get_platform_release
+      - platfolio_list_marketplace_catalogs
+      - platfolio_read_marketplace_catalog
+      - platfolio_list_public_offers
     acceptance: The selected listing and release survive sign-in. Variant, publisher, compatibility, and terms are legible before acquisition.
   "1.3":
     title: Register, sign in, or recover access
@@ -504,6 +512,14 @@ workflows:
       - getServerFabric
       - getServerRunnerRollout
       - listServerRunnerDiscovery
+      - revokeServerRunner
+      - planServerSpokeChange
+      - challengeServerRunnerEnrollment
+      - registerServerRunner
+      - getServerRunnerEnrollmentStatus
+      - recordServerRunnerHeartbeat
+      - claimServerRunnerJob
+      - reportServerRunnerJob
     tools:
       - platfolio_list_spoke_packages
       - platfolio_get_spoke_package
@@ -511,6 +527,17 @@ workflows:
       - platfolio_plan_spoke_change
       - platfolio_plan_spoke_domain
       - platfolio_apply_approved_change
+      - platfolio_list_server_runners
+      - platfolio_get_server_runner
+      - platfolio_get_server_runner_tls_policy
+      - platfolio_get_server_runner_tls_override
+      - platfolio_list_shared_server_fleet_certificates
+      - platfolio_get_shared_server_fleet
+      - platfolio_get_shared_server_fleet_rollout
+      - platfolio_list_server_fabrics
+      - platfolio_get_server_fabric
+      - platfolio_get_server_runner_rollout
+      - platfolio_plan_server_spoke_change
     acceptance: One pinned production-only workspace is verified on the authorized Railway target. A blocked launch resumes the same record. A hub upgrade can resume that launch only when the approved image inventory reproduces the exact original installer digest. Starting addresses are confirmed on the owned Railway services after placement.
     handoffs:
       - dashboard-changes-launch-studio-sandbox-d3d879fb
@@ -614,6 +641,9 @@ workflows:
       - downloadVaultRecovery
       - getOperation
       - exchangeServerSpokeOwnerSetup
+      - beginServerSpokeOwnerSetup
+      - revealLocalServerSpokeBootstrap
+      - revealSpokeIdentityAdmin
     tools:
       - platfolio_get_operation
     acceptance: The temporary password has been replaced. The workspace relay and local vault readiness each have evidence. An existing Platfolio owner key works for a new vault. The worker verifies the saved recovery file against the selected workspace’s vault.
@@ -691,6 +721,9 @@ workflows:
       - redeemEnrollment
       - getMarketplacePairingReview
       - approveMarketplacePairing
+      - startMarketplacePairing
+      - registerMarketplacePairing
+      - redeemMarketplacePairing
     tools:
       - platfolio_get_marketplace_connection
     acceptance: The intended hub team and spoke have a verified link. Catalog access and acquisition status are visible separately.
@@ -876,11 +909,18 @@ workflows:
       - listStagingIntegrationCandidates
       - validateIntegrationPackage
       - planIntegrationActivation
+      - listIntegrationSubmissions
+      - submitIntegrationPackage
+      - getIntegrationSubmission
     tools:
       - platfolio_list_integrations
       - platfolio_get_integration
       - platfolio_list_connections
       - platfolio_get_connection
+      - platfolio_get_integration_release
+      - platfolio_list_integration_activations
+      - platfolio_list_staging_integration_candidates
+      - platfolio_plan_integration_activation
     acceptance: The original scoped action resumes with a usable connection. A second eligible app can reuse it.
   "2.5":
     title: Inspect, repair, or disconnect an integration
@@ -991,6 +1031,9 @@ workflows:
       - planMarketplaceDisconnection
       - revokeRegistryKey
       - getOperation
+      - setRailwayWorkspaceToken
+      - prepareRailwayWorkspaceTokenReview
+      - decideRailwayWorkspaceTokenReview
     tools:
       - platfolio_get_connection
       - platfolio_get_operation
@@ -1097,12 +1140,29 @@ workflows:
       - planSpokeChange
       - applyPlan
       - getOperation
+      - downloadSharedServerFleetUpdateArtifact
+      - getSharedServerFleetRollout
+      - planServerRunnerRollout
+      - getServerRunnerRollout
+      - decideServerRunnerRolloutTarget
+      - getWorkspaceUpdates
+      - planWorkspaceUpdate
+      - verifyWorkspaceUpdate
+      - getManagedWorkspaceUpdates
+      - planManagedWorkspaceUpdate
+      - applyManagedWorkspaceUpdate
+      - getManagedWorkspaceUpdateOperation
+      - retryManagedWorkspaceUpdate
+      - verifyManagedWorkspaceUpdate
     tools:
       - platfolio_get_spoke_package
       - platfolio_get_spoke
       - platfolio_get_operation
       - platfolio_plan_spoke_change
       - platfolio_apply_approved_change
+      - platfolio_get_workspace_updates
+      - platfolio_get_shared_server_fleet_rollout
+      - platfolio_get_server_runner_rollout
     acceptance: The same workspace runs the intended pinned update. Local access, data, and existing app pins remain usable.
     handoffs:
       - dashboard-changes-update-studio-sandbox-ed9133f9
@@ -1201,6 +1261,7 @@ workflows:
       - requestBuild
       - recordBuildArtifacts
       - getDeployment
+      - draftRepositoryTemplate
     tools:
       - platfolio_get_platform_release
       - platfolio_get_deployment
@@ -1310,6 +1371,7 @@ workflows:
       - listGithubComposeFiles
       - requestBuild
       - getOperation
+      - listGithubRepositoryTags
     tools:
       - platfolio_get_configuration_status
       - platfolio_plan_deployment
@@ -1320,6 +1382,7 @@ workflows:
       - platfolio_set_hosting_mappings
       - platfolio_list_github_compose_files
       - platfolio_prepare_app_images
+      - platfolio_list_github_repository_tags
     acceptance: One saved definition ties the picked tag, Compose files, hosting settings and retained images to the verified target. The first incompatibility appears before provisioning. [Proposed Compose-to-release contract](#proposed-compose-to-release-contract) · [Draft maintainer hosting defaults](#proposed-maintainer-hosting-defaults)
     handoffs:
       - dashboard-changes-prepare-studio-web-3a7d9c2c
@@ -1429,6 +1492,8 @@ workflows:
       - retainRelease
       - getRetainedRelease
       - prepareApp
+      - getAppReleaseRecipe
+      - listReceipts
     tools:
       - platfolio_get_platform_release
       - platfolio_get_receipt
@@ -1436,6 +1501,7 @@ workflows:
       - platfolio_get_coverage
       - platfolio_prepare_app_draft
       - platfolio_retain_acquired_release
+      - platfolio_list_receipts
     acceptance: The selected release, valid receipt, and retained artifacts can be read back in the intended spoke. Verifying another acquisition from the same listing before first deployment preserves the saved app URL and environment and reviews the new recipe.
     handoffs:
       - dashboard-changes-deploy-shared-identity-130-retained-b7f986e6
@@ -1531,11 +1597,26 @@ workflows:
       - applyPlan
       - getDeployment
       - checkEnvironment
+      - getSharedServerFleetRunnerWork
+      - claimSharedServerFleetWork
+      - recordSharedServerFleetObservation
+      - getSharedServerFleetExecutionPlan
+      - readSharedServerFleetRecipe
+      - resolveSharedServerFleetInputs
+      - getSharedServerFleetWorkload
+      - listServerFabrics
+      - getServerFabric
+      - planServerFabricPlacement
+      - listServerFabricPlacementOffers
+      - claimServerFabricPlacement
+      - recordServerFabricPlacementProgress
     tools:
       - platfolio_get_deployment
       - platfolio_plan_deployment
       - platfolio_prepare_app_draft
       - platfolio_apply_approved_change
+      - platfolio_list_server_fabrics
+      - platfolio_get_server_fabric
     acceptance: The correct environment and digest are observed healthy. A pending provider read-back remains visible.
     handoffs:
       - dashboard-changes-deploy-field-notes-23a8e93c
@@ -1789,12 +1870,18 @@ workflows:
       - getDeployment
       - listNotifications
       - listActivity
+      - getApp
+      - listEnvironments
+      - setOpenAppDestination
     tools:
       - platfolio_search
       - platfolio_list_apps
       - platfolio_get_environment
       - platfolio_get_deployment
       - platfolio_list_activity
+      - platfolio_get_app
+      - platfolio_list_environments
+      - platfolio_set_open_app_destination
     acceptance: A returning operator finds the affected environment and next action without reselecting its scope.
   "4.2":
     title: Inspect or retry a build or deployment
@@ -1861,12 +1948,14 @@ workflows:
       - cancelOperation
       - planEnvironmentChange
       - checkEnvironment
+      - listEnvironmentDeployments
     tools:
       - platfolio_get_deployment
       - platfolio_get_operation
       - platfolio_plan_deployment
       - platfolio_retry_operation
       - platfolio_cancel_operation
+      - platfolio_list_deployments
     acceptance: The failed step, actual build and prior applied pin are visible. A retry reconciles the original action and verifies its outcome.
     handoffs:
       - dashboard-changes-deploy-studio-web-retried-42bbecb7
@@ -1992,11 +2081,25 @@ workflows:
       - planSpokeDomain
       - probeSpokeDomain
       - checkEnvironment
+      - listSpokeDomains
+      - setServerRunnerTlsOverride
+      - getServerRunnerTlsPolicy
+      - getServerRunnerTlsOverride
+      - listSharedServerFleetCertificates
+      - planSharedServerFleetCertificateRenewal
+      - beginServerRunnerDnsAuthorization
+      - cancelServerRunnerDnsAuthorization
+      - applyServerRunnerDnsChallenge
     tools:
       - platfolio_get_configuration_status
       - platfolio_list_required_dns_records
       - platfolio_plan_domain
       - platfolio_plan_spoke_domain
+      - platfolio_list_spoke_domains
+      - platfolio_get_server_runner_tls_policy
+      - platfolio_get_server_runner_tls_override
+      - platfolio_list_shared_server_fleet_certificates
+      - platfolio_plan_shared_server_fleet_certificate_renewal
     acceptance: Required secrets show verified presence. Provider DNS instructions, DNS recognition, HTTPS and app health are observable separately.
     handoffs:
       - dashboard-changes-configure-workbench-staging-b2ad42a3
@@ -2141,6 +2244,8 @@ workflows:
       - listPlatformFollows
       - followPlatform
       - unfollowPlatform
+      - recordWorkerEvent
+      - recordWorkerProcessingReport
     tools:
       - platfolio_list_activity
     acceptance: Urgent outages and routine updates remain distinguishable, with verified recipients, frequencies, and unread inbox state.
@@ -2237,6 +2342,8 @@ workflows:
       - createNotificationRule
       - updateNotificationRule
       - removeNotificationRule
+      - getProfile
+      - uploadAvatar
     tools: []
     acceptance: Account or membership state is visible at the intended scope. Last-owner and verified-address rules govern the outcome.
   "5.1":
@@ -2456,6 +2563,12 @@ workflows:
       - applyPlan
       - listBindings
       - checkEnvironment
+      - registerServiceRelayKey
+      - getServiceRelayTarget
+      - listServiceRelayMessages
+      - sendServiceRelayMessage
+      - acknowledgeServiceRelayMessage
+      - reconcileServiceBindingPeer
     tools:
       - platfolio_list_service_bindings
       - platfolio_plan_binding
@@ -2749,6 +2862,9 @@ workflows:
       - listAppAccessGrants
       - inviteAppUser
       - planAppAccessChange
+      - getAppRecoveryDelegation
+      - setAppRecoveryDelegation
+      - getAppReviewRecipient
     tools:
       - platfolio_get_configuration_status
       - platfolio_list_service_bindings
@@ -2980,6 +3096,7 @@ workflows:
       - issueRegistryKey
       - revokeRegistryKey
       - getRetainedRelease
+      - listRegistryKeys
     tools:
       - platfolio_get_registry
       - platfolio_get_retained_release
@@ -3175,6 +3292,7 @@ workflows:
       - dashboard-operations-promote-field-notes-022-queued-f16cbd7c
       - dashboard-operations-promote-field-notes-022-uncertain-c23ab7db
       - dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
+      - promotion-verified
     operations:
       - getDeployment
       - getEnvironment
@@ -3233,6 +3351,7 @@ workflows:
       - dashboard-changes-rollback-field-notes-021-checkpoint-required-cd9aecba
       - dashboard-changes-rollback-field-notes-021-4b7a9c4f
       - dashboard-operations-rollback-field-notes-021-28bb56e8
+      - rollback-verified
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-review-43bdd114
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-image-rollback-verified-61d0c626
       - dashboard-teams-workspace-apps-starter-worker-environments-staging-lifecycle-integration-server-rollback-blocked-c14839af
@@ -3836,12 +3955,30 @@ workflows:
       - planPublication
       - acceptPublication
       - getPlatform
+      - revokeServerRunnerProfileBinding
+      - prepareSharedServerFleetInstaller
+      - downloadSharedServerFleetInstaller
+      - getSharedServerFleet
+      - planSharedServerFleetChange
+      - listSharedServerFleetDelegationDecisions
+      - recordSharedServerFleetDelegationDecision
+      - getDelegatedServerFleetCapacity
+      - submitSharedServerFleetOffer
+      - prepareServerRunnerDiscoveryInstallers
+      - decideDiscoveredServerRunner
+      - prepareServerRunnerInstallers
+      - challengeServerRunnerProfileEnrollment
+      - registerServerRunnerProfile
+      - getServerRunnerProfileBinding
+      - recordServerRunnerProfileHeartbeat
     tools:
       - platfolio_get_platform
       - platfolio_get_spoke_package
       - platfolio_plan_spoke_change
       - platfolio_plan_release_publication
       - platfolio_prepare_app_draft
+      - platfolio_get_shared_server_fleet
+      - platfolio_plan_shared_server_fleet_change
     acceptance: The supported hub-to-spoke path is exercised before onboarding an external Compose project through the same release and verification process.
     handoffs:
       - dashboard-changes-deploy-field-notes-23a8e93c
@@ -3989,11 +4126,15 @@ workflows:
       - decideIntegrationReview
       - importStagingIntegrationCandidate
       - decideStagingIntegrationCandidate
+      - listPublishingListings
     tools:
       - platfolio_get_platform_release
       - platfolio_plan_release_publication
       - platfolio_draft_release
       - platfolio_get_operation
+      - platfolio_list_github_repository_tags
+      - platfolio_list_publishing_listings
+      - platfolio_list_publishing_releases
     acceptance: The spoke owner reviews and applies the exact release. Only then can the hub accept the recipe and approved delivery. A buyer can retain and deploy the same digest set.
     handoffs:
       - dashboard-changes-publish-field-notes-020-ebbba615
@@ -4154,6 +4295,10 @@ workflows:
       - getReceipt
       - getRetainedRelease
       - planPublication
+      - readMarketplaceListingVisibility
+      - applyMarketplaceListingVisibility
+      - readMarketplaceListingCoverage
+      - applyMarketplaceListingCoverage
     tools:
       - platfolio_get_receipt
       - platfolio_get_retained_release
@@ -4498,6 +4643,11 @@ workflows:
       - planSellerDisconnect
       - receiveConnectEvent
       - getOrder
+      - listSellerOffers
+      - draftOffer
+      - planOfferChange
+      - listOrders
+      - listHubPublishing
     tools:
       - platfolio_get_order
     acceptance: Buyer and seller records agree on payment, marketplace fee, payout, and any reversal. Status reflects Stripe evidence.
@@ -4616,6 +4766,9 @@ workflows:
       - getEmbed
       - configureEmbed
       - listProposalDrafts
+      - listFeedback
+      - getFeedback
+      - getReporterAttachment
     tools: []
     acceptance: The eligible reporter enters through an origin-bound session. The host stays stable and the private tracker shows durable status. The hub receives the scoped credit intent rather than the report.
   "9.2":
@@ -4728,6 +4881,13 @@ workflows:
       - draftProposal
       - getProposalDraft
       - reviseProposalDraft
+      - listTriageReports
+      - getTriageReport
+      - listTriageMessages
+      - getTriageAttachment
+      - triageFeedback
+      - getSupportAgent
+      - disconnectSupportAgent
     tools:
       - platfolio_support_read_issue_evidence
       - platfolio_support_read_intake
@@ -4842,6 +5002,7 @@ workflows:
       - receiveStripeEvent
       - setContributor
       - listContributors
+      - getContributorPreference
     tools:
       - platfolio_list_contributors
     acceptance: One eligible team gets 100 free credits per project and cycle. A verified $25 invoice for 50 extra units yields 150 total. Contributor recognition uses net paid units and confirmed opt-in.
@@ -5034,7 +5195,13 @@ workflows:
       - setTeamBallot
       - listTeamPriorityProposals
       - listProposalRevisions
-    tools: []
+      - readFeedbackCreditIntent
+      - listProposals
+      - getProposal
+    tools:
+      - platfolio_list_proposals
+      - platfolio_get_proposal
+      - platfolio_list_proposal_revisions
     acceptance: A team can browse a year-plus project, shortlist at zero credits, restore search and page after reading a revision, and compare rank and total while allocating its free budget with payments off. A private reservation can buy a support boost and convert into one vote. The ballot retains each active allocation exactly once through reallocation, conversion, reversal and merge.
     handoffs:
       - dashboard-changes-link-dns-feedback-to-proposal-0be09984
@@ -5372,6 +5539,9 @@ workflows:
       - applyPlan
       - getOperation
       - retryOperation
+      - listAgentGrants
+      - getAgentGrant
+      - listAgentApiKeys
     tools:
       - platfolio_get_plan
       - platfolio_get_operation
@@ -5487,11 +5657,14 @@ workflows:
       - getSpokeBackupStatus
       - getPlatformRelease
       - getOperation
+      - readStagingPlatformCatalog
+      - listStagingIntegrationCandidates
     tools:
       - platfolio_get_installation
       - platfolio_get_platform_release
       - platfolio_get_spoke
       - platfolio_get_operation
+      - platfolio_list_staging_integration_candidates
     acceptance: CI identifies the approved hub image, proves staging and the representative workflow, and reads back the intended build after promotion.
     handoffs:
       - dashboard-operations-verify-workbench-040-8e4ac426
@@ -6107,6 +6280,10 @@ screens:
     scenario: connect-feedback
     url: /feedback-connect
     state: ready
+    actions:
+      - label: "Continue to feedback"
+        destination: embed-support-platfolio-submit-e8edb3d0
+        kind: open
     references: {}
   server-spoke-owner-setup-preview:
     page: server-spoke-owner-setup
@@ -6116,6 +6293,10 @@ screens:
     scenario: setup-mail
     url: /setup/server-owner
     state: ready
+    actions:
+      - label: "Set workspace password"
+        destination: dashboard-setup-7a5facda
+        kind: submit
     references: {}
   server-runner-rollout-target-preview:
     page: server-runner-rollout-target
@@ -6241,6 +6422,10 @@ screens:
     implementation: interactive
     scenario: public
     url: /404
+    actions:
+      - label: "Home"
+        destination: home-c14cecec
+        kind: open
     references:
       compact-dark: 404/compact-dark.webp
       compact-light: 404/compact-light.webp
@@ -8716,6 +8901,10 @@ screens:
     scenario: promotion
     url: /dashboard/changes/promote-field-notes-022
     state: review
+    actions:
+      - label: "Approve production promotion"
+        destination: dashboard-operations-promote-field-notes-022-queued-f16cbd7c
+        kind: submit
     references:
       compact-dark: dashboard/changes/promote-field-notes-022/compact-dark.webp
       compact-light: dashboard/changes/promote-field-notes-022/compact-light.webp
@@ -8729,6 +8918,10 @@ screens:
     scenario: promotion-stale
     url: /dashboard/changes/promote-field-notes-022
     state: review
+    actions:
+      - label: "Review current production pin"
+        destination: dashboard-changes-promote-field-notes-022-db83651d
+        kind: recovery
     references:
       compact-dark: dashboard/changes/promote-field-notes-022/pin-changed/compact-dark.webp
       compact-light: dashboard/changes/promote-field-notes-022/pin-changed/compact-light.webp
@@ -8946,6 +9139,10 @@ screens:
     scenario: cold-redeploy
     url: /dashboard/changes/redeploy-studio-web-staging
     state: review
+    actions:
+      - label: "Redeploy the retained image"
+        destination: dashboard-operations-redeploy-studio-web-staging-0f96e3ad
+        kind: submit
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/compact-light.webp
@@ -8959,6 +9156,10 @@ screens:
     scenario: cold-redeploy-blocked
     url: /dashboard/changes/redeploy-studio-web-staging
     state: blocked
+    actions:
+      - label: "Inspect retained source"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
+        kind: recovery
     references:
       compact-dark: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-dark.webp
       compact-light: dashboard/changes/redeploy-studio-web-staging/missing-image/compact-light.webp
@@ -9202,6 +9403,10 @@ screens:
     scenario: restore
     url: /dashboard/changes/restore-previous-workbench-staging
     state: review
+    actions:
+      - label: "Restore checkpoint"
+        destination: dashboard-operations-restore-workbench-staging-766ef2a8
+        kind: submit
     references:
       compact-dark: dashboard/changes/restore-previous-workbench-staging/compact-dark.webp
       compact-light: dashboard/changes/restore-previous-workbench-staging/compact-light.webp
@@ -9303,6 +9508,10 @@ screens:
     scenario: resume-blocked
     url: /dashboard/changes/resume-workbench-staging
     state: blocked
+    actions:
+      - label: "Review after reconnecting identity"
+        destination: dashboard-changes-resume-workbench-staging-review-retained-e06e5590
+        kind: recovery
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/dependency-blocked/compact-light.webp
@@ -9316,6 +9525,10 @@ screens:
     scenario: resume-workloads
     url: /dashboard/changes/resume-workbench-staging
     state: review
+    actions:
+      - label: "Resume saved deployment"
+        destination: dashboard-operations-resume-workbench-staging-96af84af
+        kind: submit
     references:
       compact-dark: dashboard/changes/resume-workbench-staging/review-retained/compact-dark.webp
       compact-light: dashboard/changes/resume-workbench-staging/review-retained/compact-light.webp
@@ -9466,6 +9679,10 @@ screens:
     scenario: rollback-blocked
     url: /dashboard/changes/rollback-field-notes-021
     state: blocked
+    actions:
+      - label: "Review checkpoint restore"
+        destination: dashboard-changes-restore-previous-workbench-staging-0b6d560e
+        kind: recovery
     references:
       compact-dark: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-dark.webp
       compact-light: dashboard/changes/rollback-field-notes-021/checkpoint-required/compact-light.webp
@@ -9479,6 +9696,10 @@ screens:
     scenario: rollback
     url: /dashboard/changes/rollback-field-notes-021
     state: review
+    actions:
+      - label: "Roll back images"
+        destination: dashboard-operations-rollback-field-notes-021-28bb56e8
+        kind: submit
     references:
       compact-dark: dashboard/changes/rollback-field-notes-021/compact-dark.webp
       compact-light: dashboard/changes/rollback-field-notes-021/compact-light.webp
@@ -9619,6 +9840,10 @@ screens:
     scenario: stop-workloads
     url: /dashboard/changes/stop-workbench-staging
     state: review
+    actions:
+      - label: "Stop workloads"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
+        kind: submit
     references:
       compact-dark: dashboard/changes/stop-workbench-staging/compact-dark.webp
       compact-light: dashboard/changes/stop-workbench-staging/compact-light.webp
@@ -10269,6 +10494,10 @@ screens:
     scenario: checkpoint-verifying
     url: /dashboard/operations/checkpoint-workbench-staging
     state: ready
+    actions:
+      - label: "Back to Lifecycle"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
+        kind: open
     references:
       compact-dark: dashboard/operations/checkpoint-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/checkpoint-workbench-staging/compact-light.webp
@@ -11100,6 +11329,10 @@ screens:
     scenario: promotion-cancelled
     url: /dashboard/operations/promote-field-notes-022
     state: review
+    actions:
+      - label: "Reopen promotion review"
+        destination: dashboard-changes-promote-field-notes-022-db83651d
+        kind: open
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/cancelled/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/cancelled/compact-light.webp
@@ -11113,6 +11346,10 @@ screens:
     scenario: promotion-applying
     url: /dashboard/operations/promote-field-notes-022
     state: ready
+    actions:
+      - label: "Inspect verification"
+        destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
+        kind: open
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/compact-light.webp
@@ -11126,6 +11363,10 @@ screens:
     scenario: promotion-queued
     url: /dashboard/operations/promote-field-notes-022
     state: review
+    actions:
+      - label: "Cancel promotion"
+        destination: dashboard-operations-promote-field-notes-022-cancelled-e6d978b7
+        kind: submit
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/queued/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/queued/compact-light.webp
@@ -11139,11 +11380,31 @@ screens:
     scenario: promotion-uncertain
     url: /dashboard/operations/promote-field-notes-022
     state: blocked
+    actions:
+      - label: "Check production promotion"
+        destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
+        kind: submit
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/uncertain/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/uncertain/compact-light.webp
       desktop-dark: dashboard/operations/promote-field-notes-022/uncertain/dark.webp
       desktop-light: dashboard/operations/promote-field-notes-022/uncertain/light.webp
+  promotion-verified:
+    page: operation
+    title: "Production promotion verified"
+    review: draft
+    implementation: interactive
+    scenario: promotion-verified
+    url: /dashboard/operations/promote-field-notes-022
+    state: verified
+    evidence:
+      - "The production health check matches the immutable release approved for promotion."
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
+        kind: open
+    references: {}
+
   dashboard-operations-promote-field-notes-022-verifying-7c1e6c25:
     page: operation
     title: Verify the production image and health
@@ -11152,6 +11413,10 @@ screens:
     scenario: promotion-verifying
     url: /dashboard/operations/promote-field-notes-022
     state: ready
+    actions:
+      - label: "View verified promotion"
+        destination: promotion-verified
+        kind: open
     references:
       compact-dark: dashboard/operations/promote-field-notes-022/verifying/compact-dark.webp
       compact-light: dashboard/operations/promote-field-notes-022/verifying/compact-light.webp
@@ -11525,6 +11790,10 @@ screens:
     scenario: cold-redeploy-verifying
     url: /dashboard/operations/redeploy-studio-web-staging
     state: ready
+    actions:
+      - label: "Inspect deployment"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
+        kind: open
     references:
       compact-dark: dashboard/operations/redeploy-studio-web-staging/compact-dark.webp
       compact-light: dashboard/operations/redeploy-studio-web-staging/compact-light.webp
@@ -11738,6 +12007,10 @@ screens:
     scenario: restore-waiting
     url: /dashboard/operations/restore-previous-workbench-staging
     state: ready
+    actions:
+      - label: "Check Railway approval"
+        destination: dashboard-operations-restore-workbench-staging-verifying-1f559c29
+        kind: submit
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/compact-light.webp
@@ -11751,6 +12024,10 @@ screens:
     scenario: restore-verified
     url: /dashboard/operations/restore-previous-workbench-staging
     state: review
+    actions:
+      - label: "Back to Lifecycle"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
+        kind: open
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/verified/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/verified/compact-light.webp
@@ -11764,6 +12041,10 @@ screens:
     scenario: restore-verifying
     url: /dashboard/operations/restore-previous-workbench-staging
     state: ready
+    actions:
+      - label: "View verified restore"
+        destination: dashboard-operations-restore-workbench-staging-verified-38a27421
+        kind: open
     references:
       compact-dark: dashboard/operations/restore-workbench-staging/verifying/compact-dark.webp
       compact-light: dashboard/operations/restore-workbench-staging/verifying/compact-light.webp
@@ -11777,6 +12058,10 @@ screens:
     scenario: resume-verifying
     url: /dashboard/operations/resume-workbench-staging
     state: ready
+    actions:
+      - label: "Inspect resumed workloads"
+        destination: dashboard-operations-resume-workbench-staging-verified-d18d1fca
+        kind: open
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/compact-light.webp
@@ -11790,6 +12075,10 @@ screens:
     scenario: resume-verified
     url: /dashboard/operations/resume-workbench-staging
     state: verified
+    actions:
+      - label: "Back to Lifecycle"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
+        kind: open
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/verified/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/verified/compact-light.webp
@@ -11803,6 +12092,10 @@ screens:
     scenario: resume-sign-in
     url: /dashboard/operations/resume-workbench-staging
     state: working
+    actions:
+      - label: "Retry verification"
+        destination: dashboard-operations-resume-workbench-staging-96af84af
+        kind: submit
     references:
       compact-dark: dashboard/operations/resume-workbench-staging/verify-sign-in/compact-dark.webp
       compact-light: dashboard/operations/resume-workbench-staging/verify-sign-in/compact-light.webp
@@ -12048,6 +12341,22 @@ screens:
       compact-light: dashboard/operations/revoke-workbench-app-user/verified/compact-light.webp
       desktop-dark: dashboard/operations/revoke-workbench-app-user/verified/dark.webp
       desktop-light: dashboard/operations/revoke-workbench-app-user/verified/light.webp
+  rollback-verified:
+    page: operation
+    title: "Image rollback verified"
+    review: draft
+    implementation: interactive
+    scenario: rollback-verified
+    url: /dashboard/operations/rollback-field-notes-021
+    state: verified
+    evidence:
+      - "The previous image digest is healthy. The database and volume are unchanged."
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
+        kind: open
+    references: {}
+
   dashboard-operations-rollback-field-notes-021-28bb56e8:
     page: operation
     title: Verify rollback health and digest
@@ -12056,6 +12365,10 @@ screens:
     scenario: rollback-verifying
     url: /dashboard/operations/rollback-field-notes-021
     state: ready
+    actions:
+      - label: "View rollback evidence"
+        destination: rollback-verified
+        kind: open
     references:
       compact-dark: dashboard/operations/rollback-field-notes-021/compact-dark.webp
       compact-light: dashboard/operations/rollback-field-notes-021/compact-light.webp
@@ -12525,6 +12838,10 @@ screens:
     title: Open Search or go to
     review: historical
     implementation: interactive
+    actions:
+      - label: "Search this team"
+        destination: dashboard-search-current-team-8662d5a1
+        kind: open
     references:
       compact-dark: dashboard/search/compact-dark.webp
       compact-light: dashboard/search/compact-light.webp
@@ -12540,6 +12857,10 @@ screens:
     title: Results within the current team
     review: historical
     implementation: interactive
+    actions:
+      - label: "Search all teams"
+        destination: dashboard-search-installation-0f7acce2
+        kind: open
     references:
       compact-dark: dashboard/search/current-team/compact-dark.webp
       compact-light: dashboard/search/current-team/compact-light.webp
@@ -12555,6 +12876,10 @@ screens:
     title: Results across accessible teams in Studio Sandbox
     review: historical
     implementation: interactive
+    actions:
+      - label: "Search the marketplace"
+        destination: dashboard-search-marketplace-dd0893f0
+        kind: open
     references:
       compact-dark: dashboard/search/installation/compact-dark.webp
       compact-light: dashboard/search/installation/compact-light.webp
@@ -12570,6 +12895,10 @@ screens:
     title: Results from the hub marketplace
     review: historical
     implementation: interactive
+    actions:
+      - label: "Marketplace"
+        destination: marketplace-214020aa
+        kind: open
     references:
       compact-dark: dashboard/search/marketplace/compact-dark.webp
       compact-light: dashboard/search/marketplace/compact-light.webp
@@ -12585,6 +12914,10 @@ screens:
     title: No matches in the selected scope
     review: historical
     implementation: interactive
+    actions:
+      - label: "Broaden search"
+        destination: dashboard-search-installation-0f7acce2
+        kind: open
     references:
       compact-dark: dashboard/search/no-results/compact-dark.webp
       compact-light: dashboard/search/no-results/compact-light.webp
@@ -12600,6 +12933,10 @@ screens:
     title: Search unavailable with the query and scope preserved
     review: historical
     implementation: interactive
+    actions:
+      - label: "Retry search"
+        destination: dashboard-search-48042b69
+        kind: recovery
     references:
       compact-dark: dashboard/search/unavailable/compact-dark.webp
       compact-light: dashboard/search/unavailable/compact-light.webp
@@ -12618,6 +12955,10 @@ screens:
     scenario: setup-mail
     url: /dashboard/setup
     state: ready
+    actions:
+      - label: "Verify and save SMTP"
+        destination: dashboard-setup-secret-storage-ebe17d61
+        kind: submit
     references:
       compact-dark: dashboard/setup/compact-dark.webp
       compact-light: dashboard/setup/compact-light.webp
@@ -12631,6 +12972,10 @@ screens:
     scenario: setup-retry
     url: /dashboard/setup
     state: ready
+    actions:
+      - label: "Retry enrollment"
+        destination: dashboard-setup-marketplace-connected-779343f2
+        kind: submit
     references:
       compact-dark: dashboard/setup/marketplace-blocked/compact-dark.webp
       compact-light: dashboard/setup/marketplace-blocked/compact-light.webp
@@ -12644,6 +12989,10 @@ screens:
     scenario: setup-connected
     url: /dashboard/setup
     state: ready
+    actions:
+      - label: "Return to setup"
+        destination: dashboard-setup-ready-57e1db6d
+        kind: open
     references:
       compact-dark: dashboard/setup/marketplace-connected/compact-dark.webp
       compact-light: dashboard/setup/marketplace-connected/compact-light.webp
@@ -12657,6 +13006,10 @@ screens:
     scenario: setup-ready
     url: /dashboard/setup
     state: verified
+    actions:
+      - label: "Open workspace"
+        destination: dashboard-ee4d911e
+        kind: open
     references:
       compact-dark: dashboard/setup/ready/compact-dark.webp
       compact-light: dashboard/setup/ready/compact-light.webp
@@ -12670,6 +13023,10 @@ screens:
     scenario: setup-recovery
     url: /dashboard/setup
     state: ready
+    actions:
+      - label: "Confirm recovery file"
+        destination: dashboard-setup-workspace-services-505b9c0a
+        kind: submit
     references:
       compact-dark: dashboard/setup/recovery-file/compact-dark.webp
       compact-light: dashboard/setup/recovery-file/compact-light.webp
@@ -12683,6 +13040,10 @@ screens:
     scenario: setup-vault
     url: /dashboard/setup
     state: editing
+    actions:
+      - label: "Prepare secret storage"
+        destination: dashboard-setup-recovery-file-c0de875b
+        kind: submit
     references:
       compact-dark: dashboard/setup/secret-storage/compact-dark.webp
       compact-light: dashboard/setup/secret-storage/compact-light.webp
@@ -12696,6 +13057,10 @@ screens:
     scenario: setup-services
     url: /dashboard/setup
     state: editing
+    actions:
+      - label: "Finish setup"
+        destination: dashboard-setup-ready-57e1db6d
+        kind: submit
     references:
       compact-dark: dashboard/setup/workspace-services/compact-dark.webp
       compact-light: dashboard/setup/workspace-services/compact-light.webp
@@ -12858,6 +13223,10 @@ screens:
     implementation: interactive
     scenario: spoke
     url: /dashboard/teams/fractalsynapse/apps/workbench/environments/production
+    actions:
+      - label: "Workspace overview"
+        destination: dashboard-ee4d911e
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/production/invitation-accepted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/production/invitation-accepted/compact-light.webp
@@ -12933,6 +13302,10 @@ screens:
     state: before
     evidence:
       - "Opening Feedback leaves the domain details mounted."
+    actions:
+      - label: "Open Feedback"
+        destination: embed-support-platfolio-submit-team-credits-draft-a9159a18
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/apps/workbench/environments/staging/domains/feedback-draft/compact-light.webp
@@ -13326,6 +13699,10 @@ screens:
     scenario: runner-inventory
     url: /dashboard/teams/fractalsynapse/connections/server-runners
     state: ready
+    actions:
+      - label: "Review registration"
+        destination: dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/connections/server-runners/inventory/compact-light.webp
@@ -13689,6 +14066,10 @@ screens:
     title: Feedback on the signed-in hub
     review: historical
     implementation: interactive
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/hub/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/hub/compact-light.webp
@@ -13728,6 +14109,10 @@ screens:
     state: dock-counted
     evidence:
       - "The reporter can follow the converted reservation to its proposal."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-converted/compact-light.webp
@@ -13743,6 +14128,10 @@ screens:
     state: dock-reserved
     evidence:
       - "The reservation remains visible alongside the original page."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-reserved/compact-light.webp
@@ -13758,6 +14147,10 @@ screens:
     state: dock-returned
     evidence:
       - "The conversation shows that unused funds were released."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/credits-returned/compact-light.webp
@@ -13773,6 +14166,10 @@ screens:
     state: delivered
     evidence:
       - "The report links to the published delivery result."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/delivered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/delivered/compact-light.webp
@@ -13788,6 +14185,10 @@ screens:
     state: linked
     evidence:
       - "The public link leaves private replies in the dock."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/linked-proposal/compact-light.webp
@@ -13803,6 +14204,10 @@ screens:
     state: replied
     evidence:
       - "The conversation distinguishes the reporter’s response from the support question."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/reply-sent/compact-light.webp
@@ -13818,6 +14223,10 @@ screens:
     state: metadata
     evidence:
       - "The reviewer can inspect the current page context."
+    actions:
+      - label: "Review screenshot"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/report-context/compact-light.webp
@@ -13871,6 +14280,10 @@ screens:
     state: dock-preview
     evidence:
       - "Additional masks can be applied before attaching the image."
+    actions:
+      - label: "Expand preview"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-expanded/compact-light.webp
@@ -13886,6 +14299,10 @@ screens:
     state: unsupported
     evidence:
       - "Capture failure leaves the message field usable."
+    actions:
+      - label: "Attach a file"
+        destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot-unavailable/compact-light.webp
@@ -13901,6 +14318,10 @@ screens:
     state: dock-attachment
     evidence:
       - "A capture and a file can be removed independently."
+    actions:
+      - label: "Review attachment"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/screenshot/compact-light.webp
@@ -13930,6 +14351,10 @@ screens:
     title: Feedback open with the same host menu
     review: historical
     implementation: interactive
+    actions:
+      - label: "Send feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/feedback/spoke/submit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/feedback/spoke/submit/compact-light.webp
@@ -15410,6 +15835,10 @@ screens:
     state: workspace-manual
     evidence:
       - "The workspace has a manual ownership record and retains its original address."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-https-issuing-d9ef96d4
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/product-engineering/domains/manual-dns/compact-light.webp
@@ -15653,6 +16082,10 @@ screens:
     state: workspace-verified
     evidence:
       - "The site and sign-in checks both resolve to the verified domain."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-add-952fa5d4
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/spokes/studio-sandbox/domains/verified/compact-light.webp
@@ -15989,6 +16422,10 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts
     state: review
+    actions:
+      - label: "Review draft"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-d7a2f3da
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/compact-light.webp
@@ -16002,6 +16439,10 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     state: editing
+    actions:
+      - label: "Edit draft"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/compact-light.webp
@@ -16034,6 +16475,10 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014?edit=1
     state: editing
+    actions:
+      - label: "Save changes"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-saved-6d7c4510
+        kind: submit
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/edit/compact-light.webp
@@ -16047,6 +16492,10 @@ screens:
     scenario: support-revised
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     state: review
+    actions:
+      - label: "Proposal drafts"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/saved/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014/saved/compact-light.webp
@@ -16098,6 +16547,10 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/embed
     state: editing
+    actions:
+      - label: "Proposal drafts"
+        destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/support/platfolio/embed/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/support/platfolio/embed/compact-light.webp
@@ -17780,6 +18233,10 @@ screens:
     scenario: outage
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/production
     state: ready
+    actions:
+      - label: "Deployments"
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/degraded/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/production/degraded/compact-light.webp
@@ -17844,6 +18301,10 @@ screens:
     scenario: field-release
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-022-staging
     state: verified
+    actions:
+      - label: "Deployments"
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes-paid/environments/staging/deployments/field-notes-022/compact-light.webp
@@ -17876,6 +18337,10 @@ screens:
     scenario: field-source
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging
     state: ready
+    actions:
+      - label: "Inspect staging deployment"
+        destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/field-notes/environments/staging/compact-light.webp
@@ -18253,6 +18718,10 @@ screens:
     state: wrong-zone
     evidence:
       - "An unrelated zone cannot manage this address."
+    actions:
+      - label: "Correct zone access"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
+        kind: recovery
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connect-review/compact-light.webp
@@ -18269,6 +18738,10 @@ screens:
     state: missing
     evidence:
       - "Manual DNS remains available without provider authorization."
+    actions:
+      - label: "Choose DNS provider"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-selection-81ebff65
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-connection-needed/compact-light.webp
@@ -18284,6 +18757,10 @@ screens:
     state: starter
     evidence:
       - "The application address has verified DNS, HTTPS and endpoint checks."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/starter-web/environments/production/domains/integration-dns-verified/compact-light.webp
@@ -18297,6 +18774,10 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging
     state: ready
+    actions:
+      - label: "View deployment"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/after-cold-redeploy/compact-light.webp
@@ -18386,6 +18867,10 @@ screens:
     scenario: source-applied
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/786bb67b-d5fd-4cce-ab06-129924ff26dd
     state: verified
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/applied-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/applied-9c1f4c2/compact-light.webp
@@ -18399,6 +18884,10 @@ screens:
     scenario: source-built
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a
     state: ready
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a/compact-light.webp
@@ -18412,6 +18901,10 @@ screens:
     scenario: upload-failed
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2
     state: blocked
+    actions:
+      - label: "Retry upload"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2/compact-light.webp
@@ -18425,6 +18918,10 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging
     state: verified
+    actions:
+      - label: "Environment overview"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/cold-redeploy-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/cold-redeploy-9c1f4c2/compact-light.webp
@@ -18438,6 +18935,10 @@ screens:
     scenario: source-running
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/ee34d84a-5a6e-45aa-bf16-a14e5f587727
     state: working
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/first-deployment/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/first-deployment/compact-light.webp
@@ -18451,6 +18952,10 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3Dproduct-engineering-studio-web%26environment%3Dstaging%26state%3D
     state: ready
+    actions:
+      - label: "Environment overview"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/mcp-redeploy-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/mcp-redeploy-9c1f4c2/compact-light.webp
@@ -18464,6 +18969,10 @@ screens:
     scenario: upload-retried
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2
     state: verified
+    actions:
+      - label: "Deployment history"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2/compact-light.webp
@@ -18477,6 +18986,10 @@ screens:
     scenario: source-applied
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments
     state: blocked
+    actions:
+      - label: "Inspect applied image"
+        destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/source-history/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/source-history/compact-light.webp
@@ -18542,6 +19055,10 @@ screens:
     implementation: interactive
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/bf778a64-e230-4b3e-bca7-38f56d145642
+    actions:
+      - label: "Team overview"
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/first-deploy/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/deployments/first-deploy/compact-light.webp
@@ -18636,6 +19153,10 @@ screens:
     state: reachable
     evidence:
       - "The endpoint and certificate have been checked."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/verified/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains/verified/compact-light.webp
@@ -21449,6 +21970,10 @@ screens:
     state: verified
     evidence:
       - "The verified hostname serves this application."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-verified/compact-light.webp
@@ -21465,6 +21990,10 @@ screens:
     state: needed
     evidence:
       - "Only the matching zone can authorize changes."
+    actions:
+      - label: "Authorize Cloudflare"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-cloudflare-zone/compact-light.webp
@@ -21481,6 +22010,10 @@ screens:
     state: failed
     evidence:
       - "A failed check allows another attempt or manual entry."
+    actions:
+      - label: "Review DNS configuration"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f
+        kind: recovery
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-failed/compact-light.webp
@@ -21497,6 +22030,10 @@ screens:
     state: review
     evidence:
       - "The owner can inspect the records before confirmation."
+    actions:
+      - label: "Confirm changes"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-review/compact-light.webp
@@ -21513,6 +22050,10 @@ screens:
     state: managed
     evidence:
       - "The selected provider and certificate are verified."
+    actions:
+      - label: "Change DNS provider"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-managed-dns-verified/compact-light.webp
@@ -21529,6 +22070,10 @@ screens:
     state: manual
     evidence:
       - "The operator can enter the required records manually."
+    actions:
+      - label: "Check DNS now"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-https-issuing-3b43e1ce
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/integration-manual-dns/compact-light.webp
@@ -21605,6 +22150,10 @@ screens:
     state: choose
     evidence:
       - "A provider or manual entry can be selected."
+    actions:
+      - label: "Add custom domain"
+        destination: dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-add-72f79a63
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-selection/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-selection/compact-light.webp
@@ -21621,6 +22170,10 @@ screens:
     state: changed
     evidence:
       - "The new provider has verified the service."
+    actions:
+      - label: "Change DNS provider"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-switch-39e0b792
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-switch-verified/compact-light.webp
@@ -21657,6 +22210,10 @@ screens:
     state: authorize
     evidence:
       - "The grant applies to the requested zone only."
+    actions:
+      - label: "Verify access"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/domains/provider-zone-required/compact-light.webp
@@ -22895,6 +23452,10 @@ screens:
     state: tracking
     evidence:
       - "The reservation status is distinct from the clarification request."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/credit-status/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/credit-status/compact-light.webp
@@ -22910,6 +23471,10 @@ screens:
     state: changed
     evidence:
       - "The outdated reservation link requires a refreshed review."
+    actions:
+      - label: "Reopen report"
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/budget-changed/compact-light.webp
@@ -22925,6 +23490,10 @@ screens:
     state: clarification
     evidence:
       - "The reporter can reply to the clarification."
+    actions:
+      - label: "Send reply"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-reply-sent-2afc01ba
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/compact-light.webp
@@ -22940,6 +23509,10 @@ screens:
     state: converted
     evidence:
       - "A converted reservation links to the public proposal."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/converted/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/converted/compact-light.webp
@@ -22955,6 +23528,10 @@ screens:
     state: expired
     evidence:
       - "The prior reservation has no spendable credits."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/expired/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/expired/compact-light.webp
@@ -22970,6 +23547,10 @@ screens:
     state: merged
     evidence:
       - "The original proposal link retains its merge information."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/merged-thread/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/merged-thread/compact-light.webp
@@ -22986,6 +23567,10 @@ screens:
     state: personal
     evidence:
       - "One personal credit is shown separately from the team balance."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/personal-reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/personal-reserved/compact-light.webp
@@ -23001,6 +23586,10 @@ screens:
     state: after-send
     evidence:
       - "The new report can be prioritized after it has been sent."
+    actions:
+      - label: "Review priority credits"
+        destination: embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/received/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/received/compact-light.webp
@@ -23016,6 +23605,10 @@ screens:
     state: choose
     evidence:
       - "The proposed amount is editable before review."
+    actions:
+      - label: "Reserve from Fractal Synapse"
+        destination: embed-support-platfolio-feedback-pf-1047-reserved-ca97b52e
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve-team/compact-light.webp
@@ -23032,6 +23625,10 @@ screens:
     state: free
     evidence:
       - "One credit can be requested for review."
+    actions:
+      - label: "Reserve credit"
+        destination: embed-support-platfolio-feedback-pf-1047-personal-reserved-5567cdde
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserve/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserve/compact-light.webp
@@ -23047,6 +23644,10 @@ screens:
     state: reserved
     evidence:
       - "The reservation is visible on the originating report."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/reserved/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/reserved/compact-light.webp
@@ -23062,6 +23663,10 @@ screens:
     state: released
     evidence:
       - "The closed report retains the returned credit history."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/returned/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/returned/compact-light.webp
@@ -23077,6 +23682,10 @@ screens:
     state: attachments
     evidence:
       - "Only this report can retrieve the submitted evidence."
+    actions:
+      - label: "Inspect screenshot"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/attachments/compact-light.webp
@@ -23092,6 +23701,10 @@ screens:
     state: allocate
     evidence:
       - "A review is created before any credits are deducted."
+    actions:
+      - label: "Confirm allocation"
+        destination: priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/compact-light.webp
@@ -23107,6 +23720,10 @@ screens:
     state: counted
     evidence:
       - "The linked public proposal is available from the report."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/converted/compact-light.webp
@@ -23122,6 +23739,10 @@ screens:
     state: expired-end
     evidence:
       - "An expired allocation has no active balance."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/expired/compact-light.webp
@@ -23137,6 +23758,10 @@ screens:
     state: reversed
     evidence:
       - "Reversed credits no longer contribute to the report."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/funding-reversed/compact-light.webp
@@ -23171,6 +23796,10 @@ screens:
     state: returned
     evidence:
       - "Returned credits remain distinguishable from used credits."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/returned/compact-light.webp
@@ -23186,6 +23815,10 @@ screens:
     state: used
     evidence:
       - "Support use is visible without an outstanding reservation."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/compact-dark.webp
       compact-light: embed/support/platfolio/feedback/pf-1047/team-credits-draft/support-used/compact-light.webp
@@ -23220,6 +23853,10 @@ screens:
     state: form
     evidence:
       - "The widget accepts a message without requiring attachments."
+    actions:
+      - label: "Send feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/submit/compact-dark.webp
       compact-light: embed/support/platfolio/submit/compact-light.webp
@@ -23235,6 +23872,10 @@ screens:
     state: files
     evidence:
       - "The file chooser retains the prepared text attachment."
+    actions:
+      - label: "Send feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-sent-d5fb0f47
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/attachments/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/attachments/compact-light.webp
@@ -23250,6 +23891,10 @@ screens:
     state: unavailable
     evidence:
       - "A file can be selected when capture is unavailable."
+    actions:
+      - label: "Attach a file"
+        destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        kind: recovery
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/capture-unavailable/compact-light.webp
@@ -23265,6 +23910,10 @@ screens:
     state: dock
     evidence:
       - "The Feedback tab opens without replacing the current workspace."
+    actions:
+      - label: "My feedback"
+        destination: dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        kind: open
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/compact-light.webp
@@ -23280,6 +23929,10 @@ screens:
     state: rejected
     evidence:
       - "An unapproved origin cannot post feedback."
+    actions:
+      - label: "Reconnect feedback"
+        destination: feedback-connect-preview
+        kind: recovery
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/origin-blocked/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/origin-blocked/compact-light.webp
@@ -23295,6 +23948,10 @@ screens:
     state: redacted
     evidence:
       - "The redacted example can be removed before submission."
+    actions:
+      - label: "Expand preview"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907
+        kind: open
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-attached/compact-light.webp
@@ -23310,6 +23967,10 @@ screens:
     state: expand
     evidence:
       - "The capture editor allows additional masks and undo."
+    actions:
+      - label: "Return to preview"
+        destination: embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+        kind: open
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-full-size/compact-light.webp
@@ -23325,6 +23986,10 @@ screens:
     state: preview
     evidence:
       - "The reviewer can discard or attach the redacted image."
+    actions:
+      - label: "Back to feedback"
+        destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        kind: open
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/screenshot-review/compact-light.webp
@@ -23340,6 +24005,10 @@ screens:
     state: upload-retry
     evidence:
       - "An interrupted upload retains its file and draft until retry."
+    actions:
+      - label: "Retry upload"
+        destination: embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2
+        kind: submit
     references:
       compact-dark: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-dark.webp
       compact-light: embed/support/platfolio/submit/team-credits-draft/upload-interrupted/compact-light.webp
@@ -23355,6 +24024,10 @@ screens:
     state: external
     evidence:
       - "The external reporter keeps its own message separate from operator access."
+    actions:
+      - label: "Send feedback"
+        destination: embed-support-platfolio-submit-e8edb3d0
+        kind: open
     references:
       compact-dark: embed/support/starter-web/submit/team-credits-draft/compact-dark.webp
       compact-light: embed/support/starter-web/submit/team-credits-draft/compact-light.webp
@@ -23443,6 +24116,10 @@ screens:
     implementation: interactive
     scenario: public
     url: /marketplace/field-notes/releases/0.2.0
+    actions:
+      - label: "Field Notes"
+        destination: marketplace-field-notes-9cb3a33f
+        kind: open
     references:
       compact-dark: marketplace/field-notes/releases/0.2.0/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.0/compact-light.webp
@@ -23459,6 +24136,10 @@ screens:
     state: proposed
     scenario: checkout-paused
     url: /marketplace/field-notes/releases/0.2.1
+    actions:
+      - label: "Return to Field Notes"
+        destination: marketplace-field-notes-9cb3a33f
+        kind: open
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/checkout-paused/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.1/checkout-paused/compact-light.webp
@@ -23471,6 +24152,10 @@ screens:
     implementation: interactive
     scenario: public
     url: /marketplace/field-notes/releases/0.2.1
+    actions:
+      - label: "Field Notes"
+        destination: marketplace-field-notes-9cb3a33f
+        kind: open
     references:
       compact-dark: marketplace/field-notes/releases/0.2.1/compact-dark.webp
       compact-light: marketplace/field-notes/releases/0.2.1/compact-light.webp
@@ -23908,6 +24593,10 @@ screens:
     scenario: destination
     url: /marketplace/workbench/releases/0.4.0/deploy
     state: editing
+    actions:
+      - label: "Choose a workspace"
+        destination: marketplace-starter-web-releases-0-1-0-deploy-f6c59171
+        kind: open
     references:
       compact-dark: marketplace/workbench/releases/0.4.0/deploy/compact-dark.webp
       compact-light: marketplace/workbench/releases/0.4.0/deploy/compact-light.webp
@@ -23980,6 +24669,10 @@ screens:
     state: confirmed
     evidence:
       - "Approved credits are deducted once. The reporter can return to the conversation."
+    actions:
+      - label: "My feedback"
+        destination: embed-support-platfolio-feedback-4ef6cd44
+        kind: open
     references:
       compact-dark: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/confirmed/compact-dark.webp
       compact-light: priority-credits/feedback/pf-1047-credit-review/team-credits-draft/confirmed/compact-light.webp
@@ -25069,10 +25762,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/starter-organization-repository-desktop-light.webp
+      desktop-dark: composed/starter-organization-repository-desktop-dark.webp
+      compact-light: composed/starter-organization-repository-compact-light.webp
+      compact-dark: composed/starter-organization-repository-compact-dark.webp
   starter-organization-repository-taken:
     page: app-new
     title: Choose another repository name
@@ -25088,10 +25781,10 @@ screens:
         destination: dashboard-teams-product-engineering-apps-new-d5ae839b
         kind: open
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/starter-organization-repository-taken-desktop-light.webp
+      desktop-dark: composed/starter-organization-repository-taken-desktop-dark.webp
+      compact-light: composed/starter-organization-repository-taken-compact-light.webp
+      compact-dark: composed/starter-organization-repository-taken-compact-dark.webp
   starter-organization-review:
     page: review-plan
     title: Review new organization repository
@@ -25111,10 +25804,10 @@ screens:
         destination: dashboard-teams-product-engineering-d91ac6c7
         kind: open
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/starter-organization-review-desktop-light.webp
+      desktop-dark: composed/starter-organization-review-desktop-dark.webp
+      compact-light: composed/starter-organization-review-compact-light.webp
+      compact-dark: composed/starter-organization-review-compact-dark.webp
   starter-organization-created:
     page: operation
     title: Verify the new starter repository
@@ -25131,10 +25824,10 @@ screens:
         destination: starter-organization-review
         kind: open
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/starter-organization-created-desktop-light.webp
+      desktop-dark: composed/starter-organization-created-desktop-dark.webp
+      compact-light: composed/starter-organization-created-compact-light.webp
+      compact-dark: composed/starter-organization-created-compact-dark.webp
   managed-app-catalog:
     page: team-marketplace
     title: Product Engineering · Marketplace
@@ -25153,10 +25846,10 @@ screens:
         destination: dashboard-teams-workspace-marketplace-integrations-storefront-installed-spoke-b9596394
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-catalog-desktop-light.webp
+      desktop-dark: composed/managed-app-catalog-desktop-dark.webp
+      compact-light: composed/managed-app-catalog-compact-light.webp
+      compact-dark: composed/managed-app-catalog-compact-dark.webp
   managed-app-treeseed-listing:
     page: marketplace-listing
     title: TreeSeed · Overview
@@ -25181,10 +25874,10 @@ screens:
         destination: managed-app-treeseed-releases
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treeseed-listing-desktop-light.webp
+      desktop-dark: composed/managed-app-treeseed-listing-desktop-dark.webp
+      compact-light: composed/managed-app-treeseed-listing-compact-light.webp
+      compact-dark: composed/managed-app-treeseed-listing-compact-dark.webp
   managed-app-treeseed-releases:
     page: marketplace-releases
     title: TreeSeed · Releases
@@ -25215,10 +25908,10 @@ screens:
         destination: managed-app-treeseed-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treeseed-releases-desktop-light.webp
+      desktop-dark: composed/managed-app-treeseed-releases-desktop-dark.webp
+      compact-light: composed/managed-app-treeseed-releases-compact-light.webp
+      compact-dark: composed/managed-app-treeseed-releases-compact-dark.webp
   managed-app-treeseed-release:
     page: marketplace-release
     title: TreeSeed · Release 0.1.0
@@ -25249,10 +25942,10 @@ screens:
         destination: managed-app-treeseed-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treeseed-release-desktop-light.webp
+      desktop-dark: composed/managed-app-treeseed-release-desktop-dark.webp
+      compact-light: composed/managed-app-treeseed-release-compact-light.webp
+      compact-dark: composed/managed-app-treeseed-release-compact-dark.webp
   managed-app-treeseed-previous-release:
     page: marketplace-release
     title: TreeSeed · Release 0.0.9
@@ -25281,10 +25974,10 @@ screens:
         destination: managed-app-treeseed-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treeseed-previous-release-desktop-light.webp
+      desktop-dark: composed/managed-app-treeseed-previous-release-desktop-dark.webp
+      compact-light: composed/managed-app-treeseed-previous-release-compact-light.webp
+      compact-dark: composed/managed-app-treeseed-previous-release-compact-dark.webp
   managed-app-treeseed-release-verification:
     page: marketplace-release
     title: TreeSeed · Release verification
@@ -25317,10 +26010,10 @@ screens:
         destination: managed-app-treeseed-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treeseed-release-verification-desktop-light.webp
+      desktop-dark: composed/managed-app-treeseed-release-verification-desktop-dark.webp
+      compact-light: composed/managed-app-treeseed-release-verification-compact-light.webp
+      compact-dark: composed/managed-app-treeseed-release-verification-compact-dark.webp
   managed-app-treedx-listing:
     page: marketplace-listing
     title: TreeDX · Overview
@@ -25345,10 +26038,10 @@ screens:
         destination: managed-app-treedx-releases
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treedx-listing-desktop-light.webp
+      desktop-dark: composed/managed-app-treedx-listing-desktop-dark.webp
+      compact-light: composed/managed-app-treedx-listing-compact-light.webp
+      compact-dark: composed/managed-app-treedx-listing-compact-dark.webp
   managed-app-treedx-releases:
     page: marketplace-releases
     title: TreeDX · Releases
@@ -25379,10 +26072,10 @@ screens:
         destination: managed-app-treedx-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treedx-releases-desktop-light.webp
+      desktop-dark: composed/managed-app-treedx-releases-desktop-dark.webp
+      compact-light: composed/managed-app-treedx-releases-compact-light.webp
+      compact-dark: composed/managed-app-treedx-releases-compact-dark.webp
   managed-app-treedx-release:
     page: marketplace-release
     title: TreeDX · Release 0.3.0
@@ -25413,10 +26106,10 @@ screens:
         destination: managed-app-treedx-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treedx-release-desktop-light.webp
+      desktop-dark: composed/managed-app-treedx-release-desktop-dark.webp
+      compact-light: composed/managed-app-treedx-release-compact-light.webp
+      compact-dark: composed/managed-app-treedx-release-compact-dark.webp
   managed-app-treedx-previous-release:
     page: marketplace-release
     title: TreeDX · Release 0.2.0
@@ -25445,10 +26138,10 @@ screens:
         destination: managed-app-treedx-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treedx-previous-release-desktop-light.webp
+      desktop-dark: composed/managed-app-treedx-previous-release-desktop-dark.webp
+      compact-light: composed/managed-app-treedx-previous-release-compact-light.webp
+      compact-dark: composed/managed-app-treedx-previous-release-compact-dark.webp
   managed-app-treedx-release-verification:
     page: marketplace-release
     title: TreeDX · Release verification
@@ -25481,10 +26174,10 @@ screens:
         destination: managed-app-treedx-listing
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-treedx-release-verification-desktop-light.webp
+      desktop-dark: composed/managed-app-treedx-release-verification-desktop-dark.webp
+      compact-light: composed/managed-app-treedx-release-verification-compact-light.webp
+      compact-dark: composed/managed-app-treedx-release-verification-compact-dark.webp
   managed-app-starter-configure:
     page: app-new
     title: Starter Web 0.1.0 · Configure starter deployment
@@ -25497,10 +26190,10 @@ screens:
         destination: managed-app-starter-review
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-starter-configure-desktop-light.webp
+      desktop-dark: composed/managed-app-starter-configure-desktop-dark.webp
+      compact-light: composed/managed-app-starter-configure-compact-light.webp
+      compact-dark: composed/managed-app-starter-configure-compact-dark.webp
   managed-app-starter-review:
     page: review-plan
     title: Starter Web 0.1.0 · Review starter deployment
@@ -25515,10 +26208,10 @@ screens:
         destination: managed-app-catalog
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-starter-review-desktop-light.webp
+      desktop-dark: composed/managed-app-starter-review-desktop-dark.webp
+      compact-light: composed/managed-app-starter-review-compact-light.webp
+      compact-dark: composed/managed-app-starter-review-compact-dark.webp
   managed-app-install:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · App and target
@@ -25541,10 +26234,10 @@ screens:
         destination: managed-app-configure-services
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-install-desktop-light.webp
+      desktop-dark: composed/managed-app-install-desktop-dark.webp
+      compact-light: composed/managed-app-install-compact-light.webp
+      compact-dark: composed/managed-app-install-compact-dark.webp
   managed-app-configure-services:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Workspace services
@@ -25569,10 +26262,10 @@ screens:
         destination: managed-app-install
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-configure-services-desktop-light.webp
+      desktop-dark: composed/managed-app-configure-services-desktop-dark.webp
+      compact-light: composed/managed-app-configure-services-compact-light.webp
+      compact-dark: composed/managed-app-configure-services-compact-dark.webp
   managed-app-storage-choice:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Workspace services · Storage approval required
@@ -25597,10 +26290,10 @@ screens:
         destination: managed-app-install
     state: blocked
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-storage-choice-desktop-light.webp
+      desktop-dark: composed/managed-app-storage-choice-desktop-dark.webp
+      compact-light: composed/managed-app-storage-choice-compact-light.webp
+      compact-dark: composed/managed-app-storage-choice-compact-dark.webp
   managed-app-storage-wait:
     page: app-new
     title: Product Engineering · Waiting for service approval
@@ -25615,10 +26308,10 @@ screens:
         destination: managed-app-catalog
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-storage-wait-desktop-light.webp
+      desktop-dark: composed/managed-app-storage-wait-desktop-dark.webp
+      compact-light: composed/managed-app-storage-wait-compact-light.webp
+      compact-dark: composed/managed-app-storage-wait-compact-dark.webp
   managed-app-storage-missing:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Storage service missing
@@ -25643,10 +26336,10 @@ screens:
         destination: managed-app-install
     state: blocked
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-storage-missing-desktop-light.webp
+      desktop-dark: composed/managed-app-storage-missing-desktop-dark.webp
+      compact-light: composed/managed-app-storage-missing-compact-light.webp
+      compact-dark: composed/managed-app-storage-missing-compact-dark.webp
   managed-app-provider-configure:
     page: app-new
     title: TreeDX 0.3.0 · Acquired release · Configure shared-service deployment
@@ -25667,10 +26360,10 @@ screens:
         destination: managed-app-provider-review
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-provider-configure-desktop-light.webp
+      desktop-dark: composed/managed-app-provider-configure-desktop-dark.webp
+      compact-light: composed/managed-app-provider-configure-compact-light.webp
+      compact-dark: composed/managed-app-provider-configure-compact-dark.webp
   managed-app-provider-review:
     page: review-plan
     title: TreeDX 0.3.0 · Review shared-service deployment
@@ -25691,10 +26384,10 @@ screens:
         destination: managed-app-provider-configure
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-provider-review-desktop-light.webp
+      desktop-dark: composed/managed-app-provider-review-desktop-dark.webp
+      compact-light: composed/managed-app-provider-review-compact-light.webp
+      compact-dark: composed/managed-app-provider-review-compact-dark.webp
   managed-app-provider-ready:
     page: operation
     title: TreeDX · Production · Shared service ready
@@ -25709,10 +26402,10 @@ screens:
         destination: managed-app-catalog
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-provider-ready-desktop-light.webp
+      desktop-dark: composed/managed-app-provider-ready-desktop-dark.webp
+      compact-light: composed/managed-app-provider-ready-compact-light.webp
+      compact-dark: composed/managed-app-provider-ready-compact-dark.webp
   managed-app-hosting-blocked:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Railway grant rejected
@@ -25737,10 +26430,10 @@ screens:
         destination: managed-app-configure-services
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-hosting-blocked-desktop-light.webp
+      desktop-dark: composed/managed-app-hosting-blocked-desktop-dark.webp
+      compact-light: composed/managed-app-hosting-blocked-compact-light.webp
+      compact-dark: composed/managed-app-hosting-blocked-compact-dark.webp
   managed-app-hosting-repair:
     page: connection
     title: Railway · Internal Platfolio · Repair Railway connection
@@ -25755,10 +26448,10 @@ screens:
         destination: managed-app-hosting-blocked
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-hosting-repair-desktop-light.webp
+      desktop-dark: composed/managed-app-hosting-repair-desktop-dark.webp
+      compact-light: composed/managed-app-hosting-repair-compact-light.webp
+      compact-dark: composed/managed-app-hosting-repair-compact-dark.webp
   managed-app-hosting-restored:
     page: connection
     title: Railway · Internal Platfolio · Railway connection verified
@@ -25771,10 +26464,10 @@ screens:
         destination: managed-app-install
     state: verified
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-hosting-restored-desktop-light.webp
+      desktop-dark: composed/managed-app-hosting-restored-desktop-dark.webp
+      compact-light: composed/managed-app-hosting-restored-compact-light.webp
+      compact-dark: composed/managed-app-hosting-restored-compact-dark.webp
   managed-app-identity-blocked:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Team sign-in setup required
@@ -25799,10 +26492,10 @@ screens:
         destination: managed-app-install
     state: blocked
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-identity-blocked-desktop-light.webp
+      desktop-dark: composed/managed-app-identity-blocked-desktop-dark.webp
+      compact-light: composed/managed-app-identity-blocked-compact-light.webp
+      compact-dark: composed/managed-app-identity-blocked-compact-dark.webp
   managed-app-identity-setup:
     page: dependencies
     title: Team Keycloak · Production · Shared Identity setup
@@ -25817,10 +26510,10 @@ screens:
         destination: managed-app-identity-blocked
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-identity-setup-desktop-light.webp
+      desktop-dark: composed/managed-app-identity-setup-desktop-dark.webp
+      compact-light: composed/managed-app-identity-setup-compact-light.webp
+      compact-dark: composed/managed-app-identity-setup-compact-dark.webp
   managed-app-review:
     page: review-plan
     title: TreeSeed 0.1.0 · Acquired release · Review deployment
@@ -25845,10 +26538,10 @@ screens:
         destination: managed-app-progress
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-review-desktop-light.webp
+      desktop-dark: composed/managed-app-review-desktop-dark.webp
+      compact-light: composed/managed-app-review-compact-light.webp
+      compact-dark: composed/managed-app-review-compact-dark.webp
   managed-app-progress:
     page: operation
     title: Research Library · Production · Deploying Research Library
@@ -25861,10 +26554,10 @@ screens:
         destination: managed-app-ready
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-progress-desktop-light.webp
+      desktop-dark: composed/managed-app-progress-desktop-dark.webp
+      compact-light: composed/managed-app-progress-compact-light.webp
+      compact-dark: composed/managed-app-progress-compact-dark.webp
   managed-app-ready:
     page: operation
     title: Research Library · Production · Deployment complete
@@ -25879,10 +26572,10 @@ screens:
         destination: managed-app-dependencies
     state: verified
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-ready-desktop-light.webp
+      desktop-dark: composed/managed-app-ready-desktop-dark.webp
+      compact-light: composed/managed-app-ready-compact-light.webp
+      compact-dark: composed/managed-app-ready-compact-dark.webp
   managed-app-access:
     page: configuration
     title: Research Library · Production · Configuration · App access
@@ -25901,10 +26594,10 @@ screens:
         destination: managed-app-dependencies
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-access-desktop-light.webp
+      desktop-dark: composed/managed-app-access-desktop-dark.webp
+      compact-light: composed/managed-app-access-compact-light.webp
+      compact-dark: composed/managed-app-access-compact-dark.webp
   managed-app-invite:
     page: configuration
     title: Research Library · Production · Configuration · Invite an app user
@@ -25923,10 +26616,10 @@ screens:
         destination: managed-app-remove-review
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-invite-desktop-light.webp
+      desktop-dark: composed/managed-app-invite-desktop-dark.webp
+      compact-light: composed/managed-app-invite-compact-light.webp
+      compact-dark: composed/managed-app-invite-compact-dark.webp
   managed-app-invited:
     page: configuration
     title: Research Library · Production · Configuration · Invitation sent
@@ -25943,10 +26636,10 @@ screens:
         destination: managed-app-access
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-invited-desktop-light.webp
+      desktop-dark: composed/managed-app-invited-desktop-dark.webp
+      compact-light: composed/managed-app-invited-compact-light.webp
+      compact-dark: composed/managed-app-invited-compact-dark.webp
   managed-app-reset-review:
     page: configuration
     title: Research Library · Production · Configuration · Review password-reset link
@@ -25961,10 +26654,10 @@ screens:
         destination: managed-app-access
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-reset-review-desktop-light.webp
+      desktop-dark: composed/managed-app-reset-review-desktop-dark.webp
+      compact-light: composed/managed-app-reset-review-compact-light.webp
+      compact-dark: composed/managed-app-reset-review-compact-dark.webp
   managed-app-reset-sent:
     page: configuration
     title: Research Library · Production · Configuration · Password-reset request accepted
@@ -25981,10 +26674,10 @@ screens:
         destination: managed-app-access
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-reset-sent-desktop-light.webp
+      desktop-dark: composed/managed-app-reset-sent-desktop-dark.webp
+      compact-light: composed/managed-app-reset-sent-compact-light.webp
+      compact-dark: composed/managed-app-reset-sent-compact-dark.webp
   managed-app-remove-review:
     page: review-plan
     title: Research Library · Production · Review removal of app access
@@ -25999,10 +26692,10 @@ screens:
         destination: managed-app-access
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-remove-review-desktop-light.webp
+      desktop-dark: composed/managed-app-remove-review-desktop-dark.webp
+      compact-light: composed/managed-app-remove-review-compact-light.webp
+      compact-dark: composed/managed-app-remove-review-compact-dark.webp
   managed-app-removed:
     page: operation
     title: Research Library · Production · App access removed
@@ -26015,10 +26708,10 @@ screens:
         destination: managed-app-access
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-removed-desktop-light.webp
+      desktop-dark: composed/managed-app-removed-desktop-dark.webp
+      compact-light: composed/managed-app-removed-compact-light.webp
+      compact-dark: composed/managed-app-removed-compact-dark.webp
   managed-app-resize-service:
     page: configuration
     title: Shared Identity Smoke · Production · Configure service memory
@@ -26031,10 +26724,10 @@ screens:
         destination: managed-app-resize-review
     state: editing
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-resize-service-desktop-light.webp
+      desktop-dark: composed/managed-app-resize-service-desktop-dark.webp
+      compact-light: composed/managed-app-resize-service-compact-light.webp
+      compact-dark: composed/managed-app-resize-service-compact-dark.webp
   managed-app-resize-review:
     page: review-plan
     title: Shared Identity Smoke · Production · Review memory change
@@ -26049,10 +26742,10 @@ screens:
         destination: managed-app-resize-service
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-resize-review-desktop-light.webp
+      desktop-dark: composed/managed-app-resize-review-desktop-dark.webp
+      compact-light: composed/managed-app-resize-review-compact-light.webp
+      compact-dark: composed/managed-app-resize-review-compact-dark.webp
   managed-app-resize-verified:
     page: operation
     title: Shared Identity Smoke · Production · Cold redeploy verified
@@ -26065,10 +26758,10 @@ screens:
         destination: managed-app-resize-service
     state: verified
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-resize-verified-desktop-light.webp
+      desktop-dark: composed/managed-app-resize-verified-desktop-dark.webp
+      compact-light: composed/managed-app-resize-verified-compact-light.webp
+      compact-dark: composed/managed-app-resize-verified-compact-dark.webp
   managed-app-dependencies:
     page: dependencies
     title: Research Library · Production · Dependencies
@@ -26083,10 +26776,10 @@ screens:
         destination: managed-app-access
     state: ready
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-dependencies-desktop-light.webp
+      desktop-dark: composed/managed-app-dependencies-desktop-dark.webp
+      compact-light: composed/managed-app-dependencies-compact-light.webp
+      compact-dark: composed/managed-app-dependencies-compact-dark.webp
   managed-app-rotation-review:
     page: review-plan
     title: Research Library · Production · Review credential rotation
@@ -26101,10 +26794,10 @@ screens:
         destination: managed-app-dependencies
     state: review
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-rotation-review-desktop-light.webp
+      desktop-dark: composed/managed-app-rotation-review-desktop-dark.webp
+      compact-light: composed/managed-app-rotation-review-compact-light.webp
+      compact-dark: composed/managed-app-rotation-review-compact-dark.webp
   managed-app-rotation-retry:
     page: operation
     title: Research Library · Production · Credential rotation needs attention
@@ -26119,10 +26812,10 @@ screens:
         destination: managed-app-dependencies
     state: blocked
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-rotation-retry-desktop-light.webp
+      desktop-dark: composed/managed-app-rotation-retry-desktop-dark.webp
+      compact-light: composed/managed-app-rotation-retry-compact-light.webp
+      compact-dark: composed/managed-app-rotation-retry-compact-dark.webp
   managed-app-rotation-verified:
     page: operation
     title: Research Library · Production · Credential rotation verified
@@ -26135,10 +26828,10 @@ screens:
         destination: managed-app-dependencies
     state: verified
     references:
-      desktop-light: composed
-      desktop-dark: composed
-      compact-light: composed
-      compact-dark: composed
+      desktop-light: composed/managed-app-rotation-verified-desktop-light.webp
+      desktop-dark: composed/managed-app-rotation-verified-desktop-dark.webp
+      compact-light: composed/managed-app-rotation-verified-compact-light.webp
+      compact-dark: composed/managed-app-rotation-verified-compact-dark.webp
   keycloak-sign-in:
     page: keycloak-sign-in
     title: Sign in
