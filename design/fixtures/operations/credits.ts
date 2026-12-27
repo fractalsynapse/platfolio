@@ -15,7 +15,7 @@ const reservation=(state:Model['CreditReservation']['state'],credits:number):Mod
 type Intent={id:string;reportId:string;credits:number;confirmed:boolean;stale:boolean};
 
 export function reporter(scenario:string,origin:string,budget:Model['Credits']) {
-  const mode=scenario.replace(/^report-/,'');
+  const mode=scenario.startsWith('report-') ? scenario.slice(7) : '';
   const reports=new Map<string,Model['Feedback']>();
   const messages=new Map<string,Model['ThreadMessage'][]>();
   const attachments=new Map<string,{metadata:Model['Attachment'];file:File}>();

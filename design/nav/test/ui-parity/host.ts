@@ -126,6 +126,8 @@ export async function lane() {
       );
       const notes: string[] = [];
       if (entryOutcome(run.state)) notes.push('Design supplies a post-action notification on direct entry.');
+      if (run.state.mode === 'unsupported' || run.state.mode === 'unavailable')
+        notes.push('Capture capability supplied by the feedback fixture: ' + run.state.mode);
       if (run.state.change?.decision && !run.state.change.plan.expected && !gatewayDecision(scenario))
         notes.push('Design decision record');
       const signedIn =

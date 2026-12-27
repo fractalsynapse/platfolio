@@ -300,3 +300,19 @@ test('the state adapter reads a fresh projection, bound to the current installat
     }
   }
 });
+
+test('an unavailable invitation leaves capture available outside feedback scenarios', async () => {
+  const { catalog } = await import('../../../viewer/catalog/index.ts');
+  const { session, reset, context } = await import('../../../fixtures/runtime/session.ts');
+  const { serverInputs } = await import('./inputs.ts');
+  for (const scenario of ['unavailable', 'report-unavailable', 'report-unsupported'] as const) {
+    const [id, screen] = Object.entries(catalog.screens).find(([, s]) => s.scenario === scenario)!;
+    const run = session(crypto.randomUUID(), id, scenario, 'http://127.0.0.1:4328');
+    try {
+      const { pageInputs } = await context.run(run, () => serverInputs(screen.url!));
+      assert.equal(pageInputs.captureIssue, scenario === 'unavailable' ? undefined : scenario.slice(7));
+    } finally {
+      reset(run.id);
+    }
+  }
+});
