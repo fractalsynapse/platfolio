@@ -56,6 +56,9 @@ export function identityPage(path: keyof typeof templates, base: string, link = 
       }
     </script></body>`);
   if (appEntry) {
+    if (appEntry.endsWith('=create') || appEntry.endsWith('=verify')) {
+      html=html.replace('<div id="kc-content-wrapper">', '$&<p class="platfolio-auth-notice" role="status">Use the invited address reviewer@example.test to join Workbench.</p>');
+    }
     html=html.replace('Sign in to Platfolio','Sign in to Workbench')
       .replace('>Platfolio</div>','>Northline Identity · Workbench</div>')
       .replace('href="/">Back to Platfolio','href="'+appEntry.replace(/=.*/, '=entry')+'">Back to Workbench')

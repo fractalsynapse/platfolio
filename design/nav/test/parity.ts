@@ -76,7 +76,7 @@ const service = createServer(async (request,response)=>{
     return json(command.action==='active'?{access:'fixture'}:command.action==='touch');
   }
   if (request.url==='/api/v1/support/project') {
-    return json({id:'platfolio',title:'Platfolio',role:'private',allowedOrigins:[records.installation.origin],hubOrigin:records.installation.origin});
+    return json({id:'platfolio',title:'Platfolio',role:'private',allowedOrigins:[records.installation.origin],hubOrigin:records.installation.origin,intakeOrigin:records.installation.origin});
   }
   if (!request.url?.startsWith('/api/v2/') || request.method!=='GET') return json({},404);
   const result = await dispatch(records,new Request(records.installation.origin+request.url));

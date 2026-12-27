@@ -48,6 +48,33 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
+      if (state==='admin-menu') {
+        const menu=document.querySelector<HTMLDetailsElement>('details.account-menu');
+        if (menu) menu.open=true;
+      }
+      if (['admin-relay','admin-hub-mail','admin-relay-status'].includes(state)) {
+        document.getElementById('mail')?.scrollIntoView();
+        const host=document.querySelector<HTMLInputElement>('#mail input[name=host]');
+        if (host && state==='admin-relay') {
+          host.value='mail.studio.example';
+          host.focus();
+        }
+      }
+      if (state==='commerce-development-change-capacity') {
+        const quantity=document.querySelector<HTMLInputElement>('#next-quantity');
+        if (quantity) {
+          quantity.value='100';
+          quantity.dispatchEvent(new Event('input',{bubbles:true}));
+          quantity.focus();
+        }
+      }
+      if (state==='commerce-development-contributor') document.getElementById('contributor')?.scrollIntoView();
+      if (state.startsWith('commerce-seller-sales') || state==='commerce-seller-manage-platform-offers') {
+        const heading=state.endsWith('offers')?'Offers':state.includes('pf-')?'Prepare a refund':'Settlements';
+        Array.from(document.querySelectorAll('main :is(h2,h3,summary)')).find(el=>el.textContent?.trim()===heading)?.scrollIntoView();
+      }
+      if (state==='triage-configure') document.querySelector<HTMLElement>('textarea[name=yaml]')?.focus();
+      if (state==='edition-review-scope') document.getElementById('integration-submission')?.scrollIntoView();
       if (state==='service-draft') {
         const form=document.querySelector<HTMLInputElement>('#service-name')?.form;
         if (form) for (const [key,value] of Object.entries({capability:'identity',version:'2.1.0',audience:'allowed_teams',allowedHubTeamIds:'product-engineering',publicDescription:'Share verified sign-in with approved applications.'})) {
@@ -97,7 +124,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
             changes:'Keep the verified application state after reopening the workspace.'});
         }
         if (['grant','buyer','expired'].includes(mode)) Object.assign(values,{buyerTeamId:'product-engineering',localEnd:mode==='expired'?'2026-10-01T12:00':'2027-04-01T12:00'});
-        if (mode.startsWith('review-')) values.reason='The release matches the declared capabilities and verified digest.';
+        if (mode==='review-decision') values.reason='The release matches the declared capabilities and verified digest.';
         for (const [key,value] of Object.entries(values)) {
           const input=document.querySelector<HTMLInputElement>('main [name="'+key+'"]:not([type=hidden])');
           if (input) input.value=value;
@@ -169,7 +196,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
         if (mode==='authorize' && !document.querySelector('.workspace-error')) document.querySelector<HTMLButtonElement>('button[value=authorize]')?.click();
         const draft:Record<string,string>={};
         if (mode==='boosted') Object.assign(draft,{kind:'substantive',message:'We reproduced the missing status and are checking the refresh.'});
-        if (['decision','risks','ranked'].includes(mode)) Object.assign(draft,{decision:'accepted',rationale:'The verified status must survive navigation.',feasibility:'Keep the latest observation during refresh.',cost:'One interface change and a regression check.',risk:'Do not hide stale evidence.'});
+        if (['decision','risks'].includes(mode)) Object.assign(draft,{decision:'accepted',rationale:'The verified status must survive navigation.',feasibility:'Keep the latest observation during refresh.',cost:'One interface change and a regression check.',risk:'Do not hide stale evidence.'});
         if (mode==='link') draft.pullRequest='https://example.test/review/14';
         if (mode==='return') draft.reason='Status resets when reopening Domains.';
         if (mode==='candidate') Object.assign(draft,{listingId:'field-notes',releaseId:'0.2.1'});

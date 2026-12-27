@@ -323,6 +323,14 @@ try {
     await expect(product.locator('main')).toContainText('Keep the last verified DNS result');
     runs.push({clicked:'owner setup handoff, connect feedback, authorize an embed and revise a private proposal'});
     const runner = 'dashboard-teams-fractalsynapse-connections-server-runners-';
+    for (const [id,status] of [
+      ['checking-d968d6fc','Waiting for verified heartbeat'],
+      ['offline-ebbc9432','Runner unreachable'],
+      ['ready-b14f0749','Ready for deployment'],
+    ] as const) {
+      await go(runner+id);
+      await expect(product.locator('main')).toContainText(status);
+    }
     await go(runner+'review-7b70d805');
     await product.getByRole('button',{name:'Approve runner'}).click();
     await expect(product.locator('main')).toContainText('studio-node-02');

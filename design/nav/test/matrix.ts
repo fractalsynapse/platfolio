@@ -6,8 +6,9 @@ export async function selectScreen(page:Page,id:string) {
   const product=page.frameLocator('#product');
   await page.evaluate(id => {location.hash='reviewed/'+id;},id);
   await expect(page.locator('#product')).toHaveAttribute('src',new RegExp('/'+id+'/'));
+  await expect.poll(()=>product.locator('html').evaluate(el=>el.ownerDocument.location.pathname),
+    {message:'The selected preview must load '+id,timeout:15000}).toContain('/'+id+'/');
   await expect(product.locator('main')).toBeVisible();
-  await expect.poll(() => page.frames()[1]?.url()).toContain('/'+id+'/');
   // Wait for interactive controls before navigating away from the server-rendered page.
   await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
   const scenario=catalog.screens[id]?.scenario??'';
@@ -42,13 +43,18 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
       const product=page.frameLocator('#product');
       for (const theme of ['light','dark']) {
         let count=0;
-        await page.goto(origin+'/viewer#public-home');
+        await page.goto(origin+'/viewer?matrix='+theme+'#public-home');
         await expect(product.locator('h1')).toContainText('Bring your apps');
         await page.getByRole('button',{name:'Expand'}).click();
         await page.locator('#viewport').selectOption(mode);
         await page.locator('#theme').selectOption(theme);
         for (const [id,screen] of Object.entries(catalog.screens)) {
           if (selected && selected!=='--screen='+id) continue;
+          // Bound the number of consecutive hash changes in a single document.
+          // Retain the review session, cookies, theme and viewport across reloads.
+          if (count && count%40===0) {
+            await page.goto(origin+'/viewer?matrix='+theme+'-'+count+'#reviewed/'+id);
+          }
           await selectScreen(page,id);
           const root = product.locator('html');
           await expect(product.locator('main h1').first(),id).toBeVisible();

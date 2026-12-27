@@ -122,7 +122,10 @@ export function fleetOperation(w:World, operation:string, path:Record<string,str
       }
       return ok(registration);
     }
-    case 'getServerRunnerTlsOverride': return runner ? ok({scope:f.policy.scope,runnerId:runner.id,bindingRevision:1,
+    case 'getServerRunnerTlsOverride':
+      // A directly registered hub runner has no managed profile binding.
+      if (w.scenario.startsWith('runner-') || runner?.id===f.registration.runnerId) return missing;
+      return runner ? ok({scope:f.policy.scope,runnerId:runner.id,bindingRevision:1,
       revision:0,teamRevision:f.policy.revision,source:'team_default',override:null,desired:f.policy.defaultPreference}) : missing;
     case 'getServerRunnerTlsPolicy': return ok(f.policy);
     case 'setServerRunnerTlsPolicy':

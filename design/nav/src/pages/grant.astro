@@ -18,10 +18,11 @@ if (Astro.request.method==='POST') {
   error=true;
 }
 const title=task.subject;
+const guidance=task.phase==='needed' ? 'Access to '+task.resource+' is required before this task can continue.' : task.changes[1];
 ---
 <Workspace {title} {team} teams={state.teams}>
   <AccessReview {title} description={task.changes[0]} {error}
-    evidence={error?'The selected resource does not match this task. Select '+task.resource+'.':task.changes[1]}
+    evidence={error?'The selected resource does not match this task. Select '+task.resource+'.':guidance}
     next="review" label="Verify access and continue" back={providerPath} backLabel="Back to configuration">
     <label>Authorized resource
       <select name="resource" required>
