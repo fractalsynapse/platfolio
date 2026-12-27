@@ -23,7 +23,8 @@ const started = workspace
 const notice = unused ? 'Platfolio removed the unused environment' : workspace || confirmedProject
   ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
 const record = workspace ? 'The hub saved the removal record and retired marketplace access for this workspace.'
-  : 'The removal record and other environments remain in this workspace.';
+  : confirmedProject ? 'The operation remains in the app’s history.'
+    : 'The removal record and other environments remain in this workspace.';
 const steps: ProgressMilestone[] = [
   { title: 'Confirm the approved target', description: target, status: 'Confirmed', tone: 'success' },
   ...(unused ? [{ title: 'Check for deployments', description: 'Check that no deployment could have reached a provider.',
@@ -34,8 +35,8 @@ const steps: ProgressMilestone[] = [
         : 'Stop the selected workloads and queue their reviewed disks for deletion.',
     status: ready ? 'Complete' : confirmedProject ? 'Project removal requested' : disksHeld ? 'Railway deletion hold'
       : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const },
-  { title: workspace ? 'Check original project inventory' : 'Check selected environment inventory',
-    description: workspace ? 'Verify the hosting project is gone from the original Railway workspace.'
+  { title: workspace || confirmedProject ? 'Check original project inventory' : 'Check selected environment inventory',
+    description: workspace || confirmedProject ? 'Verify the hosting project is gone from the original Railway workspace.'
       : 'Disks queued for deletion stay pending until Railway confirms their absence.',
     status: ready ? 'Absent' : started ? 'Checking' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const,
     active: started && !ready }]),
@@ -48,11 +49,11 @@ const steps: ProgressMilestone[] = [
 <div class="workspace-launch-layout">
   <section aria-labelledby="removal-progress">
     <h2 id="removal-progress">Removal progress</h2>
-    <ProgressMilestones label="Removal progress" {steps} />
-    {!ready && disksHeld > 0 && !confirmedProject && <p class="workspace-notice" role="status">
+    {!ready && disksHeld > 0 && !confirmedProject && <p class="workspace-notice railway-hold" role="status">
       <strong>Railway is holding {disksHeld === 1 ? '1 disk' : disksHeld + ' disks'} for deletion.</strong>
       <br />Railway can keep deleted disks recoverable for up to 48 hours. Check again to verify when they are gone.
     </p>}
+    <ProgressMilestones label="Removal progress" {steps} />
     <slot name="project-removal" />
     {!workspace && operation.evidence.length > 0 && <section class="provider-evidence" aria-labelledby="removal-evidence">
       <h2 id="removal-evidence">Removal evidence</h2>
@@ -65,5 +66,6 @@ const steps: ProgressMilestone[] = [
 <style>
   h2 { font-size: 1.1rem; margin-block: 0 .5rem; }
   .removal-confirmed { background: var(--success-bg); color: var(--success); margin-block-end: 1.1rem; }
+  .railway-hold { margin-block: 0 .85rem; }
   .provider-evidence { margin-block-start: 1rem; }
 </style>

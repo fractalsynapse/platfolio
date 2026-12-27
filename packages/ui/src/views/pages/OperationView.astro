@@ -452,9 +452,9 @@ const {
     </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment"
       waitingOnInventory={waitingOnRemovalInventory}>
       {team?.role === 'owner' && operation.state === 'uncertain' && operation.railwayAppRemoval?.project &&
-        !operation.railwayAppRemoval.project.confirmedAt && <details slot="project-removal" class="panel panel-body" open={Boolean(error)}>
+        !operation.railwayAppRemoval.project.confirmedAt && <details slot="project-removal" class="panel panel-body app-project-removal" open={Boolean(error)}>
           <summary>Review permanent project removal</summary>
-          <p>This permanently deletes <strong>{operation.railwayAppRemoval.project.name}</strong> and its remaining storage in Railway now. Railway cannot restore them afterward.</p>
+          <p>This permanently deletes <strong>{operation.railwayAppRemoval.project.name}</strong> and its remaining storage in Railway now. This deletion is irreversible.</p>
           <form method="post" class="workspace-form">
             <input type="hidden" name="requestKey" value={randomUUID()} />
             <label>Type the Railway project name to confirm
@@ -554,5 +554,6 @@ const {
   </section>
 </Workspace>}
 <style>
+  .app-project-removal { margin-block-start: 1rem; }
   .publication-success { background: var(--success-bg); color: var(--success); }
 </style>

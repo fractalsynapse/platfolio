@@ -28,7 +28,13 @@ export async function decisions(page:Page,go:(id:string)=>Promise<void>) {
   await expect(product.getByText('Review permanent project removal')).toHaveCount(0);
 
   await go('app-removal-dedicated-project-disk-hold');
-  await product.getByRole('button', { name: 'Check removal again' }).click();
+  const checkRemoval = product.getByRole('button', { name: 'Check removal again' });
+  const retryForm = product.locator('form').filter({ has: checkRemoval });
+  const requestKey = retryForm.locator('input[name="requestKey"]');
+  const reviewedRequest = await requestKey.inputValue();
+  await checkRemoval.click();
+  // The hold message is identical on the two receipts. Wait for the new form before opening its disclosure.
+  await expect(requestKey).not.toHaveValue(reviewedRequest);
   await expect(product.getByText('Railway is holding 1 disk for deletion.')).toBeVisible();
   await product.getByText('Review permanent project removal', { exact: true }).click();
   const confirmation = product.getByLabel('Type the Railway project name to confirm');
