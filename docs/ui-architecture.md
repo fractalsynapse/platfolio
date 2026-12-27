@@ -54,6 +54,18 @@ The [draft Hosting settings view](../design/history.md#proposed-recipe-inspectio
 
 For [maintainer hosting defaults](../design/history.md#proposed-maintainer-hosting-defaults), reuse the import form, file notice, bounded recipe pane, and per-service settings. Show one source label beside each effective setting. Remove an override through the same field and show the resulting default immediately.
 
+### Matched states
+
+Preserve direct entry evidence for every paired route. When entry differs, replay
+the intended form, disclosure, search, or dock interaction against the web
+gateway. For decisions, outcomes and proposed variants, render the same web
+page with request-scoped, typed presentation inputs in a separate local build.
+Only the audit adapter supplies these inputs. It cannot grant a permission,
+replace a page handler, or enable an action on the deployed site. Keep the
+normal web build independent of the adapter. Compare the fully initialized
+design page, including its controls, at all six theme and width combinations.
+Keep proposal labels and direct entry differences visible even on a match.
+
 ## Reuse decisions
 
 | Layer | What belongs there | Reuse decision |

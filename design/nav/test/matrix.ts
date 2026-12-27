@@ -1,3 +1,4 @@
+import { submittedState } from './ui-parity/ready.ts';
 import { comparisons } from './comparisons.ts';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -13,18 +14,7 @@ export async function selectScreen(page:Page,id:string) {
   // Wait for interactive controls before navigating away from the server-rendered page.
   await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
   const scenario=catalog.screens[id]?.scenario??'';
-  if (scenario==='access-confirm') await expect(product.getByRole('button',{name:'Connect Internal Platfolio'})).toBeVisible();
-  if (scenario==='access-mismatch') await expect(product.locator('main')).toContainText('different Railway workspace');
-  if (scenario==='access-replacement') await expect(product.locator('#oci-key-token')).toBeVisible();
-  // The preview submits these forms after the first document loads. A heading
-  // is already visible on the form. Compare only the resulting document.
-  if (['app-taken','app-invalid','edition-unavailable','edition-ineligible','edition-package-rejected',
-    'store-spoke-npm-blocked-package','store-spoke-npm-sdk'].includes(scenario)) {
-    await expect(product.locator('main [role=alert]'),id).toBeVisible();
-  }
-  if (['store-spoke-npm-validated','store-spoke-npm-imported'].includes(scenario)) {
-    await expect(product.getByText('Package verified',{exact:true}),id).toBeVisible();
-  }
+  await submittedState(product,scenario,id);
 }
 
 // Use an isolated cookie jar and session storage for each responsive layout.

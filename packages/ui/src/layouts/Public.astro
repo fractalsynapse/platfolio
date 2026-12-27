@@ -30,7 +30,7 @@ const navigation = workspace ? [
   ...gateway.publicNavigation,
   { label: 'Integrations', href: '/integrations' },
 ];
-const current = Astro.url.pathname;
+const current = (Astro.locals.productUrl ?? Astro.url).pathname;
 const active = (href: string) => current === href || (href === '/integrations' || href === '/proposals') && current.startsWith(href + '/');
 ---
 <!doctype html>
@@ -91,7 +91,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
       </div>
     </footer>}
     </div></div>
-    {dockSource && <aside id="feedback-dock" data-feedback-dock data-region="dock" hidden aria-label="Feedback panel">
+    {dockSource && <aside id="feedback-dock" data-feedback-dock data-capture-issue={Astro.locals.pageInputs?.captureIssue} data-region="dock" hidden aria-label="Feedback panel">
       {applications.length > 0 && <nav aria-label="Dock applications" class="feedback-dock-controls">
         <button class="button secondary compact" type="button" data-dock-tab="feedback" aria-pressed="true">Feedback</button>
         {applications.map(app => <button class="button secondary compact" type="button" data-dock-tab={app.id} aria-pressed="false">{app.label}</button>)}

@@ -493,6 +493,6 @@ const pageProps = {
   restoreLink,
   setup,
 } as const;
-const view = { operation: pageProps };
+const view = Astro.locals.pageInputs?.progress ?? { operation: pageProps };
 ---
 <OperationPage {...view} />

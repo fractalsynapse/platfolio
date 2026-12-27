@@ -1446,6 +1446,19 @@ and referenced evidence. The JSON, CSVs, node differences and screenshots are lo
 review artifacts. Keep the directory together. Do not commit the captured pages.
 The viewer links assume the standard local viewer port.
 
+Read **Parity** and **Entry** together. Entry preserves the original direct
+comparison. For any difference, a fresh run keeps the full preview initialized
+and reproduces its state on the web side. **Controls** uses browser events
+against the ordinary web build. **Inputs** runs those same web handlers in
+`test-results/ui-state-web` with a loopback-only middleware for optional view
+inputs, outcomes, or synthetic capture. Each side loads its own records. The
+test build cannot enable features in production. Recorded decisions, proposals
+and external handoffs still require separate live acceptance. **Direct** uses
+the original comparisons. **Outside** identifies documents without paired
+routes. An incomplete or differing replay fails both `ui:parity` and
+`ui:report`. Keep the `states/` evidence alongside the entry captures.
+Use `--no-build` only when all three builds match the current sources.
+
 1. Start with unverified and routing outcomes. Compare HTTP statuses and destination
    paths, then inspect the fixture or gateway handling. A missing body, failed script
    or unimplemented operation cannot demonstrate a successful comparison.

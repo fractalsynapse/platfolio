@@ -1,7 +1,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Audit } from './audit.ts';
-import type { Result, compareBaseline } from './evidence.ts';
+import { changed, parity, type Result, type compareBaseline } from './evidence.ts';
 
 function counts(values: string[]) {
   const result: Record<string, number> = {};
@@ -22,7 +22,6 @@ function csv(rows: (string | number)[][]) {
       .join('\r\n') + '\r\n'
   );
 }
-const changed = (v: Result['results'][number]) => !!v.changed || !!Object.keys(v.counts).length;
 export function report(
   output: string,
   a: Audit,
@@ -36,11 +35,14 @@ export function report(
     const variants = row?.results ?? [];
     const changedVariants = variants.filter(changed);
     const fields = [
-      ...new Set(changedVariants.flatMap((v) => [...Object.keys(v.counts), ...(v.changed ? ['pixels'] : [])])),
+      ...new Set(
+        changedVariants.flatMap((v) => [...Object.keys(v.counts), ...(v.changed ? ['pixels'] : [])]),
+      ),
     ].sort();
     const example =
-      changedVariants.flatMap((v) => v.examples).find((d) => ['title', 'text', 'controls'].includes(d.field)) ??
-      changedVariants[0]?.examples[0];
+      changedVariants
+        .flatMap((v) => v.examples)
+        .find((d) => ['title', 'text', 'controls'].includes(d.field)) ?? changedVariants[0]?.examples[0];
     return {
       ...s,
       status: row?.status ?? 'static',
@@ -51,6 +53,8 @@ export function report(
       example,
       statuses: row?.statuses,
       control: row?.control,
+      replay: row?.replay,
+      parity: row ? parity(row) : 'static',
       changed: changedVariants.length,
     };
   });
@@ -71,6 +75,8 @@ export function report(
     newErrors: debt.added.length,
     stale: debt.stale.length,
     statuses: counts(total.map((s) => s.status)),
+    parity: counts(total.map((s) => s.parity)),
+    replayComparisons: total.reduce((n, s) => n + (s.replay?.results.length ?? 0), 0),
     comparisons: entries.length,
     controlComparisons: controls.length,
     interactions: variants.length - entries.length,
@@ -120,7 +126,9 @@ export function report(
         'Design',
         'Classification',
         'Proposed',
-        'Status',
+        'Entry status',
+        'State parity',
+        'State comparisons',
         'Comparisons',
         'Different',
         'Fields',
@@ -141,6 +149,8 @@ export function report(
         s.probe ? 'probe' : 'catalog',
         String(s.proposed),
         s.status,
+        s.parity,
+        s.replay?.results.length ?? 0,
         s.variants.length,
         s.changed,
         s.fields.join(' '),
@@ -168,15 +178,21 @@ export function report(
         'Overlay',
       ],
       ...screens.flatMap((s) =>
-        [...s.variants, ...(s.control?.results ?? [])].map((v) => [
+        [...s.variants, ...(s.control?.results ?? []), ...(s.replay?.results ?? [])].map((v) => [
           s.id,
-          v.label.startsWith(s.id + '-control-') ? 'control ' + v.state : v.state,
+          v.label.startsWith(s.id + '-state-')
+            ? 'replay ' + v.state
+            : v.label.startsWith(s.id + '-control-')
+              ? 'control ' + v.state
+              : v.state,
           v.width,
           v.theme,
           v.changed,
           JSON.stringify(v.counts),
           v.examples.length ? 'details/' + v.label + '.json' : '',
-          ...['web', 'design', 'diff'].map((name) => (v.changed ? 'images/' + v.label + '-' + name + '.png' : '')),
+          ...['web', 'design', 'diff'].map((name) =>
+            v.changed ? 'images/' + v.label + '-' + name + '.png' : '',
+          ),
         ]),
       ),
     ]),
@@ -194,7 +210,17 @@ export function report(
       '',
       'Open the [interactive report](report.html) to inspect each handler, source finding and screen. The [screen inventory](screens.csv), [comparison inventory](comparisons.csv) and [source inventory](source.csv) contain individual observations.',
       '',
-      '## Coverage',
+      '## State parity',
+      '',
+      '| Evidence | Screens |',
+      '|---|---:|',
+      list(summary.parity),
+      '',
+      'Direct matches compare ordinary entry. Controls replay browser inputs in the normal web build. Inputs use the same web pages with simulated server data or display capture in an isolated build. Outside means no paired page. Failed includes missing evidence. The ' +
+        summary.replayComparisons +
+        ' additional comparisons preserve the initialized design state. Matching a proposed view cannot establish production availability.',
+      '',
+      '## Direct entry',
       '',
       summary.screens +
         ' catalog screens and ' +

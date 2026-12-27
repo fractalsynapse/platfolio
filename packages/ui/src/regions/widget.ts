@@ -67,7 +67,9 @@ function mountWidget(root: HTMLElement) {
           typeof body.sessionCredential !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(body.sessionCredential)) throw new Error('session');
       session = body.sessionCredential;
       send.disabled = false;
-      status.textContent = '';
+      const context = 'pageContext' in body && Array.isArray(body.pageContext) ? body.pageContext : [];
+      status.textContent = context.length && context.every(value => typeof value === 'string')
+        ? ['Page', ...context].join(' · ') : '';
       connectButton?.setAttribute('hidden', '');
       window.parent.postMessage({ type: 'platfolio-feedback-connected' }, parentOrigin);
     } catch {

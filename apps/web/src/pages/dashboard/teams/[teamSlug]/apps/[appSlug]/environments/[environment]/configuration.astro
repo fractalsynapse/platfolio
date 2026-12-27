@@ -482,6 +482,6 @@ const pageProps = {
   addresses,
   openAppError,
 } as const;
-const view = { configuration: pageProps };
+const view = Astro.locals.pageInputs?.configuration ?? { configuration: pageProps };
 ---
 <EnvironmentConfigurationPage {...view} />

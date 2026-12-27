@@ -86,6 +86,13 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
   ctx.locals.presentation = presentation;
+  // Keep the public address across internal route rewrites for active links
+  // and sign-in continuations. Never expose internal handler names to users.
+  ctx.locals.productUrl = new URL(url);
+  ctx.locals.pageInputs = {
+    supportAuthorization: '/support-authorization',
+    ...(w.mode==='unsupported' || w.mode==='unavailable' ? {captureIssue:w.mode} : {}),
+  };
   if (ctx.request.method==='GET' && path+query===screen.url && !w.writes.size) {
     const message=entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
@@ -185,7 +192,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     if (!response.headers.get('content-type')?.includes('text/html')) return response;
     // Resolve embedded documents before their module scripts mount.
-    const html = (await response.text()).replace('href="https://auth.openai.com/example-only"','href="/support-authorization"').replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
+    const html = (await response.text()).replace(/(<iframe[^>]* data-src=")([^"]+)"/g, (_, start, src) => {
       const dest = new URL(src,origin);
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';

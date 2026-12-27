@@ -17,6 +17,8 @@ export interface Result {
   id: string;
   status: string;
   control?: Result;
+  replay?: Result;
+  mode?: 'entry' | 'controls' | 'inputs';
   errors: string[];
   notes: string[];
   results: Variant[];
@@ -37,8 +39,10 @@ export function missingMatrix(row: Result) {
     .filter((value) => !actual.has(value));
 }
 
-export function evidence(root: string, id: string, control = false): Result {
-  const file = join(root, control ? 'controls' : 'screens', id + '.json');
+export const changed = (v: Variant) => !!v.changed || !!Object.keys(v.counts).length;
+
+export function evidence(root: string, id: string, control = false, replay = false): Result {
+  const file = join(root, replay ? 'states' : control ? 'controls' : 'screens', id + '.json');
   if (!existsSync(file))
     return { id, status: 'missing', errors: ['No comparison result'], notes: [], results: [] };
   const row: Result = JSON.parse(readFileSync(file, 'utf8'));
@@ -50,10 +54,11 @@ export function evidence(root: string, id: string, control = false): Result {
     const files = Object.keys(v.counts).length ? ['details/' + v.label + '.json'] : [];
     if (v.changed)
       for (const suffix of ['design', 'web', 'diff']) files.push('images/' + v.label + '-' + suffix + '.png');
-    for (const asset of files) if (!existsSync(join(root, asset))) row.errors.push('Missing evidence · ' + asset);
+    for (const asset of files)
+      if (!existsSync(join(root, asset))) row.errors.push('Missing evidence · ' + asset);
   }
   if (row.errors.length) row.status = 'unverified';
-  if (!control && row.status === 'different') {
+  if (!control && !replay && row.status === 'different') {
     const test = evidence(root, id, true);
     row.control = test;
     if (test.status === 'match') {
@@ -69,6 +74,46 @@ export function evidence(root: string, id: string, control = false): Result {
     }
   }
   return row;
+}
+
+// Direct observations remain immutable. A successful control run with setup
+// removed cannot prove a match for a screen with an open dialog or a draft.
+export function withState(root: string, id: string) {
+  const entry = evidence(root, id);
+  if (entry.results.some(changed)) {
+    const state = evidence(root, id, false, true);
+    entry.replay = state;
+    const cells = state.results.filter((v) => v.state === 'entry');
+    if (
+      state.status !== 'match' ||
+      !['controls', 'inputs'].includes(state.mode ?? '') ||
+      cells.length !== 6 ||
+      state.results.some(changed) ||
+      missingMatrix(state).length ||
+      state.results.some((v) => v.label !== [id, 'state', v.width, v.theme, v.state].join('-')) ||
+      state.statuses?.length !== 2 ||
+      !state.statuses[0] ||
+      state.statuses[0] >= 500 ||
+      state.statuses[0] !== state.statuses[1]
+    ) {
+      entry.errors.push('Matched state · ' + state.status, ...state.errors);
+    }
+  }
+  return entry;
+}
+
+export function parity(entry: Result): 'direct' | 'controls' | 'inputs' | 'outside' | 'failed' {
+  if (entry.errors.length || ['different', 'unverified', 'routing', 'missing'].includes(entry.status))
+    return 'failed';
+  if (!entry.results.length)
+    return entry.status === 'external' || entry.status === 'proposed' ? 'outside' : 'failed';
+  if (!entry.results.some(changed)) return 'direct';
+  return entry.replay?.status === 'match' &&
+    !entry.replay.results.some(changed) &&
+    entry.replay.mode &&
+    entry.replay.mode !== 'entry'
+    ? entry.replay.mode
+    : 'failed';
 }
 
 export type Finding = Audit['findings'][number];
@@ -98,7 +143,10 @@ export function inputs() {
   const files = [
     'pnpm-lock.yaml',
     'design/nav/test/server.ts',
-    ...['host', 'browser', 'handoffs', 'probes', 'inspect'].map((name) => 'design/nav/test/ui-parity/' + name + '.ts'),
+    'design/nav/test/ui-parity/state.config.mjs',
+    ...['host', 'ready', 'inputs', 'state-middleware', 'browser', 'handoffs', 'probes', 'inspect'].map(
+      (name) => 'design/nav/test/ui-parity/' + name + '.ts',
+    ),
     'design/nav/routes.mjs',
     'design/nav/astro.config.mjs',
     'apps/web/astro.config.mjs',

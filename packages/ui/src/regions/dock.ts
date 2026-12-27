@@ -23,7 +23,7 @@ function mountDock(panel: HTMLElement) {
     capture.hidden = frame.hidden;
     preview.hidden = frame.hidden || !preview.querySelector('canvas')?.width || !discard;
   });
-  const supported = captureSupported();
+  const supported = !panel.dataset.captureIssue && captureSupported();
   let capturing = false;
   let screenshot: Blob | undefined;
   let discard: (() => void) | undefined;
@@ -129,6 +129,10 @@ function mountDock(panel: HTMLElement) {
     } else if (event.data?.type === 'platfolio-feedback-connected') {
       connected = true;
       connecting = false;
+      if (panel.dataset.captureIssue === 'unsupported')
+        notify('This browser cannot capture the page. Attach a file or continue with text.');
+      if (panel.dataset.captureIssue === 'unavailable')
+        notify('Capture is unavailable. Attach a file or continue with text.');
       sendScreenshot();
     } else if (event.data?.type === 'platfolio-feedback-retry') {
       connected = false;

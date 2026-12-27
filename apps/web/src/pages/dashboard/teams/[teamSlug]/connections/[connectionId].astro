@@ -160,6 +160,6 @@ const pageProps = {
   disconnect,
   start,
 } as const;
-const view = { connection: pageProps };
+const view = Astro.locals.pageInputs?.connection ?? { connection: pageProps };
 ---
 <ConnectionPage {...view} />

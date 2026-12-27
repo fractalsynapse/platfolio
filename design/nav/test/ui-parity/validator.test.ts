@@ -97,7 +97,9 @@ test('moving lines is stable, extra instances and resolved debt are visible', ()
 });
 test('report semantic and numeric style changes even when pixels are identical', () => {
   const web = {
-    nodes: { '@page': { structure: 'main', controls: '', text: 'a', style: 'red|10px', assets: '', box: '' } },
+    nodes: {
+      '@page': { structure: 'main', controls: '', text: 'a', style: 'red|10px', assets: '', box: '' },
+    },
     css: ['color', 'margin'],
     theme: 'light',
     width: 360,
@@ -165,7 +167,10 @@ test('application documents retain a separately audited operator route', async (
   const { audit } = await import('./audit.ts');
   const { screens, pairs, findings } = audit();
   const hosts = pairs.filter((pair) => pair.mode === 'external');
-  assert.deepEqual(hosts.map((pair) => pair.design.split('/').pop()).sort(), ['enroll.astro', 'report-host.astro']);
+  assert.deepEqual(hosts.map((pair) => pair.design.split('/').pop()).sort(), [
+    'enroll.astro',
+    'report-host.astro',
+  ]);
   for (const host of hosts) {
     assert.equal(host.web, '');
     assert.ok(host.to.components.length > 0);
@@ -182,7 +187,10 @@ test('application documents retain a separately audited operator route', async (
     }
   }
   // Any new structural divergence must be resolved, even if someone regenerates the baseline.
-  assert.deepEqual(findings.filter((issue) => issue.severity === 'error'), []);
+  assert.deepEqual(
+    findings.filter((issue) => issue.severity === 'error'),
+    [],
+  );
 });
 
 test('the impact graph follows the actual fixture handler for every plan and operation', async () => {
@@ -198,11 +206,97 @@ test('the impact graph follows the actual fixture handler for every plan and ope
     try {
       const change = run.state.change;
       const pinned = change?.plan.action === 'redeploy' && change.plan.expected;
-      const decision = change?.decision && path.endsWith('/' + change.plan.id) && !pinned && !gatewayDecision(scenario);
+      const decision =
+        change?.decision && path.endsWith('/' + change.plan.id) && !pinned && !gatewayDecision(scenario);
       const target = path.startsWith('/dashboard/operations/') ? 'operation-decision' : 'decision';
       assert.equal(alternatePage(screen), decision ? target : undefined, id);
     } finally {
       reset(id);
+    }
+  }
+});
+
+test('equivalent inputs require independent complete replay evidence even on a proposed screen', async (t) => {
+  const { mkdtempSync, mkdirSync, rmSync, writeFileSync } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const { withState, parity } = await import('./evidence.ts');
+  const root = mkdtempSync(join(tmpdir(), 'ui-states-'));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  for (const dir of ['screens', 'states', 'details']) mkdirSync(join(root, dir));
+  const results = [1440, 768, 360].flatMap((width) =>
+    ['light', 'dark'].map((theme) => ({
+      label: 'sample-state-' + width + '-' + theme + '-entry',
+      width,
+      theme,
+      state: 'entry',
+      changed: 0,
+      counts: {},
+      examples: [],
+    })),
+  );
+  const replay: Result = {
+    id: 'sample',
+    status: 'match',
+    mode: 'inputs',
+    errors: [],
+    notes: [],
+    results,
+    statuses: [200, 200],
+  };
+  const entry = structuredClone(replay);
+  entry.status = 'proposed';
+  entry.mode = 'entry';
+  for (const item of entry.results) item.label = item.label.replace('-state-', '-');
+  entry.results[0]!.counts['controls'] = 1;
+  writeFileSync(join(root, 'details', entry.results[0]!.label + '.json'), '[]');
+  writeFileSync(join(root, 'screens/sample.json'), JSON.stringify(entry));
+  const read = () => withState(root, 'sample');
+  const classify = (row: Result) => {
+    writeFileSync(join(root, 'states/sample.json'), JSON.stringify(row));
+    return parity(read());
+  };
+  assert.equal(parity(read()), 'failed');
+  assert.equal(classify({ ...replay, results: results.slice(1) }), 'failed');
+  assert.equal(classify({ ...replay, mode: 'entry' }), 'failed');
+  assert.equal(classify({ ...replay, statuses: [403, 200] }), 'failed');
+  assert.equal(classify({ ...replay, errors: ['Missing fixture'] }), 'failed');
+  assert.equal(classify(replay), 'inputs');
+  assert.equal(read().status, 'proposed');
+  assert.deepEqual(read().results, entry.results);
+  assert.equal(classify({ ...replay, mode: 'controls' }), 'controls');
+  replay.results[0]!.changed = 1;
+  assert.equal(classify(replay), 'failed');
+  replay.results[0]!.changed = 0;
+  replay.results[0]!.counts['aria'] = 1;
+  writeFileSync(join(root, 'details', replay.results[0]!.label + '.json'), '[]');
+  assert.equal(classify(replay), 'failed');
+});
+
+test('the state adapter reads a fresh projection, bound to the current installation and screen', async () => {
+  const { catalog } = await import('../../../viewer/catalog/index.ts');
+  const { context, session, reset } = await import('../../../fixtures/runtime/session.ts');
+  const { serverInputs } = await import('./inputs.ts');
+  for (const scenario of [
+    'admin-current',
+    'review-agent-grant',
+    'admin-key-issued',
+    'domains-review',
+    'priorities-edit',
+    'job-activate-field-notes-021',
+  ] as const) {
+    const [id, screen] = Object.entries(catalog.screens).find(([, s]) => s.scenario === scenario)!;
+    const run = session(crypto.randomUUID(), id, scenario, 'http://127.0.0.1:4328');
+    try {
+      await context.run(run, async () => {
+        await assert.rejects(serverInputs('/dashboard/account'), /Unexpected request/);
+        const { pageInputs, workspaceOutcome } = await serverInputs(screen.url!);
+        if (scenario === 'admin-current') assert.ok(workspaceOutcome);
+        else assert.equal(Object.keys(pageInputs).length, 1, scenario);
+        assert.ok(!run.state.traces.some((t) => t.issue));
+      });
+    } finally {
+      reset(run.id);
     }
   }
 });

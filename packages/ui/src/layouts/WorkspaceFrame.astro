@@ -38,7 +38,7 @@ interface Props {
 }
 const {title,gateway,dockSource,applications,authenticated,hub,notifications,publicTeamProfile,installation,
   teamScope,badge,setup,accountLayout,team,teams,destinations,runnerOutcome,runnerDownloadHref,deploymentSetup}=Astro.props;
-const section = team ? Astro.url.pathname.split('/').slice(4).join('/') : '';
+const section = team ? (Astro.locals.productUrl ?? Astro.url).pathname.split('/').slice(4).join('/') : '';
 const runnerMessages: Record<string, string> = {
   updated: 'Runner action completed.',
   cancelled: 'Sign-in was cancelled. Submit the action again when you are ready.',

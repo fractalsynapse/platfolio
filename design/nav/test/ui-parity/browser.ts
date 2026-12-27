@@ -1,3 +1,8 @@
+import { feedbackReady, settledInputs } from './ready.ts';
+import { changed, type Result } from './evidence.ts';
+import { needsServerInputs } from './inputs.ts';
+import { initialControls } from '../../../fixtures/runtime/controls.ts';
+import { feedback } from '../../src/server/feedback.ts';
 import { verifyHandoff } from './handoffs.ts';
 import { entries, sessionScreen } from './probes.ts';
 import { identityTarget } from '../../../viewer/catalog/targets.ts';
@@ -14,13 +19,17 @@ import { lane, handle } from './host.ts';
 const output = process.argv[2]!;
 const options = process.argv.slice(3);
 const control = options[0] === '--controls';
-const selected = new Set(options.slice(control ? 1 : 0));
+const replay = options[0] === '--states';
+const selected = new Set(options.slice(control || replay ? 1 : 0));
 const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
 if (!screens.length || (selected.size && screens.length !== selected.size))
   throw Error('Unknown screen selection');
 function needsControl(id: string) {
   const file = join(output, 'screens', id + '.json');
   return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).status === 'different';
+}
+function original(id: string) {
+  return JSON.parse(readFileSync(join(output, 'screens', id + '.json'), 'utf8')) as Result;
 }
 const widths = [1440, 768, 360];
 const themes = ['light', 'dark'] as const;
@@ -43,7 +52,8 @@ async function pixels(a: Buffer, b: Buffer, label: string) {
         x < nav.info.width &&
         y < web.info.height &&
         y < nav.info.height &&
-        web.data.readUInt32LE((y * web.info.width + x) * 4) === nav.data.readUInt32LE((y * nav.info.width + x) * 4)
+        web.data.readUInt32LE((y * web.info.width + x) * 4) ===
+          nav.data.readUInt32LE((y * nav.info.width + x) * 4)
       )
         continue;
       overlay.writeUInt32LE(0xce5615ef, (y * width + x) * 4);
@@ -95,9 +105,11 @@ async function sample(
   );
   const [a, b] = await Promise.all([inspect(web, ''), inspect(nav, prefix)]);
   const diffs = compare(a, b);
-  const label = [control ? id + '-control' : id, width, theme, state].join('-');
+  const label = [control ? id + '-control' : replay ? id + '-state' : id, width, theme, state].join('-');
   const [left, right] = await Promise.all(
-    [web, nav].map((p) => p.screenshot({ animations: 'disabled', caret: 'hide', fullPage: true, timeout: 10000 })),
+    [web, nav].map((p) =>
+      p.screenshot({ animations: 'disabled', caret: 'hide', fullPage: true, timeout: 10000 }),
+    ),
   );
   const changed = await pixels(left!, right!, label);
   const counts: Record<string, number> = {};
@@ -120,7 +132,14 @@ async function runCase(
   const results: Awaited<ReturnType<typeof sample>>[] = [];
   const proposed = !!s.proposed || s.state === 'proposed';
   const observations = new Set<string>();
-  const record = { id, proposed, results, notes: [] as string[], errors: [] as string[], status: 'unverified' };
+  const record = {
+    id,
+    proposed,
+    results,
+    notes: [] as string[],
+    errors: [] as string[],
+    status: 'unverified',
+  };
   const path = s.gateway ?? s.url!.split('?')[0]!;
   if (catalog.pages[s.page]?.identity || s.scenario === 'managed' || identityTarget(s)) {
     record.status = s.scenario === 'managed' ? 'proposed' : 'external';
@@ -131,12 +150,27 @@ async function runCase(
     );
     return record;
   }
-  const { origin, signedIn, role, notes, run, destination } = await service.prepare(
+  const dock =
+    (s.scenario!.startsWith('report-') && path.endsWith('/domains')) || s.scenario!.startsWith('feedback');
+  const inputs =
+    replay &&
+    (needsServerInputs(s) ||
+      dock ||
+      original(id).notes.includes('Design supplies a post-action notification on direct entry.'));
+  const mode = !replay ? 'entry' : inputs ? 'inputs' : 'controls';
+  const { origin, signedIn, role, notes, run, destination, prepared } = await service.prepare(
     sessionScreen(id),
     s.scenario!,
     path,
+    mode,
   );
-  record.notes.push(...notes);
+  if (replay) {
+    record.notes.push(
+      inputs
+        ? 'Web gateway with local server inputs or synthetic display.'
+        : 'Web gateway with browser controls.',
+    );
+  } else record.notes.push(...notes);
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
   // Cookies are scoped to a host, not a port. Keep the web session cookie
   // out of the design middleware even though both origins use 127.0.0.1.
@@ -180,14 +214,36 @@ async function runCase(
             if (response.status() !== 200 || !response.headers()['content-type']?.includes('text/html'))
               return route.fulfill({ response });
             const body = (await response.text()).replace(/<script>[^]*?<\/script>/g, (script) => {
-              if (script.includes('preview-ready') && script.includes('preview-location')) {
+              if (script.startsWith('<script>/* initial-controls */')) {
                 removed++;
                 return '';
               }
-              if (script.startsWith('<script>document.documentElement.dataset.report=')) return '';
               return script;
             });
             return route.fulfill({ response, body });
+          }
+          if (
+            replay &&
+            dock &&
+            ctx === live &&
+            url.origin === origin &&
+            ['/feedback-handoff', '/embed/support/platfolio/transport'].includes(url.pathname)
+          ) {
+            const request = route.request();
+            const body = request.postDataBuffer();
+            const result = await feedback(
+              new Request(url, {
+                method: request.method(),
+                headers: request.headers(),
+                ...(body && { body: new Uint8Array(body) }),
+              }),
+              run.state,
+            );
+            return route.fulfill({
+              status: result.status,
+              headers: Object.fromEntries(result.headers),
+              body: Buffer.from(await result.arrayBuffer()),
+            });
           }
           // The isolated site is HTTP loopback. Supply the redeemed Secure handle
           // only to this request, never to the viewer or to other routes.
@@ -205,7 +261,29 @@ async function runCase(
       }),
     );
     const pages = await Promise.all([live.newPage(), preview.newPage()]);
-    const [web, nav] = pages;
+    let [web, nav] = pages as [Page, Page];
+    // The real credential form deliberately opens a separate browsing context.
+    const disclosure =
+      replay && s.url!.endsWith('?credential=owner')
+        ? live.waitForEvent('page', { timeout: 15000 })
+        : undefined;
+    if (replay) {
+      // Initialize only the independent top-level web document. The design
+      // bridge (link, fetch, form and history rewriting) is never installed.
+      await web.addInitScript({
+        content: `
+        if (window === window.top && location.origin === ${JSON.stringify(origin)}) {
+          const initialize = () => { ${initialControls('', s.scenario!, s.url!)} };
+          if (document.documentElement) initialize();
+          else {
+            const observer = new MutationObserver(() => {
+              if (document.documentElement) { observer.disconnect(); initialize(); }
+            });
+            observer.observe(document, { childList:true });
+          }
+        }`,
+      });
+    }
     // The design middleware supplies these synthetic handoff parameters itself.
     const query =
       s.scenario === 'connect-feedback'
@@ -238,7 +316,9 @@ async function runCase(
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
-        p.on('pageerror', (e) => observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)));
+        p.on('pageerror', (e) =>
+          observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)),
+        );
         if (path.startsWith('/dashboard/operations/')) paused.add(p);
         // The production page renders these outcomes only after submission.
         // Exercise its actual form, including CSRF and idempotency fields.
@@ -258,7 +338,9 @@ async function runCase(
         if (posted) {
           if (!i)
             await p
-              .locator(reset ? '.account-recovery + form button' : 'form:has(input[name=reviewDigest]) button')
+              .locator(
+                reset ? '.account-recovery + form button' : 'form:has(input[name=reviewDigest]) button',
+              )
               .first()
               .click();
           const result = await posted;
@@ -272,6 +354,13 @@ async function runCase(
         return response?.status();
       }),
     );
+    if (disclosure) {
+      web = await disclosure;
+      await web.waitForLoadState('load');
+      pages[0] = web;
+      record.notes.push('Compared the credential document opened by the web form.');
+    }
+    if (inputs && !prepared()) observations.add('Missing web state inputs');
     if (reserve && !run.state.intents.get('review-dns')?.confirmed) observations.add('Reservation missing');
     if (reset && !run.state.traces.some((t) => t.method === 'POST' && t.status === 503))
       observations.add('Relay failure missing');
@@ -283,14 +372,16 @@ async function runCase(
         'Navigation ended at ' +
           pages.map((p, i) => new URL(p.url()).pathname.replace(i ? prefix : '\0', '')).join(' / '),
       );
-    // The Railway example submits a second document after hydration. Observe
-    // the intended result before checking landmarks, including on slower hosts.
-    if (!control && s.scenario === 'access-confirm')
-      await nav.getByRole('button', { name: 'Connect Internal Platfolio' }).waitFor();
-    if (!control && s.scenario === 'access-mismatch')
-      await nav.locator('main').getByText(/different Railway workspace/).first().waitFor();
-    if (!control && s.scenario === 'access-replacement') await nav.locator('#oci-key-token').waitFor();
-    if (await nav.locator('[data-preview-error]').count()) observations.add('Design reported a missing fixture');
+    if (!control && !handoff) {
+      await Promise.all(
+        (replay ? pages : [nav]).map(async (p) => {
+          await settledInputs(p, s.scenario!);
+          if (dock) await feedbackReady(p, s.scenario!);
+        }),
+      );
+    }
+    if (await nav.locator('[data-preview-error]').count())
+      observations.add('Design reported a missing fixture');
     const missing = run.state.traces.filter((t) => t.issue).map((t) => t.operation);
     if (missing.length) observations.add('Unimplemented web fixture: ' + [...new Set(missing)].join(', '));
     const hasMain = await Promise.all(pages.map((p) => p.locator('main').count()));
@@ -299,7 +390,6 @@ async function runCase(
     await Promise.all(
       pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
     );
-    if (s.scenario!.startsWith('report-')) await nav.waitForTimeout(400);
     if (/^store-(hub|spoke)-.*-managed$/.test(s.scenario!)) {
       const details = web.locator('main .workspace-list details').first();
       if (!control && (await details.count()))
@@ -312,10 +402,13 @@ async function runCase(
         s.scenario!,
       )
     ) {
-      for (const name of ['outsideApps', 'outsideBackups']) await web.locator('input[name=' + name + ']').check();
+      for (const name of ['outsideApps', 'outsideBackups'])
+        await web.locator('input[name=' + name + ']').check();
       if (s.scenario!.endsWith('entered')) await web.locator('#remove-target').fill('Studio Sandbox');
       await web.locator('#remove-target').blur();
-      await web.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+      await web.evaluate(
+        () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
+      );
     }
     if (
       !control &&
@@ -330,7 +423,9 @@ async function runCase(
           await form.locator('select[name=' + name + ']').selectOption('confirmed');
       }
       if (s.scenario!.endsWith('checks-complete')) await form.locator('[name=health]').check();
-      await web.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+      await web.evaluate(
+        () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
+      );
     }
     // Playwright scrolls the focused control into view. Start both snapshots at
     // the top after the interaction, with the pointer outside the form.
@@ -361,24 +456,26 @@ async function runCase(
       }
     if (statuses[0] === statuses[1] && statuses[0] && statuses[0] >= 400 && statuses[0] < 500)
       record.notes.push('Both builds returned the same blocker status.');
+    if (replay && run.state.traces.some((t) => t.issue))
+      observations.add('State replay used an unsupported operation');
     if (control && removed !== 1) observations.add('Could not isolate exactly one preview initializer');
-    const drift = results.some((row) => row.changed || row.examples.length);
-    record.status = proposed
-      ? 'proposed'
-      : observations.size
-        ? 'unverified'
-        : statuses.some((n) => !n || (n >= 500 && !(reset && n === 503))) ||
-            statuses[0] !== statuses[1] ||
-            redirect
-          ? 'routing'
-          : drift && notes.some((note) => !note.startsWith('Operation polling'))
+    const drift = results.some(changed);
+    record.status = observations.size
+      ? 'unverified'
+      : statuses.some((n) => !n || (n >= 500 && !(reset && n === 503))) ||
+          statuses[0] !== statuses[1] ||
+          redirect
+        ? 'routing'
+        : proposed && !replay
+          ? 'proposed'
+          : drift && !replay && notes.some((note) => !note.startsWith('Operation polling'))
             ? 'seeded'
             : drift
               ? 'different'
               : handoff
                 ? 'handoff'
                 : 'match';
-    return { ...record, role, statuses };
+    return { ...record, role, statuses, mode };
   } catch (error) {
     observations.add(String(error).replaceAll(prefix, '').split('\n')[0]!.slice(0, 250));
     return record;
@@ -389,10 +486,15 @@ async function runCase(
   }
 }
 
-const jobs = control ? screens.filter(([id]) => needsControl(id)) : screens;
+const jobs = control
+  ? screens.filter(([id]) => needsControl(id))
+  : replay
+    ? screens.filter(([id]) => original(id).results.some(changed))
+    : screens;
 if (!jobs.length) process.exit(0);
 const total = jobs.length;
-for (const dir of ['images', 'details', 'screens', 'controls']) mkdirSync(join(output, dir), { recursive: true });
+for (const dir of ['images', 'details', 'screens', 'controls', 'states'])
+  mkdirSync(join(output, dir), { recursive: true });
 const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
 // Reusing partially painted tiles can round the same antialiased border
 // differently after hydration. Repaint both surfaces and keep exact RGBA checks.
@@ -410,11 +512,11 @@ try {
         for (let item = jobs.shift(); item; item = jobs.shift()) {
           const result = await runCase(browser, service, design.origin, item);
           writeFileSync(
-            join(output, control ? 'controls' : 'screens', result.id + '.json'),
+            join(output, control ? 'controls' : replay ? 'states' : 'screens', result.id + '.json'),
             JSON.stringify(result, null, 2),
           );
           if (++count % 25 === 0 || count === total)
-            console.log(control ? 'UI control' : 'UI parity', count, '/', total);
+            console.log(control ? 'UI control' : replay ? 'UI states' : 'UI parity', count, '/', total);
         }
       } finally {
         service.stop();

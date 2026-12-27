@@ -24,6 +24,7 @@ export const roots = [
   'apps/web/public',
   'design/nav/src',
   'design/nav/public',
+  'design/fixtures/runtime',
   shared,
   ...readdirSync('integrations').map((name) => 'integrations/' + name + '/web'),
 ];

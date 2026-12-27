@@ -77,6 +77,6 @@ const [budget, subscriptions, quote, contributor] = await Promise.all([
   client.GET('/teams/{teamId}/projects/{projectId}/contributor', { params: { path: { ...path, projectId } } }).catch(() => undefined),
 ]);
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
-const view = { teams: teams, subscriptions: { team, projectId, priorityHref, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
+const view = Astro.locals.pageInputs?.development ?? { teams: teams, subscriptions: { team, projectId, priorityHref, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
 ---
 <DevelopmentPage {...view} />

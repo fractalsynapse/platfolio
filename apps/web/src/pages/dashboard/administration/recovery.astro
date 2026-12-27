@@ -105,6 +105,6 @@ const pageProps = {
   lastVerifiedAt,
   potentialDataLossSince,
 } as const;
-const view = { recovery: pageProps };
+const view = Astro.locals.pageInputs?.recovery ?? { recovery: pageProps };
 ---
 <RecoveryPage {...view} />
