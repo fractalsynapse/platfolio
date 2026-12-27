@@ -15,8 +15,6 @@ COPY integrations/server/package.json integrations/server/
 RUN pnpm install --frozen-lockfile --filter @platfolio/web... --filter @platfolio/server...
 COPY apps/web ./apps/web
 COPY apps/identity/src/browser-identity.ts apps/identity/src/browser-auth-policy.ts apps/identity/src/operator-session.ts ./apps/identity/src/
-COPY apps/identity/themes/platfolio/login/resources/img ./apps/identity/themes/platfolio/login/resources/img
-COPY apps/identity/themes/platfolio/login/resources/css/brand.css ./apps/identity/themes/platfolio/login/resources/css/
 COPY packages/ui ./packages/ui
 COPY packages/kernel ./packages/kernel
 COPY packages/contracts/src/app-bucket-inputs.ts packages/contracts/src/installation-runtime.ts packages/contracts/src/support-attachment.ts ./packages/contracts/src/

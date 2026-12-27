@@ -605,6 +605,9 @@ importers:
       '@platfolio/catalog':
         specifier: workspace:*
         version: link:../catalog
+      '@platfolio/workspaces':
+        specifier: workspace:*
+        version: link:../workspaces
       '@types/react':
         specifier: 19.2.17
         version: 19.2.17
@@ -617,6 +620,10 @@ importers:
       react:
         specifier: 19.2.7
         version: 19.2.7
+    devDependencies:
+      astro:
+        specifier: 6.4.8
+        version: 6.4.8(@types/node@22.20.5)(lightningcss@1.33.0)(rollup@4.70.0)(supports-color@10.2.2)(tsx@4.23.15)(yaml@2.9.1)
 
   packages/web-session:
     dependencies:

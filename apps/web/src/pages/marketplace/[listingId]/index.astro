@@ -1,10 +1,7 @@
 ---
-import Markdown from '@platfolio/ui/components/Markdown.astro';
-import FollowControl from '../../../features/notifications/FollowControl.astro';
-import PaidOffers from '../../../features/commerce/PaidOffers.astro';
+import ListingView from '@platfolio/ui/views/pages/ListingView.astro';
 import { readWorkspaceTeams } from '../../../server/team.ts';
-import ListingLayout from '../../../features/public/ListingLayout.astro';
-import { labelFor, listingHref, releaseHref, releaseTime } from '@platfolio/ui/components/catalog.ts';
+import { listingHref } from '@platfolio/ui/components/catalog.ts';
 import { productClient } from '../../../server/product.ts';
 import { applyPlatformFollow, readPlatformFollows } from '../../../server/notification-settings.ts';
 import { redirect } from '../../../server/session.ts';
@@ -47,50 +44,7 @@ const steps = listing.kind === 'starter_template' ? [
   ['Open your workspace', 'Use a private workspace you can deploy to.'],
   ['Review your deployment', 'Check the selected environment, delivery, and version pin.'],
 ];
+
+const pageProps = { listing, steps, listingOffers, owners, follows, followed, followError, releaseList } as const;
 ---
-<ListingLayout listing={listing} tab="overview">
-  <div class="listing-columns">
-    <div class="listing-primary">
-      <section class="panel panel-body">
-        <h2>How to use it</h2>
-        <div class="usage-steps">
-          {steps.map(([title, description]) => <div><strong>{title}</strong><p>{description}</p></div>)}
-        </div>
-      </section>
-      <PaidOffers offers={listingOffers} {owners} />
-      {listing.presentation?.readmeMarkdown && <section class="panel">
-        <h2 class="listing-readme-label">README</h2>
-        <div class="listing-readme"><Markdown document={listing.presentation.readmeMarkdown} /></div>
-      </section>}
-      {!!listing.requirements?.length && <section class="panel panel-body">
-        <h2>Before you deploy</h2>
-        <ul>{listing.requirements.map((requirement) => <li>{requirement}</li>)}</ul>
-      </section>}
-    </div>
-    <aside class="listing-aside">
-      <section>
-        <h2>About</h2>
-        {listing.summary && <p>{listing.summary}</p>}
-        {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
-        <a href={'/teams/' + encodeURIComponent(listing.publisher.handle)}>Published by {listing.publisher.displayName} <span aria-hidden="true">→</span></a>
-        {follows && <FollowControl followed={Boolean(followed)} error={followError} />}
-      </section>
-      {!!(listing.presentation?.topics?.length || listing.presentation?.technologies?.length) && <section>
-        <h2>Topics and technology</h2>
-        <div class="listing-tags">
-          {listing.presentation.topics?.map((topic) => <a class="kind-tag" href={'/marketplace?topic=' + encodeURIComponent(topic)}>{labelFor(topic)}</a>)}
-          {listing.presentation.technologies?.map((tech) => <a class="kind-tag" href={'/marketplace?technology=' + encodeURIComponent(tech)}>{labelFor(tech)}</a>)}
-        </div>
-      </section>}
-      <section>
-        <h2>Releases</h2>
-        {releaseList.map((release) => <div class="aside-release">
-          <a href={releaseHref(listing.id, release.id)}>{release.version}</a>
-          {release.id === listing.latestReleaseId && <span class="kind-tag hosted_application">Latest</span>}
-          {release.publishedAt && <time datetime={release.publishedAt}>{releaseTime(release.publishedAt)}</time>}
-        </div>)}
-        <a href={listingHref(listing.id) + '/releases'}>View changelog <span aria-hidden="true">→</span></a>
-      </section>
-    </aside>
-  </div>
-</ListingLayout>
+<ListingView {...pageProps} />

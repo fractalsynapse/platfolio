@@ -1,0 +1,8 @@
+---
+import OperationPage from '@platfolio/ui/views/pages/OperationPage.astro';
+import { decisionPage as load } from '../server/decision.ts';
+const pageProps = await load(Astro, true);
+if (pageProps instanceof Response) return pageProps;
+const view = { decision: pageProps };
+---
+<OperationPage {...view} />

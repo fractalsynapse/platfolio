@@ -1,0 +1,39 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import ConnectionRows from '@platfolio/ui/components/account/ConnectionRows.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  rollout: Model['ServerRunnerRollout'];
+  states: {
+    waiting_wave: string;
+    eligible: string;
+    installer_prepared: string;
+    pending_approval: string;
+    checking: string;
+    ready: string;
+    failed: string;
+    rejected: string;
+    revoked: string;
+  };
+}
+const { team, teams, base, rollout, states } = Astro.props;
+---
+<Workspace title="Server rollout" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics/' + encodeURIComponent(rollout.fabricId)}>Server fabric</a> / <span aria-current="page">Rollout</span></nav>
+  <WorkspaceHeading title="Server rollout" description={'Current wave ' + rollout.currentWave + ' of ' + rollout.waves.length} />
+  {rollout.firstBlocker && <p class="workspace-notice" role="status">{rollout.firstBlocker.message}</p>}
+  {rollout.waves.map((wave, index) => <section class="workspace-block workspace-full">
+    <h2>{'Wave ' + (index + 1)}</h2>
+    <ConnectionRows items={rollout.targets.filter(row => wave.includes(row.target.label)).map(row => ({
+      name: row.target.label, glyph: '▣', description: row.firstBlocker?.message ?? row.target.hostname,
+      status: states[row.state], tone: row.state === 'ready' ? 'success' : row.state === 'failed' ? 'attention' : 'info',
+      action: 'View server', accessibleAction: 'View ' + row.target.label,
+      href: base + '/rollouts/' + encodeURIComponent(rollout.id) + '/targets/' + encodeURIComponent(row.target.targetId),
+    }))} />
+  </section>)}
+</Workspace>

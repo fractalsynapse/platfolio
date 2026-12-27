@@ -1,0 +1,147 @@
+---
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import CopyText from '@platfolio/ui/components/CopyText.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+
+type Model = components['schemas'];
+interface Props {
+  incoming: Model['SharedServerFleetDelegationOffer'][];
+  outgoing: Model['SharedServerFleetDelegation'][];
+  revision?: number | undefined;
+  enrollment?: Model['SharedServerFleet']['enrollment'];
+  ingress?: Model['SharedServerFleet']['workspaceIngress'];
+  servers: Model['SharedServerFleetServer'][];
+  configureIngress: boolean;
+  base: string;
+  canOffer: boolean;
+  recipient: { installationId: string; teamId: string };
+  ownScope?: { installationId: string; teamId: string } | undefined;
+}
+const { incoming, outgoing, revision, enrollment, ingress, configureIngress, base, servers, canOffer, recipient, ownScope } = Astro.props;
+const dnsRecord = ingress?.dnsRecord && [ingress.dnsRecord.name, ingress.dnsRecord.type, ingress.dnsRecord.value].join(' ');
+const rolloutId = ingress?.firstBlocker?.resource && encodeURIComponent(ingress.firstBlocker.resource);
+const ingressStatus = { pending_dns: 'Waiting for private DNS', pending_tls: 'Waiting for gateway TLS',
+  verifying: 'Verifying', ready: 'Ready', degraded: 'Needs attention' };
+const statuses = { awaiting_acceptance: 'Awaiting acceptance', active: 'Active', revoked: 'Revoked' };
+const failoverStatuses = { preparing: 'Preparing gateways', protected: 'Failover ready', degraded: 'Redundancy degraded' };
+---
+{configureIngress && <section class="workspace-block workspace-full">
+  <h2>Private ingress</h2>
+  <div class="panel panel-body">
+    {ingress ? <>
+      <p><strong>{ingress.workspaceDomain}</strong> <StatusChip tone={ingress.state === 'ready' ? 'success' : 'info'}>{ingressStatus[ingress.state]}</StatusChip></p>
+      {ingress.firstBlocker && <p role="status">{ingress.firstBlocker.message}</p>}
+      {ingress.failover && <section aria-label="Gateway failover">
+        <h3>Gateway failover <StatusChip tone={ingress.failover.state === 'protected' ? 'success' : 'info'}>
+          {failoverStatuses[ingress.failover.state]}</StatusChip></h3>
+        {ingress.failover.firstBlocker && ingress.failover.firstBlocker.message !== ingress.firstBlocker?.message &&
+          <p role="status">{ingress.failover.firstBlocker.message}</p>}
+        <ul>{ingress.failover.members.map(({ runnerId }) => {
+          const runner = servers.find(server => server.id === runnerId);
+          const evidence = runner?.proxy?.workspaceIngress;
+          return <li>{runner?.hostname ?? runnerId} · {ingress.failover!.activeRunnerId === runnerId ? 'Active' :
+            runner?.state === 'offline' ? 'Offline' : evidence?.revision === ingress.revision &&
+            evidence?.floating?.state === 'standby_ready' ? 'Standby ready' : 'Checking readiness'}</li>;
+        })}</ul>
+      </section>}
+      {dnsRecord && <>
+        <p>Add this one wildcard record to your private DNS resolver.</p>
+        <p><code class="workspace-wrap-code">{dnsRecord}</code></p>
+        <div class="workspace-actions">
+          <button class="button secondary" type="button" data-fleet-dns-record={dnsRecord}>Copy record</button>
+          {ingress.state !== 'ready' && <a class="button secondary" href={base + '/access'}>Check private ingress</a>}
+          {rolloutId && ingress.state !== 'degraded' && <a class="button primary"
+            href={base + '/rollouts/' + rolloutId + '/targets/' + rolloutId}>Review gateway TLS</a>}
+        </div>
+      </>}
+    </> : <p>Use one private address suffix for workspaces deployed anywhere on the fleet.</p>}
+    {ingress?.state === 'ready' && <p>Private DNS and HTTPS verified.</p>}
+    {(!ingress || !ingress.failover || ingress.state === 'degraded') && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <label>Workspace DNS suffix
+        <input name="workspaceDomain" type="text" required maxlength="190" value={ingress?.workspaceDomain}
+          spellcheck="false" autocapitalize="none" placeholder="fleet.example.com" />
+      </label>
+      <label>Reserved floating IP
+        <input name="floatingAddress" type="text" maxlength="45" value={ingress?.failover ? ingress.dnsRecord?.value : undefined}
+          required={Boolean(ingress?.failover)} spellcheck="false" autocapitalize="none" />
+      </label>
+      <p>Enter a reserved address on the shared runner LAN to enable automatic gateway failover.</p>
+      <button type="submit" name="action" value="configure-ingress" class="button primary">Review private address</button>
+    </form>}
+  </div>
+</section>}
+{enrollment && <section class="workspace-block workspace-full">
+  <h2>Runner enrollment</h2>
+  <div class="panel panel-body">
+    <p>Replace the grant if a copy of the installer was shared accidentally.</p>
+    <details>
+      <summary class="button secondary">Replace enrollment grant</summary>
+      <p>Older copies will stop registering new hosts. Approved servers and registrations awaiting approval keep their place.</p>
+      <form method="post" data-fleet-installer>
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <input type="hidden" name="expectedEnrollmentGeneration" value={enrollment.generation} />
+        <button type="submit" name="action" value="replace-installer" class="button primary">Replace and download</button>
+      </form>
+    </details>
+  </div>
+</section>}
+<section class="workspace-block workspace-full">
+  <h2>Received offers</h2>
+  {incoming.length ? <ul class="panel workspace-list">{incoming.map(offer => <li>
+    <h3>{offer.owner.installationRole === 'hub' ? 'Hub fleet' : 'Spoke fleet'}</h3>
+    <p>{offer.owner.installationId} · {offer.owner.teamId}</p>
+    <StatusChip tone={offer.delegation.state === 'active' ? 'success' : 'info'}>{statuses[offer.delegation.state]}</StatusChip>
+    {offer.delegation.state === 'awaiting_acceptance' && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="delegationId" value={offer.delegation.id} />
+      <button type="submit" class="button primary" name="action" value="accept">Review access</button>
+    </form>}
+  </li>)}</ul> : <p>No fleet offers for this team.</p>}
+  {ownScope && <details class="panel panel-body">
+    <summary>Workspace identifiers for a fleet offer</summary>
+    <dl>
+      <dt>Installation ID</dt>
+      <dd><code id="fleet-consumer-installation" class="workspace-wrap-code">{ownScope.installationId}</code>
+        <CopyText target="fleet-consumer-installation" label="Copy installation ID" text="Copy" /></dd>
+      <dt>Team ID</dt>
+      <dd><code id="fleet-consumer-team" class="workspace-wrap-code">{ownScope.teamId}</code>
+        <CopyText target="fleet-consumer-team" label="Copy team ID" text="Copy" /></dd>
+    </dl>
+  </details>}
+</section>
+{revision !== undefined && <section class="workspace-block workspace-full">
+  <h2>Shared with</h2>
+  {outgoing.length ? <ul class="panel workspace-list">{outgoing.map(row => <li>
+    <h3>{row.consumer.installationRole === 'hub' ? 'Hub team' : 'Spoke team'}</h3>
+    <p>{row.consumer.installationId} · {row.consumer.teamId}</p>
+    <StatusChip tone={row.state === 'active' ? 'success' : 'info'}>{statuses[row.state]}</StatusChip>
+    {row.state !== 'revoked' && <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="delegationId" value={row.id} />
+      <button type="submit" class="button secondary" name="action" value="revoke">Review revocation</button>
+    </form>}
+  </li>)}</ul> : <p>This fleet has no delegations.</p>}
+  {canOffer && <form method="post" class="workspace-form" aria-label="Offer fleet access" autocomplete="off">
+    <input type="hidden" name="requestKey" value={randomUUID()} />
+    <p>Copy the IDs from Fleet access on the receiving workspace. It must be connected to this team’s Marketplace.</p>
+    <label>Spoke installation ID <input name="installationId" value={recipient.installationId} required maxlength="160" spellcheck="false" /></label>
+    <label>Spoke team ID <input name="consumerTeamId" value={recipient.teamId} required maxlength="160" spellcheck="false" /></label>
+    <button type="submit" name="action" value="offer" class="button primary">Review a delegation</button>
+  </form>}
+</section>}
+
+<script>
+  import './fleet-installer-form.ts';
+
+  document.querySelector<HTMLButtonElement>('[data-fleet-dns-record]')?.addEventListener('click', async event => {
+    const button = event.currentTarget as HTMLButtonElement;
+    try {
+      await navigator.clipboard.writeText(button.dataset.fleetDnsRecord ?? '');
+      button.textContent = 'Record copied';
+    } catch {
+      button.textContent = 'Select and copy the record above';
+    }
+  });
+</script>

@@ -1,7 +1,6 @@
 ---
-import Development from '@platfolio/ui/views/Development.astro';
+import DevelopmentPage from '@platfolio/ui/views/pages/DevelopmentPage.astro';
 import type { components } from '@platfolio/api-contract/product-types';
-import Workspace from '../../../../layouts/Workspace.astro';
 import { feedbackProject } from '../../../../server/feedback.ts';
 import { readTeamPage } from '../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
@@ -78,7 +77,6 @@ const [budget, subscriptions, quote, contributor] = await Promise.all([
   client.GET('/teams/{teamId}/projects/{projectId}/contributor', { params: { path: { ...path, projectId } } }).catch(() => undefined),
 ]);
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
+const view = { teams: teams, subscriptions: { team, projectId, priorityHref, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
 ---
-<Workspace title="Development subscriptions" {team} {teams}>
-  <Development {team} {projectId} {priorityHref} {quantity} {valid} budget={budget?.data} subscriptions={subscriptions?.data} quote={quote?.data} contributor={contributor?.data} {error} />
-</Workspace>
+<DevelopmentPage {...view} />

@@ -1,24 +1,11 @@
 ---
+import EnvironmentConfigurationPage from '@platfolio/ui/views/pages/EnvironmentConfigurationPage.astro';
+import { appRoutes, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import GithubTagSelect from '../../../../../../../../features/deployment/GithubTagSelect.astro';
 import { readGithubTags } from '../../../../../../../../server/github-tags.ts';
-import ComposeSource from '../../../../../../../../features/deployment/ComposeSource.astro';
-import ReleaseRecipe from '../../../../../../../../features/deployment/ReleaseRecipe.astro';
-import ManagedDatabaseFacts from '../../../../../../../../features/deployment/ManagedDatabaseFacts.astro';
-import AppDisplaySettings from '../../../../../../../../features/deployment/AppDisplaySettings.astro';
-import AppAccessSettings from '../../../../../../../../features/deployment/AppAccessSettings.astro';
-import OpenAppDestination from '../../../../../../../../features/deployment/OpenAppDestination.astro';
-import ConfigurationValues from '../../../../../../../../features/deployment/ConfigurationValues.astro';
-import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
-import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
-import ServiceHostingFields from '../../../../../../../../features/deployment/ServiceHostingFields.astro';
-import MarketplaceSetup from '@platfolio/ui/views/deployment/MarketplaceSetup.astro';
 import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../features/deployment/marketplace-setup.ts';
 import { releaseHref } from '@platfolio/ui/components/catalog.ts';
-import { appRoutes, environmentName, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
-import { hostingForm } from '../../../../../../../../features/deployment/hosting-form.ts';
+import { hostingForm } from '@platfolio/ui/components/deployment/hosting-form.ts';
 import { appInvitationPage, canInviteAppUser } from '../../../../../../../../features/deployment/app-invitations.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout, productClient } from '../../../../../../../../server/product.ts';
@@ -415,161 +402,86 @@ const domains = owner && !showAppAccess && openAppEnvironment?.applied && openAp
 const addresses = domains?.activeAddresses?.filter(({ service, source }) => source === 'custom' ||
   domains.providerAddresses?.some((entry) => entry.service === service && entry.https === 'ready')) ?? [];
 
+const pageProps = {
+  setup,
+  team,
+  teams,
+  routes,
+  app,
+  environmentPath,
+  environment,
+  showAppAccess,
+  recipe,
+  setupAddress,
+  setupConnections,
+  setupConnectionId,
+  teamPath,
+  setupLocation,
+  pinnedRelease,
+  setupRevision,
+  requestKey,
+  requirements,
+  firstAdministrator,
+  fromPlan,
+  error,
+  appAccess,
+  canInviteAppUser,
+  invitations,
+  appAccessAddress,
+  displayTarget,
+  owner,
+  displayAddress,
+  showDisplay,
+  displayRevision,
+  displayValue,
+  conflictName,
+  variableError,
+  applyError,
+  saved,
+  read,
+  definition,
+  canBuild,
+  buildRepository,
+  buildTags,
+  buildTag,
+  workflowRef,
+  editHosting,
+  resizeError,
+  resizeDeployment,
+  resizeServices,
+  resizeService,
+  resizeValue,
+  separateDatabases,
+  acquired,
+  original,
+  defaultsSource,
+  changeSourceHref,
+  imagesReady,
+  starterProduction,
+  previousStagingPin,
+  proposed,
+  hostingOptions,
+  railwayConnection,
+  approvedBindings,
+  databases,
+  composeUpdate,
+  sourceHref,
+  applied,
+  configuration,
+  suggestedNames,
+  references,
+  submittedName,
+  appliedTarget,
+  secretEdit,
+  secretSaved,
+  secretError,
+  vault,
+  checkVault,
+  path,
+  openAppEnvironment,
+  addresses,
+  openAppError,
+} as const;
+const view = { configuration: pageProps };
 ---
-<Workspace title={setup === 'target' ? 'App and target' : setup === 'services' ? 'Workspace services' : 'Configuration'} team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
-    / <a href={environmentPath}>{environmentName(environment)}</a> / <span aria-current="page">{setup === 'target' ? 'App and target' : setup === 'services' ? 'Workspace services' : showAppAccess ? 'App access' : 'Configuration'}</span></nav>
-  {setup ? <MarketplaceSetup step={setup} name={app.displayName} environment={environmentName(environment)}
-    version={recipe?.data?.version} address={setupAddress} connections={setupConnections} connectionId={setupConnectionId}
-    connectionsHref={teamPath + '/connections?' + new URLSearchParams({ from: setupLocation('target') })}
-    marketplaceHref={teamPath + '/marketplace?' + new URLSearchParams({ from: setupLocation(setup) })} releaseHref={pinnedRelease}
-    dependenciesHref={environmentPath + '/dependencies'}
-    revision={setupRevision} {requestKey} {requirements} teamId={team.id} {firstAdministrator} {fromPlan} {error} /> : <>
-  <WorkspaceHeading title="Configuration" description={app.displayName + ' · ' + environmentName(environment)}>
-    {appAccess?.data && canInviteAppUser(appAccess.data) && !invitations?.showForm &&
-      <a class="button primary" href={appAccessAddress + '&invite'}>Invite app user</a>}
-  </WorkspaceHeading>
-  <EnvironmentNavigation path={environmentPath} lifecycle={team.role === 'owner'} />
-  {(displayTarget || owner && app.kind !== 'shared_service') && <nav class="workspace-actions configuration-sections" aria-label="Configuration sections">
-    <a href={Astro.url.pathname + '#deployment-definition'}>Deployment definition</a>
-    <a href={Astro.url.pathname + '#environment-variables'}>Variables and secrets</a>
-    {displayTarget && <a href={displayAddress} aria-current={showDisplay ? 'page' : undefined}>App settings</a>}
-    {owner && app.kind !== 'shared_service' && <a href={appAccessAddress} aria-current={showAppAccess ? 'page' : undefined}>App access</a>}
-  </nav>}
-  {showAppAccess ? appAccess?.data ? <AppAccessSettings policy={appAccess.data}
-    scopeName={app.displayName + ' · ' + environmentName(environment)} dependencies={environmentPath + '/dependencies'}
-    address={appAccessAddress} invitations={invitations} />
-    : <p class="workspace-error" role="status">{appAccess?.error?.detail ?? 'Platfolio couldn’t read app access.'} <a href={appAccessAddress}>Check again</a></p>
-    : showDisplay && displayRevision ? <AppDisplaySettings heading={app.displayName} environment={environmentName(environment)}
-    target={displayTarget} value={displayValue} address={displayAddress} owner={owner} editing={Astro.url.searchParams.get('edit') === 'display'}
-    revision={displayRevision} error={conflictName !== null ? 'Configuration changed while you were editing. Review the saved label and edit again.' : variableError ?? applyError} /> : <>
-  {saved && !error && <p class="workspace-notice" role="status">Hosting settings saved for {environment}.</p>}
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  {read.data.issues.length > 0 && <ul class="workspace-error" aria-label="Hosting issues">
-    {read.data.issues.map(({ message }) => <li>{message}</li>)}
-  </ul>}
-  {definition.issues.length > 0 && <ul class="workspace-error" aria-label="Source issues">
-    {definition.issues.map(({ message }) => <li>{message}</li>)}
-  </ul>}
-  {canBuild &&
-    <form class="workspace-form" method="post">
-      <h2>Build from GitHub</h2>
-      <p>Build from a Git tag for {environment}. The tag must use the same Compose file.</p>
-      <GithubTagSelect endpoint={routes.apps + '/new?source=github&options=tags'} repository={buildRepository}
-        page={buildTags?.data} selected={buildTag} unavailable={!buildTags?.data} />
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <label>Workflow file <input name="workflow" value={workflowRef} maxlength="120" required /></label>
-      <button class="button" type="submit" name="intent" value="build">Request build</button>
-    </form>}
-  {(editHosting || resizeError) && resizeDeployment && resizeServices.length > 0 &&
-    <ServiceMemoryForm services={resizeServices} deployment={resizeDeployment} requestKey={randomUUID()}
-      service={resizeService} memory={resizeValue} error={resizeError} />}
-  {editHosting && <>
-  <nav class="workspace-actions hosting-resources" aria-label="Planned resources">
-    {definition.services.map(({name}) => <a href={'#hosting-service-' + name}>{name}</a>)}
-    {separateDatabases.map(({ name }) => <a href={'#hosting-db-' + name}>{name} · Managed PostgreSQL</a>)}
-  </nav>
-  <div class="workspace-launch-layout hosting-layout" id="hosting-settings">
-    {acquired ? <ReleaseRecipe recipe={recipe?.data} digest={definition.definitionDigest} owner={owner}
-      reload={Astro.url.pathname + '?hosting=edit#hosting-settings'} problem={recipe?.error?.detail} />
-      : <ComposeSource definition={definition} source={original?.data} {defaultsSource} expanded />}
-    {owner ? <form class="workspace-form hosting-editor" method="post">
-      <h2>Platfolio hosting settings</h2>
-      {definition.compose && <a href={changeSourceHref}>Change source</a>}
-      {definition.hostingDefaults && <p>Defaults from <code>{definition.hostingDefaults.filename}</code></p>}
-      {imagesReady && <p role="status">Images verified in this workspace’s registry.</p>}
-      {starterProduction && <p>Production uses the starter images verified in <a href={routes.environment('staging')}>Staging</a>.</p>}
-      <input type="hidden" name="definitionDigest" value={definition.definitionDigest} />
-      <input type="hidden" name="revision" value={read.data.revision} />
-      <input type="hidden" name="requestKey" value={requestKey} />
-      {previousStagingPin && <input type="hidden" name="expectedAppliedDigest" value={previousStagingPin.digest} />}
-      <label>Hosting connection <select name="connectionId">
-        <option value="">Choose later</option>
-        {proposed.connectionId && !hostingOptions.some(({ id }) => id === proposed.connectionId) &&
-          <option value={proposed.connectionId} selected>Verify this hosting connection to use it</option>}
-        {hostingOptions.map(({ id, label }) => <option value={id} selected={id === proposed.connectionId}>{label}</option>)}
-      </select></label>
-      {!hostingOptions.length && <p><a href={railwayConnection}>Connect Railway</a> to choose it as the deployment target.</p>}
-      {hostingOptions.some(({ integrationId }) => integrationId === 'server') &&
-        <p>Server uses an operator-authorized Compose project for this app environment.</p>}
-      {definition.sourceKind !== 'acquisition' &&
-        <p>Configure each service below. Container runs an image. Choose Managed PostgreSQL for a database service you want Railway to provision.</p>}
-      {definition.dependencies?.map(({ id, capability, modes }) => {
-        const selection = proposed.dependencies?.find((item) => item.id === id);
-        const [name, version] = capability.split('@');
-        const approved = approvedBindings.filter((entry) => entry.capability === capability ||
-          entry.capability === name && entry.version.split('.')[0] === version);
-        return modes.length === 1 && modes[0] === 'managed' ? <p>{id} · Managed</p> : <label>
-          {id}
-          <select name={'dependency-' + id}>
-            <option value="">{capability === 'oidc@1' ? 'Default team identity' : 'Select placement'}</option>
-            {modes.includes('managed') && <option value="managed" selected={selection?.mode === 'managed'}>Managed</option>}
-            {modes.includes('bundled') && <option value="bundled" selected={selection?.mode === 'bundled'}>Bundled</option>}
-            {modes.includes('shared') && approved.map(({ id: requestId, name: label }) =>
-              <option value={'shared:' + requestId} selected={selection?.serviceRequestId === requestId}>{label}</option>)}
-          </select>
-        </label>;
-      })}
-      {definition.dependencies?.some(({ modes }) => modes.includes('shared')) &&
-        <p><a href={routes.environment(environment) + '/dependencies?discover=1'}>Find shared services</a></p>}
-      <ServiceHostingFields services={definition.services} mappings={proposed.services} eligibleVolumes={read.data.eligibleVolumes}
-        releaseImages={app.source?.kind === 'release' ? app.source.images : undefined}
-        recipeAvailable={Boolean(recipe?.data)} allowR2={Astro.locals.gateway.runtimeIntegrations} databases={databases} allowSourceSettings={!acquired} issues={definition.issues} origins={read.data.settingOrigins} />
-      {separateDatabases.map((database) => <section class="panel panel-body" aria-label={database.name + ' planned database'}>
-        <ManagedDatabaseFacts database={database} />
-      </section>)}
-      <div class="workspace-actions">
-        {!acquired && !starterProduction && !imagesReady && <button type="submit" class="button primary"
-          name="intent" value="prepare-images">Prepare images</button>}
-        <button type="submit" class:list={['button', (imagesReady || acquired || starterProduction || composeUpdate) && 'primary']}
-          name="intent" value="review" disabled={acquired && !recipe?.data}>{previousStagingPin ? 'Save and review staging update' : composeUpdate ? 'Save and review image update' : 'Save and review deployment'}</button>
-        <button type="submit" class="button" name="intent" value="save">Save hosting settings</button>
-        <a href={sourceHref}>Back to source</a>
-      </div>
-    </form> : <section class="panel panel-body hosting-editor">
-      <h2>Platfolio hosting settings</h2>
-      {proposed.services.length ? <dl>{proposed.services.map((item) => <>
-        <dt id={'hosting-service-' + item.service}>{item.service}</dt><dd>{item.placement?.kind === 'omit' ? 'Left out of this deployment'
-          : item.placement?.kind === 'pre_deploy' ? 'Runs before ' + item.placement.consumerService + ' deploys'
-          : `${item.runtime === 'container' ? 'Container' : item.runtime === 'managed_postgres' ? 'Managed PostgreSQL' : 'Managed Redis'} · ${item.exposure === 'https' ? 'Public HTTPS' : 'Private'}${item.containerPort ? ' · Port ' + item.containerPort : ''}`}</dd>
-      </>)}</dl> : <p>This environment has no saved hosting settings.</p>}
-      {separateDatabases.map((database) => <ManagedDatabaseFacts database={database} />)}
-    </section>}
-  </div></>}
-  {!editHosting && <section class="panel panel-body config-definition" aria-labelledby="deployment-definition">
-    <h2 id="deployment-definition">Deployment definition</h2>
-    <p class="muted">{definition.compose?.filename ?? 'Acquired release'} · Read only</p>
-    <div class="workspace-actions">
-      <a class="button secondary" href={Astro.url.pathname + (owner && acquired ? '?setup=target' : '?hosting=edit#hosting-settings')}>
-        {owner && acquired ? 'Configure deployment' : owner ? 'Edit hosting settings' : 'View hosting settings'}
-      </a>
-      {applied && <a class="button secondary" href={environmentPath + '/deployments/' + encodeURIComponent(applied.reference!)}>View applied deployment</a>}
-    </div>
-  </section>}
-  {configuration?.data && configuration.response.headers.get('etag') ? <ConfigurationValues data={configuration.data}
-    revision={configuration.response.headers.get('etag')!} owner={owner} address={Astro.url.pathname}
-    suggestedNames={suggestedNames} references={references} history={environmentPath + '/deployments'}
-    edit={Astro.url.searchParams.get('variable')} error={variableError} conflict={conflictName !== null} submittedName={submittedName}
-    saved={Astro.url.searchParams.get('saved') === 'variable'} savedName={Astro.url.searchParams.get('savedName')} deployed={Boolean(applied)}
-    reviewVariable={Astro.url.searchParams.get('reviewVariable')}
-    applyTarget={appliedTarget} applyError={applyError}
-    secret={{ edit: secretEdit, saved: secretSaved, error: secretError, key: vault?.workerPublicKey, checkVault, ...path,
-      connection: railwayConnection }} />
-    : <p class="workspace-error" role="status">Variable and secret status couldn’t be read. <a href={Astro.url.pathname}>Reload configuration</a></p>}
-  {owner && openAppEnvironment && (addresses.length > 0 || openAppEnvironment.openAppDestination || openAppError) &&
-    <OpenAppDestination environment={openAppEnvironment} addresses={addresses}
-      error={openAppError} saved={Astro.url.searchParams.get('saved') === 'open-app'} />}
-  </>}
-  </>}
-</Workspace>
-
-<style>
-.configuration-sections { margin-block-end: .8rem; }
-.configuration-sections [aria-current='page'] { font-weight: 700; text-underline-offset: .2em; }
-.config-definition { margin-block: 1rem; display: grid; gap: .6rem; }
-.config-definition h2 { font-size: 1.1rem; }
-.hosting-layout { align-items: start; }
-.hosting-editor { min-width: 0; max-width: none; }
-.hosting-editor h2 { margin-top: 0; }
-.hosting-editor select { width: 100%; }
-</style>
+<EnvironmentConfigurationPage {...view} />

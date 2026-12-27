@@ -51,7 +51,7 @@ export default defineConfig({
         if (importer?.endsWith('/spokes/[spokeId].astro') && id.endsWith('/server/session.ts')) return path('src/server/launch-session.ts');
         if (id==='@platfolio/workspaces/recovery-crypto' && importer && /(?:RailwayWorkspaceTokenForm|UpstreamRegistryForm|AppSecretForm|AppRecoveryForm)\.tsx/.test(importer)) return path('../fixtures/runtime/connection-input.ts');
         if (importer?.endsWith('/regions/dock.ts') && id==='@platfolio/ui/regions/capture.ts') return path('../fixtures/runtime/capture.ts');
-        if (importer && resolve(dirname(importer),id) === resolve(web,'features/setup/vault-client.ts')) return path('../fixtures/runtime/vault-client.ts');
+        if (importer && resolve(dirname(importer),id) === path('../../packages/ui/src/components/setup/vault-client.ts')) return path('../fixtures/runtime/vault-client.ts');
         if (importer && localOrigins.has(importer) && ['oidc','hub-sign-in'].some(name=>resolve(dirname(importer),id) === resolve(web,'server/'+name+'.ts'))) {
           return path('src/server/session.ts');
         }

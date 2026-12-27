@@ -53,10 +53,10 @@
   border-radius: var(--panel-radius);
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 1.5rem 4rem rgb(7 15 27 / .24);
+  box-shadow: 0 1.5rem 4rem var(--search-shadow);
 }
 .workspace-search[open] { display: flex; flex-direction: column; }
-.workspace-search::backdrop { background: rgb(18 30 51 / .42); }
+.workspace-search::backdrop { background: var(--modal-backdrop); }
 .search-fields { padding: .85rem 1.2rem .75rem; border-bottom: 1px solid var(--line); }
 .search-title { display: flex; justify-content: space-between; align-items: center; margin-block-end: .55rem; }
 .search-title h2 { font-size: 1.08rem; }

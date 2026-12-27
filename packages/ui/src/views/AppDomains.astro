@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import ProviderChoice from './domains/ProviderChoice.astro';
 import DomainRecords from '@platfolio/ui/views/domains/DomainRecords.astro';
 import DomainVerification from '@platfolio/ui/views/domains/DomainVerification.astro';
 import AppDomainStatus from '@platfolio/ui/views/domains/AppDomainStatus.astro';
@@ -11,6 +12,7 @@ import { appRoutes, environmentName } from '@platfolio/ui/regions/app-overview.t
 import type { components } from '@platfolio/api-contract/product-types';
 type Model=components['schemas'];
 interface Props {
+  choice?: { mode:string; hostname:string; provider:string } | undefined;
   team:Model['Team'];
   app:Model['App'];
   appEnvironment: Model['Environment'];
@@ -43,8 +45,9 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
 ---
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a>
     / <a href={environment}>{environmentName(name)}</a> / <span aria-current="page">Domains</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Domains</h1><p>{app.displayName} · {environmentName(name)}</p></header>
   <EnvironmentNavigation path={environment} lifecycle={team.role === 'owner'} />
+  {Astro.props.choice && <ProviderChoice {...Astro.props.choice} />}
   <slot name="provider" />
   <DomainVerification mode="app" domainId={adding ? undefined : attached[0]?.id}>
   {!adding && attached.length === 1 && <AppDomainStatus domain={attached[0]!} {owner} />}

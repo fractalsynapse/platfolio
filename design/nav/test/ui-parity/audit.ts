@@ -2,7 +2,13 @@ import { entries, sessionScreen } from './probes.ts';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { catalog, order } from '../../../viewer/catalog/index.ts';
-import { alternatePage, identityTarget, routePattern, specificity } from '../../../viewer/catalog/targets.ts';
+import {
+  alternatePage,
+  applicationHost,
+  identityTarget,
+  routePattern,
+  specificity,
+} from '../../../viewer/catalog/targets.ts';
 import { adapters } from '../../routes.mjs';
 import { analyze, artwork, digest, nav, shared, web, type Issue, type Source, type Part } from './source.ts';
 
@@ -203,10 +209,20 @@ export function audit() {
     const url = s.url ?? '';
     const identity = !!meta?.identity || identityTarget(s);
     const alternate = parent === id && s.scenario && url && !identity ? alternatePage(s) : undefined;
-    const route = routes.find((r) => r.pattern.test(url.split('?')[0]!));
+    const host = alternate && applicationHost(s);
+    const route = routes.find((r) => r.pattern.test(host ? (s.gateway ?? '') : url.split('?')[0]!));
+    if (host) {
+      // Audit both graphs. The app host is an independent local document, never
+      // the design handler for the signed-in environment or domain page.
+      const file = nav + host + '.astro';
+      if (!sources.has(file)) add('route.missing', file, 'Missing application host for ' + id);
+      const document = pair('', file);
+      document.mode = 'external';
+      document.screens.push(id);
+    }
     const target = identity
       ? undefined
-      : alternate
+      : alternate && !host
         ? pair(route?.file ?? '', nav + alternate + '.astro')
         : route?.matching;
     if (!target && !identity) add('screen.unmatched', 'design/index.yaml', id + ' · ' + url);
@@ -225,6 +241,7 @@ export function audit() {
       workflows,
       proposed: !!s.proposed || s.state === 'proposed',
       external: identity,
+      ...(host && { gateway: s.gateway, host: nav + host + '.astro' }),
       hash: 'reviewed-workflow/' + anchor + '/' + parent,
       web: target?.web ?? '',
       design: target?.design ?? '',

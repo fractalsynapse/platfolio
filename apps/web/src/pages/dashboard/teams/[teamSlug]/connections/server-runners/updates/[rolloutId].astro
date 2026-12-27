@@ -1,7 +1,5 @@
 ---
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import RunnerUpdateView from '@platfolio/ui/views/pages/RunnerUpdateView.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../../../server/session.ts';
 
@@ -17,20 +15,7 @@ const rollout = result?.data;
 if (!rollout) return Astro.rewrite('/404');
 const statuses = { checking: 'Checking', ready: 'Verified', queued: 'Waiting to update', draining: 'Draining deployments',
   upgrading: 'Updating', rolled_back: 'Previous version restored', blocked: 'Needs attention', offline: 'Offline', revoked: 'Revoked' };
+
+const pageProps = { team, teams, base, rollout, statuses } as const;
 ---
-<Workspace title="Fleet update" {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet update</span></nav>
-  <WorkspaceHeading title="Fleet update" description={'Desired Server release ' + rollout.desiredRelease.version} />
-  <section class="workspace-block workspace-full">
-    {rollout.firstBlocker && <p class="workspace-notice" role="status">{rollout.firstBlocker.message}</p>}
-    {rollout.servers.length ? <ul class="panel workspace-list">{rollout.servers.map(server => <li>
-      <h2>{server.hostname}</h2>
-      <WorkspaceFacts>
-        <div><dt>Update status</dt><dd>{statuses[server.state]}</dd></div>
-        <div><dt>Installed version</dt><dd>{server.observedRelease?.version ?? 'Waiting for readback'}</dd></div>
-        <div><dt>Proxy</dt><dd>{server.proxy?.state === 'verified' ? 'Verified' : 'Waiting for readback'}</dd></div>
-      </WorkspaceFacts>
-      {server.firstBlocker && <p>{server.firstBlocker.message}</p>}
-    </li>)}</ul> : <p>Enroll a server to follow its update status.</p>}
-  </section>
-</Workspace>
+<RunnerUpdateView {...pageProps} />

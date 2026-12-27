@@ -1,7 +1,6 @@
 ---
-import Public from '../../../../../apps/web/src/layouts/Public.astro';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
 import Proposal from '@platfolio/ui/views/Proposal.astro';
-import Allocation from '@platfolio/ui/views/proposals/Allocation.astro';
 import { current } from '../../../../fixtures/runtime/session.ts';
 import { alerts } from '../../../../fixtures/entities/priorities.ts';
 import { productClient } from '../../../../fixtures/operations/product.ts';
@@ -68,8 +67,7 @@ if (action==='save' && show && ballot?.data) {
 }
 ---
 <Public title={proposal.title}>
-  <Proposal {proposal} {editions} {params} {updateLink}>
-    {show && ballot?.data && account && <Allocation team={account.displayName} available={budget.usable}
-      personal={priorities.personal} {stage} {revision} {rows} {source} {error} priorities={teamPath} />}
-  </Proposal>
+  <Proposal {proposal} {editions} {params} {updateLink}
+    allocation={show && ballot?.data && account ? { team:account.displayName, available:budget.usable,
+      personal:priorities.personal,stage,revision,rows,source,error,priorities:teamPath } : undefined} />
 </Public>

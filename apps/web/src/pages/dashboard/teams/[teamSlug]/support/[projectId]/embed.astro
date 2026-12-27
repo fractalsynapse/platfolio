@@ -1,8 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import SupportTabs from '../../../../../../features/support/SupportTabs.astro';
+import SupportEmbedView from '@platfolio/ui/views/pages/SupportEmbedView.astro';
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 
@@ -34,33 +31,7 @@ function iframe(origin: string) {
   url.searchParams.set('origin', origin);
   return '<iframe title="Platfolio feedback" src="' + url.href + '" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer"></iframe>';
 }
+
+const pageProps = { team, teams, base, error, view, required, iframe } as const;
 ---
-<Workspace title="Feedback iframe" {team} {teams}>
-  <WorkspaceHeading title="Support" />
-  <SupportTabs {base} active="embed" />
-  <h2>Feedback iframe</h2>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  {view ? <>
-    <form method="post" class="workspace-form panel">
-      <input type="hidden" name="key" value={randomUUID()} />
-      <input type="hidden" name="revision" value={view.revision} />
-      <fieldset>
-        <legend>Allow these sites to embed feedback</legend>
-        {(view.approvedOrigins ?? view.allowedOrigins).map(origin => <label>
-          <input type="checkbox" name="origin" value={origin} checked={view.allowedOrigins.includes(origin)} disabled={required.includes(origin)} />
-          {origin}{required.includes(origin) && ' · Platfolio'}
-        </label>)}
-      </fieldset>
-      <button class="button primary" type="submit">Save allowed sites</button>
-    </form>
-    {view.allowedOrigins.filter(origin => !required.includes(origin)).map(origin => {
-      const starter = new URL('/support/', view.embedUrl);
-      starter.searchParams.set('host', origin);
-      return <section class="workspace-block panel">
-        <h3>{origin}</h3>
-        <label>Iframe code<textarea readonly rows="4">{iframe(origin)}</textarea></label>
-        <label>Starter Web iframe URL<input readonly value={starter.href} /></label>
-      </section>;
-    })}
-  </> : <p role="status">Platfolio couldn’t load the feedback settings.</p>}
-</Workspace>
+<SupportEmbedView {...pageProps} />

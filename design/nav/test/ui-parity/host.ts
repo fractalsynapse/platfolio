@@ -1,7 +1,8 @@
 import { createServer } from 'node:http';
 import { listen, start } from '../server.ts';
 import { dispatch } from '../../../fixtures/operations/product.ts';
-import { scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
+import { gatewayDecision } from '../../../fixtures/scenarios/decisions.ts';
+import { integrationMarketplace, scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
 import { context, reset, session } from '../../../fixtures/runtime/session.ts';
 import { entryOutcome } from '../../src/server/outcome.ts';
 
@@ -9,6 +10,7 @@ import { entryOutcome } from '../../src/server/outcome.ts';
 // identities or teams must never share a mutable API server across parallel comparisons.
 export const handle = '4'.repeat(43);
 export async function lane() {
+  let handoff: string | undefined;
   let run: ReturnType<typeof session> | undefined;
   const servers = new Map<string, Awaited<ReturnType<typeof start>>>();
   const api = createServer(async (request, response) => {
@@ -22,6 +24,10 @@ export async function lane() {
         let body = '';
         for await (const chunk of request) body += chunk;
         const command = JSON.parse(body);
+        if (command.action === 'begin') {
+          handoff = command.handoff.destination;
+          return json(true);
+        }
         if (command.handle !== handle) return json(null);
         return json(command.action === 'active' ? { access: 'fixture' } : command.action === 'touch');
       }
@@ -38,8 +44,23 @@ export async function lane() {
       }
       if (request.url === '/api/v2/setup' && !row.state.owner)
         return json({ title: 'Owner access required' }, 403);
-      if (!request.url?.startsWith('/api/v2/') || request.method !== 'GET') return json({}, 404);
-      const result = await context.run(row, () => dispatch(row.state, new Request(origin + request.url)));
+      if (!request.url?.startsWith('/api/v2/')) return json({}, 404);
+      const init: RequestInit = {};
+      if (request.method !== 'GET') {
+        const write =
+          row.state.scenario === 'report-review'
+            ? '/api/v2/priority-credits/feedback/review-dns/approval'
+            : row.state.scenario === 'relay-unavailable'
+              ? '/api/v2/account/password-reset'
+              : undefined;
+        if (request.method !== 'POST' || request.url !== write) return json({}, 405);
+        let body = '';
+        for await (const chunk of request) body += chunk;
+        init.method = 'POST';
+        if (body) init.body = body;
+        init.headers = { 'Idempotency-Key': String(request.headers['idempotency-key'] ?? '') };
+      }
+      const result = await context.run(row, () => dispatch(row.state, new Request(origin + request.url, init)));
       response.writeHead(result.status, Object.fromEntries(result.headers)).end(await result.text());
     } catch {
       if (!response.headersSent) json({}, 500);
@@ -55,22 +76,24 @@ export async function lane() {
         : scenarios[scenario].world.startsWith('spoke')
           ? 'spoke'
           : 'hub';
-      const enabled = /^edition-(package|review)-/.test(scenario);
+      const enabled = integrationMarketplace(scenario);
       const key = role + String(enabled);
       if (!servers.has(key))
         servers.set(key, await start('apps/web/dist/server/entry.mjs', url, '/status', role, enabled, true));
       const { origin } = servers.get(key)!;
-      run = session(crypto.randomUUID(), id, scenario, origin);
+      run = session(crypto.randomUUID(), id, scenario === 'report-confirmed' ? 'report-review' : scenario, origin);
       const notes: string[] = [];
       if (entryOutcome(run.state)) notes.push('Design supplies a post-action notification on direct entry.');
-      if (run.state.change?.decision && !run.state.change.plan.expected) notes.push('Design decision record');
+      if (run.state.change?.decision && !run.state.change.plan.expected && !gatewayDecision(scenario))
+        notes.push('Design decision record');
       const signedIn =
         path.startsWith('/priority-credits/') ||
         path === '/feedback-connect' ||
         path.endsWith('/deploy') ||
         path.startsWith('/dashboard') ||
         path.startsWith('/embed/');
-      return { origin, signedIn, role, notes, run };
+      handoff = undefined;
+      return { origin, signedIn, role, notes, run, destination: () => handoff };
     },
     stop() {
       if (run) reset(run.id);

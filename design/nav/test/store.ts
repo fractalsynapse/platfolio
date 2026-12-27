@@ -2,8 +2,16 @@ import {expect,type Page} from '@playwright/test';
 export async function store(page:Page,go:(id:string)=>Promise<void>) {
   const main=page.frameLocator('#product').locator('main');
   const button=(name:string)=>main.getByRole('button',{name,exact:true}).first();
+  await go('dashboard-teams-fractalsynapse-marketplace-integrations-community-store-spoke-only-78159d99');
+  await expect(main.getByRole('link',{name:'Browse hub integrations'})).toBeVisible();
+  await expect(main.getByText('@northline/dns@0.9.2',{exact:true})).toHaveCount(0);
+  await go('marketplace-integrations-northline-dns-hub-blocked-d5402941');
+  await expect(main.getByText('@northline/dns@0.9.2',{exact:true})).toBeVisible();
+  await expect(main).toContainText('requires a private workspace');
+  await expect(button('Review activation')).toHaveCount(0);
   await go('dashboard-teams-fractalsynapse-marketplace-integrations-railway-update-blocked-2602a0a3');
-  await expect(button('Update integration')).toBeDisabled();
+  await expect(main.getByRole('status').filter({hasText:'Candidate unavailable'})).toBeVisible();
+  await expect(button('Approve integration change')).toHaveCount(0);
   await go('dashboard-teams-product-engineering-marketplace-integrations-npm-blocked-1b294afb');
   await expect(main.getByRole('alert')).toContainText('Unsupported integration SDK');
   await main.locator('input[name=package]').fill('@northline/dns');
@@ -12,14 +20,14 @@ export async function store(page:Page,go:(id:string)=>Promise<void>) {
   await expect(main).toContainText('Package verified');
   await main.locator('select[name=platformId]').selectOption('product-engineering-workbench');
   await button('Review activation').click();
-  await button('Enable integration').click();
-  await expect(main.getByText('Verified',{exact:true}).first()).toBeVisible({timeout:18000});
+  await button('Approve integration change').click();
+  await expect(main.getByRole('heading',{name:'Integration enabled'})).toBeVisible({timeout:18000});
   await main.getByRole('link',{name:'Installed integrations'}).first().click();
   await expect(main).toContainText('@northline/dns');
   await main.getByText('Manage',{exact:true}).first().click();
   await button('Review disable').click();
   await button('Disable integration').click();
-  await expect(main.getByText('Verified',{exact:true}).first()).toBeVisible({timeout:18000});
+  await expect(main.getByRole('heading',{name:'Integration disabled'})).toBeVisible({timeout:18000});
   await main.getByRole('link',{name:'Installed integrations'}).first().click();
   await expect(main).toContainText('Disabled');
 }

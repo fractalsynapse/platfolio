@@ -1,7 +1,5 @@
 ---
-import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import ConnectionRows from '../../../../../features/account/ConnectionRows.astro';
+import ConnectionsView from '@platfolio/ui/views/pages/ConnectionsView.astro';
 import { connectionLabels, readConnections } from '../../../../../features/account/connections.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../server/session.ts';
@@ -44,27 +42,20 @@ providerItems.push({
   status: runnerFabrics ? 'Available' : 'Setup required', tone: runnerFabrics ? 'success' : 'attention',
   href: base + '/connections/server-runners', action: 'Manage server runners', accessibleAction: 'Manage server runners',
 });
+
+const pageProps = {
+  team,
+  teams,
+  gateway,
+  items,
+  base,
+  providerItems,
+  includedServices,
+  registryReady,
+  registry,
+  connected,
+  marketplace,
+  connectionLabels,
+} as const;
 ---
-<Workspace title="Connections" team={team} teams={teams}>
-  <WorkspaceHeading title="Connections" description={gateway.connectionDescription}>
-    <a class="button primary" href="/integrations">Browse integrations</a>
-  </WorkspaceHeading>
-  <section class="workspace-block workspace-full">
-    <h2>Providers</h2>
-    {!items && <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
-    <ConnectionRows items={providerItems} />
-  </section>
-  {includedServices && <section class="workspace-block workspace-full">
-    <h2>Included services</h2>
-    <ConnectionRows items={[
-      { name: 'Container registry', glyph: '▣', description: 'Private registry for this workspace',
-        status: registryReady ? 'Ready' : registry ? 'Check registry' : 'Status unavailable', tone: registryReady ? 'success' : 'attention',
-        href: base + '/connections/registry', action: 'Open registry', accessibleAction: 'Open registry' },
-      { name: 'Platfolio marketplace', glyph: '◇', description: connected ? `Connected as ${marketplace?.label ?? team.displayName}` : 'Catalog and acquired releases',
-        status: connected ? 'Connected' : marketplace ? connectionLabels[marketplace.status] : 'Connect from setup', tone: connected ? 'success' : 'neutral',
-        href: marketplace ? base + '/connections/' + encodeURIComponent(marketplace.id) : '/dashboard/setup',
-        action: 'Open marketplace', accessibleAction: 'Open marketplace connection' },
-    ]} />
-  </section>}
-  <p class="muted">{gateway.connectionsFooter}</p>
-</Workspace>
+<ConnectionsView {...pageProps} />

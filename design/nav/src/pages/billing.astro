@@ -1,6 +1,5 @@
 ---
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
-import DevelopmentInvoices from '@platfolio/ui/views/DevelopmentInvoices.astro';
+import DevelopmentPage from '@platfolio/ui/views/pages/DevelopmentPage.astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { productClient } from '../../../fixtures/operations/product.ts';
 const {state}=current();
@@ -17,7 +16,6 @@ const id=Astro.url.searchParams.get('invoice');
 const selected=invoices?.find(row=>row.id===id);
 if (!invoices || !credits.data || (id!=='all' && !selected)) return Astro.rewrite('/404');
 const base='/dashboard/teams/'+team.slug+'/development';
+const view = { teams: state.teams, history: { team, invoices, selected, budget:credits.data, base } };
 ---
-<Workspace title="Development invoices" {team} teams={state.teams} navigationPath={base}>
-  <DevelopmentInvoices {team} {invoices} {selected} budget={credits.data} {base}/>
-</Workspace>
+<DevelopmentPage {...view} />

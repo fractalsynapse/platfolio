@@ -1,7 +1,6 @@
 ---
-import TeamSettings from '@platfolio/ui/views/TeamSettings.astro';
+import SettingsPage from '@platfolio/ui/views/pages/SettingsPage.astro';
 import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../layouts/Workspace.astro';
 import { readTeamPage } from '../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
 
@@ -32,7 +31,6 @@ if (Astro.request.method === 'POST') {
   Astro.response.status = result?.response.status ?? 503;
   error = result?.error?.title ?? 'Platfolio couldn’t save the team settings.';
 }
+const view = { team: team, teams: teams, settings: { base, revision, profile, error, requestKey:randomUUID(), saved:Astro.url.searchParams.get('saved') === '1' } };
 ---
-<Workspace title="Team settings" team={team} teams={teams}>
-  <TeamSettings {team} {base} {revision} {profile} {error} requestKey={randomUUID()} saved={Astro.url.searchParams.get('saved') === '1'} />
-</Workspace>
+<SettingsPage {...view} />

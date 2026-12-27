@@ -1,0 +1,16 @@
+---
+import type { ComponentProps } from 'astro/types';
+import type { Model } from './model.ts';
+import Workspace from '../../layouts/WorkspacePage.astro';
+import TeamSettings from '../TeamSettings.astro';
+import AgentAccess from '../AgentAccess.astro';
+
+type Props = { team: Model['Team']; teams: Model['Team'][] } & (
+  | { settings: Omit<ComponentProps<typeof TeamSettings>, 'team'> }
+  | { agents: ComponentProps<typeof AgentAccess> }
+);
+const page = Astro.props;
+---
+<Workspace title={'agents' in page ? 'Agent access' : 'Team settings'} team={page.team} teams={page.teams}>
+  {'agents' in page ? <AgentAccess {...page.agents} /> : <TeamSettings team={page.team} {...page.settings} />}
+</Workspace>

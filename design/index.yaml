@@ -2929,6 +2929,7 @@ workflows:
       - deployment
       - team-deployments
       - registry
+      - marketplace-listing
       - listing-editor
       - operation
     entry: dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
@@ -5266,6 +5267,7 @@ workflows:
       - review-queue
       - proposal-review
       - publishing
+      - marketplace-listing
       - listing-editor
       - marketplace-release
       - review-plan
@@ -15442,14 +15444,14 @@ screens:
       desktop-light: dashboard/teams/fractalsynapse/publishing/integrations/submitted/light.webp
   dashboard-teams-fractalsynapse-publishing-published-4b840460:
     page: hub-publishing
-    title: Published release on the hub team
+    title: Published release on the Fractal Synapse publishing team
     review: historical
     implementation: interactive
     scenario: edition-hub-release
     url: "/dashboard/teams/fractalsynapse/publishing/field-notes?release=0.2.1"
     state: hub-release
     evidence:
-      - "Published release on the hub team. Confirm the team, release and applicable next action."
+      - "Published release on the Fractal Synapse publishing team. Confirm the team, release and applicable next action."
     actions:
       - label: "Publishing"
         destination: dashboard-teams-fractalsynapse-publishing-2044df54
@@ -19863,7 +19865,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-invitation
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=invitation"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=invitation"
     state: invitation
     evidence:
       - "Only the invited address may claim the Workbench role."
@@ -19885,7 +19888,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-denied
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=denied"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=denied"
     state: denied
     evidence:
       - "Sign-in without a matching invitation grants no app role."
@@ -19904,7 +19908,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-accept
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=accept"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=accept"
     state: accept
     evidence:
       - "The verified address and pending role match before acceptance."
@@ -19923,7 +19928,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-entry
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=entry"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=entry"
     state: entry
     evidence:
       - "Invite-only entry does not offer registration."
@@ -19942,7 +19948,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-projects
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=projects"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=projects"
     state: projects
     evidence:
       - "Only an active app member can open Workbench projects."
@@ -19961,7 +19968,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-registration
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=registration"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=registration"
     state: registration
     evidence:
       - "Public registration is scoped to the staging application."
@@ -19983,7 +19991,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-email
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=email"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=email"
     state: email
     evidence:
       - "Public enrollment cannot issue the member role before verification."
@@ -20002,7 +20011,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-verify
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=verify"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=verify"
     state: verify
     evidence:
       - "Email verification leaves the invitation pending."
@@ -21764,7 +21774,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d:
-    page: listing-editor
+    page: marketplace-listing
     title: Preview the public listing privately
     review: historical
     implementation: interactive
@@ -24750,7 +24760,8 @@ screens:
       finding: "External host · Show Starter Web and its DNS details without operator navigation. Keep the feedback form in its own document."
     implementation: interactive
     scenario: report-external
-    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    gateway: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    url: "/external/starter-web/domains"
     state: external
     evidence:
       - "The external reporter keeps its own message separate from operator access."
@@ -26422,7 +26433,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-register
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=register"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=register"
     state: register
     evidence:
       - "The app account has no workspace membership."
@@ -26441,7 +26453,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-create
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=create"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=create"
     state: create
     evidence:
       - "Creating an account does not accept the invitation."
@@ -26460,7 +26473,8 @@ screens:
     review: historical
     implementation: interactive
     scenario: enroll-login
-    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=login"
+    gateway: "/dashboard/teams/product-engineering/apps/workbench/environments/staging"
+    url: "/external/workbench?enroll=login"
     state: login
     evidence:
       - "A verified invitee returns to the exact application invitation."

@@ -8,6 +8,7 @@ import { triageOperation } from './triage.ts';
 import { connectionOperation } from './connections.ts';
 import { creditOperation } from './credits.ts';
 import { priorityOperation } from './priorities.ts';
+import { handover } from './projections.ts';
 import { createHash } from 'node:crypto';
 import { domainOperation } from './domains.ts';
 import { commerceOperation } from './commerce.ts';
@@ -99,6 +100,9 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   };
   const link = (href: string) => ({ rel: 'self', href: w.installation.origin + href });
   const role = body.role === 'owner' ? 'owner' : 'member';
+  if (operation==='getAppHandover' || operation==='recordAppHandoverVerification') {
+    return handover(change,w.session.subjectId,path,operation==='getAppHandover'?undefined:body as unknown as Model['AppHandoverVerificationInput']);
+  }
   if (t && (operation.includes('Invitation') || request.method !== 'GET') && t.role !== 'owner') return denied;
   const setup = setupOperation(w,operation,path,body);
   if (setup) return setup;

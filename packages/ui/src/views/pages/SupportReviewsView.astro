@@ -1,0 +1,27 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import SupportTabs from '@platfolio/ui/components/support/SupportTabs.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  queue: undefined | ReadResult<Model['ReviewItemPage']>;
+}
+const { team, teams, base, queue } = Astro.props;
+---
+<Workspace title="Technical review" {team} {teams} navigationPath={base}>
+  <WorkspaceHeading title="Technical review" />
+  <SupportTabs {base} active="reviews" />
+  {queue?.data ? <>
+    {queue.data.items.length ? <ul class="panel workspace-list">{queue.data.items.map(row => <li>
+      <div>
+        <a href={base + '/reviews/' + encodeURIComponent(row.id)}>{row.evidence?.[0]?.reference ?? 'Proposal review'}</a>
+        <span>Rank {row.rank} · {row.state.replaceAll('_', ' ')}</span>
+      </div>
+    </li>)}</ul> : <p>No proposals are available for review.</p>}
+    {queue.data.nextCursor && <a class="button secondary" href={'?cursor=' + encodeURIComponent(queue.data.nextCursor)}>Next page</a>}
+  </> : <p role="status">The hub ranking is unavailable. <a href={base + '/reviews'}>Refresh the queue</a></p>}
+</Workspace>

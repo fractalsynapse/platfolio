@@ -1,0 +1,18 @@
+---
+import type { ComponentProps } from 'astro/types';
+import type { Model } from './model.ts';
+import Workspace from '../../layouts/WorkspacePage.astro';
+import Development from '../Development.astro';
+import DevelopmentInvoices from '../DevelopmentInvoices.astro';
+
+type Props = { teams: Model['Team'][] } & (
+  | { subscriptions: ComponentProps<typeof Development> }
+  | { history: ComponentProps<typeof DevelopmentInvoices> }
+);
+const page = Astro.props;
+const history = 'history' in page ? page.history : undefined;
+---
+<Workspace title={history ? 'Development invoices' : 'Development subscriptions'}
+  team={'history' in page ? page.history.team : page.subscriptions.team} teams={page.teams} navigationPath={history?.base}>
+  {'history' in page ? <DevelopmentInvoices {...page.history} /> : <Development {...page.subscriptions} />}
+</Workspace>

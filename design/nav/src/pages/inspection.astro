@@ -1,17 +1,8 @@
 ---
-import InstallationAdministration from '../../../../apps/web/src/layouts/InstallationAdministration.astro';
-import InstallationCheck from '@platfolio/ui/views/InstallationCheck.astro';
-import { current } from '../../../fixtures/runtime/session.ts';
-import { installationCheck } from '../../../fixtures/scenarios/inspection.ts';
-const {state}=current();
-const step=Astro.url.searchParams.get('inspect')!;
-const check=installationCheck(state,step);
-if (!state.owner||!check) return Astro.rewrite('/404');
-const back='/dashboard/administration';
-if (Astro.request.method==='POST' && (!check.confirmation || (await Astro.request.formData()).has('confirm'))) {
-  state.admin.visited.add(step);
-  if (check.next==='restored') state.owner.setup.vault='ready';
-  return Astro.redirect(check.next.startsWith('/')?check.next:back+'?inspect='+check.next,303);
-}
+import AdministrationPage from '@platfolio/ui/views/pages/AdministrationPage.astro';
+import { inspectionPage as load } from '../server/inspection.ts';
+const pageProps = await load(Astro);
+if (pageProps instanceof Response) return pageProps;
+const view = { inspection: pageProps };
 ---
-<InstallationAdministration title={check.title}><InstallationCheck {...check} {back}/></InstallationAdministration>
+<AdministrationPage {...view} />

@@ -1,5 +1,5 @@
 ---
-import Workspace from '../../../../../../../../layouts/Workspace.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import AppDomains from '@platfolio/ui/views/AppDomains.astro';
 import { appDomains } from '../../../../../../../../server/app-domains.ts';
 const view = await appDomains(Astro);
@@ -7,5 +7,5 @@ if (view instanceof Response) return view;
 const { team, teams, props }=view;
 ---
 <Workspace title="Domains" {team} {teams}>
-  <AppDomains {...props} />
+  <AppDomains {...props} choice={undefined} />
 </Workspace>

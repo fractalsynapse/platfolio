@@ -1,5 +1,5 @@
 ---
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import FeedbackCredits from '@platfolio/ui/views/FeedbackCredits.astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 const intent=current().state.intents.get(Astro.url.searchParams.get('id')??'');

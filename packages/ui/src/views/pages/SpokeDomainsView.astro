@@ -1,0 +1,80 @@
+---
+import type { Model, Success } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import DomainVerification from '@platfolio/ui/views/domains/DomainVerification.astro';
+import { randomUUID } from 'node:crypto';
+import ServiceAddresses from '@platfolio/ui/components/deployment/ServiceAddresses.astro';
+import WorkspaceDomainCard from '@platfolio/ui/views/domains/WorkspaceDomainCard.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  back: string;
+  spoke: Success<Model['Spoke']>;
+  error: undefined | string;
+  enabled: boolean;
+  firstCheck: undefined | Model['Domain'];
+  reconnect: boolean;
+  resume: boolean;
+  activeAddresses: Array<{ service: string; url: string; source: 'provider' | 'custom' }>;
+  label: (service: string) => string;
+  attached: Array<Model['Domain']>;
+  customServices: Set<string>;
+  progress: undefined | Model['Link'];
+  choices: Array<'registry' | 'identity' | 'site' | 'api'>;
+  selected: string;
+  services: { site: 'Site'; api: 'API'; identity: 'Identity'; registry: 'Registry' };
+  hostname: string;
+}
+const {
+  team,
+  teams,
+  back,
+  spoke,
+  error,
+  enabled,
+  firstCheck,
+  reconnect,
+  resume,
+  activeAddresses,
+  label,
+  attached,
+  customServices,
+  progress,
+  choices,
+  selected,
+  services,
+  hostname,
+} = Astro.props;
+---
+<Workspace title="Workspace domains" team={team} teams={teams}>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Workspace domains</h1>
+    <p><a href={back}>{spoke.data.name}</a></p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <DomainVerification mode="workspace" domainId={enabled ? firstCheck?.id : undefined} {reconnect} {resume}>
+  {reconnect && !firstCheck && <form method="post">
+    <input type="hidden" name="key" value={randomUUID()} />
+    <button class="button secondary" type="submit" name="action" value="reconnect">Reconnect Railway</button>
+  </form>}
+  {activeAddresses.length > 0 && <ServiceAddresses addresses={activeAddresses.map((address) => ({ ...address, label: label(address.service) }))} />}
+  {!activeAddresses.length && !attached.length && <p>Finish launching the workspace to see its addresses.</p>}
+  {attached.length > 0 && <p class="muted">Use Name for relative DNS fields and Full name for complete hostnames.</p>}
+  {attached.map((domain) => <WorkspaceDomainCard {domain} label={label(domain.service)} active={customServices.has(domain.service)} {enabled} />)}
+  {progress && <p><a href={progress.href}>Latest domain operation</a></p>}
+  </DomainVerification>
+  {enabled && spoke.data.site && choices.length > 0 && <section class="workspace-block">
+    <h2>Add a custom domain</h2>
+    <form class="workspace-form" method="post">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <label for="domain-service">Service</label>
+      <select id="domain-service" name="service" required>
+        {choices.map((service) => <option value={service} selected={selected === service}>{services[service]}</option>)}
+      </select>
+      <label for="hostname">Hostname</label>
+      <input id="hostname" name="hostname" type="text" autocomplete="off" placeholder="workspace.example.com" value={hostname} maxlength="253" required />
+      <button class="button primary" type="submit" name="action" value="attach">Review domain</button>
+    </form>
+  </section>}
+
+</Workspace>

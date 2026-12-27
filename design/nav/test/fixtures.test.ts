@@ -294,3 +294,71 @@ test('optional Vault inputs follow the acquired release and only apply after a v
     assert.equal((await read())?.restartRequired,false);
   }
 });
+
+test('the publishing workspace returns source, registry and upstream plans that satisfy the product contract', async () => {
+  for (const key of ['review-publish-starter-web-source','review-publish-field-notes-020',
+    'review-publish-field-notes-023-upstream','review-publish-shared-identity-public-upstream'] as const) {
+    const {client,state}=fixture(key);
+    const planId=state.change!.plan.id;
+    const review=await client.GET('/plans/{planId}',{params:{path:{planId}}});
+    assert.ok(review.data?.publication,JSON.stringify(state.traces));
+    const publication=review.data.publication;
+    assert.ok(publication.delivery==='source'?publication.sourceMaterials?.workflows.length:publication.recipe && publication.images?.length);
+  }
+});
+
+test('only the recipient can verify the exact scoped handover package, and a refresh keeps verification', async () => {
+  const path={teamId:'product-engineering',appId:'product-engineering-workbench',environment:'staging',handoverId:'export-workbench-staging'};
+  const endpoint='/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}';
+  for (const scenario of ['job-export-workbench-staging','job-export-workbench-staging-recipient-view'] as const) {
+    const {client,state}=fixture(scenario);
+    const load=()=>client.GET(endpoint,{params:{path}});
+    const record=(await load()).data!;
+    assert.ok(record, JSON.stringify(state.traces));
+    assert.equal((await client.GET(endpoint,{params:{path:{...path,environment:'production'}}})).response.status,404);
+    const verify=(digest:string)=>client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/handovers/{handoverId}/verification',{
+      params:{path}, body:{digest,destination:record.details.destination,checks:{
+        images:record.details.images.map(({service,digest})=>({service,digest})),health:true,
+        data:'confirmed',identity:'confirmed',dependencies:'confirmed',
+      }},
+    });
+    if (scenario==='job-export-workbench-staging') {
+      assert.equal((await verify(record.digest)).response.status,403);
+      continue;
+    }
+    assert.equal((await verify('sha256:'+'c'.repeat(64))).response.status,409);
+    assert.equal((await verify(record.digest)).response.status,200,JSON.stringify(state.traces));
+    const result=(await load()).data!;
+    assert.equal(result.verification?.recipientId,state.session.subjectId);
+    assert.equal((await verify(record.digest)).response.status,409);
+    assert.equal(result.canRecordVerification,false);
+  }
+});
+
+test('launch reserves exactly one workspace on apply and exposes its address only after verification', async () => {
+  const { startLaunch } = await import('../../fixtures/operations/launch.ts');
+  for (const cancel of [false, true]) {
+    const { state, client } = fixture('launch-review');
+    startLaunch(state);
+    const { id: planId, digest } = state.change!.plan;
+    const workspace = () => state.spokes.find((row) => row.id === 'studio-sandbox');
+    const request = { ...params, path: { planId } };
+    const approval = await client.POST('/plans/{planId}/approvals', { params: request, body: { digest } });
+    assert.equal(workspace(), undefined);
+    const result = await client.POST('/plans/{planId}/applications', {
+      params: request, body: { digest, approvalId: approval.data!.id },
+    });
+    assert.equal(result.data?.state, 'queued');
+    assert.equal(workspace()?.state, 'verifying');
+    assert.equal(workspace()?.site, undefined);
+    if (cancel) {
+      await client.POST('/operations/{operationId}/cancellation', { params: { ...params, path: { operationId: planId } } });
+      assert.equal(workspace(), undefined);
+    } else {
+      for (let i = 0; i < 3; i++) tick(state.change, planId);
+      assert.equal(workspace()?.state, 'succeeded');
+      assert.ok(workspace()?.site);
+      assert.equal(state.spokes.filter((row) => row.id === 'studio-sandbox').length, 1);
+    }
+  }
+});

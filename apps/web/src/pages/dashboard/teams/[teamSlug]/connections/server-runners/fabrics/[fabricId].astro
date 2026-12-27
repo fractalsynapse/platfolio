@@ -1,7 +1,5 @@
 ---
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import FabricView from '@platfolio/ui/views/pages/FabricView.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../../../server/session.ts';
 
@@ -16,28 +14,7 @@ if (detail?.response.status === 404) return Astro.rewrite('/404');
 if (!detail?.data) return sessionUnavailable();
 const { fabric, members } = detail.data;
 const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(size / 1024 ** 3) + ' GiB';
+
+const pageProps = { fabric, team, teams, base, members, bytes } as const;
 ---
-<Workspace title={fabric.settings.name} {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics'}>Server fabrics</a> / <span aria-current="page">{fabric.settings.name}</span></nav>
-  <WorkspaceHeading title={fabric.settings.name} />
-  {fabric.scope.installationRole === 'hub' && members.some(runner => runner.state === 'ready') &&
-    <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/new?' + new URLSearchParams({
-      provider: 'server', fabric: fabric.id, revision: String(fabric.revision),
-    })}>Launch a workspace on this fabric</a>}
-  {members.length === 0 && <p class="workspace-block">No enrolled servers in this fabric.</p>}
-  {members.map(runner => <section class="workspace-block workspace-full">
-    <h2>{runner.label}</h2>
-    <WorkspaceFacts>
-      <div><dt>Status</dt><dd>{runner.state}</dd></div>
-      <div><dt>Address</dt><dd>{runner.privateAddress}</dd></div>
-      <div><dt>Hosted workloads</dt><dd>{runner.placementCount}</dd></div>
-      {runner.observedCapacity && <>
-        <div><dt>CPU</dt><dd>{runner.observedCapacity.cpuUsedMillis / 1000} / {runner.observedCapacity.cpuCores} cores</dd></div>
-        <div><dt>Memory</dt><dd>{bytes(runner.observedCapacity.memoryUsedBytes)} / {bytes(runner.observedCapacity.memoryBytes)}</dd></div>
-        <div><dt>Disk</dt><dd>{bytes(runner.observedCapacity.availableStorageBytes)} available</dd></div>
-        <div><dt>GPUs</dt><dd>{runner.observedCapacity.gpus?.map(gpu => gpu.model + ' · ' + bytes(gpu.memoryBytes)).join(', ') || (runner.observedCapacity.gpus ? 'None detected' : 'Unknown')}</dd></div>
-      </>}
-    </WorkspaceFacts>
-    <a href={base + '/' + encodeURIComponent(runner.runnerId)}>Runner settings</a>
-  </section>)}
-</Workspace>
+<FabricView {...pageProps} />

@@ -41,6 +41,7 @@ export const lifecycle = {
 } as const satisfies Record<string,Seed>;
 
 export interface Change {
+  verification?: Model['AppHandoverVerification'];
   decision?: DecisionSeed;
   summary?: string;
   plan:Model['Plan'];

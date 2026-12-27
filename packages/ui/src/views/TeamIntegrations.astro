@@ -1,4 +1,5 @@
 ---
+import { outcomes } from '../content/outcomes.ts';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
@@ -133,6 +134,11 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
       </li>;
     })}</ul>
   </>}
+</section> : integration && role === 'hub' && releases?.items.length === 0 ? <section class="workspace-block">
+  <h2>Integration unavailable on this hub</h2>
+  <p>Browse integrations that can run on this hub team.</p>
+  <a class="button primary" href={home}>Browse hub integrations</a>
+  <p class="workspace-notice" role="status">Open the marketplace inside your private workspace to find integrations available there.</p>
 </section> : integration ? <section class="workspace-block">
   <a href={home}>All integrations</a>
   <h2>{integration.name}</h2>
@@ -143,7 +149,10 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
       {releases.items.map(release => <li><div><strong>{release.package}@{release.version}</strong>
         <span>{release.placement === 'spokes_only' ? 'Spokes only' : 'Hub and spokes'}</span>
         <span>{release.capabilities.join(', ')}</span></div>
-        {role === 'hub' && release.placement === 'spokes_only' ? <p role="status">The hub enables approved @platfolio releases.</p>
+        {role === 'hub' && release.placement === 'spokes_only' ? <div class="workspace-notice" role="status">
+          <strong>Unavailable on the hub</strong>
+          <p>{outcomes.blocked(release.package)} Only approved @platfolio releases can be enabled on hub teams.</p>
+        </div>
           : owner && (role === 'hub' || platforms.length > 0) ? <form class="workspace-form" method="post">
             <input type="hidden" name="action" value="enable" />
             <input type="hidden" name="requestKey" value={randomUUID()} />

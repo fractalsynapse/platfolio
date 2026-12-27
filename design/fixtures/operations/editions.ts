@@ -31,7 +31,8 @@ function retainedCopy(item:Model['Receipt']):Model['Pin'] {
 }
 export function editionsFor(scenario:string,spoke:boolean,publicList:Model['Listing'][],published:Model['Release'][],apps:Model['App'][]) {
   const mode=scenario.replace(/^edition-/,'');
-  const teamId=spoke?'product-engineering':'fractalsynapse';
+  // The historical Fractal Synapse listing belongs to its publishing workspace.
+  const teamId=spoke && !mode.startsWith('hub')?'product-engineering':'fractalsynapse';
   const receipts:Model['Receipt'][]=[];
   const retained=new Map<string,Model['RetainedRelease']>();
   const submissions:Model['IntegrationSubmission'][]=[];

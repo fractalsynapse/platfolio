@@ -1,6 +1,5 @@
 ---
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
-import AgentAccess from '@platfolio/ui/views/AgentAccess.astro';
+import SettingsPage from '@platfolio/ui/views/pages/SettingsPage.astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import type {Model} from '../server/contracts.ts';
 import { productClient } from '../../../fixtures/operations/product.ts';
@@ -42,5 +41,6 @@ if (first||Astro.request.method==='POST') {
 }
 const grants=(await client.GET('/teams/{teamId}/agent-grants',{params:{path:{teamId}}})).data?.items??[];
 const keys=(await Promise.all(grants.map(async grant=>(await client.GET(grantUrl,{params:{path:{teamId,agentGrantId:grant.id}}})).data?.items??[]))).flat();
+const settingsPage = { team: team, teams: state.teams, agents: { back, grants, keys, view, issued, error } };
 ---
-<Workspace title="Agent access" {team} teams={state.teams}><AgentAccess {back} {grants} {keys} {view} {issued} {error}/></Workspace>
+<SettingsPage {...settingsPage} />

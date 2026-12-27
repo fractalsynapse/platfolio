@@ -1,5 +1,5 @@
 ---
-import Public from '../../../../../apps/web/src/layouts/Public.astro';
+import IdentityProviderView from '@platfolio/ui/views/pages/IdentityProviderView.astro';
 import { current } from '../../../../fixtures/runtime/session.ts';
 const spoke=current().state.installation.role==='spoke';
 const hub=spoke && Astro.url.searchParams.has('hub');
@@ -10,15 +10,7 @@ if (Astro.request.method==='POST') {
   const back=spoke?(hub?'hub':'provider'):'retry';
   return Astro.redirect(accepted?(spoke?'/dashboard':'/identity/action-result?step=linked'):'/sign-in?step='+back,303);
 }
+
+const pageProps = { title, spoke } as const;
 ---
-<Public {title}>
-  <section class="wrap panel panel-body">
-    <h1>{title}</h1>
-    <p>Local sign-in preview · No account details leave this browser.</p>
-    <p>Share your verified email with {spoke?'Studio Platform':'Platfolio'} to continue signing in.</p>
-    <form method="post" class="workspace-actions">
-      <button class="button primary" name="allow" value="yes">Continue</button>
-      <button class="button secondary">Cancel</button>
-    </form>
-  </section>
-</Public>
+<IdentityProviderView {...pageProps} />

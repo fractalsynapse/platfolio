@@ -16,7 +16,9 @@ const destinations: Record<string,string> = {
 const assets = new Map([
   ['css/palette.css','packages/ui/src/styles/palette.css'],
   ['img/workspace-auth.webp','packages/ui/src/assets/home-hero.webp'],
-  ...['css/tokens.css','css/components.css','css/brand.css','css/auth.css','img/favicon.ico','img/platfolio-wordmark.png']
+  ['css/brand.css','packages/ui/src/styles/brand.css'],
+  ...['favicon.ico','platfolio-wordmark.png'].flatMap(name=>['assets/','img/'].map((path):[string,string]=>[path+name,'packages/ui/src/assets/'+name])),
+  ...['css/tokens.css','css/components.css','css/auth.css']
     .map((asset): [string,string]=>[asset,'apps/identity/themes/platfolio/login/resources/'+asset]),
 ]);
 export async function identityAsset(name:string) {

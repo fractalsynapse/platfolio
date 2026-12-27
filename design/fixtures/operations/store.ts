@@ -31,7 +31,11 @@ export function store(scenario:string,integrations:Model['Integration'][],instal
       const name=item.id==='northline'?'@northline/dns':'@platfolio/'+item.id;
       const publisher=item.id==='northline'?'Northline Labs':'Fractal Synapse';
       item.maintainer=publisher;
-      const versions=(mode==='official'||mode==='public')?['1.3.0']:['1.4.0','1.3.0','1.2.0'];
+      // A missing catalog release and a visible release restricted to spokes
+      // have different recovery paths. Reuse the reviewed Northline version.
+      const versions=item.id==='northline' && scenario==='store-hub-northline-unavailable' ? []
+        : item.id==='northline' && scenario==='store-hub-northline-blocked' ? ['0.9.2']
+        : (mode==='official'||mode==='public') ? ['1.3.0'] : ['1.4.0','1.3.0','1.2.0'];
       const available=versions.map((version):Release=>({id:item.id+'-'+version,version,package:name,
         publisher,sdk,publishedAt:time,placement:hub.has(item.id)?'hub_and_spokes':'spokes_only',
         capabilities:item.capabilities,bundleDigest:digest(name+version)}));

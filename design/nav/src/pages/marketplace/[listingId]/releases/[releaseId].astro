@@ -1,7 +1,10 @@
 ---
-import Release from '../../../../../../../apps/web/src/pages/marketplace/[listingId]/releases/[releaseId].astro';
+import ReleaseView from '@platfolio/ui/views/pages/ReleaseView.astro';
+import { releasePage } from '../../../../../../../apps/web/src/server/release-page.ts';
 import { current } from '../../../../../../fixtures/runtime/session.ts';
 const checkoutPaused = current().state.scenario==='checkout-paused' &&
   Astro.params.listingId==='field-notes' && Astro.params.releaseId==='0.2.1';
+const page = await releasePage(Astro, checkoutPaused);
+if (page instanceof Response) return page;
 ---
-<Release {checkoutPaused} />
+<ReleaseView {...page} />

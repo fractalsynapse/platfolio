@@ -1,0 +1,28 @@
+---
+import WorkspaceOutcome from '@platfolio/ui/regions/WorkspaceOutcome.astro';
+import Frame from '@platfolio/ui/layouts/WorkspaceFrame.astro';
+import SignInControl from '../regions/SignInControl.astro';
+import { teamNavigation } from '@platfolio/ui/regions/team-navigation.ts';
+import type { WorkspaceProps as Props } from '@platfolio/ui/layouts/page.ts';
+
+const { title, team, setup } = Astro.props;
+const gateway = Astro.locals.gateway;
+const { runnerOutcome, runnerDownloadHref, teamPath, dockSource, applications, privateProject,
+  deploymentSetup, teams, profile, backups, authenticated } = await Astro.locals.presentation.workspace(Astro, Astro.props);
+const destinations = teamPath && !setup ? teamNavigation({
+  base: teamPath, pathname: Astro.props.navigationPath ?? Astro.url.pathname, project: Astro.params.projectId ?? 'platfolio',
+  owner: team?.role === 'owner', backups, hosting: gateway.has('app-hosting'),
+  marketplace: gateway.has('marketplace-spoke') || gateway.runtimeIntegrations, hub: gateway.role === 'hub',
+  supportId: team?.role==='owner' && gateway.role==='spoke' ? privateProject : undefined,
+}) : [];
+---
+<Frame {title} {team} {teams} {setup} {gateway} {dockSource} {applications}
+  {authenticated} hub={gateway.role==='hub'} installation={gateway.name}
+  teamScope={gateway.teamScope} badge={gateway.badge} notifications={gateway.has('notifications')}
+  publicTeamProfile={gateway.has('public-team-profile')} accountLayout={Astro.props.accountLayout}
+  {destinations} {runnerOutcome} {runnerDownloadHref} {deploymentSetup}>
+  <SignInControl slot="identity" account={profile} {setup} administration={Astro.props.administration} />
+  <slot name="scope" slot="scope" />
+  {Astro.locals.workspaceOutcome && <WorkspaceOutcome message={Astro.locals.workspaceOutcome} />}
+  <slot />
+</Frame>

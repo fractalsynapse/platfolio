@@ -1,5 +1,6 @@
 ---
-import AppsPage from '../../../../../../../../apps/web/src/pages/dashboard/teams/[teamSlug]/apps/index.astro';
+import AppsView from '@platfolio/ui/views/pages/AppsView.astro';
+import { teamApps } from '../../../../../../../../apps/web/src/server/team-apps.ts';
 import { current } from '../../../../../../../fixtures/runtime/session.ts';
 import { productClient } from '../../../../../../../fixtures/operations/product.ts';
 const state = current().state;
@@ -7,5 +8,7 @@ const team = state.teams.find(t=>t.slug===Astro.params.teamSlug);
 const latest = state.scenario==='deployment-work' && team ? await productClient().GET('/teams/{teamId}/deployments', {
   params: {path:{teamId:team.id},query:{limit:100}},
 }) : undefined;
+const page = await teamApps(Astro);
+if (page instanceof Response) return page;
 ---
-<AppsPage work={latest?.data?.items} />
+<AppsView {...page} work={latest?.data?.items} />

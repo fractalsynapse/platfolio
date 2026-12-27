@@ -18,10 +18,11 @@ export async function start(entry: string, api: string | undefined, ready: strin
   const origin = await listen(probe);
   await new Promise<void>(resolve=>probe.close(()=>resolve()));
   const child = spawn(process.execPath,[entry],{stdio:'inherit',env:{
-    NODE_ENV:'production', HOST:host, PORT:new URL(origin).port,
+    NODE_ENV:'production',
+    ...(localIssuer && profile==='spoke' && {PLATFOLIO_SERVER_OWNER_SETUP:JSON.stringify({hubSite:'https://hub.example'})}), HOST:host, PORT:new URL(origin).port,
     ...(api && {PLATFOLIO_DEPLOY_PROFILE:profile, PLATFOLIO_INTEGRATION_MARKETPLACE:marketplace?'on':'off', PLATFOLIO_SITE_ORIGIN:origin,
     PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
-    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:localIssuer?origin:api+'/realms/platfolio'}),
+    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:(localIssuer?origin:api)+'/realms/platfolio'}),
   }});
   try {
     await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);

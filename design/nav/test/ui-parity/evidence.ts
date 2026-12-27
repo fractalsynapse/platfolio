@@ -98,7 +98,7 @@ export function inputs() {
   const files = [
     'pnpm-lock.yaml',
     'design/nav/test/server.ts',
-    ...['host', 'browser', 'probes', 'inspect'].map((name) => 'design/nav/test/ui-parity/' + name + '.ts'),
+    ...['host', 'browser', 'handoffs', 'probes', 'inspect'].map((name) => 'design/nav/test/ui-parity/' + name + '.ts'),
     'design/nav/routes.mjs',
     'design/nav/astro.config.mjs',
     'apps/web/astro.config.mjs',

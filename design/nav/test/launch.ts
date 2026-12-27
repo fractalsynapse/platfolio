@@ -5,8 +5,9 @@ export async function launch(page:Page,go:(id:string)=>Promise<void>) {
   await expect(main.locator('select[name=connection] option')).toHaveText(['Railway']);
   await main.getByRole('button',{name:'Review launch'}).click();
   await expect(main).toContainText('Install Platfolio');
-  await main.getByRole('button',{name:'Launch workspace'}).click();
-  await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:18000});
+  await main.getByRole('button',{name:'Approve and launch'}).click();
+  await expect(main.getByRole('heading',{name:'Private workspace ready'})).toBeVisible({timeout:18000});
+  await expect(main.getByRole('link',{name:'View private workspace'})).toBeVisible();
   await go('dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256');
   await expect(main).toContainText('owner@studio.example');
 }

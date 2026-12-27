@@ -1,15 +1,7 @@
 ---
+import EnvironmentOverviewView from '@platfolio/ui/views/pages/EnvironmentOverviewView.astro';
 import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
-import EnvironmentHealth from '../../../../../../../../features/deployment/EnvironmentHealth.astro';
-import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
-import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
-import InboxReturn from '../../../../../../../../features/notifications/InboxReturn.astro';
-import { appKinds, appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
+import { appRoutes, appliedDeployment, deploymentPin, deploymentPlacement, deploymentReceipt, environmentRemovalEvidence,
   environmentStatus, environmentName, lastProviderDeployment, openAppUrl, sameAppliedPin, sourceRepositoryHref } from '@platfolio/ui/regions/app-overview.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { hostingReadTimeout } from '../../../../../../../../server/product.ts';
@@ -94,86 +86,37 @@ const healthNotice = endpointFailed ? { heading: 'Web endpoint unavailable', ton
       : endpointCheck?.freshness === 'unknown' ? 'The last check could not confirm the endpoint. Run the check again.'
       : endpointCheck?.result === 'verified' ? 'The endpoint responded over HTTPS. Railway availability still needs a fresh observation.'
       : 'Past deployments show which image was applied. Current service availability needs a fresh check.' } : undefined;
----
-<Workspace title={title} team={team} teams={teams}>
-  <InboxReturn />
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> / <span aria-current="page">{label}</span></nav>
-  <WorkspaceHeading {title} description={appKinds[app.kind]}>
-    <StatusChip slot="status" tone={status.tone}>{status.label}</StatusChip>
-    <EnvironmentPicker environment={environment.name} environments={app.environments} destination={routes.environment}>
-      {openUrl &&
-        <a class="button primary" href={openUrl} target="_blank" rel="noreferrer">Open app <span aria-hidden="true">↗</span></a>}
-      {environment.openAppDestination && !openUrl && environment.state !== 'stopped' &&
-        <a class="button secondary" href={path + '/configuration#open-app-destination'}>Check Open app destination</a>}
-    </EnvironmentPicker>
-  </WorkspaceHeading>
-  <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
-  {(healthNotice || canCheck) && <section class:list={['health-action', { 'health-notice': healthNotice }]} data-tone={healthNotice?.tone} aria-label="Environment health">
-    {healthNotice && <div>
-      <h2>{healthNotice.heading}</h2>
-      <p>{healthNotice.description}</p>
-      {healthNotice.time && <p>Last checked <ObservationTime value={healthNotice.time} /></p>}
-    </div>}
-    {canCheck && <form method="post">
-      <input type="hidden" name="requestKey" value={requestKey} />
-      {canCheckEndpoint && <button class="button secondary" type="submit" name="intent" value="health">Check health</button>}
-      {canCheckWorkers && <button class="button secondary" type="submit" name="intent" value="worker_processing">Check processing</button>}
-    </form>}
-  </section>}
-  {checkError && <p class="workspace-error" role="alert">{checkError}</p>}
-  {applied && <section class="panel applied-summary" aria-label="Applied revision">
-    <span class="muted">{stopped ? 'Retained revision' : applied.kind === 'release' ? 'Active release' : 'Applied source'}</span>
-    {receipt ? <a href={receipt.href}>{revision}</a> : applied.kind === 'source' ? <code>{revision}</code> : <strong>{revision}</strong>}
-    {repository && <a href={repository} target="_blank" rel="noreferrer">Source repository</a>}
-  </section>}
-  <div class="workspace-launch-layout environment-evidence">
-    <div class="primary-evidence">
-      {applied && !stopped && <EnvironmentHealth endpoint={endpointCheck} provider={provider} deployment={evidence}
-        observations={environment.evidence} hasWebEndpoint={Boolean(environment.webUrl)} processing={environment.workerProcessing} />}
-      <section aria-labelledby="recent-deployment">
-        <div class="workspace-heading-actions"><h2 id="recent-deployment">{stopped ? 'Last verified operation' : 'Last verified deployment'}</h2>
-          <a href={path + '/deployments'}>Deployment history</a></div>
-        {removed?.link ? <p>Railway confirmed removal. <a href={new URL(removed.link.href).pathname}>View removal evidence</a></p>
-        : deployment ? <WorkspaceFacts stacked>
-          <div><dt>Result</dt><dd><StatusChip tone="success">Verified</StatusChip>
-            {recordedAt && <> · <ObservationTime value={recordedAt} /></>}</dd></div>
-          {revision && <div><dt>Revision</dt><dd>{revision}</dd></div>}
-          <div><dt>Record</dt><dd><a href={deployment}>View deployment</a></dd></div>
-        </WorkspaceFacts> : <p>No deployment has been verified in this environment.</p>}
-      </section>
-    </div>
-    <section aria-labelledby="hosting-evidence">
-      <h2 id="hosting-evidence">Hosting and evidence</h2>
-      <WorkspaceFacts stacked>
-        <div><dt>{stopped ? 'Retained pin' : 'Applied pin'}</dt><dd>{applied ? <>
-          {recordedAt && <ObservationTime value={recordedAt} />}{recordedAt && deployment && ' · '}
-          {deployment && <a href={deployment}>Deployment record</a>}
-          <details class="workspace-wrap-code"><summary>Show exact pin</summary>
-            {applied.sourceTag && <div>Git tag <code>{applied.sourceTag}</code></div>}
-            <div>Digest <code>{applied.digest}</code></div>
-          </details></> : removed ? 'Environment removed' : 'Awaiting verification'}</dd></div>
-        {desired && <div><dt>Requested pin</dt><dd>{deploymentPin(desired)}</dd></div>}
-        {(environment.hostingConnectionId === 'railway' || environment.hostingConnectionId === 'server') &&
-          <div><dt>Hosting</dt><dd>{environment.hostingConnectionId === 'server' ? 'Server' : 'Railway'}{placement && ' · ' + placement}</dd></div>}
-        {removed?.observedAt && <div><dt>Removal verified</dt><dd><ObservationTime value={removed.observedAt} /></dd></div>}
-        {environment.webUrl && <div><dt>Endpoint</dt><dd><a href={environment.webUrl} target="_blank" rel="noopener noreferrer">{new URL(environment.webUrl).host}</a></dd></div>}
-      </WorkspaceFacts>
-    </section>
-  </div>
-</Workspace>
 
-<style>
-  .environment-evidence :global(h2) { margin-block: 0 .6rem; font-size: 1.125rem; line-height: 1.333; }
-  .health-notice { color: var(--attention); background: var(--attention-bg); padding: .7rem .85rem; border-radius: var(--radius); }
-  .health-notice[data-tone='danger'] { color: var(--danger); background: var(--danger-bg); }
-  .health-notice[data-tone='success'] { color: var(--success); background: var(--success-bg); }
-  .health-notice h2 { font-size: 1rem; margin-block: 0 .25rem; }
-  .health-notice p { margin: 0; }
-  .health-action { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; margin-block-end: 1rem; }
-  .health-action form { display: flex; gap: .5rem; flex-wrap: wrap; margin-inline-start: auto; }
-  .applied-summary { display: flex; gap: .45rem .6rem; align-items: center; flex-wrap: wrap; padding: .6rem .8rem; margin-block-end: 1rem; }
-  .applied-summary .muted { font-weight: 650; }
-  .primary-evidence { display: grid; gap: 1rem; min-inline-size: 0; }
-  @container (width >= 40rem) { .environment-evidence { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); } }
-  @container (width < 40rem) { .health-notice form { margin-inline-start: 0; } }
-</style>
+const pageProps = {
+  title,
+  team,
+  teams,
+  routes,
+  app,
+  label,
+  status,
+  environment,
+  openUrl,
+  path,
+  healthNotice,
+  canCheck,
+  requestKey,
+  canCheckEndpoint,
+  canCheckWorkers,
+  checkError,
+  applied,
+  stopped,
+  receipt,
+  revision,
+  repository,
+  endpointCheck,
+  provider,
+  evidence,
+  removed,
+  deployment,
+  recordedAt,
+  desired,
+  placement,
+} as const;
+---
+<EnvironmentOverviewView {...pageProps} />

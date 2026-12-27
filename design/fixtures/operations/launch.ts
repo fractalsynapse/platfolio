@@ -40,6 +40,8 @@ export function startLaunch(w:World) {
     launchOperation(w,'planSpokeChange',{teamId},{name:workspace.id,action:update?'update':'launch',spokeId:workspace.id,
       packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:'internal-platfolio'});
     if (['launched','verified','updated','resume'].includes(step)) {
+      // A resumed launch has a project record before the site has verified.
+      if (step==='resume') w.spokes.push({id:workspace.id,name:workspace.name,state:'verifying',packageReleaseId:'studio-next'});
       const change=w.change!;
       recordDecision(change,change.decision!,step==='resume'?'uncertain':'succeeded',step==='resume'?'The project is confirmed. Resume the saved verification.':'');
     }
@@ -70,14 +72,28 @@ export function launchOperation(w:World,op:string,path:Record<string,string>,bod
   const label=remove?'Remove workspace':launch?'Launch workspace':'Update workspace';
   const back=base+(launch?'new':id);
   const origin=w.installation.origin;
+  const pending:Model['Spoke']={id,name:id,state:'verifying',packageReleaseId:body.packageReleaseId!};
   w.change=submittedDecision(w.installation,time,{id:body.action+'-'+id,scope:{installationId:w.installation.id,teamId,spokeId:id},
     action:body.action+'_private_workspace',back,record:{target:id,submit:label,proof:remove?'Workspace removed.':'Site and identity verified.',
       changes:remove?['Remove the managed project.','Keep the workspace record and its history.']:
         ['Install Platfolio '+target!.version+' in '+(body.providerWorkspace??'the original Railway project')+'.',launch?'Create the site and local owner.':'Preserve application pins and persistent volumes.']},
+    // The operation page reads the reserved workspace before the provider
+    // finishes. Only completion makes the site address available.
+    onState:state=>{
+      if (!launch) return;
+      if (state==='queued' && !w.spokes.some(s=>s.id===id)) w.spokes.push(pending);
+      if (state==='cancelled' && w.spokes.includes(pending)) w.spokes.splice(w.spokes.indexOf(pending),1);
+    },
     complete:()=>{
       if (current && remove) {current.evidence=[evidence(origin,'workspace-removal','verified','Removed')];delete current.site;}
       else if (current) current.packageReleaseId=target!.id;
-      else if (!w.spokes.some(s=>s.id===id)) w.spokes.push({id,name:id,state:'succeeded',site:'https://'+id+'.studio.example',packageReleaseId:target!.id});
+      else {
+        const result=w.spokes.find(s=>s.id===id) ?? pending;
+        result.state='succeeded';
+        result.site='https://'+id+'.studio.example';
+        if (!w.spokes.includes(result)) w.spokes.push(result);
+      }
     }});
+  if (target) w.change.plan.proposed={...target.pin, releaseId:target.id};
   return ok(w.change.plan,201);
 }

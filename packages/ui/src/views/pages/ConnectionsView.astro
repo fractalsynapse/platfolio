@@ -1,0 +1,68 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import ConnectionRows from '@platfolio/ui/components/account/ConnectionRows.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  gateway: App.Locals['gateway'];
+  items: undefined | Array<Model['Connection']>;
+  base: string;
+  providerItems: Array<{
+    href: string;
+    action: string;
+    accessibleAction: string;
+    checked?: string;
+    name: string;
+    glyph: string;
+    description: string;
+    status: string;
+    tone: 'neutral' | 'info' | 'success' | 'danger' | 'attention';
+  }>;
+  includedServices: boolean;
+  registryReady: undefined | boolean;
+  registry: undefined | Model['Registry'];
+  connected: boolean;
+  marketplace: Model['Connection'] | undefined;
+  connectionLabels: { pending: string; verified: string; expired: string; revoked: string; failed: string };
+}
+const {
+  team,
+  teams,
+  gateway,
+  items,
+  base,
+  providerItems,
+  includedServices,
+  registryReady,
+  registry,
+  connected,
+  marketplace,
+  connectionLabels,
+} = Astro.props;
+---
+<Workspace title="Connections" team={team} teams={teams}>
+  <WorkspaceHeading title="Connections" description={gateway.connectionDescription}>
+    <a class="button primary" href="/integrations">Browse integrations</a>
+  </WorkspaceHeading>
+  <section class="workspace-block workspace-full">
+    <h2>Providers</h2>
+    {!items && <p class="workspace-error" role="status">Platfolio couldn’t load connections. <a href={base + '/connections'}>Try again</a></p>}
+    <ConnectionRows items={providerItems} />
+  </section>
+  {includedServices && <section class="workspace-block workspace-full">
+    <h2>Included services</h2>
+    <ConnectionRows items={[
+      { name: 'Container registry', glyph: '▣', description: 'Private registry for this workspace',
+        status: registryReady ? 'Ready' : registry ? 'Check registry' : 'Status unavailable', tone: registryReady ? 'success' : 'attention',
+        href: base + '/connections/registry', action: 'Open registry', accessibleAction: 'Open registry' },
+      { name: 'Platfolio marketplace', glyph: '◇', description: connected ? `Connected as ${marketplace?.label ?? team.displayName}` : 'Catalog and acquired releases',
+        status: connected ? 'Connected' : marketplace ? connectionLabels[marketplace.status] : 'Connect from setup', tone: connected ? 'success' : 'neutral',
+        href: marketplace ? base + '/connections/' + encodeURIComponent(marketplace.id) : '/dashboard/setup',
+        action: 'Open marketplace', accessibleAction: 'Open marketplace connection' },
+    ]} />
+  </section>}
+  <p class="muted">{gateway.connectionsFooter}</p>
+</Workspace>

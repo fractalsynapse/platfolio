@@ -1,0 +1,24 @@
+---
+import PublicShell from '@platfolio/ui/layouts/Public.astro';
+import SignInControl from '../regions/SignInControl.astro';
+
+interface Props {
+  title: string;
+  description?: string | undefined;
+  workspace?: boolean;
+  setup?: boolean | undefined;
+  administration?: boolean | undefined;
+  account?: { name: string; avatar?: string | undefined } | undefined;
+}
+
+const { account, setup, administration } = Astro.props;
+const gateway = Astro.locals.gateway;
+const {dockSource,applications}=await Astro.locals.presentation.dock(Astro.request,Astro.locals.browserOrigin,!setup && Astro.locals.identity?.state==='authenticated');
+---
+<PublicShell {...Astro.props} {gateway} {dockSource} {applications}>
+  <slot name="workspace-menu" slot="workspace-menu" />
+  <slot name="workspace-tools" slot="workspace-tools" />
+  <slot name="workspace-navigation" slot="workspace-navigation" />
+  <SignInControl slot="identity" {account} {setup} {administration} />
+  <slot />
+</PublicShell>

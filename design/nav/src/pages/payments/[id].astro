@@ -1,6 +1,6 @@
 ---
+import PaymentHandoffView from '@platfolio/ui/views/pages/PaymentHandoffView.astro';
 import { current } from '../../../../fixtures/runtime/session.ts';
-import Public from '../../../../../apps/web/src/layouts/Public.astro';
 const { commerce:book, teams, installation } = current().state;
 if (installation.role!=='hub' || !teams.some(t=>t.id===book.teamId && t.role==='owner')) return new Response(null,{status:403});
 const id=Astro.params.id!;
@@ -37,15 +37,7 @@ if (Astro.request.method==='POST') {
   return Astro.redirect(destination,303);
 }
 const title=onboard?'Connect seller account':service?'Open Workbench':'Confirm payment';
+
+const pageProps = { title, order, service, onboard } as const;
 ---
-<Public {title}>
-  <section class="wrap panel panel-body">
-    <h1>{title}</h1>
-    <p>Local preview · No money or account details are transferred.</p>
-    {order && <p>Order {order.id} · USD {(order.price.amountMinor/100).toFixed(2)}</p>}
-    <form method="post" class="workspace-actions">
-      {!service && <button class="button primary" name="confirm" value="yes">{onboard?'Complete onboarding':'Confirm payment'}</button>}
-      <button class="button secondary">{service?'Back to orders':'Cancel'}</button>
-    </form>
-  </section>
-</Public>
+<PaymentHandoffView {...pageProps} />

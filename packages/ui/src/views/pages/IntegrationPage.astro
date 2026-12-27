@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import IntegrationView from './IntegrationView.astro';
+import IntegrationSelection from './IntegrationSelection.astro';
+
+type Props =
+  | { listing: ComponentProps<typeof IntegrationView> }
+  | { selection: ComponentProps<typeof IntegrationSelection> };
+const page = Astro.props;
+---
+{'selection' in page ? <IntegrationSelection {...page.selection} /> : <IntegrationView {...page.listing} />}

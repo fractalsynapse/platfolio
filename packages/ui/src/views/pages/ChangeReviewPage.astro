@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import ChangeReviewView from './ChangeReviewView.astro';
+import DecisionView from './DecisionView.astro';
+
+type Props =
+  | { review: ComponentProps<typeof ChangeReviewView> }
+  | { decision: ComponentProps<typeof DecisionView> };
+const page = Astro.props;
+---
+{'decision' in page ? <DecisionView {...page.decision} /> : <ChangeReviewView {...page.review} />}
