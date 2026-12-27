@@ -4,6 +4,9 @@ import { scenarios, type Scenario } from '../../../fixtures/scenarios/index.ts';
 export function bridge(prefix: string, scenario: Scenario, start: string) {
   const config = scenarios[scenario];
   function install(base: string, state: string, start:string, initial:{query?:string;scope?:string}) {
+    // The HTML can become visible before deferred modules finish loading.
+    // Notify the viewer as soon as the new document takes over the frame.
+    if (window.parent!==window) window.parent.postMessage('preview-location',location.origin);
     const local = (value: string) => {
       const url = new URL(value, location.href);
       if (url.origin !== location.origin) return base + '/handoff';

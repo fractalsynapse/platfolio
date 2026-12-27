@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { observeJourneys,journeyEvidence } from './evidence.ts';
 import { start } from './server.ts';
 import { matrix,selectScreen } from './matrix.ts';
 import { enrollment } from './enrollment.ts';
@@ -42,6 +43,7 @@ try {
   try {
     const context = await browser.newContext({viewport:{width:1600,height:1100}, reducedMotion:'reduce'});
     const page = await context.newPage();
+    await observeJourneys(page);
     page.setDefaultTimeout(7500);
     await context.route('**/*', route => {
       const url = new URL(route.request().url());
@@ -527,6 +529,11 @@ try {
     await page.locator('#next-screen').press('Enter');
     await expect(page.locator('#screen')).toHaveValue('dashboard-create-team-74a6dac9');
     runs.push({clicked:'keyboard controls, filtered selection, previous and next',widths:[1180,920,720,520,390],cssZoom:'200%'});
+    const visits=await journeyEvidence(page);
+    expect(visits.entries.some(item=>item.method==='link')).toBe(true);
+    expect(visits.entries.some(item=>item.method==='submit')).toBe(true);
+    await mkdir(output,{recursive:true});
+    await writeFile(output+'/navigation.json',JSON.stringify(visits,null,2));
     if (process.argv.includes('--journey')) {
       if (errors.size) throw new Error([...errors].join('\n'));
       console.log('Journeys passed');
@@ -541,7 +548,7 @@ try {
   } finally { await browser.close(); }
 } finally {
   await mkdir(output,{recursive:true});
-  await writeFile(output+'/replay.json',JSON.stringify({runs,errors:[...errors]},null,2));
+  await writeFile(output+(process.argv.includes('--journey')?'/journey.json':'/replay.json'),JSON.stringify({runs,errors:[...errors]},null,2));
   await server.stop();
 }
 console.log(runs.length+' replay checks passed.');

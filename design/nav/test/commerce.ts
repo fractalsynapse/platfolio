@@ -17,6 +17,7 @@ export async function commerce(page:Page,go:(id:string)=>Promise<void>) {
   await link('Pay invoice on Stripe');
   await click('Confirm payment');
   await expect(main).toContainText('50 paid credits · 150 total');
+  await expect(page).toHaveURL(/development-invoice-recovered-6c7a3026$/);
   await page.reload();
   await expect(main).toContainText('Invoice paid');
   await main.getByRole('navigation',{name:'Breadcrumb'}).getByRole('link',{name:'Development subscriptions'}).click();

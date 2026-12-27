@@ -1404,7 +1404,7 @@ Use these checks from the repository root with the repository's Chromium install
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
 | `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments and Activity at all fixed widths. The web gateway uses a local synthetic API. |
-| `pnpm run design:replay` | Build the design site, replay browser actions and open every screen in both themes at all three fixed widths. Use `--journey` for a focused development server replay. Read `test-results/design/replay.json`. |
+| `pnpm run design:replay` | Build the design site, replay browser actions and open every screen in both themes at all three fixed widths. Use `--journey` for a focused development server replay. Read `test-results/design/replay.json` for the matrix or `journey.json` for focused runs. The accompanying `navigation.json` separates direct visits and reloads from link and form navigation. A shared destination lists its candidate screens without claiming acceptance for any of them. |
 | `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
 | `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |
 
