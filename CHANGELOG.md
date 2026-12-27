@@ -7,6 +7,8 @@ change; entries describe merged intent, not aspirations.
 
 - Share page views, workspace layouts, components and brand assets between web and design. Compare setup, publishing, handovers, sign-in and approval states through their gateway controls and report external handoffs separately.
 
+- Let a Server Fleet runner verify an empty first app placement and close the attempt so the owner can review a fresh deployment.
+
 - Bind acquired Server Fleet workloads to the verified buyer registry images from their exact release receipts.
 
 - Keep the installed staging Fleet package connected while the hub adopts the managed PostgreSQL contract.

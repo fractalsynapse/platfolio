@@ -454,6 +454,72 @@ test('the fleet requires a signed managed PostgreSQL profile before offering a s
   assert.equal(selected.placement.resources.storageBytes, 4 * 1024 ** 3);
 });
 
+test('an expired first app attempt permits a native update and only the original runner can release the empty placement', () => {
+  const { fleet, state } = enrolled(spoke);
+  const appId = randomUUID();
+  const environment = 'production';
+  const workloadId = randomUUID();
+  const operationId = randomUUID();
+  const pin = { kind: 'release', id: 'fixture-release', digest: digest('a') } as const;
+  const offer = { workloadId, operationId, delegationId: fleet.id, desiredPin: pin, requirements: resources,
+    planDigest: digest('d'), servicePlanDigest: digest('e') };
+  const review: Model['ServerFabricPlacementPlan'] = {
+    fabricId: fleet.id, fabricRevision: fleet.revision, integrationDigest: previous.release.bundleDigest,
+    subject: { kind: 'app_environment', appId, environment, releaseId: pin.id },
+    policy: 'first_eligible', resources, servicePlanDigest: offer.servicePlanDigest, serviceNames: ['keycloak'],
+    candidates: [{ runnerId, bindingRevision: 1, state: 'eligible' }],
+  };
+  assert.equal(submitFleetOffer(fleet, spoke, offer, review, now).status, 201);
+  const claimOf = (at: number) => {
+    const [candidate] = listFleetOffers(fleet, state, runnerId, at);
+    assert.ok(candidate);
+    return { offerId: candidate.id, round: candidate.round, bindingRevision: 1, planDigest: candidate.planDigest,
+      capacity: observation(previous, at).capacity };
+  };
+  const claim = claimOf(now);
+  const first = claimFleetOffer(fleet, state, runnerId, claim, 'initial', now);
+  assert.ok('body' in first);
+  const report = (deployment: Model['ServerFabricPlacementEvent'], at: number, verified: boolean, installed = previous) =>
+    observeFleetRunner(fleet, state, runnerId, { ...observation(installed, at), deployment }, verified, at);
+  assert.equal(report({ assignmentId: first.body.id, sequence: 1, state: 'started' }, now, false).status, 200);
+  assert.ok(activateFleetRelease(fleet, next, fleet.revision));
+  const update = issueFleetUpdate(fleet, state, runnerId, now)!;
+  const phase = (state: 'draining' | 'applying' | 'verified', sequence: number) =>
+    ({ assignmentId: update.id, generation: update.generation, state, sequence });
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(), update: phase('draining', 1) }, false, now).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(), update: phase('applying', 2) }, false, now).status, 409);
+  const later = Date.parse(fleet.placements[operationId]!.attempt!.assignment.expiresAt) + 1000;
+  assert.equal(observeFleetRunner(fleet, state, runnerId, observation(previous, later), false, later).status, 200);
+  assert.deepEqual(listFleetOffers(fleet, state, runnerId, later), []);
+  assert.equal(claimFleetOffer(fleet, state, runnerId, { ...claim, capacity: observation(previous, later).capacity }, 'during-drain', later).status, 412);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(previous, later), update: phase('applying', 2) }, false, later).status, 200);
+  assert.equal(observeFleetRunner(fleet, state, runnerId, { ...observation(next, later), update: phase('verified', 3) }, false, later).status, 200);
+
+  const retry = { ...offer, operationId: randomUUID() };
+  const fresh = { ...review, fabricRevision: fleet.revision, integrationDigest: next.release.bundleDigest };
+  assert.equal(submitFleetOffer(fleet, spoke, retry, fresh, later).status, 409);
+  const reconciled = claimFleetOffer(fleet, state, runnerId, claimOf(later), 'readback', later);
+  assert.ok('body' in reconciled);
+  assert.equal(reconciled.body.mode, 'reconcile');
+  assert.equal(reconciled.body.placementId, first.body.placementId);
+  const cleanup = { assignmentId: reconciled.body.id, sequence: 1, state: 'cleaned_up' as const,
+    observedDigest: offer.servicePlanDigest };
+  assert.equal(report(cleanup, later, false, next).status, 409);
+  assert.equal(report({ ...cleanup, observedDigest: digest('f') }, later, true, next).status, 409);
+  assert.equal(report(cleanup, later, true, next).status, 200);
+  assert.equal(report(cleanup, later, true, next).status, 200);
+  assert.equal(readFleetWorkload(fleet, spoke, workloadId, later)?.placement.state, 'blocked');
+  assert.equal(readFleetWorkload(fleet, outsider, workloadId, later), undefined);
+  const otherApp = { ...fresh, subject: { ...fresh.subject, appId: randomUUID() } };
+  assert.equal(submitFleetOffer(fleet, spoke, retry, otherApp, later).status, 409);
+  assert.equal(submitFleetOffer(fleet, spoke, retry, fresh, later).status, 201);
+  const second = claimFleetOffer(fleet, state, runnerId, claimOf(later), 'new-review', later);
+  assert.ok('body' in second);
+  assert.equal(second.body.mode, 'execute');
+  assert.notEqual(second.body.placementId, first.body.placementId);
+  assert.equal(fleet.workloadOperations?.[operationId]?.operationId, operationId);
+});
+
 test('the spoke reviews, leases, and rolls back an exact app recipe on the serving placement', async () => {
   const { fleet, state } = enrolled(spoke);
   const appId = randomUUID();

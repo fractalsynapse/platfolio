@@ -107,6 +107,7 @@ export async function observeFleetApp(fleet: SharedServerFleetJournal, managed: 
   const row = operationId ? fleet.placements[operationId] : servingPlacement(fleet, recipe);
   if (!row || row.review.subject.kind !== 'app_environment' || row.review.subject.appId !== target.id ||
       row.review.servicePlanDigest !== runnerDocumentDigest(recipe)) return;
+  if (row.cancelled && row.released) return 'released' as const;
   const progress = projectFabricPlacement(row, now);
   if (progress.state !== 'verified') return progress.state === 'blocked' ? undefined : 'pending' as const;
   const assignment = row.attempt?.assignment;
