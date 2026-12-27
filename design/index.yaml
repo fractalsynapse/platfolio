@@ -1892,6 +1892,7 @@ workflows:
     start: The operator has a failed build, a blocked deployment or an overdue observation.
     recovery:
       - Resolve the failed check, keep the prior image live and retry the same source revision.
+      - If Railway rejects a readiness path, review the corrected setting again. Cancel an unconfirmed first source deployment only after every reviewed service in that placement has no attached source or deployment. Preserve the prepared database and volumes.
     actors:
       - team_member
       - team_owner

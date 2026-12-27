@@ -45,15 +45,24 @@ export const deploymentProblems = {
   removal_pending: { label: 'Railway removal is unconfirmed',
     message: 'Railway is still removing the reviewed services or disks. Check the saved operation again to verify removal.' },
 } satisfies { [Reason in NonNullable<Record['reason']>]: { label: string; message: string } };
-export function issue(reason: NonNullable<Record['reason']>): NonNullable<Operation['blockers']>[number] {
+export function deploymentProblem(reason: NonNullable<Record['reason']>, action?: Record['action']) {
+  if (reason === 'production_configuration' && action === 'deploy') {
+    return { label: 'Railway rejected the readiness path',
+      message: 'Edit the rejected HTTP readiness path in Configuration, then review and apply the deployment again.' };
+  }
+  return deploymentProblems[reason];
+}
+
+export function issue(reason: NonNullable<Record['reason']>, action?: Record['action']): NonNullable<Operation['blockers']>[number] {
   return {
     code: reason === 'removal_dependants' ? 'dependency_in_use' :
       reason === 'settings_changed' || reason === 'pin_changed' || reason === 'staging_changed' || reason === 'volume_changed' ||
       reason === 'production_configuration' || reason === 'secret_required' || reason === 'recovery_required'
       ? 'precondition_failed' : reason === 'connection_changed' || reason === 'restore_approval' ? 'provider_authorization_required'
         : reason === 'registry' ? 'artifact_verification_failed' : 'provider_unavailable',
-    message: deploymentProblems[reason].message,
+    message: deploymentProblem(reason, action).message,
   };
 }
-export const needsReview = (reason?: Record['reason']) => reason === 'settings_changed' || reason === 'pin_changed' ||
-  reason === 'staging_changed' || reason === 'secret_required' || reason === 'recovery_required';
+export const needsReview = (reason?: Record['reason'], action?: Record['action']) => reason === 'settings_changed' || reason === 'pin_changed' ||
+  reason === 'staging_changed' || (reason === 'production_configuration' && action === 'deploy') ||
+  reason === 'secret_required' || reason === 'recovery_required';

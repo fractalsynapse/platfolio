@@ -20,7 +20,7 @@ import { restoreSelection } from './app-restore.ts';
 import { stagingSchemaRecovery, type StagingRecovery } from './staging-schema-recovery.ts';
 import { executeReleaseSwitch } from './release-switch.ts';
 import { deploymentEvidence, deploymentObservation, deploymentPlacementEvidence, deploymentRead, deploymentReceiptEvidence, privateFleetReleasePin, switchEvidence, type DeploymentRead } from './deployment-evidence.ts';
-import { deploymentProblems, issue, needsReview } from './deployment-problems.ts';
+import { deploymentProblem, deploymentProblems, issue, needsReview } from './deployment-problems.ts';
 import { canCancelBeforeDispatch, canCancelPrepared, deploymentOperation } from './deployment-operation.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
@@ -510,6 +510,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     const observation = snapshot ? deploymentObservation(plan, snapshot, target.workspaceId) : undefined;
     const refused = result && (!accepted || snapshot);
     const reason = result?.failures.some(({ code }) => code === 'secret-unavailable') ? 'secret_required'
+      : result?.failures.some(({ code }) => code === 'readiness-path-rejected') ? 'production_configuration'
       : result?.failures.some(({ code }) => code === 'retained-image-unavailable') ? 'registry' : refused ? 'runtime' : 'unconfirmed';
     await write(applying, observation ? { state: 'succeeded', attempts: applying.attempts, ...observation }
       : { state: refused ? 'failed' : 'uncertain', attempts: applying.attempts, reason });
@@ -645,13 +646,15 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         ...(address.personId === record.actorId ? { operationId: record.id } : {}),
         ...(record.state === 'succeeded' && privateFleetReleasePin(review) ? { publicationVersionRequired: true } : {}),
         ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
-      record, record.action, record.reason && deploymentProblems[record.reason].label);
+      record, record.action, record.reason && deploymentProblem(record.reason, record.action).label);
     },
     async retry(review: DeploymentReview, saved: StoredWorkspaceReview) {
       const record = await store.readAppDeployment(saved.id);
       if (!record || record.teamId !== teamId) return { status: 404 } as const;
       if (record.state !== 'failed' && record.state !== 'uncertain') return operation(record, review);
-      if (record.reason && needsReview(record.reason)) return { status: 409, reason: deploymentProblems[record.reason].message } as const;
+      if (record.reason && needsReview(record.reason, record.action)) {
+        return { status: 409, reason: deploymentProblem(record.reason, record.action).message } as const;
+      }
       const target = await resolve(review, saved.actorId, record.attempts > 0);
       if (typeof target === 'string') return { status: 409, reason: deploymentProblems[target].message } as const;
       const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined });

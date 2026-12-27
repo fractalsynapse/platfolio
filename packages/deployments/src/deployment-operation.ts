@@ -12,14 +12,18 @@ export function canCancelBeforeDispatch(record: AppDeploymentRecord) {
 }
 
 function canCheckPreparedCancellation(record: AppDeploymentRecord, review: DeploymentReview) {
+  const pin = review.plan.proposed;
   return record.action === 'deploy' && !record.previous && !review.previousDeploymentId && !record.observed &&
-    record.state === 'uncertain' &&
-    record.attempts > 0 && record.reason === 'unconfirmed' && review.plan.proposed?.kind === 'release';
+    record.state === 'uncertain' && record.attempts > 0 && record.reason === 'unconfirmed' &&
+    review.providerPlan?.provider === 'railway' &&
+    (pin?.kind === 'release' || (pin?.kind === 'source' && Boolean(review.buildId)));
 }
 
 function confirmsPreparedCancellation(snapshot: StateSnapshot, target: HostingTarget,
   record: AppDeploymentRecord, review: DeploymentReview) {
-  if (!target.artifact || snapshot.instanceId !== record.appId ||
+  const pin = review.plan.proposed;
+  const verified = pin?.kind === 'release' ? target.artifact : review.buildId && target.build?.id === review.buildId;
+  if (!verified || target.provider !== 'railway' || !target.workspaceId || snapshot.instanceId !== record.appId ||
     snapshot.placement?.workspaceId !== target.workspaceId || snapshot.placement?.projectName !== target.name ||
     (record.projectId && snapshot.projectExternalId !== record.projectId)) return false;
   const planned = review.providerPlan?.environments.find(({ name }) => name === record.environment);
@@ -46,12 +50,12 @@ export function deploymentOperation(siteOrigin: string, record: AppDeploymentRec
   const body: components['schemas']['Operation'] = {
     id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
     link: { rel: 'operation', href },
-    blockers: reason ? [issue(reason)] : [],
+    blockers: reason ? [issue(reason, record.action)] : [],
     evidence: deploymentEvidence(record, review),
     ...(state === 'succeeded' && record.firstAdministrator ? { firstAdministrator: record.firstAdministrator } : {}),
     ...(review.plan.expected ? { before: review.plan.expected } : {}),
     cancellable: canCancelBeforeDispatch(record) || canCheckPreparedCancellation(record, review),
-    retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason),
+    retryable: (state === 'failed' || state === 'uncertain') && !needsReview(reason, record.action),
     ...(state === 'succeeded' && record.action !== 'remove' && review.plan.proposed ? { observed: review.plan.proposed } : {}),
   };
   return { status: 202, body, location: href } as const;

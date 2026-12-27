@@ -15,6 +15,8 @@ change; entries describe merged intent, not aspirations.
 
 - Centralize the design contracts, decision records and historical mockups under `design/`.
 
+- Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.
+
 - Resume hub verification after a timeout without redeploying the same Railway workloads, and identify the public check that timed out.
 
 - Retry temporary GitHub HTTPS errors during Server workspace manifest publication and report the exact failing read-back.
