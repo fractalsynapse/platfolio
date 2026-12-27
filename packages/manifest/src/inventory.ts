@@ -261,7 +261,8 @@ export function applyInventory(manifest: Manifest, entries: InventoryEntry[]): M
       const svc = services[name];
       if (!svc) continue;
       if (svc.secrets.some((s) => s.name === secret.name)) continue;
-      services[name] = { ...svc, secrets: [...svc.secrets, { name: secret.name, source: 'preserve' as const }] };
+      services[name] = { ...svc, secrets: [...svc.secrets, { name: secret.name, source: 'preserve' as const,
+        ...(!secret.required ? { required: false as const } : {}) }] };
       touched.add(name);
     }
   }

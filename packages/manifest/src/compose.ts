@@ -5,7 +5,7 @@ import { ManifestSchema, PublishedManifestSchema, type Manifest } from './schema
 import { composeVolumeMounts, mergeVolumes } from './compose-volumes.ts';
 import { looksLikeCredential } from './validate.ts';
 import { parseComposeYaml } from './compose-yaml.ts';
-import { environmentEntries, missingComposeInputs, type MissingComposeInput } from './compose-inputs.ts';
+import { environmentEntries, missingComposeInputs, optionalSecretReference, type MissingComposeInput } from './compose-inputs.ts';
 import { composeResourceLimits, literalComposeDefault } from './compose-resources.ts';
 
 export { literalComposeDefault } from './compose-resources.ts';
@@ -259,7 +259,8 @@ export function inspectComposeSource(texts: string | string[]) {
       const referencedName = /^\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?-)/.exec(literal)?.[1];
       const credentialName = (!tokenCacheLifetime && (looksLikeCredential(key) || secretName.test(key))) ||
         Boolean(referencedName && referencedName !== key && (looksLikeCredential(referencedName) || secretName.test(referencedName)));
-      if (!(credentialName && !reference.test(literal)) && !(uriPassword && !reference.test(uriPassword))) continue;
+      if (!(credentialName && !reference.test(literal) && !optionalSecretReference(key, literal)) &&
+          !(uriPassword && !reference.test(uriPassword))) continue;
       issues.push({ path: `services.${name}.environment.${key}`, code: 'compose-inline-credential',
         message: 'Use an environment reference for this credential and enter its value in secret storage.' });
     }
