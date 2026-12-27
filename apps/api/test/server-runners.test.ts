@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { approvedProductContribution, readProductContract } from '@platfolio/api-contract/product';
 import { serverProxyImage } from '../../../integrations/server/src/runner/compose-proxy.ts';
@@ -24,6 +25,7 @@ import { newSharedServerFleet } from '../../../integrations/server/src/fleet/sha
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyFleetUpdate, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { encodeStagingInstallerInventory } from '../../../packages/workspaces/src/spoke-installer-inventory.ts';
 import { runnerInstallers } from '../src/server-spoke-reviews.ts';
 import { verifyNativeDistribution } from '../src/server-native-release.ts';
 import { productGateway } from '../src/product.ts';
@@ -57,6 +59,28 @@ async function serverAdapter(publisher: string, launcher?: string, artifactDiges
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
 
+test('the hub reads all retained installers from a Railway-sized staging inventory', async () => {
+  const contract = readProductContract({
+    sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
+  });
+  const entries = Array.from({ length: 100 }, (_, index) => {
+    const sourceCommit = runnerDigest('source-' + index).slice(7, 47);
+    const release = 'spoke-' + sourceCommit + '-' + runnerDigest('recipe-' + index).slice(7);
+    return { packageReleaseId: release, artifact: 'https://artifacts.example.test/' +
+      runnerDigest('archive-' + index).slice(7, 47) + '/manifests/' + release + '.json',
+      profileDigest: runnerDigest('profile-' + index), installerDigest: runnerDigest('installer-' + index),
+      provenance: { kind: 'github_actions_attestation', sourceRef: 'refs/heads/staging' } };
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 32_768);
+  const encoded = encodeStagingInstallerInventory(entries);
+  assert.ok(encoded.startsWith('gzip:') && Buffer.byteLength(encoded) <= 32_768);
+  assert.deepEqual([...runnerInstallers(contract, encoded).values()], entries);
+  assert.deepEqual([...runnerInstallers(contract, JSON.stringify(entries.slice(0, 1))).values()], entries.slice(0, 1));
+  assert.throws(() => runnerInstallers(contract, encodeStagingInstallerInventory([...entries.slice(0, 99), entries[0]])), /duplicate release/);
+});
+
 test('assembled hub enrolls by discovery, verifies fleet placement, and retains enrolled runner compatibility', async t => {
   const identity = createIdentityFixture();
   const signingKey = generateKeyPairSync('ed25519');
@@ -82,8 +106,10 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
     PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: signingKey.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
     PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner',
       releaseKey: publisher, jobKey: publisher }),
-    PLATFOLIO_SERVER_RUNNER_INSTALLERS: JSON.stringify([{ packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json',
-      installerDigest: digest, profileDigest: digest }]),
+    PLATFOLIO_SERVER_RUNNER_INSTALLERS: '[]',
+    PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP: 'gzip:' + gzipSync(JSON.stringify([
+      { packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json', installerDigest: digest, profileDigest: digest },
+    ])).toString('base64url'),
   };
   const config = configFromEnv(env);
   config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {

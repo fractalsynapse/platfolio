@@ -14,6 +14,7 @@ import type { StagingDeliveryTarget } from '../../../packages/integration-market
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
+import { parseInstallerInventory } from '../../../packages/workspaces/src/spoke-installer-inventory.ts';
 import type { Operator } from './operator.ts';
 
 export function activeServerAdapter(runtime: ReturnType<typeof runtimeIntegrations>) {
@@ -29,10 +30,8 @@ export type ServerSpokeReview = { kind: 'server-spoke'; plan: Model['ServerSpoke
 
 export function runnerInstallers(contract: ProductContract, text: string | undefined) {
   const result = new Map<string, Installer>();
-  if (!text) return result;
-  const entries: unknown = JSON.parse(text);
-  if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
-  for (const entry of entries) {
+  for (const entry of parseInstallerInventory(text)) {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) throw new Error('Server installer inventory contains an invalid release');
     const { packageReleaseId, artifact, installerDigest, profileDigest, provenance } = entry as Installer;
     const pin = { kind: 'release', digest: installerDigest, releaseId: packageReleaseId, recipeDigest: installerDigest };
     if (result.has(packageReleaseId) || !validateAgainst(contract.api, { $ref: '#/components/schemas/ServerSpokeInstaller' }, { ...entry, pin }).ok) {
