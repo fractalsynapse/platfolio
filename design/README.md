@@ -93,8 +93,10 @@ The identity examples use offline HTML from the pinned Keycloak theme. Regenerat
 Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
 The local session keeps HTTP and MCP audit records separately at its `trace` path. For a simulated tool call,
 POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
-The local adapter supports `platfolio_list_teams`, `platfolio_get_team`, `platfolio_list_spokes`,
-`platfolio_list_deployments`, `platfolio_list_activity`, `platfolio_get_plan` and `platfolio_get_operation`. Approval stays in the web form.
+Product read tools use the path and query bindings declared in [mcp.yaml](mcp.yaml) and the
+same fixture handlers as the web SDK. Worker tools stay outside the reviewer session. Only the
+reviewed Studio Web change supports simulated agent execution, retry and cancellation. The
+user approves it in the web form. Unsupported actions return a local diagnostic.
 
 For a queued change, try **Review exact-image production promotion**. The production page polls
 the local operation, advancing from queued to applying, verifying and succeeded. Cancel before

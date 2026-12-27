@@ -7,7 +7,6 @@ import { dispatch } from './product.ts';
 export async function invokeTool(world:World, name:string, input:Record<string,unknown>) {
   const spec = Object.hasOwn(contract.tools,name) ? contract.tools[name] : undefined;
   const delegated = ['platfolio_apply_approved_change','platfolio_retry_operation','platfolio_cancel_operation'];
-  const allowed = ['platfolio_list_teams','platfolio_get_team','platfolio_list_spokes','platfolio_get_operation','platfolio_get_plan','platfolio_list_deployments','platfolio_list_activity'];
   const record = (status:number, body:object) => {
     world.toolTraces.push({tool:name,operation:spec?.operationId, actor:world.session.subjectId,
       installation:world.installation.id,scope:spec?.policy.scope, status,
@@ -15,14 +14,39 @@ export async function invokeTool(world:World, name:string, input:Record<string,u
     return Response.json(body,{status});
   };
   const write = delegated.includes(name);
-  if (!spec || (!write && (!allowed.includes(name) || spec.policy.effect!=='read'))) return record(501,{issue:'Missing fixture for '+name});
+  if (!spec || spec.audience!=='product' || (!write && spec.policy.effect!=='read')) return record(501,{issue:'Missing fixture for '+name});
   if (spec.installation !== 'both' && spec.installation !== world.installation.role) return record(403,{issue:'Unavailable on this installation'});
   const checked = validateAgainst(contract.api,spec.inputSchema,input);
   if (!checked.ok) return record(400,{issue:checked.errors});
+  function envelope(status:number,value:unknown) {
+    const result=status>=200 && status<300 ? {ok:true,result:value} : {ok:false,problem:value};
+    const output=validateAgainst(contract.api,spec!.outputSchema,result);
+    if (!output.ok) return record(501,{issue:output.errors});
+    return record(status,result);
+  }
+  // Use the declared path/query bindings, including filters, for product reads.
+  // A new write is never exposed merely because it appears in the catalog.
+  if (!write) {
+    const op=contract.operations.get(spec.operationId)!;
+    if (op.method.toUpperCase()!=='GET') return record(501,{issue:'No read transport for '+name});
+    const query=new URLSearchParams();
+    let path=op.path;
+    for (const [key,target] of Object.entries(spec.argumentBindings)) {
+      if (!Object.hasOwn(input,key)) continue;
+      const value=String(input[key]);
+      const [kind,parameter]=target.split(':');
+      if (kind==='query') query.set(parameter!,value);
+      else if (kind==='path' && value!=='.' && value!=='..') path=path.replace('{'+parameter+'}',encodeURIComponent(value));
+      else return record(400,{issue:'Invalid binding for '+key});
+    }
+    if (path.includes('{')) return record(400,{issue:'Incomplete scope'});
+    const request=new Request('https://design.invalid/api/v2'+path+'?'+query);
+    const response=await dispatch(world,request);
+    const body=await response.json();
+    if (response.status===501) return record(501,{issue:body.title});
+    return envelope(response.status,body);
+  }
   const client = createProductClient({baseUrl:'https://design.invalid/api/v2',fetch:r=>dispatch(world,r)});
-  const {teamId,appId,environment,...query} = input as {teamId:string;appId:string;environment:string;
-    type?:string;state?:Model['DeploymentHistoryState'];cursor?:string;limit?:number};
-  const path = {teamId};
   const header = {'Idempotency-Key':String(input.requestKey)};
   const planId = String(input.planId);
   const operationId = String(input.operationId);
@@ -35,17 +59,6 @@ export async function invokeTool(world:World, name:string, input:Record<string,u
   const result = name==='platfolio_apply_approved_change' ? await client.POST('/plans/{planId}/applications',{
       params:{path:{planId},header},body:input.input as Model['Apply']})
     : name==='platfolio_retry_operation' ? await client.POST('/operations/{operationId}/retries',{params:{path:{operationId},header}})
-    : name==='platfolio_cancel_operation' ? await client.POST('/operations/{operationId}/cancellation',{params:{path:{operationId},header}})
-    : name==='platfolio_get_plan' ? await client.GET('/plans/{planId}',{params:{path:{planId:String(input.planId)}}})
-    : name==='platfolio_get_operation' ? await client.GET('/operations/{operationId}',{params:{path:{operationId:String(input.operationId)}}})
-    : name==='platfolio_list_deployments' ? await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/deployments',
-      {params:{path:{teamId,appId,environment},query}})
-    : name==='platfolio_list_activity' ? await client.GET('/teams/{teamId}/activity',{params:{path,query}})
-    : name==='platfolio_get_team' ? await client.GET('/teams/{teamId}',{params:{path}})
-    : name==='platfolio_list_spokes' ? await client.GET('/teams/{teamId}/spokes',{params:{path,query}})
-    : await client.GET('/teams',{params:{query}});
-  const envelope = result.data ? {ok:true,result:result.data} : {ok:false,problem:result.error};
-  const output = validateAgainst(contract.api,spec.outputSchema,envelope);
-  if (!output.ok) return record(501,{issue:output.errors});
-  return record(result.response.status,envelope);
+    : await client.POST('/operations/{operationId}/cancellation',{params:{path:{operationId},header}});
+  return envelope(result.response.status,result.data ?? result.error);
 }

@@ -1,3 +1,4 @@
+import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
 import { world } from '../../fixtures/entities/world.ts';
@@ -76,4 +77,21 @@ test('a mismatched or revoked provider scope blocks approval and a verified depl
   assert.equal(change.operation?.state,'succeeded');
   assert.equal(environments.find(e=>e.name==='staging')!.evidence.length,before+1);
   assert.equal(github.evidence?.result,'verified');
+});
+
+test('catalog and app reads bind declared MCP arguments to the same scoped records',async()=>{
+  const {state}=app('hub');
+  const catalogs=await invokeTool(state,'platfolio_list_marketplace_catalogs',{});
+  assert.deepEqual((await catalogs.json()).result.items.map((c:{id:string})=>c.id),['platforms','integrations']);
+  const listing=await invokeTool(state,'platfolio_read_marketplace_catalog',{catalogId:'platforms',listingId:'field-notes'});
+  assert.equal((await listing.json()).result.title,'Field Notes');
+  const privateApp=app('spoke').state;
+  const tool='platfolio_get_app';
+  const request={teamId:path.teamId,appId:path.appId};
+  assert.equal((await (await invokeTool(privateApp,tool,request)).json()).result.id,path.appId);
+  assert.equal((await invokeTool(privateApp,tool,{...request,teamId:'open-tools'})).status,404);
+  assert.equal((await invokeTool(privateApp,'platfolio_list_marketplace_catalogs',{})).status,403);
+  assert.equal((await invokeTool(privateApp,'platfolio_get_app',{...request,other:1})).status,400);
+  assert.equal(privateApp.toolTraces[0]?.operation,'getApp');
+  assert.equal(privateApp.traces[0]?.operation,'getApp');
 });

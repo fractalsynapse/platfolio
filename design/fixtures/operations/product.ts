@@ -230,6 +230,26 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
     case 'getDeployment':
       return ok(history(w.deployments.entries,change,t!.id).find(row=>!row.review && row.id===path.deploymentId
         && row.scope.appId===app!.id && row.scope.environment===path.environment));
+    case 'listMarketplaceCatalogs': return ok({items:[
+      {id:'platforms',kind:'platforms',title:'Platforms'},{id:'integrations',kind:'integrations',title:'Integrations'},
+    ]});
+    case 'readMarketplaceCatalog': {
+      const listing=query.get('listingId');
+      const release=query.get('releaseId');
+      if (release && !listing) return problem(400,'Choose a listing before a release.');
+      if (path.catalogId==='platforms') {
+        const visible=w.listings.filter(item=>item.status==='published');
+        if (!listing) return page(visible.filter(item=>matches(item.title+' '+item.summary)));
+        const item=visible.find(row=>row.id===listing);
+        return item && release ? ok(w.releases.find(row=>row.listingId===item.id && row.id===release)) : ok(item);
+      }
+      if (path.catalogId==='integrations') {
+        if (!listing) return page(w.integrations.filter(item=>matches(item.name+' '+item.capabilities.join(' '))));
+        const item=w.integrations.find(row=>row.id===listing);
+        return item && release ? ok(w.store.releases.get(item.id)?.find(row=>row.id===release)) : ok(item);
+      }
+      return missing;
+    }
     case 'listPlatforms': return page(w.listings.filter(v => matches(v.title + ' ' + v.summary) && v.status === 'published'
       && (!query.has('kind') || v.kind === query.get('kind')) && (!query.has('publisher') || v.publisher.handle === query.get('publisher'))));
     case 'listIntegrations': return page(w.integrations.filter(v=>matches(v.name+' '+v.capabilities.join(' '))
