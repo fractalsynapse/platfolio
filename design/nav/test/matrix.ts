@@ -58,11 +58,17 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
             await page.goto(origin+'/viewer?matrix='+theme+'-'+count+'#reviewed/'+id);
           }
           await selectScreen(page,id);
-          const root = product.locator('html');
           await expect(product.locator('main h1').first(),id).toBeVisible();
-          await expect(root).toHaveAttribute('data-theme',theme);
-          const dimensions = await root.evaluate(el=>[el.clientWidth,el.scrollWidth]);
-          if (dimensions[0]!==width || dimensions[1]!>width+1) errors.add(id+' '+mode+' '+dimensions);
+          // A progress update can replace the preview between assertions. Take a
+          // single snapshot from the stable viewer, including the screen identity.
+          await expect.poll(()=>page.locator('#product').evaluate((frame,id)=>{
+            const doc=(frame as HTMLIFrameElement).contentDocument;
+            if (!doc || doc.readyState==='loading' || !doc.location.pathname.includes('/'+id+'/') ||
+              !doc.querySelector('main h1')) return null;
+            const root=doc.documentElement;
+            return {theme:root.dataset.theme,width:root.clientWidth,
+              overflow:root.scrollWidth>root.clientWidth+1 ? root.scrollWidth : 0};
+          },id),{message:id+' '+mode+' '+theme,timeout:10000,intervals:[20,50,100]}).toEqual({theme,width,overflow:0});
           if (screen.scenario?.startsWith('search')) await expect(product.locator('dialog.workspace-search')).toBeVisible();
           if (screen.scenario?.startsWith('feedback')) await expect(product.locator('[data-feedback-dock]')).toBeVisible();
           if (screen.url !== '/404') await expect(product.locator('h1').first()).not.toHaveText('Page unavailable');
