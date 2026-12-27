@@ -1,0 +1,54 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceHeading from '../regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '../regions/WorkspaceFacts.astro';
+import { orderPrice } from '../regions/order-labels.ts';
+type Model = components['schemas'];
+interface Props {
+  team:Model['Team'];
+  invoices:Model['OrderInvoice'][];
+  selected?:Model['OrderInvoice'] | undefined;
+  budget:Model['Credits'];
+  base:string;
+}
+const {team,invoices,selected,budget,base}=Astro.props;
+const status={paid:'Paid',open:'Payment due',refunded:'Refunded'} as Record<string,string>;
+const date=(value:string)=>new Date(value).toLocaleDateString('en-US',{timeZone:'UTC',dateStyle:'medium'});
+const current=selected && selected.periodStartsAt===budget.startsAt && selected.periodEndsAt===budget.endsAt;
+---
+<nav class="breadcrumbs" aria-label="Breadcrumb">
+  <a href={base}>Development subscriptions</a> / <a href={base+'?invoice=all'}>Development invoices</a>
+</nav>
+<WorkspaceHeading title={selected?'Invoice '+selected.id:'Development invoices'} description={team.displayName}/>
+{selected ? <>
+  <section class="workspace-block panel">
+    <h2>{selected.state==='open'?'Payment due':selected.state==='refunded'?'Invoice refunded':'Invoice paid'}</h2>
+    <p role="status">{selected.state==='open'?'Payment is required before this invoice can fund credits.':
+      selected.state==='refunded'?'The invoice and prior allocations remain visible in credit history.':
+      'Payment confirmed. Platfolio recorded one budget for this billing cycle.'}</p>
+    {selected.paymentRecovery && current && <a class="button primary" href={selected.paymentRecovery.href}>Pay invoice on Stripe</a>}
+  </section>
+  <section class="workspace-block">
+    <h2>Invoice details</h2>
+    <WorkspaceFacts>
+      <div><dt>Team</dt><dd>{team.displayName}</dd></div>
+      <div><dt>Cycle starts</dt><dd>{selected.periodStartsAt && date(selected.periodStartsAt)} UTC</dd></div>
+      <div><dt>Amount</dt><dd>{orderPrice(selected.amount)}</dd></div>
+      <div><dt>Status</dt><dd>{status[selected.state] ?? selected.state}</dd></div>
+      <div><dt>Team credits</dt><dd>{selected.state==='refunded'?'Withdrawn for this period':selected.state==='open'?'No credits granted':'Granted for this period'}</dd></div>
+    </WorkspaceFacts>
+    <a href={base+'?invoice=all'}>All invoices</a>
+  </section>
+</> : <section class="workspace-block panel">
+  <h2>Billing history</h2>
+  <ul>{invoices.map(row=><li>
+    <a href={base+'?invoice='+encodeURIComponent(row.id)+(row.state==='open'?'&due=1':'')}>Invoice {row.id}</a>
+    <p>{row.periodStartsAt && date(row.periodStartsAt)} · {status[row.state] ?? row.state} · {orderPrice(row.amount)}</p>
+  </li>)}</ul>
+</section>}
+{(!selected || current) && <aside class="workspace-block panel" data-region="aside">
+  <h2>Priority credits</h2>
+  <p>{budget.paidCredits} paid credits · {budget.usable} total</p>
+  <p>Next cycle begins {date(budget.endsAt)} UTC</p>
+  <a href={base.replace(/development$/,'projects/'+encodeURIComponent(budget.projectId)+'/priorities')}>Browse proposals</a>
+</aside>}

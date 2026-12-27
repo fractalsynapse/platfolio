@@ -217,3 +217,26 @@ test('a runner cannot be approved with a different fingerprint',async()=>{
   assert.equal(row.state,'pending');
   assert.equal(state.fleet.runners.length,1);
 });
+
+test('each development invoice belongs to its own monthly grant and recovery retains the original record',()=>{
+  for (const [mode,id,state,credits] of [
+    ['commerce-development-invoice-december','INV-1201','paid',50],
+    ['commerce-development-invoice-refunded','INV-1101','refunded',0],
+    ['commerce-development-invoice-recovered','INV-1301','paid',50],
+    ['commerce-development-payment-due','INV-1301','open',0],
+  ] as const) {
+    const {budget,subscriptions,orders,invoices}=world(mode,origin).commerce;
+    const records=invoices.get('development')!;
+    const current=records[0]!;
+    assert.equal(orders.get('development')?.offerId,'development-platfolio');
+    assert.equal(current.id,id);
+    assert.equal(current.state,state);
+    assert.equal(current.periodStartsAt,budget.startsAt);
+    assert.equal(current.periodEndsAt,budget.endsAt);
+    assert.equal(subscriptions[0]!.renewsAt,budget.endsAt);
+    assert.equal(subscriptions[0]!.outstandingInvoice,state==='open'?current:undefined);
+    assert.equal(budget.paidCredits,credits);
+    assert.equal(budget.usable,100+credits);
+    assert.equal(records.filter(row=>row.periodStartsAt===budget.startsAt).length,1);
+  }
+});

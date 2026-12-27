@@ -4999,6 +4999,7 @@ workflows:
       - startCheckout
       - planSubscription
       - getTeamCredits
+      - listOrderInvoices
       - receiveStripeEvent
       - setContributor
       - listContributors
@@ -13934,14 +13935,18 @@ screens:
     review: historical
     implementation: interactive
     scenario: commerce-development-invoice-december
-    url: "/dashboard/teams/fractalsynapse/development"
+    proposed: true
+    url: "/dashboard/teams/fractalsynapse/development?invoice=INV-1201"
     state: development-invoice-december
     evidence:
       - "The funded invoice contributes to this month’s balance."
     actions:
-      - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
-        kind: submit
+      - label: "All invoices"
+        destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+        kind: open
+      - label: "Development subscriptions"
+        destination: dashboard-teams-fractalsynapse-development-3146f801
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-december/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-december/compact-light.webp
@@ -13953,14 +13958,18 @@ screens:
     review: historical
     implementation: interactive
     scenario: commerce-development-invoice-recovered
-    url: "/dashboard/teams/fractalsynapse/development"
+    proposed: true
+    url: "/dashboard/teams/fractalsynapse/development?invoice=INV-1301"
     state: development-invoice-recovered
     evidence:
       - "Invoice recovery restores the paid allocation."
     actions:
-      - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
-        kind: submit
+      - label: "All invoices"
+        destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+        kind: open
+      - label: "Development subscriptions"
+        destination: dashboard-teams-fractalsynapse-development-3146f801
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-recovered/compact-light.webp
@@ -13972,14 +13981,18 @@ screens:
     review: historical
     implementation: interactive
     scenario: commerce-development-invoice-refunded
-    url: "/dashboard/teams/fractalsynapse/development"
+    proposed: true
+    url: "/dashboard/teams/fractalsynapse/development?invoice=INV-1101"
     state: development-invoice-refunded
     evidence:
       - "Reversed credits are excluded from the usable allowance."
     actions:
-      - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
-        kind: submit
+      - label: "All invoices"
+        destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+        kind: open
+      - label: "Development subscriptions"
+        destination: dashboard-teams-fractalsynapse-development-3146f801
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoice-refunded/compact-light.webp
@@ -13991,14 +14004,24 @@ screens:
     review: historical
     implementation: interactive
     scenario: commerce-development-invoices
-    url: "/dashboard/teams/fractalsynapse/development"
+    proposed: true
+    url: "/dashboard/teams/fractalsynapse/development?invoice=all"
     state: development-invoices
     evidence:
       - "The funded period and the renewal date remain distinct."
     actions:
-      - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
-        kind: submit
+      - label: "Invoice INV-1201"
+        destination: dashboard-teams-fractalsynapse-development-invoice-december-aedff5a5
+        kind: open
+      - label: "Invoice INV-1101"
+        destination: dashboard-teams-fractalsynapse-development-invoice-refunded-21fa6cfa
+        kind: open
+      - label: "Invoice INV-1301"
+        destination: dashboard-teams-fractalsynapse-development-payment-due-316d034e
+        kind: open
+      - label: "Development subscriptions"
+        destination: dashboard-teams-fractalsynapse-development-3146f801
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/invoices/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/invoices/compact-light.webp
@@ -14029,14 +14052,18 @@ screens:
     review: historical
     implementation: interactive
     scenario: commerce-development-payment-due
-    url: "/dashboard/teams/fractalsynapse/development"
+    proposed: true
+    url: "/dashboard/teams/fractalsynapse/development?invoice=INV-1301&due=1"
     state: development-payment-due
     evidence:
       - "The unpaid invoice grants no credits and includes recovery."
     actions:
-      - label: "Review renewal"
-        destination: dashboard-changes-change-development-capacity-4e79f756
-        kind: submit
+      - label: Pay invoice on Stripe
+        destination: dashboard-teams-fractalsynapse-development-invoice-recovered-6c7a3026
+        kind: recovery
+      - label: All invoices
+        destination: dashboard-teams-fractalsynapse-development-invoices-3a4cccdb
+        kind: open
     references:
       compact-dark: dashboard/teams/fractalsynapse/development/payment-due/compact-dark.webp
       compact-light: dashboard/teams/fractalsynapse/development/payment-due/compact-light.webp

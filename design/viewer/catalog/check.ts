@@ -177,6 +177,7 @@ for (const [id,s] of Object.entries(screens)) {
   const adapter=s.scenario.startsWith('enroll-')?'enroll'
     :s.scenario.startsWith('provider-') && query.has('grant')?'grant'
     :s.scenario.startsWith('provider-')?'decision'
+    :query.has('invoice') && (s.scenario.startsWith('commerce-development-invoice') || s.scenario==='commerce-development-payment-due')?'billing'
     :query.has('agent')?'agents':query.has('inspect')?'inspection'
     :query.has('choose') && s.scenario.startsWith('store-')?'integration-destination'
     :query.has('step') && url.pathname.endsWith('/connections/server')?'provider':undefined;

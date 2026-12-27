@@ -6,7 +6,7 @@ export async function selectScreen(page:Page,id:string) {
   const product=page.frameLocator('#product');
   await page.evaluate(id => {location.hash='reviewed/'+id;},id);
   await expect(page.locator('#product')).toHaveAttribute('src',new RegExp('/'+id+'/'));
-  await expect.poll(()=>product.locator('html').evaluate(el=>el.ownerDocument.location.pathname),
+  await expect.poll(()=>page.locator('#product').evaluate(el=>(el as HTMLIFrameElement).contentWindow?.location.pathname ?? ''),
     {message:'The selected preview must load '+id,timeout:15000}).toContain('/'+id+'/');
   await expect(product.locator('main')).toBeVisible();
   // Wait for interactive controls before navigating away from the server-rendered page.

@@ -124,7 +124,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
             changes:'Keep the verified application state after reopening the workspace.'});
         }
         if (['grant','buyer','expired'].includes(mode)) Object.assign(values,{buyerTeamId:'product-engineering',localEnd:mode==='expired'?'2026-10-01T12:00':'2027-04-01T12:00'});
-        if (mode==='review-decision') values.reason='The release matches the declared capabilities and verified digest.';
+        if (mode.startsWith('review-') && mode!=='review-scope') values.reason='The release matches the declared capabilities and verified digest.';
         for (const [key,value] of Object.entries(values)) {
           const input=document.querySelector<HTMLInputElement>('main [name="'+key+'"]:not([type=hidden])');
           if (input) input.value=value;

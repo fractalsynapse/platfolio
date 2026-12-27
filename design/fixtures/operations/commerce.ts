@@ -96,7 +96,7 @@ export function commerceOperation(w:World, operation:string, path:Record<string,
       const stop=body.action==='stop_renewal';
       const count=stop?0:Number(body.paidCreditQuantity);
       return review(stop?'stop-development-renewal':body.action==='resume_renewal'?'resume-development-renewal':'change-development-capacity',
-        [count+' paid credits next month · $'+(count/2).toFixed(2),'Current credits remain available until '+ends.slice(0,10)+'.'],
+        [count+' paid credits next month · $'+(count/2).toFixed(2),'Current credits remain available until '+book.budget.endsAt.slice(0,10)+'.'],
         ()=>{subscription.nextCapacity=count;subscription.status=stop?'ending':'active';subscription.revision=(subscription.revision??0)+1;
           if (stop) delete subscription.nextCreditTerms;else subscription.nextCreditTerms=creditQuote(count);});
     }

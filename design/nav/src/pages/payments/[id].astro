@@ -12,7 +12,8 @@ const service=id==='service';
 const subscription=book.subscriptions[0];
 const invoice=book.invoices.get(id)?.[0];
 if (!onboard && !service && !funding && !order) return new Response(null,{status:404});
-const destination=base+(onboard?'/seller':funding?'/development':service?'/orders':'/orders/'+id);
+const recovery=funding && invoice?.id==='INV-1301';
+const destination=recovery ? base+'/development?invoice=INV-1301' : base+(onboard?'/seller':funding?'/development':service?'/orders':'/orders/'+id);
 if (Astro.request.method==='POST') {
   if ((await Astro.request.formData()).get('confirm')==='yes') {
     if (onboard) book.seller={commerceMode:'sandbox',status:'ready',chargesEnabled:true,payoutsEnabled:true};
@@ -21,6 +22,8 @@ if (Astro.request.method==='POST') {
       subscription.capacity=subscription.nextCapacity;
       book.budget.usable+=subscription.capacity-book.budget.paidCredits;
       book.budget.paidCredits=subscription.capacity;
+      subscription.outstandingInvoice.state='paid';
+      delete subscription.outstandingInvoice.paymentRecovery;
       delete subscription.outstandingInvoice;
     }
     if (order?.state==='checkout_open') order.state='processing';

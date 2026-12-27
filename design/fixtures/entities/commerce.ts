@@ -42,6 +42,35 @@ export function commerce(scenario:string,origin:string) {
     orders.set(id,order);
     return order;
   }
+  if (mode.startsWith('development-invoice') || mode==='development-payment-due') {
+    const recovered=mode==='development-invoice-recovered';
+    const january=mode==='development-invoices'||recovered||due;
+    const current=mode==='development-invoice-refunded'?'INV-1101':january?'INV-1301':'INV-1201';
+    const subscription=subscriptions[0]!;
+    const order=put('development','development-platfolio',2500,'fulfilled');
+    const records:Model['OrderInvoice'][]=[
+      {...invoice('INV-1301',2500),periodStartsAt:ends,periodEndsAt:'2027-02-01T00:00:00Z',state:recovered?'paid':'open'},
+      {...invoice('INV-1201',2500),state:'paid'},
+      {...invoice('INV-1101',2500),periodStartsAt:'2026-11-01T00:00:00Z',periodEndsAt:begins,state:'refunded'},
+    ];
+    const cycle=records.findIndex(row=>row.id===current);
+    const active=records[cycle]!;
+    invoices.set(order.id,records.slice(cycle));
+    budget.periodId=['january-2027','december-2026','november-2026'][cycle]!;
+    budget.startsAt=active.periodStartsAt!;
+    budget.endsAt=active.periodEndsAt!;
+    budget.paidCredits=active.state==='paid'?50:0;
+    budget.usable=budget.freeCredits+budget.paidCredits;
+    subscription.cycleId=budget.periodId;
+    subscription.renewsAt=budget.endsAt;
+    subscription.capacity=budget.paidCredits;
+    if (subscription.nextCreditTerms) subscription.nextCreditTerms.effectiveAt=budget.endsAt;
+    if (active.state==='open') {
+      active.paymentRecovery={rel:'payment',href:origin+'/payments/development'};
+      subscription.status='past_due';
+      subscription.outstandingInvoice=active;
+    }
+  }
   const release = put('pf-1042','field-notes-021',100,
     mode.endsWith('-open')?'checkout_open':mode.endsWith('-expired')?'expired':mode.endsWith('1042-refunded')?'refunded':
     mode.endsWith('1042-paid')?'processing':mode.endsWith('1042-processing')?'pending':'fulfilled');

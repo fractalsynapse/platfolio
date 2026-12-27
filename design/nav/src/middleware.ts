@@ -125,6 +125,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       url.pathname='/integration-destination';
       url.searchParams.set('id',path.split('/')[2]!);
     }
+    if (path==='/dashboard/teams/fractalsynapse/development' && url.searchParams.has('invoice') &&
+      (w.scenario.startsWith('commerce-development-invoice') || w.scenario==='commerce-development-payment-due')) url.pathname='/billing';
     if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
     if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname='/inspection';
     if (w.enrollment && path===entryPath && url.searchParams.has('enroll')) url.pathname='/enroll';

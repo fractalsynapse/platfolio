@@ -210,7 +210,7 @@ try {
     await priorities(page,go);
     runs.push({clicked:'stale ballot, reviewed reallocation, separate personal vote, independent team allowance'});
     await commerce(page,go);
-    runs.push({clicked:'payment, fulfillment, recovery, cancellation and refund'});
+    runs.push({clicked:'invoice history, payment recovery and credit reconciliation, fulfillment, cancellation and refund'});
     await decisions(page,go);
     runs.push({clicked:'member and stale approval restrictions, agent approval, readiness retry, setting approval and progress'});
     await identity(page,go);

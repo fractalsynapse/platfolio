@@ -57,6 +57,9 @@ The design application mounts the production Astro adapters or renders shared vi
 inputs. Compare a preview with its **Original** links in the readable index before approving visual changes.
 Use the review and draft labels to distinguish changes in intent from differences still under review. The historical invitation review shows more continuation
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
+The archived development invoices show $2 for 20 credits. The proposed billing history
+keeps the reviewed invoice IDs and periods, using the current contract’s $25 grant of 50 credits.
+It reads simulated order invoices and does not expose a production billing route.
 The shared contributor view currently displays the application heading, tier lists and team links.
 The project selector and recognition explanation in the historical design remain pending review.
 In [workflow 4.6](workflows.md#manage-people-and-account-settings), change the primary address in **Emails**.
