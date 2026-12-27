@@ -451,6 +451,18 @@ const {
       <WorkspaceRemovalTarget slot="target" plan={removalPlan} name={removalName} heading="Removal target" />
     </RemovalProgress> : removing ? <RemovalProgress {operation} target={[app && app.data?.displayName, restoreEnvironment].filter(Boolean).join(' · ')} scope="environment"
       waitingOnInventory={waitingOnRemovalInventory}>
+      {team?.role === 'owner' && operation.state === 'uncertain' && operation.railwayAppRemoval?.project &&
+        !operation.railwayAppRemoval.project.confirmedAt && <details slot="project-removal" class="panel panel-body" open={Boolean(error)}>
+          <summary>Review permanent project removal</summary>
+          <p>This permanently deletes <strong>{operation.railwayAppRemoval.project.name}</strong> and its remaining storage in Railway now. Railway cannot restore them afterward.</p>
+          <form method="post" class="workspace-form">
+            <input type="hidden" name="requestKey" value={randomUUID()} />
+            <label>Type the Railway project name to confirm
+              <input name="projectName" type="text" required maxlength="160" autocomplete="off" spellcheck="false" />
+            </label>
+            <button type="submit" class="button workspace-destructive" name="action" value="confirm-railway-project-removal">Permanently remove project</button>
+          </form>
+        </details>}
       <section slot="target" aria-labelledby="app-removal-target">
         <h2 id="app-removal-target">Removal target</h2>
         <WorkspaceFacts stacked>

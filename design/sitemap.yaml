@@ -729,7 +729,7 @@ routes:
     parent: workspace
     role: both
     access: record_policy
-    operations: [ getOperation, retryOperation, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate ]
+    operations: [ getOperation, retryOperation, confirmRailwayAppProjectRemoval, cancelOperation, getAppHandover, recordAppHandoverVerification, verifyWorkspaceUpdate ]
     navigation: false
     scope: Use the recorded authorized scope as the return and breadcrumb target. Show the durable intent and
       fresh evidence after every callback.
@@ -739,7 +739,8 @@ routes:
       build's release and locked profile from the saved attempt. Reopen the same spoke update operation
       after a restart. Show Railway recovery, provider readback and local owner verification as separate states.
       When a Railway update pauses for access, reconnect the recorded project and resume the same approved
-      pin and operation after reconciling existing work.
+      pin and operation after reconciling existing work. Show a disk deletion hold on an app removal.
+      For a reviewed dedicated project, offer the owner an interactive confirmation of the exact project name.
       For Server, distinguish queueing, runner lease and reconciliation, local deployment verification and
       first sign-in. Refresh from the operation journal and preserve the original placement on resume.
   new-spoke:

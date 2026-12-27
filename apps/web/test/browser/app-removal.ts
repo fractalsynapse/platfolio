@@ -26,7 +26,9 @@ export async function verifyPermanentRemoval(page: Page, info: TestInfo, lifecyc
   await confirmation.fill('starter-web-oci/staging');
   await remove.click();
   await waitForHeading('Removal awaiting verification');
-  await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Awaiting verification');
+  await expect(page.getByRole('list', { name: 'Removal progress' })).toContainText('Railway deletion hold');
+  await expect(page.getByText('Railway is holding 1 disk for deletion.')).toBeVisible();
+  await expect(page.getByText('Review permanent project removal')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Removal target' })).toContainText('Staging');
   await expect(page.getByRole('button', { name: 'Reconnect Railway' })).toHaveCount(0);
   await expect(page.getByRole('list', { name: 'Removal evidence' })).toContainText('Volumes pending deletion 1');

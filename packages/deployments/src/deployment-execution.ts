@@ -99,6 +99,16 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       updatedAt: now(), revision: record.revision + 1 });
   }
 
+  async function soleAppEnvironment(record: Record) {
+    const environments = await store.listAppEnvironments(teamId, record.appId);
+    for (const { name } of environments) {
+      if (name === record.environment) continue;
+      const latest = await store.latestAppDeployment({ teamId, appId: record.appId, environment: name });
+      if (latest?.action !== 'remove' || latest.state !== 'succeeded') return false;
+    }
+    return environments.some(({ name }) => name === record.environment);
+  }
+
   const operation = (record: Record, review: DeploymentReview) => deploymentOperation(siteOrigin, record, review);
   async function resolve(review: DeploymentReview, actorId: string, retrying = false): Promise<
     { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } |
@@ -405,9 +415,22 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         await write(current, { state: 'failed', reason: 'pin_changed', attempts: current.attempts });
         return;
       }
+      const projectRemoval = current.removal?.projectRemoval;
+      const exclusive = await soleAppEnvironment(current);
+      if (projectRemoval?.confirmedAt && !exclusive) {
+        await write(current, { state: 'uncertain', reason: 'settings_changed', attempts: current.attempts });
+        return;
+      }
       const applying = await write(current, { state: 'applying', attempts: current.attempts + 1 });
-      if (applying) await write(applying, { ...await runEnvironmentRemoval(worker.removeEnvironment,
-        target, plan, prior, review.removal), attempts: applying.attempts });
+      if (applying) {
+        const result = await runEnvironmentRemoval(worker.removeEnvironment, target, plan, prior, review.removal, projectRemoval);
+        if (!exclusive && result.removal?.projectRemoval) delete result.removal.projectRemoval;
+        if (!result.removal && applying.removal && !projectRemoval?.confirmedAt) {
+          const { projectRemoval: _eligibility, ...previous } = applying.removal;
+          result.removal = previous;
+        }
+        await write(applying, { ...result, attempts: applying.attempts });
+      }
       return;
     }
     if (retainedLifecycleAction(current.action)) {
@@ -670,6 +693,31 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         ...(record.state === 'succeeded' && privateFleetReleasePin(review) ? { publicationVersionRequired: true } : {}),
         ...(proposed && record.action !== 'remove' ? { desired: proposed, ...(record.state === 'succeeded' ? { applied: proposed } : {}) } : {}) },
       record, record.action, record.reason && deploymentProblem(record.reason, record.action).label);
+    },
+    async confirmRailwayAppProjectRemoval(review: DeploymentReview, saved: StoredWorkspaceReview, projectName: string) {
+      if (!saved.approvalId || saved.teamId !== teamId || review.plan.action !== 'remove' ||
+          review.providerPlan?.provider !== 'railway' || !review.removal || !worker.removeEnvironment) return { status: 404 } as const;
+      const record = await store.readAppDeployment(saved.id);
+      if (!record || record.teamId !== teamId || record.actorId !== saved.actorId || record.action !== 'remove') return { status: 404 } as const;
+      const owner = await store.getTeamMember(teamId, saved.actorId);
+      if (!owner.ok || owner.value.role !== 'owner') return { status: 403 } as const;
+      const removal = record.removal;
+      const candidate = removal?.projectRemoval;
+      const changed = { status: 409, reason: 'This Railway project is no longer eligible. Check the saved removal again.' } as const;
+      if (!removal || !candidate || removal.projectId !== review.removal.placement.projectId ||
+          removal.environmentId !== review.removal.placement.environmentId) return changed;
+      if (projectName !== candidate.name) return { status: 409, reason: 'Enter the exact Railway project name shown in the removal review.' } as const;
+      if (candidate.confirmedAt) return operation(record, review);
+      if (record.state !== 'uncertain' || record.reason !== 'removal_pending' || !removal.volumesPendingDeletion.length ||
+          !await soleAppEnvironment(record)) return changed;
+      const resolved = await resolve(review, saved.actorId, true);
+      if (typeof resolved === 'string' || resolved.target?.provider !== 'railway' ||
+          resolved.prior?.projectId !== removal.projectId) return changed;
+      const queued = await write(record, { state: 'queued', attempts: record.attempts, reason: undefined,
+        removal: { ...removal, projectRemoval: { name: candidate.name, confirmedAt: now() } } });
+      if (!queued) return changed;
+      kick();
+      return operation(queued, review);
     },
     async retry(review: DeploymentReview, saved: StoredWorkspaceReview) {
       const record = await store.readAppDeployment(saved.id);

@@ -83,8 +83,19 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       const immediate = w.scenario==='managed' && ['recover_app_account','revoke_app_grant','change_enrollment'].includes(plan.action);
       return ok(job ?? transition(change, immediate ? 'succeeded' : 'queued'),202);
     }
+    if (operation === 'confirmRailwayAppProjectRemoval') {
+      const project = job?.railwayAppRemoval?.project;
+      if (!project || job?.state !== 'uncertain') return conflict;
+      if (body.projectName !== project.name) return problem(409, 'Enter the exact Railway project name shown in the removal review.');
+      project.confirmedAt = change.time;
+      return ok(transition(change, 'queued'), 202);
+    }
     if (operation==='cancelOperation') return job?.cancellable ? ok(transition(change,'cancelled'),202) : conflict;
-    if (operation==='retryOperation') return job?.retryable ? ok(transition(change,'verifying'),202) : conflict;
+    if (operation==='retryOperation') {
+      if (!job?.retryable) return conflict;
+      if (job.railwayAppRemoval?.disksHeldForDeletion && !job.railwayAppRemoval.project?.confirmedAt) return ok(job, 202);
+      return ok(transition(change,'verifying'),202);
+    }
   }
   const t = w.teams.find(v => v.id === path.teamId);
   if (path.teamId && !t) return missing;

@@ -22,4 +22,22 @@ export async function decisions(page:Page,go:(id:string)=>Promise<void>) {
   await expect(product.getByText('The running header reads Studio Field Log.')).toBeVisible();
   await product.getByRole('link',{name:'View plan'}).click();
   await expect(product.getByRole('link',{name:'View operation'})).toBeVisible();
+
+  await go('app-removal-shared-project-disk-hold');
+  await expect(product.getByText('Railway is holding 1 disk for deletion.')).toBeVisible();
+  await expect(product.getByText('Review permanent project removal')).toHaveCount(0);
+
+  await go('app-removal-dedicated-project-disk-hold');
+  await product.getByRole('button', { name: 'Check removal again' }).click();
+  await expect(product.getByText('Railway is holding 1 disk for deletion.')).toBeVisible();
+  await product.getByText('Review permanent project removal', { exact: true }).click();
+  const confirmation = product.getByLabel('Type the Railway project name to confirm');
+  const remove = product.getByRole('button', { name: 'Permanently remove project', exact: true });
+  await confirmation.fill('another-project');
+  await remove.click();
+  await expect(product.getByRole('alert')).toContainText('Enter the exact Railway project name');
+  await confirmation.fill('field-notes');
+  await remove.click();
+  await expect(product.getByRole('heading', { name: 'Production removed', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(product.getByText('Railway confirmed the project is absent', { exact: true })).toBeVisible();
 }

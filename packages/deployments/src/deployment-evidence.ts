@@ -29,7 +29,8 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
       reference: state === 'succeeded' ? 'Unused environment removed from Portfolio' : 'Unused environment removal' }];
   }
   if (action === 'remove' && record.removal) {
-    if (state === 'succeeded') return [{ ...verified, reference: 'Railway verified the reviewed workloads and volumes are gone' }];
+    if (state === 'succeeded') return [{ ...verified, reference: record.removal.projectRemoval?.confirmedAt
+      ? 'Railway verified the project is gone' : 'Railway verified the reviewed workloads and volumes are gone' }];
     const { workloadsRemaining, volumesRemaining, volumesPendingDeletion } = record.removal;
     return [{ ...verified, result: 'pending', reference: `Remaining workloads ${workloadsRemaining.length} · ` +
       `Remaining volumes ${volumesRemaining.length} · Volumes pending deletion ${volumesPendingDeletion.length}` }];

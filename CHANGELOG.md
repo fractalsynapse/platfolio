@@ -7,6 +7,8 @@ change; entries describe merged intent, not aspirations.
 
 - Mirror the web page tree in the design app. The UI validator reports missing files, handler drift and mismatched endpoint methods. Workflow 3.5 uses the platform pages and sign-in comparisons use the pinned Keycloak theme.
 
+- Show Railway’s disk deletion hold in app removal receipts. Let the owner confirm immediate deletion of a dedicated app project from the same receipt.
+
 - Check Vault permissions before reviewing and applying a managed PostgreSQL deployment on Server Fleet. Show a retry while an existing Vault starts.
 - Compare initialized forms, dock workflows, review records and simulated outcomes in the web and design builds. Retain separate evidence for ordinary entry and matched inputs.
 

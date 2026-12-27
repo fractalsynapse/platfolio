@@ -11,13 +11,17 @@ interface Props {
   waitingOnInventory?: boolean;
 }
 const { operation, target, scope, waitingOnInventory = false } = Astro.props;
+const removal = scope === 'environment' ? operation.railwayAppRemoval : undefined;
+const disksHeld = removal?.disksHeldForDeletion ?? 0;
+const confirmedProject = removal?.project?.confirmedAt ? removal.project.name : undefined;
 const workspace = scope === 'workspace';
 const ready = operation.state === 'succeeded';
 const unused = !workspace && operation.evidence.some(({ source, reference }) => source === 'platfolio' && reference?.startsWith('Unused environment'));
 const started = workspace
   ? operation.evidence.some(({ reference }) => reference === 'Remove the hosting project and its storage')
   : waitingOnInventory;
-const notice = unused ? 'Platfolio removed the unused environment' : workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
+const notice = unused ? 'Platfolio removed the unused environment' : workspace || confirmedProject
+  ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
 const record = workspace ? 'The hub saved the removal record and retired marketplace access for this workspace.'
   : 'The removal record and other environments remain in this workspace.';
 const steps: ProgressMilestone[] = [
@@ -26,8 +30,10 @@ const steps: ProgressMilestone[] = [
     status: ready ? 'Verified' : 'Checking', tone: ready ? 'success' as const : 'neutral' as const }]
   : [{ title: workspace ? 'Submit project removal' : 'Remove reviewed workloads and storage',
     description: workspace ? 'Check the original Railway project before submitting removal.'
-      : 'Stop the selected workloads and queue their reviewed disks for deletion.',
-    status: ready ? 'Complete' : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const },
+      : confirmedProject ? 'Permanently remove the reviewed Railway project and its storage.'
+        : 'Stop the selected workloads and queue their reviewed disks for deletion.',
+    status: ready ? 'Complete' : confirmedProject ? 'Project removal requested' : disksHeld ? 'Railway deletion hold'
+      : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const },
   { title: workspace ? 'Check original project inventory' : 'Check selected environment inventory',
     description: workspace ? 'Verify the hosting project is gone from the original Railway workspace.'
       : 'Disks queued for deletion stay pending until Railway confirms their absence.',
@@ -43,6 +49,11 @@ const steps: ProgressMilestone[] = [
   <section aria-labelledby="removal-progress">
     <h2 id="removal-progress">Removal progress</h2>
     <ProgressMilestones label="Removal progress" {steps} />
+    {!ready && disksHeld > 0 && !confirmedProject && <p class="workspace-notice" role="status">
+      <strong>Railway is holding {disksHeld === 1 ? '1 disk' : disksHeld + ' disks'} for deletion.</strong>
+      <br />Railway can keep deleted disks recoverable for up to 48 hours. Check again to verify when they are gone.
+    </p>}
+    <slot name="project-removal" />
     {!workspace && operation.evidence.length > 0 && <section class="provider-evidence" aria-labelledby="removal-evidence">
       <h2 id="removal-evidence">Removal evidence</h2>
       <VerificationList observations={operation.evidence} label="Removal evidence" showTime />

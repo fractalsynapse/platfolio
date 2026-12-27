@@ -8888,6 +8888,51 @@ paths:
         "422": { $ref: "#/components/responses/Semantic" }
         "429": { $ref: "#/components/responses/Throttled" }
         "503": { $ref: "#/components/responses/Unavailable" }
+  /operations/{operationId}/railway-project-removal:
+    post:
+      operationId: confirmRailwayAppProjectRemoval
+      summary: Confirm permanent removal of a dedicated Railway app project
+      description: An interactive spoke owner confirms the exact project name on the existing approved app
+        removal. The app project must contain only the reviewed environment and resources. Recheck ownership,
+        inventory, and the original connection before dispatch. Journal the confirmation on the same operation and
+        verify project absence before completing it. Ordinary verification never initiates whole-project removal.
+      tags: [ Change journal ]
+      x-installation: spoke
+      security:
+        - Operator: []
+      x-policy: { actor: session, scope: resolved_record, capability: plan:apply, effect: apply }
+      parameters:
+        - name: operationId
+          in: path
+          required: true
+          schema: { $ref: "#/components/schemas/Id" }
+        - { $ref: "#/components/parameters/Idempotency" }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ projectName ]
+              properties:
+                projectName: { type: string, minLength: 1, maxLength: 160, pattern: '^[a-z0-9][a-z0-9-]*$' }
+      responses:
+        "202":
+          description: The same journaled removal with the accepted confirmation
+          headers:
+            Location:
+              schema: { type: string, format: uri-reference }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Operation" }
+        "400": { $ref: "#/components/responses/Invalid" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { $ref: "#/components/responses/Hidden" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "429": { $ref: "#/components/responses/Throttled" }
+        "503": { $ref: "#/components/responses/Unavailable" }
   /operations/{operationId}/cancellation:
     post:
       operationId: cancelOperation
@@ -19323,6 +19368,7 @@ components:
         observed: { $ref: "#/components/schemas/Pin" }
         definitionDigest: { $ref: "#/components/schemas/Digest" }
         workspaceUpdate: { $ref: "#/components/schemas/WorkspaceUpdateProgress" }
+        railwayAppRemoval: { $ref: "#/components/schemas/RailwayAppRemovalProgress" }
         imagePreparation:
           type: array
           maxItems: 100
@@ -19371,6 +19417,21 @@ components:
               workspaceUpdate:
                 properties:
                   phase: { const: verified }
+    RailwayAppRemovalProgress:
+      type: object
+      additionalProperties: false
+      required: [ disksHeldForDeletion ]
+      properties:
+        disksHeldForDeletion: { type: integer, minimum: 0, maximum: 100 }
+        project:
+          type: object
+          additionalProperties: false
+          required: [ name ]
+          properties:
+            name: { type: string, minLength: 1, maxLength: 160, pattern: '^[a-z0-9][a-z0-9-]*$' }
+            confirmedAt:
+              $ref: "#/components/schemas/Timestamp"
+              description: The owner's explicit confirmation was journaled on this operation.
     PreparedServiceImage:
       type: object
       additionalProperties: false

@@ -3413,7 +3413,8 @@ tools:
             problem: { $ref: openapi.yaml#/components/schemas/Problem }
     uiRoute: review-plan
   platfolio_retry_operation:
-    description: Resume only a reconciled and retryable stage of the saved operation
+    description: Resume only a reconciled and retryable stage of the saved operation.
+      For permanent Railway app project removal, use the interactive confirmation on the operation screen.
     audience: product
     operationId: retryOperation
     installation: both
