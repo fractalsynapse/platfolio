@@ -394,7 +394,9 @@ if (!jobs.length) process.exit(0);
 const total = jobs.length;
 for (const dir of ['images', 'details', 'screens', 'controls']) mkdirSync(join(output, dir), { recursive: true });
 const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
-const browser = await chromium.launch().catch((e) => {
+// Reusing partially painted tiles can round the same antialiased border
+// differently after hydration. Repaint both surfaces and keep exact RGBA checks.
+const browser = await chromium.launch({ args: ['--disable-partial-raster'] }).catch((e) => {
   design.stop();
   throw e;
 });
