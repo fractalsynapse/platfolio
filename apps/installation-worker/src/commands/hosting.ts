@@ -19,6 +19,11 @@ const dependencyFailure = new Map([
   ['The connected workspace grant is unavailable.', 'workspace credential'],
   ['The approved Railway target changed.', 'workspace scope'],
   ['Load the exact reviewed Cordis deployment dependency adapter.', 'adapter pin'],
+  ['Configure the spoke team identity realm before deploying this application.', 'team identity configuration'],
+  ['Use an approved running credential provider from this workspace.', 'credential provider approval'],
+  ['Use the verified provider HTTPS origin.', 'credential provider origin'],
+  ['Set up the credential provider in this workspace before applying the deployment.', 'provider credential unavailable in Vault'],
+  ['The approved service could not issue credentials for this binding.', 'provider credential issuance'],
   ['Application issuer discovery did not match its configured realm', 'issuer discovery'],
   ['Keycloak did not issue a client management grant', 'manager authentication'],
   ['The delegated application realm manager could not be verified.', 'manager verification'],
@@ -147,12 +152,17 @@ export function registerHosting(on: RegisterCommand, dependencies: Dependencies,
       if (typeof hosting.applyDependencyPlan !== 'function') return reply(422, { message: 'Enable a hosting release that supports deployment dependencies.' });
       let phase = 'workspace authorization';
       try {
-        return reply(200, await hosting.applyDependencyPlan(target, plan, async () => {
+        const result = await hosting.applyDependencyPlan(target, plan, async () => {
           phase = 'dependency preparation';
           const prepared = await provision(target, plan, placements, { operatorIssuer });
           phase = 'hosting apply and verification';
           return prepared;
-        }));
+        });
+        if (!result.verified && result.failures.length) {
+          const codes = [...new Set(result.failures.map(({ code }) => code))].filter(code => /^[a-z][a-z-]{1,62}$/.test(code));
+          console.warn('Reviewed app deployment failed provider verification' + (codes.length ? ' (' + codes.join(', ') + ').' : '.'));
+        }
+        return reply(200, result);
       } catch (error) {
         const detail = error instanceof Error ? dependencyFailure.get(error.message) : undefined;
         console.warn('Reviewed app deployment stopped during ' + phase + (detail ? ' (' + detail + ').' : '.'));
