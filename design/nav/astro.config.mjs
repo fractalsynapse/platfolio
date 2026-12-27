@@ -19,6 +19,8 @@ export default defineConfig({
   devToolbar: { enabled: false },
   integrations: [react(), starlight({
     title: 'Platfolio', pagefind: false, prerender: false, disable404Route: true,
+    // ComposeCode uses Astro's Code component outside the documentation renderer.
+    expressiveCode: { removeUnusedThemes: false },
     components: { Search: path('../../packages/ui/src/components/GuideSearch.astro') },
   }), {
     name: 'platfolio:review',
