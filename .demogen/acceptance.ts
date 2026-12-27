@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os'
 import { resolve, join } from 'node:path'
 import { readFileSync, writeFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs'
 import { FREE_STARTER_RELEASE } from '../packages/manifest/src/template-catalog.ts'
+const editDir = process.env.DEMOGEN_EDIT_DIR
 const output = resolve(process.env.DEMOGEN_OUTPUT ?? '.demogen/output')
 const pkg = process.env.DEMOGEN_TARBALL
 const image = process.env.DEMOGEN_IMAGE
@@ -52,6 +53,8 @@ const demo = (...args: string[]) =>
     DEMO_REPORTER: 'hire',
     DEMO_PASSWORD: 'platfolio-dev-only',
   })
+let recording = Promise.resolve()
+const gaps: Record<string, number> = {}
 async function capture(role: 'hub' | 'spoke', name: string) {
   const project = 'demogen-' + randomUUID()
   const override = join(home, role + '.yaml')
@@ -160,7 +163,16 @@ async function capture(role: 'hub' | 'spoke', name: string) {
     )
     await compose('up', '--wait', 'api', 'site')
     if (role === 'hub') await run('pnpm', ['exec', 'tsx', 'scripts/seed-local-catalog.ts', project])
-    await demo('scene', 'capture', name)
+    const turn = recording.then(() => demo('scene', 'capture', name))
+    recording = turn.catch(() => {})
+    await turn
+    const source = readFileSync(join(root, '.cache', name, 'current'), 'utf8')
+    const timing = JSON.parse(readFileSync(join(source, 'timing.json'), 'utf8'))
+    const times: number[] = timing.times
+    if (times.length < 2) throw Error('Missing source frame times')
+    gaps[name] = times.slice(1).reduce((gap, t, i) => Math.max(gap, t - times[i]), 0)
+    console.log(name, 'maximum frame gap in ms', gaps[name])
+    if (gaps[name] > 100) throw Error(name + ' exceeded the 100 ms source timing gate')
     await demo('composition', 'build', name, '--format', 'standalone')
   } finally {
     await compose('down', '--volumes')
@@ -264,12 +276,15 @@ try {
         '/app/check-player.mjs',
         '/samples/' + scene,
       ])
-      for (const [input, format] of [
-        ['.js', 'mp4'],
-        ['.demogen', 'webm'],
-      ]) {
-        await run(bin, ['video', 'render', join(dir, scene + input), '--format', format])
-      }
+      const renders = await Promise.allSettled(
+        [
+          ['.js', 'mp4'],
+          ['.demogen', 'webm'],
+        ].map(([input, format]) =>
+          run(bin, ['video', 'render', join(dir, scene + input), '--format', format]),
+        ),
+      )
+      for (const result of renders) if (result.status === 'rejected') throw result.reason
       const sizes = Object.fromEntries(
         ['.demogen', '.mp4', '.webm', '.js'].map((suffix) => [
           suffix,
@@ -279,12 +294,22 @@ try {
       if (Object.values(sizes).includes(0)) throw Error('Empty export')
       reports.push({ scene, source: after.source, duration: after.duration, sizes })
     }
+    if (editDir) {
+      mkdirSync(editDir, { mode: 0o700 })
+      const saved = resolve(editDir, '.demogen')
+      cpSync(root, saved, { recursive: true })
+      for (const name of scenes) {
+        const pointer = join(saved, '.cache', name, 'current')
+        writeFileSync(pointer, readFileSync(pointer, 'utf8').replace(root, saved))
+      }
+    }
     const sha = createHash('sha256').update(readFileSync(pkg)).digest('hex')
     writeFileSync(
       join(output, 'acceptance-report.json'),
       JSON.stringify(
         {
           scenes: reports,
+          maxSourceGapMs: gaps,
           digest,
           tarballSha256: sha,
           revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
