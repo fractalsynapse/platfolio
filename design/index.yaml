@@ -18734,8 +18734,19 @@ screens:
     page: app-user-identity
     title: First-time invitee opens the app invitation
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-invitation
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=invitation"
+    state: invitation
+    evidence:
+      - "Only the invited address may claim the Workbench role."
+    actions:
+      - label: "Create invited account"
+        destination: realms-workbench-staging-login-actions-registration-invited-31284a2c
+        kind: open
+      - label: "Sign in with an existing account"
+        destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/first-time-invite/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/first-time-invite/compact-light.webp
@@ -18745,8 +18756,16 @@ screens:
     page: app-user-identity
     title: Signed-in account needs an app invitation
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: enroll-denied
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=denied"
+    state: denied
+    evidence:
+      - "Sign-in without a matching invitation grants no app role."
+    actions:
+      - label: "Back to Workbench"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invite-only-d9864c9e
+        kind: recovery
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation-required/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation-required/compact-light.webp
@@ -18756,8 +18775,16 @@ screens:
     page: app-user-identity
     title: Accept the app role after identity verification
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-accept
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=accept"
+    state: accept
+    evidence:
+      - "The verified address and pending role match before acceptance."
+    actions:
+      - label: "Accept invitation and open Workbench"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-projects-15b4c3aa
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invitation/compact-light.webp
@@ -18767,8 +18794,16 @@ screens:
     page: app-user-identity
     title: App entry with invite-only access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-entry
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=entry"
+    state: entry
+    evidence:
+      - "Invite-only entry does not offer registration."
+    actions:
+      - label: "Sign in"
+        destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invite-only/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/invite-only/compact-light.webp
@@ -18778,8 +18813,16 @@ screens:
     page: app-user-identity
     title: Open the app after accepting access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-projects
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=projects"
+    state: projects
+    evidence:
+      - "Only an active app member can open Workbench projects."
+    actions:
+      - label: "Sign out"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invite-only-d9864c9e
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/projects/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/projects/compact-light.webp
@@ -18789,8 +18832,19 @@ screens:
     page: app-user-identity
     title: Public app registration entry
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-registration
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=registration"
+    state: registration
+    evidence:
+      - "Public registration is scoped to the staging application."
+    actions:
+      - label: "Create Workbench account"
+        destination: realms-workbench-staging-login-actions-registration-0360e240
+        kind: open
+      - label: "Sign in"
+        destination: realms-workbench-staging-protocol-openid-connect-auth-7f0e36ca
+        kind: open
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/public-access/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/public-access/compact-light.webp
@@ -18800,8 +18854,16 @@ screens:
     page: app-user-identity
     title: Wait for verified email before granting the app role
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: enroll-email
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=email"
+    state: email
+    evidence:
+      - "Public enrollment cannot issue the member role before verification."
+    actions:
+      - label: "Verify email"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-projects-15b4c3aa
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-email/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-email/compact-light.webp
@@ -18811,8 +18873,16 @@ screens:
     page: app-user-identity
     title: Verify an invited app account
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-verify
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=verify"
+    state: verify
+    evidence:
+      - "Email verification leaves the invitation pending."
+    actions:
+      - label: "Verify email"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invitation-4b0c2e1c
+        kind: submit
     references:
       compact-dark: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-invite-email/compact-dark.webp
       compact-light: dashboard/teams/product-engineering/apps/workbench/environments/staging/app-user/verify-invite-email/compact-light.webp
@@ -24876,8 +24946,16 @@ screens:
     page: app-user-identity
     title: App-scoped identity registration
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-register
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=register"
+    state: register
+    evidence:
+      - "The app account has no workspace membership."
+    actions:
+      - label: "Create an account"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-verify-email-ea73a924
+        kind: submit
     references:
       compact-dark: realms/workbench-staging/login-actions/registration/compact-dark.webp
       compact-light: realms/workbench-staging/login-actions/registration/compact-light.webp
@@ -24887,8 +24965,16 @@ screens:
     page: app-user-identity
     title: Create an app account from the invitation
     review: historical
-    implementation: reference
-    state: editing
+    implementation: interactive
+    scenario: enroll-create
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=create"
+    state: create
+    evidence:
+      - "Creating an account does not accept the invitation."
+    actions:
+      - label: "Create an account"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-verify-invite-email-7f45e0a7
+        kind: submit
     references:
       compact-dark: realms/workbench-staging/login-actions/registration/invited/compact-dark.webp
       compact-light: realms/workbench-staging/login-actions/registration/invited/compact-light.webp
@@ -24898,8 +24984,16 @@ screens:
     page: app-user-identity
     title: App-scoped identity sign-in
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: enroll-login
+    url: "/dashboard/teams/product-engineering/apps/workbench/environments/staging?enroll=login"
+    state: login
+    evidence:
+      - "A verified invitee returns to the exact application invitation."
+    actions:
+      - label: "Sign in"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-app-user-invitation-4b0c2e1c
+        kind: submit
     references:
       compact-dark: realms/workbench-staging/protocol/openid-connect/auth/compact-dark.webp
       compact-light: realms/workbench-staging/protocol/openid-connect/auth/compact-light.webp

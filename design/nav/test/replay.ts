@@ -1,3 +1,4 @@
+import { enrollment } from './enrollment.ts';
 import { services } from './services.ts';
 import { apps } from './apps.ts';
 import { providers } from './providers.ts';
@@ -114,6 +115,7 @@ try {
     await product.getByRole('button',{name:'Create team'}).click();
     await expect(product.locator('h1')).toHaveText('Overview');
     await expect(product.locator('.scope-band')).toContainText('Ink Lab');
+    await expect.poll(()=>page.evaluate(()=>history.state?.url)).toContain('/dashboard/teams/ink-lab');
     await page.reload();
     await expect(product.locator('.scope-band')).toContainText('Ink Lab');
     const trigger = product.getByRole('button',{name:'Search or go to'});
@@ -179,6 +181,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await enrollment(page,go);
+    runs.push({clicked:'accept a verified invitation, deny uninvited sign-in and enroll through public registration'});
     await providers(page,go);
     runs.push({clicked:'reject a different repository, verify provider access and dispatch a scoped build'});
     await apps(page,go);
@@ -473,10 +477,10 @@ try {
     await expect(product.locator('h1')).toContainText('Connections');
     await expect(product.locator('[data-preview-error]')).toHaveCount(0);
     runs.push({clicked:'follow the team link to the connections inventory'});
-    const archive = Object.keys(catalog.screens).find(key=>catalog.screens[key]!.implementation==='reference')!;
-    await page.evaluate(id=>{location.hash='reviewed/'+id+'/tablet-dark';},archive);
-    await expect(page.locator('#notice')).toContainText('No tablet reference');
-    await expect(product.locator('#product')).toHaveAttribute('data-state','reviewed/'+archive,{timeout:15000});
+    const link='keycloak-sign-in';
+    await page.evaluate(id=>{location.hash='reviewed/'+id+'/tablet-dark';},link);
+    await expect(product.locator('#kc-login')).toBeVisible();
+    await expect(product.locator('html')).toHaveAttribute('data-theme','dark');
     await expect(controls).toBeHidden();
     await page.setViewportSize({width:420,height:830});
     await expect.poll(()=>page.locator('#product').evaluate(el=>Math.round(el.getBoundingClientRect().width))).toBe(420);
@@ -487,7 +491,7 @@ try {
     await page.locator('#theme').selectOption('light');
     await page.getByRole('link',{name:'Public home'}).click();
     await expect(product.locator('h1')).toContainText('Bring your apps');
-    runs.push({direct:archive,clicked:'historical fallback, unavailable tablet artwork, return to public home'});
+    runs.push({direct:link,clicked:'Keycloak tablet bookmark on a narrow display, return to public home'});
     await go('dashboard-ee4d911e');
     for (const width of [1180,920,720,520,390]) {
       await page.setViewportSize({width,height:900});

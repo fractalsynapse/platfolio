@@ -1,3 +1,4 @@
+import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { providerPath } from '../../fixtures/operations/providers.ts';
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
@@ -6,7 +7,6 @@ import { advanceCheckpoint } from '../../fixtures/operations/recovery.ts';
 import { world } from '../../fixtures/entities/world.ts';
 import { productClient } from '../../fixtures/operations/product.ts';
 import { linkState } from '../../fixtures/operations/account.ts';
-import { historicalDestination } from './server/archive.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
@@ -112,15 +112,6 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
     const identity = receiptLogin || linking || Object.hasOwn(templates,path);
-    if (!identity && !path.startsWith(route) && ctx.request.method==='GET') {
-      const archived = historicalDestination(path);
-      if (archived) {
-        const target = encodeURIComponent(archived);
-        return new Response('<!doctype html><title>Historical reference</title><main data-archive="'+target+'">'+
-          '<p>This destination is available as a historical reference.</p><a href="/viewer#reviewed/'+target+'">Open in viewer</a></main>',
-          {headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'}});
-      }
-    }
     // Keep the browser on the contracted plan or operation URL. Only explicitly
     // registered decision records use the offline review adapter.
     if (w.change?.decision) {
@@ -136,6 +127,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
     if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname='/inspection';
+    if (w.enrollment && path===entryPath && url.searchParams.has('enroll')) url.pathname='/enroll';
     if (path===providerPath && url.searchParams.has('grant') && w.scenario.startsWith('provider-')) url.pathname='/grant';
     const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
     if (provider && url.searchParams.has('step')) {

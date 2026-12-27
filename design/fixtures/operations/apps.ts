@@ -118,7 +118,16 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   const name=path.environment??app.environments[0]??'staging';
   if (path.environment&&!app.environments.includes(name)) return missing;
   const key=app.id+'/'+name;
-  if (!settings.has(key)) settings.set(key,appConfiguration(mode,app,name,sources.get(app.id)));
+  if (!settings.has(key)) {
+    const record=appConfiguration(mode,app,name,sources.get(app.id));
+    if (w.enrollment && key==='product-engineering-workbench/staging') {
+      if (w.enrollment.access==='invite') record.grants.push({
+        id:'invited',address:'reviewer@example.test',role:'member',status:w.scenario==='enroll-projects'?'active':'pending',
+      });
+      if (w.enrollment.access==='public') record.access.mode='public';
+    }
+    settings.set(key,record);
+  }
   const data=settings.get(key)!;
   const {definition,hosting,config,access,grants,scope,delegation}=data;
   const back=base+app.slug+'/environments/'+name+'/configuration';

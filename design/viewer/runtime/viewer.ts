@@ -8,7 +8,6 @@ const frame = el<HTMLIFrameElement>('product');
 const area = el('preview-area');
 const toggle = el('review-toggle');
 const controls = el('review-controls');
-const notice = el('notice');
 const filter = el<HTMLInputElement>('screen-filter');
 const workflow = el<HTMLSelectElement>('journey');
 const picker = el<HTMLSelectElement>('screen');
@@ -94,7 +93,7 @@ function details(id:string,key:string) {
   el('reference-state').hidden = false;
   el('reference-details').hidden = !route;
   el('reference-details').textContent = route;
-  el('reference-state').textContent = item.title + (item.scenario ? '' : ' · Historical reference')
+  el('reference-state').textContent = item.title
     + (item.proposed || item.state === 'proposed' ? ' · Proposed' : '')
     + (item.review === 'draft' ? ' · Draft' : '');
 }
@@ -117,28 +116,12 @@ function fitPreview() {
 new ResizeObserver(fitPreview).observe(area);
 
 function appearance() {
-  const item = screens[active]!;
   document.documentElement.dataset.theme = theme.value;
   localStorage.setItem('platfolio.theme',theme.value);
   localStorage.setItem('starlight-theme',theme.value);
-  notice.hidden = true;
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
   fitPreview();
-  if (item.scenario) {
-    if (frame.contentDocument) frame.contentDocument.documentElement.dataset.theme = theme.value;
-  } else {
-    const size = viewport.value === 'auto' ? (innerWidth <= 800 ? 'compact':'desktop') : viewport.value;
-    let variant = size + '-' + theme.value;
-    if (!item.references[variant]) {
-      variant = ['desktop-'+theme.value,'compact-'+theme.value,...Object.keys(item.references)].find(v=>item.references[v])!;
-      notice.textContent = 'No ' + size + ' reference. Showing ' + variant.replace('-', ' ') + ' artwork.';
-      notice.hidden = false;
-    }
-    const query = new URLSearchParams({capture:'1'});
-    if (params.has('region')) query.set('region',params.get('region')!);
-    const src = '/history/viewer.html?' + query + '#reviewed/' + active + '/' + variant;
-    if (frame.getAttribute('src') !== src) frame.src = src;
-  }
+  if (frame.contentDocument) frame.contentDocument.documentElement.dataset.theme = theme.value;
 }
 let selectedHash = location.hash;
 function navigate(initial = false) {
@@ -178,8 +161,6 @@ function navigate(initial = false) {
   expanded(initial && !location.hash && !params.has('capture'));
   appearance();
   const item = screens[id]!;
-  base = '';
-  if (!item.scenario) return;
   const storage = 'design.run.' + id;
   const run = sessionStorage.getItem(storage) ?? crypto.randomUUID();
   sessionStorage.setItem(storage,run);
@@ -189,29 +170,22 @@ function navigate(initial = false) {
   pendingSelection = currentUrl;
   frame.src = currentUrl;
 }
-frame.addEventListener('load', () => {
+// Record the product location before its images, fonts and islands finish loading.
+// A refresh as soon as the next heading appears must restore the new destination.
+window.addEventListener('message', event=>{
+  if (event.source===frame.contentWindow && event.origin===location.origin && event.data==='preview-ready') syncLocation();
+});
+frame.addEventListener('load',syncLocation);
+function syncLocation() {
   // A late iframe load must never replace a newer selection before hashchange runs.
   if (selectedHash !== location.hash) return;
   const win = frame.contentWindow!;
-  if (!base) {
-    if (win.location.pathname==='/history/viewer.html') {
-      win.addEventListener('hashchange',()=>{
-        const [kind,id]=win.location.hash.slice(1).split('/');
-        if (kind==='reviewed' && id && screens[id] && id!==active) go(id,owner(id,journey));
-      });
-    }
-    return;
-  }
+  if (!base) return;
   if (win.location.pathname === '/viewer') {
     location.hash = win.location.hash;
     return;
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
-  const archived=win.document.querySelector<HTMLElement>('main[data-archive]')?.dataset.archive;
-  if (archived && screens[archived]?.implementation==='reference') {
-    go(archived,owner(archived,journey));
-    return;
-  }
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;
   // Selecting a screen already set the controls. Respect manual expansion while it loaded.
@@ -239,7 +213,7 @@ frame.addEventListener('load', () => {
     history.replaceState({ screen: active, url },'',hash(active,journey));
     selectedHash = location.hash;
   }
-});
+}
 workflow.onchange = () => { filter.value = ''; choices(); };
 filter.oninput = choices;
 picker.onchange = () => go(picker.value,workflow.value);

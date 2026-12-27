@@ -1,0 +1,70 @@
+---
+import '../styles/tokens.css';
+import '../styles/public.css';
+interface Props {
+  app:string; environment:string; phase:string; role:string; address:string;
+  url:(phase:string)=>string;
+}
+const {app,environment,phase,role,address,url}=Astro.props;
+const invitation=phase==='invitation';
+const review=phase==='accept';
+const projects=phase==='projects';
+const denied=phase==='denied';
+const title=invitation?'You’re invited to '+app:review?'Join '+app:projects?app+' projects':denied?'Invitation required':app;
+---
+<!doctype html>
+<html lang="en">
+  <head><meta charset="utf-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>{title}</title>
+    <script is:inline>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light';</script>
+  </head>
+  <body>
+    <header data-region="header"><strong>{app}</strong><span>{environment}</span></header>
+    <main data-region="page">
+      <h1>{title}</h1>
+      {invitation && <p>Accept the {app} {role} role for this app’s {environment.toLowerCase()} environment.</p>}
+      {review && <p>You’re signed in with the verified email on this invitation.</p>}
+      {denied && <p role="alert">This account has no invitation. Ask the app owner to invite your verified email address.</p>}
+      {projects && <p role="status">Signed in as {address} · {app} {role}</p>}
+      <section class="panel panel-body">
+        {invitation || review ? <>
+          <h2>{app} · {environment}</h2>
+          <dl>
+            <dt>{review?'Invited as':'App role'}</dt><dd>{app} {role}</dd>
+            <dt>{review?'Verified email':'Address'}</dt><dd>{review?address:'Use the email that received the invitation.'}</dd>
+            {review && <><dt>Destination</dt><dd>{app} projects</dd></>}
+          </dl>
+          {review ? <form method="post"><button class="button primary" name="action" value="accept">Accept invitation and open {app}</button>
+            <a href={url('login')}>Back to sign-in</a></form> :
+            <div><a class="button primary" href={url('create')}>Create invited account</a>
+              <a href={url('login')}>Sign in with an existing account</a></div>}
+        </> : projects ? <>
+          <h2>Recent projects</h2>
+          <details><summary>Studio Web</summary>Review the staging deployment and prepare release notes.</details>
+          <form method="post"><button class="button" name="action" value="sign-out">Sign out</button></form>
+        </> : denied ? <a href={url('entry')}>Back to {app}</a> : <>
+          <p>Open your team’s projects and recent work.</p>
+          {phase==='registration' ? <>
+            <h2>Create a {app} account</h2>
+            <p>Verify your email to get the {role} role in this app. Registration gives no workspace access.</p>
+            <a class="button primary" href={url('register')}>Create {app} account</a>
+          </> : <p>Access is by invitation only.</p>}
+          <a class="button" href={url('login')}>Sign in</a>
+        </>}
+      </section>
+    </main>
+    <footer data-region="footer">{app} · {environment}</footer>
+  </body>
+</html>
+<style>
+  header,footer { display:flex; justify-content:space-between; padding:1rem 6%; background:var(--surface); }
+  header { border-bottom:1px solid var(--line); }
+  footer { border-top:1px solid var(--line); color:var(--muted); }
+  main { width:min(46rem,92%); margin:clamp(1.25rem,6vw,5rem) auto; overflow-wrap:anywhere; }
+  h1 { font-size:clamp(1.6rem,4vw,2rem); }
+  h2 { font-size:1.15rem; }
+  section, form, div { margin-block-start:1rem; display:flex; flex-wrap:wrap; gap:1rem; align-items:center; }
+  section { align-items:start; flex-direction:column; padding:1.2rem; }
+  dt { font-weight:600; }
+  dd { margin:0 0 .75rem; }
+  a.button,button { white-space:normal; height:auto; }
+</style>

@@ -1,0 +1,29 @@
+---
+import AppEntry from '@platfolio/ui/views/AppEntry.astro';
+import { current } from '../../../fixtures/runtime/session.ts';
+import { productClient } from '../../../fixtures/operations/product.ts';
+import { enroll,entry } from '../../../fixtures/operations/enrollment.ts';
+import { identityPage } from '../server/identity.ts';
+const run=current();
+const w=run.state;
+const actor=w.enrollment;
+if (!actor) return Astro.rewrite('/404');
+const path={teamId:'product-engineering',appId:'product-engineering-workbench',environment:'staging'};
+const result=await productClient().GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/grants',{params:{path}});
+const account=result.data?.items.find(g=>g.address==='reviewer@example.test');
+if (Astro.request.method==='POST') {
+  const action=String((await Astro.request.formData()).get('action'));
+  return Astro.redirect(entry(enroll(w,action)??'entry'),303);
+}
+const phase=Astro.url.searchParams.get('enroll')!;
+const base='/preview/'+run.id+'/'+run.screen;
+const template=phase==='login'?'/sign-in':phase==='register'||phase==='create'?'/identity/register':
+  phase==='verify'||phase==='email'?'/identity/verify-email':undefined;
+if (template && (phase==='login'||actor.access!=='closed')) {
+  return identityPage(template,base,false,'',true,undefined,entry(phase));
+}
+const allowed=phase==='accept'?account?.status==='pending'&&actor.verified:phase==='projects'?account?.status==='active'&&actor.verified:
+  phase==='registration'?actor.access==='public':phase==='invitation'?account?.status==='pending':['entry','denied'].includes(phase);
+---
+<AppEntry app="Workbench" environment="Staging" phase={allowed?phase:'denied'} address={account?.address??''}
+  role={account?.role??'member'} url={entry}/>

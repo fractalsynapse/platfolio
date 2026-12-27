@@ -1,3 +1,4 @@
+import { enrollmentScenarios } from './enrollment.ts';
 import { providerScenarios } from './providers.ts';
 import { appScenarios } from './apps.ts';
 import { serviceScenarios } from './services.ts';
@@ -16,7 +17,7 @@ import { setupScenarios } from '../operations/setup.ts';
 // Context is stable through navigation. Only direct selection applies the initial control state.
 import { lifecycle } from '../operations/lifecycle.ts';
 export const scenarios = {
-  ...lifecycle, ...decisionScenarios, ...commerceScenarios, ...priorityScenarios, ...domainScenarios, ...reportScenarios, ...accessScenarios, ...triageScenarios, ...storeScenarios, ...editions, ...administration, ...launchScenarios, ...serviceScenarios, ...appScenarios, ...providerScenarios,
+  ...lifecycle, ...decisionScenarios, ...commerceScenarios, ...priorityScenarios, ...domainScenarios, ...reportScenarios, ...accessScenarios, ...triageScenarios, ...storeScenarios, ...editions, ...administration, ...launchScenarios, ...serviceScenarios, ...appScenarios, ...providerScenarios, ...enrollmentScenarios,
   recovery:{world:'spoke'}, outage:{world:'spoke'}, 'checkpoint-saved':{world:'spoke'}, 'checkpoint-verifying':{world:'spoke'},
   ...setupScenarios,
   fleet: {world:'hub'}, 'runner-inventory':{world:'hub'}, 'runner-checking':{world:'hub'},

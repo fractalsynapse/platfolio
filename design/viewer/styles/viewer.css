@@ -88,7 +88,6 @@ body { height: 100dvh; display: flex; flex-direction: column; overflow: hidden; 
   background: var(--surface);
 }
 #product[data-fixed] { box-shadow: 0 0 0 1px var(--control), 0 0 0 6px var(--preview-rim), 0 10px 24px var(--preview-shadow); }
-#notice { text-align: center; font-size: .88rem; margin: .5rem; }
 @media (max-width: 540px) {
   .review { padding-inline: 12px; }
   .review-title:has(.review-toggle[aria-expanded="false"]) { padding-inline-end: 0; }

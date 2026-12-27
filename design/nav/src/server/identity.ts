@@ -25,12 +25,17 @@ export async function identityAsset(name:string) {
   const type = file.endsWith('.css') ? 'text/css' : file.endsWith('.ico') ? 'image/x-icon' : file.endsWith('.png') ? 'image/png' : 'image/webp';
   return new Response(await readFile(new URL('../'+file,designRoot)),{headers:{'Content-Type':type}});
 }
-export function identityPage(path: keyof typeof templates, base: string, link = false, step='', spoke=false, continuation?:string) {
+export function identityPage(path: keyof typeof templates, base: string, link = false, step='', spoke=false, continuation?:string, appEntry?:string) {
   const example = identityExample(step,path);
   const privateForm = spoke && !link && (path==='/sign-in' || path==='/identity/update-password');
   const file = templates[path] + (privateForm ? '-private' : '') + (example?.github ? '-github' : '');
   const next = continuation ?? example?.next ?? destinations[path] ?? '/sign-in';
   const target = base + (link ? '/identity/link/complete' : next);
+  // The local handoff sends only a fixed action. Identity inputs are never submitted.
+  const action=path==='/sign-in'?'login':path==='/identity/register'?'register':'verify';
+  const submit=appEntry ? `fetch(location.href,{method:'POST',body:new URLSearchParams({action:'${action}'})}).then(r=>location.assign(r.url))`
+    : link ? `fetch('${target}',{method:'POST'}).then(r=>location.assign('${base}/dashboard/account/sign-in-methods?link='+(r.ok?'linked':'retry')))`
+    : `location.assign('${target}')`;
   let html = readDesign('fixtures/identity/'+file+'.html')
     .replace('<head>',`<head><script>document.documentElement.dataset.theme=localStorage.getItem('platfolio.theme')==='dark'?'dark':'light'</script>`)
     .replace(/<input\b[^>]*>/g, tag=>{
@@ -43,13 +48,20 @@ export function identityPage(path: keyof typeof templates, base: string, link = 
     .replace(/<body([^>]*)>/,'<body$1><main data-region="page"><p role="note" style="text-align:center;font-size:.85rem">Offline preview · Example values only</p>')
     .replace('</body>',`</main><script>
       document.addEventListener('submit', e=>{ e.preventDefault();
-        ${link ? "fetch('"+target+"',{method:'POST'}).then(r=>location.assign('"+base+"/dashboard/account/sign-in-methods?link='+(r.ok?'linked':'retry')))" : "location.assign('"+target+"')"};
+        ${submit};
        });
       for (const button of document.querySelectorAll('button[aria-controls]')) {
         button.onclick=()=>{ const field=document.getElementById(button.getAttribute('aria-controls'));
           if (field) field.type=field.type==='password'?'text':'password'; };
       }
     </script></body>`);
+  if (appEntry) {
+    html=html.replace('Sign in to Platfolio','Sign in to Workbench')
+      .replace('>Platfolio</div>','>Northline Identity · Workbench</div>')
+      .replace('href="/">Back to Platfolio','href="'+appEntry.replace(/=.*/, '=entry')+'">Back to Workbench')
+      .replace('<p class="instruction">','<form method="post"><button class="ui-workspace-primary ui-hit-primary">Verify email</button></form><p class="instruction">')
+      .replace('href="/identity/verify-email"', 'href="'+appEntry+'"');
+  }
   if (example?.heading) html=html.replace(/(<h1 id="kc-page-title">)[^<]+/, '$1'+example.heading);
   if (example?.message) {
     if (file==='error') html=html.replace(/(<div id="kc-error-message">\s*<p>)[^<]+/,'$1'+example.message);

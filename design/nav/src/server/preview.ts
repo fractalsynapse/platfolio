@@ -44,6 +44,7 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (e.target instanceof HTMLFormElement) e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
     },true);
     document.addEventListener('DOMContentLoaded', () => {
+      if (window.parent!==window) window.parent.postMessage('preview-ready',location.origin);
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       if (location.pathname+location.search !== base+start) return;
