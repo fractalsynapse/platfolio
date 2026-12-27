@@ -22,6 +22,7 @@ type DeliveryRecord = {
   updated: number;
   retryAfter?: number;
   workspaceJob: string;
+  verifiedWorkspaceJob?: string;
   selection?: Selection;
   change?: IntegrationSwitch;
   fleetDigest?: string;
@@ -35,6 +36,7 @@ type Journal = {
 };
 const packageName = '@platfolio/server';
 const discoveryInterval = 150_000;
+const retryInterval = 60_000;
 const attemptLimit = 25 * 60_000;
 
 const terminal = ({ state }: Status) => state === 'verified' || state === 'blocked';
@@ -106,18 +108,22 @@ export function stagingDeliveryReconciler(input: {
       status.firstBlocker = { code: 'verification_required', message };
     }
 
+    function wait(message: string): void {
+      record.retryAfter = clock() + retryInterval;
+      status.firstBlocker = { code: 'service_unreachable', message: message + ' Verification will retry.' };
+    }
+
     if (clock() - record.started >= attemptLimit) return block('The rehearsal did not verify before its deadline. Check the fleet and workspace operation.');
     if (status.state === 'verifying') {
       if (!await source.current(build)) return block('A newer staging commit superseded this build.');
-      if (!(await store.getTeam(teamId)).ok || !await workspace.ready(target)) {
-        return block('The configured Server fleet and rehearsal workspace must be verified and reachable.');
-      }
+      if (!(await store.getTeam(teamId)).ok) return block('The configured staging team is unavailable.');
+      if (!await workspace.ready(target)) return wait('Waiting for the configured Server fleet and rehearsal workspace to verify.');
       const candidate = await admission.prepare(build);
       if (!candidate?.release.candidate) return block('The signed staging candidate could not be retained.');
       const { release, release: { candidate: evidence } } = candidate;
       if (await source.workspaceRequired(build)) {
         const selected = await workspace.select(target, build.commit);
-        if (!selected) return block('The matching signed workspace installer or its existing placement is unavailable.');
+        if (!selected) return wait('Waiting for the matching signed workspace installer and verified placement.');
         await source.workspace(build, selected.installer, selected.installer.pin);
         record.selection = selected;
       }
@@ -168,7 +174,7 @@ export function stagingDeliveryReconciler(input: {
       if (rollout) record.rolloutId = rollout.id;
       if (!rollout?.complete) return;
       if (!record.selection) {
-        if (!await workspace.ready(target)) return block('The rehearsal spoke is no longer verified after the fleet update.');
+        if (!await workspace.ready(target)) return wait('Waiting for the rehearsal workspace to verify after the fleet update.');
         status.state = 'verified';
         return;
       }
@@ -180,17 +186,32 @@ export function stagingDeliveryReconciler(input: {
       const selected = record.selection!;
       let result = await workspace.observe(target, record.workspaceJob);
       if (!result) {
+        if (!await source.current(build)) return block('A newer staging commit superseded this build.');
+        if ((await state.current(scope, packageName))?.changeId !== change.changeId) {
+          return block('Another activation replaced this staging candidate.');
+        }
         const current = await workspace.select(target, build.commit);
-        if (current?.predecessor !== selected.predecessor ||
-            current.installer.installerDigest !== selected.installer.installerDigest) {
-          return block('The reviewed workspace placement or installer changed during the fleet update.');
+        if (!current) return wait('Waiting for the reviewed workspace placement to verify.');
+        if (current.installer.installerDigest !== selected.installer.installerDigest) {
+          return block('The reviewed workspace installer changed during the fleet update.');
+        }
+        if (current.verifiedOperationId && current.placementId === selected.placementId) {
+          record.verifiedWorkspaceJob = current.verifiedOperationId;
+          status.state = 'verified';
+          return;
+        }
+        if (current.predecessor !== selected.predecessor) {
+          return block('The reviewed workspace placement changed during the fleet update.');
         }
         result = await workspace.enqueue(target, record.workspaceJob, change.changeId, selected, fence);
-        if (!result) return block('The rehearsal workspace did not accept the reviewed update.');
+        if (!result) return wait('The rehearsal workspace has not accepted the reviewed update yet.');
       }
-      if (result.body.state === 'succeeded' && result.body.observed?.sourceCommit === build.commit &&
-          result.body.observed.digest === selected.installer.pin.digest) status.state = 'verified';
-      else if (['failed', 'cancelled', 'uncertain'].includes(result.body.state)) {
+      if (result.body.state === 'succeeded') {
+        if (result.body.observed?.sourceCommit !== build.commit || result.body.observed.digest !== selected.installer.pin.digest) {
+          return block('The workspace verified a different build or release pin.');
+        }
+        status.state = 'verified';
+      } else if (['failed', 'cancelled', 'uncertain'].includes(result.body.state)) {
         return block('The original Server runner could not verify the rehearsal workspace. Open its operation to reconcile the placement.');
       }
     }
@@ -234,7 +255,7 @@ export function stagingDeliveryReconciler(input: {
         await advance(attempt, save, async () => await ownsLease() && await source.current(attempt.build));
       } catch (error) {
         if (error instanceof CandidateUnavailable) {
-          attempt.retryAfter = clock() + 60_000;
+          attempt.retryAfter = clock() + retryInterval;
           attempt.status.firstBlocker = { code: 'service_unreachable',
             message: 'The staging artifact source is temporarily unavailable. Verification will retry.' };
         } else {
@@ -279,10 +300,11 @@ export function stagingDeliveryReconciler(input: {
         result: status.state === 'updating_workspace' || status.state === 'verified' ? 'verified' : 'pending',
         link: { rel: 'fleet-rollout', href: new URL('/dashboard/teams/' + encodeURIComponent(team.value.name) +
           '/connections/server-runners/updates/' + encodeURIComponent(record.rolloutId), site).href } });
+      const workspaceJob = record.verifiedWorkspaceJob ?? record.workspaceJob;
       if (record.selection && (status.state === 'updating_workspace' || terminal(status)) &&
-          await workspace.observe(target, record.workspaceJob)) evidence.push({
+          await workspace.observe(target, workspaceJob)) evidence.push({
         source: 'worker', freshness: 'current', result: status.state === 'verified' ? 'verified' : status.state === 'blocked' ? 'failed' : 'pending',
-        link: { rel: 'staging-workspace-operation', href: new URL('/dashboard/operations/' + record.workspaceJob, site).href },
+        link: { rel: 'staging-workspace-operation', href: new URL('/dashboard/operations/' + workspaceJob, site).href },
       });
       return { status: 202, location: operation, body: { id: status.operationId, planId: status.operationId, action: 'deliver_staging_integration',
         scope: { installationId, teamId, spokeId: target.spokeId, environment: 'staging' },

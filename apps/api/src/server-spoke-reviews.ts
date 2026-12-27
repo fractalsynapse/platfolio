@@ -201,7 +201,11 @@ export function bindServerSpokeReviews(contract: ProductContract, context: Kerne
         const installer = standard && installers.get(standard.id);
         if (!placement || !standard || config.build.commit !== commit || standard.pin.sourceCommit !== commit ||
             !installer?.provenance || !standard.pin.images?.length) return;
-        return { predecessor: placement.digest, installer: { ...installer, pin: digestOnlySpokePin(standard.pin) } };
+        const selected = { ...installer, pin: digestOnlySpokePin(standard.pin) };
+        const { prior } = placement;
+        const verified = runnerDocumentDigest(prior.intent.reviewed.installer) === runnerDocumentDigest(selected);
+        return { predecessor: placement.digest, installer: selected, placementId: prior.intent.reviewed.placement.placementId,
+          ...(verified ? { verifiedOperationId: prior.intent.id } : {}) };
       },
       async enqueue(target: StagingDeliveryTarget, operationId: string, activationId: string,
         selected: { predecessor: string; installer: Model['ServerSpokeInstaller'] }, fence: () => Promise<boolean>) {

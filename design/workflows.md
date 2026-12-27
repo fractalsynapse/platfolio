@@ -234,14 +234,16 @@ reconciles its signed candidate receipt and attestation. Reuse the verification,
 compatibility, predecessor, scope and readiness checks before admission and
 activation. The policy pins the repository, workflow, branch, installation,
 package, team, fleet, and existing rehearsal spoke. Each attempt records one
-operation. A changed target, superseded build, or failed prerequisite stops
-the attempt and shows the first blocker.
+operation. Missing or stale readiness evidence and a temporarily unavailable
+workspace handoff retry within the rollout deadline. A changed target,
+superseded build or failed runner stops the attempt and shows the first blocker.
 
 The enrolled updater verifies the native and proxy pins for each runner. For
 mixed builds, advance the configured rehearsal spoke only after the fleet
 has verified and the signed workspace release matches the same commit. Check
-HTTPS and the expected workspace build after the update. Keep previous
-artifacts and report a failed update with recovery evidence. The maintainer
+HTTPS and the expected workspace build after the update. If the exact signed
+installer is already verified on the reviewed placement, reuse that result.
+Keep previous artifacts and report a failed update with recovery evidence. The maintainer
 gives the final decision on production PRs to `main` and production releases.
 This policy grants the staging reconciler only the configured rehearsal
 scope. [Draft screen states](history.md#staging-integration-candidates-draft)
