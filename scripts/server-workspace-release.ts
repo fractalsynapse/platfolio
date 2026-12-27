@@ -13,7 +13,7 @@ import type { renderRailwayInstaller } from '../packages/deployments/src/hosting
 import { customerInstallationNames } from '../packages/contracts/src/customer-installation-services.ts';
 import { templateResourceId } from '../packages/contracts/src/railway-template-service.ts';
 import { digestOnlySpokePin } from '../packages/workspaces/src/spoke-pin.ts';
-import { parseInstallerInventory } from '../packages/workspaces/src/spoke-installer-inventory.ts';
+import { parseInstallerInventory } from '../packages/manifest/src/server-installer-inventory.ts';
 import { spokePackage } from '../packages/workspaces/src/spoke-package.ts';
 
 type Installer = Omit<RunnerSchemas['ServerSpokeInstaller'], 'pin'>;

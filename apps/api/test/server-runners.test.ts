@@ -25,7 +25,7 @@ import { newSharedServerFleet } from '../../../integrations/server/src/fleet/sha
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyFleetUpdate, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
-import { encodeStagingInstallerInventory } from '../../../packages/workspaces/src/spoke-installer-inventory.ts';
+import { encodeStagingInstallerInventory } from '../../../packages/manifest/src/server-installer-inventory.ts';
 import { runnerInstallers } from '../src/server-spoke-reviews.ts';
 import { verifyNativeDistribution } from '../src/server-native-release.ts';
 import { productGateway } from '../src/product.ts';

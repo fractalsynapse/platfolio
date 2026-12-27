@@ -25,7 +25,7 @@ import { checkR2Registry } from './check-r2-registry.ts';
 import { parseRailwayUpdateScope } from '../apps/api/src/railway-workspace-update.ts';
 import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from '../packages/contracts/src/railway-workspace-token.ts';
 import { publishStagingServerWorkspace, serverWorkspaceRelease } from './server-workspace-release.ts';
-import { encodeStagingInstallerInventory } from '../packages/workspaces/src/spoke-installer-inventory.ts';
+import { encodeStagingInstallerInventory } from '../packages/manifest/src/server-installer-inventory.ts';
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);

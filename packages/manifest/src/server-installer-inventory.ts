@@ -14,12 +14,19 @@ export function encodeStagingInstallerInventory(entries: readonly unknown[]) {
 
 export function parseInstallerInventory(text: string | undefined): unknown[] {
   if (!text) return [];
-  let json = text;
-  if (text.startsWith(compressedPrefix)) {
-    const encoded = text.slice(compressedPrefix.length);
-    if (text.length > railwayVariableLimit || !/^[A-Za-z0-9_-]+$/.test(encoded)) throw new Error('Invalid compressed Server installer inventory.');
-    json = gunzipSync(Buffer.from(encoded, 'base64url'), { maxOutputLength: decodedInventoryLimit }).toString('utf8');
+  return text.startsWith(compressedPrefix) ? parseCompressedInstallerInventory(text) : parseEntries(text);
+}
+
+export function parseCompressedInstallerInventory(text: string): unknown[] {
+  const encoded = text.slice(compressedPrefix.length);
+  if (!text.startsWith(compressedPrefix) || text.length > railwayVariableLimit || !/^[A-Za-z0-9_-]+$/.test(encoded)) {
+    throw new Error('Invalid compressed Server installer inventory.');
   }
+  const json = gunzipSync(Buffer.from(encoded, 'base64url'), { maxOutputLength: decodedInventoryLimit }).toString('utf8');
+  return parseEntries(json);
+}
+
+function parseEntries(json: string): unknown[] {
   const entries: unknown = JSON.parse(json);
   if (!Array.isArray(entries) || entries.length > 100) throw new Error('Configure at most 100 Server installer releases');
   return entries;

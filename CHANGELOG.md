@@ -24,6 +24,8 @@ change; entries describe merged intent, not aspirations.
 
 - Keep the full signed staging workspace installer inventory within Railway’s variable size limit.
 
+- Validate compressed staging installer inventories as structured data so a coincidental placeholder token cannot stop hub deployment.
+
 - Deploy retained Server Fleet applications with a private managed PostgreSQL service, placement-local storage, and database credentials sealed by the owning spoke.
 
 - Preserve verified startup arguments and named managed PostgreSQL bindings in portable releases such as Shared Identity.

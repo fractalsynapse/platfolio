@@ -905,7 +905,9 @@ and GitHub request ID when available. Different bytes stop publication.
 Compatible Server runners verify the attestation offline before applying Compose.
 Supply existing signed inventory entries as JSON in
 `PLATFOLIO_SERVER_RUNNER_INSTALLERS`. The staging publisher automatically
-writes an oversized inventory to `PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP`.
+writes an oversized inventory to `PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP`. The
+manifest validator decodes this field and checks the inventory limits. All
+other literal variables still pass through the unresolved placeholder check.
 Current hubs read the compressed value first and verify the same release IDs,
 artifact addresses and digests. The last plain JSON inventory stays available
 when rolling back to an older hub. Native packages retain their signed release
