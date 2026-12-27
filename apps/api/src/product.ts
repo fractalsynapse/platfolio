@@ -125,7 +125,7 @@ import { teamBackups } from '@platfolio/deployments/backups';
 import { sourceBuilds } from '@platfolio/deployments/builds';
 import type { BuildDispatchInput } from '../../../packages/contracts/src/app-build.ts';
 import { bindRecordTool } from './record-tool.ts';
-import { HostingVolumeChoicesSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import { HostingVolumeChoicesSchema, PrivateRegistryReleaseStatusSchema, ReviewedRedeployResultSchema } from '../../../packages/contracts/src/customer-hosting-commands.ts';
 import type { ReadConnection } from '@platfolio/deployments/reviews';
 import { bindAppDrafts } from './app-drafts.ts';
 import { bindAppEnvironments, bindDeploymentReviews } from './app-environments.ts';
@@ -223,8 +223,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         if (connectionId === 'server') return readServerConnection(scope.teamId, scope.appId);
         if (connectionId === 'railway') return spokeRailway?.status();
       };
-      const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan) => {
-        const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan) : undefined;
+      const reviewAppIntegrations: ReviewAppIntegrations = async (target, plan, receiptId) => {
+        const selected = plan.provider === 'server' ? await fleetApps?.review(target, plan, receiptId) : undefined;
         if (plan.provider === 'server' && !selected) return { blocker: { code: 'provider_unavailable',
           message: 'Select an approved Server fleet with eligible capacity for this environment.' } };
         if (selected && 'blocker' in selected) return selected;
@@ -336,7 +336,10 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       };
       const delegatedApps = runnerSigningKey && installation.role === 'spoke' && customer && exchange
         ? createDelegatedFleetApps(contract, context, { installationId: id, installationRole: 'spoke', teamId: customer.teamId },
-          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages) : undefined;
+          apiOrigin, configureServerRunnerKey(runnerSigningKey), exchange, verifyPrivateImages, async (acquisition) => {
+            const result = await worker?.call('registry-release-status', acquisition);
+            return result?.ok ? PrivateRegistryReleaseStatusSchema.safeParse(result.body).data : undefined;
+          }) : undefined;
       const fleetApps = integrationRuntime && customer && bindSharedFleetApps(context, integrationRuntime, id,
         customer.teamId, apiOrigin, fetchKeys, delegatedApps);
       const stopProviderRoute = integrationRuntime && customer && scopedCustomerProviderRoute(customer, context.store, integrationRuntime);

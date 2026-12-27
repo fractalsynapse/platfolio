@@ -39,7 +39,7 @@ export type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraf
   'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type ReadConnection = (scope: AppDraftScope & { appId?: string }, connectionId?: string) => Promise<Connection | undefined>;
 
-export type ReviewAppIntegrations = (target: HostingTarget, plan: InfraPlan) => Promise<{
+export type ReviewAppIntegrations = (target: HostingTarget, plan: InfraPlan, receiptId?: string) => Promise<{
   evidence?: AppIntegrationEvidence;
   placement?: Plan['serverFabricPlacement'];
   blocker?: Plan['blockers'][number];
@@ -111,9 +111,9 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     })) blockers.push({ code: 'precondition_failed', message: 'Check that each selected disk still belongs to its app and mount before deploying.' });
   }
   async function scopedIntegrations(plan: InfraPlan | undefined, workspaceId: string | undefined, name: string,
-    blockers: Plan['blockers'], changes: Plan['changes']) {
+    blockers: Plan['blockers'], changes: Plan['changes'], receiptId?: string) {
     if (!plan || !workspaceId || blockers.length || (plan.provider !== 'server' && !appBucketInputs(plan).length)) return;
-    const selected = await reviewIntegrations?.({ id: plan.instanceId, teamId: plan.teamId, name, provider: plan.provider, workspaceId }, plan);
+    const selected = await reviewIntegrations?.({ id: plan.instanceId, teamId: plan.teamId, name, provider: plan.provider, workspaceId }, plan, receiptId);
     if (selected?.blocker || !selected?.evidence) {
       blockers.push(selected?.blocker ?? { code: 'provider_unavailable', message: 'The required app integration is unavailable.' });
       return;
@@ -274,7 +274,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       review.plan.digest = 'sha256:' + hash([review.plan.digest, renewable, current.projectId]);
     }
     delete review.plan.serverFabricPlacement;
-    const integrations = await scopedIntegrations(plan, target, appSlug, review.plan.blockers, review.plan.changes);
+    const integrations = await scopedIntegrations(plan, target, appSlug, review.plan.blockers, review.plan.changes, review.artifactReceiptId);
     review.appIntegrations = integrations?.evidence;
     if (integrations?.placement) review.plan.serverFabricPlacement = integrations.placement;
     if (input.service && review.appIntegrations?.r2 && input.service !== review.appIntegrations.r2.service) {
@@ -434,7 +434,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       rollbackTargetId: selected, providerPlan: candidate.review.providerPlan, ...(workspace ? { providerTarget: workspace } : {}),
       ...(candidate.review.artifactReceiptId ? { artifactReceiptId: candidate.review.artifactReceiptId } : {}),
       ...(candidate.review.buildId ? { buildId: candidate.review.buildId } : {}), ...(probe ? { rollbackProbe: probe } : {}) };
-    const integrations = await scopedIntegrations(review.providerPlan, workspace, app.slug, blockers, plan.changes);
+    const integrations = await scopedIntegrations(review.providerPlan, workspace, app.slug, blockers, plan.changes, review.artifactReceiptId);
     review.appIntegrations = integrations?.evidence;
     if (integrations?.placement) plan.serverFabricPlacement = integrations.placement;
     if (!blockers.length) {
@@ -821,7 +821,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
       }
       for (const volume of providerPlan.environments[0]!.volumes ?? []) changes.push(`Create ${volume.name} for ${volume.service} at ${volume.mountPath}.`);
     }
-    const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes);
+    const artifactReceiptId = release && packageRecord?.receipt.id;
+    const integrations = await scopedIntegrations(providerPlan, target, app.slug, blockers, changes, artifactReceiptId);
     const appIntegrations = integrations?.evidence;
     const serverFabricPlacement = integrations?.placement;
     if (pinnedFleetUpdate && !blockers.length &&
@@ -835,7 +836,6 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         recipeDigest: serverFabricPlacement.servicePlanDigest, composeDigest: settings.mappings.definitionDigest,
         images: providerPlan.environments[0]!.services.map(({ name, digest }) => ({ service: name, digest })),
       } : undefined);
-    const artifactReceiptId = release && packageRecord?.receipt.id;
     const readinessOverrides = new Set(settings.mappings.services.filter(({ healthPath }) => healthPath !== undefined).map(({ service }) => service));
     const plan: Plan = {
       id, digest: 'sha256:' + hash([id, intentDigest, expiresAt, target, providerPlan?.planHash,
