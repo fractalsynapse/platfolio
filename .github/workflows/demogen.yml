@@ -1,0 +1,39 @@
+name: Private demo acceptance
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/staging' || github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, demogen]
+    environment: demo-acceptance
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+      - name: Exercise the installed candidate on a private ephemeral runner
+        env:
+          DEMOGEN_TARBALL: ${{ vars.DEMOGEN_TARBALL }}
+          DEMOGEN_IMAGE: ${{ vars.DEMOGEN_IMAGE }}
+          CANDIDATE_SHA256: ${{ vars.DEMOGEN_SHA256 }}
+        run: |
+          set -eu
+          umask 077
+          test -n "$CANDIDATE_SHA256"
+          test "$(sha256sum "$DEMOGEN_TARBALL" | cut -d ' ' -f1)" = "$CANDIDATE_SHA256"
+          test "$(docker image inspect "$DEMOGEN_IMAGE" | node -p "JSON.parse(require('node:fs').readFileSync(0,'utf8'))[0].Id")" = "$DEMOGEN_IMAGE"
+          corepack enable
+          pnpm install --frozen-lockfile
+          export DEMOGEN_OUTPUT="$RUNNER_TEMP/private"
+          if ! pnpm run demo:acceptance > "$RUNNER_TEMP/acceptance.log" 2>&1; then
+            echo "Acceptance failed. Reproduce locally with the same revisions."
+            exit 1
+          fi
+          cat "$DEMOGEN_OUTPUT/acceptance-report.json"

@@ -1,0 +1,34 @@
+version: 1
+id: marketplace-discovery
+title: Find a verified Starter Web release
+environment: hub
+steps:
+  - navigate: /
+  - id: welcome
+    waitFor: {role: heading, name: Bring your apps. Run them privately.}
+  - hold: 2500ms
+  - click: {role: link, name: Explore platforms, index: 0}
+  - click: {role: link, name: Starter templates}
+  - id: filter
+    select: {role: combobox, name: Technology, option: JavaScript}
+  - click: {role: button, name: Search}
+  - click: {role: link, name: Starter Web}
+  - id: listing
+    assert: {role: heading, name: Starter Web}
+  - scrollTo: {role: heading, name: Build on Starter Web}
+  - hold: 1500ms
+  - click: {role: link, name: View changelog}
+  - click: {role: link, name: 0.1.0}
+  - id: verify
+    click: {text: Release verification details}
+  - assert: {text: Release pin}
+  - assert: {css: 'a[href="/marketplace/starter-web/releases/0.1.0/deploy"]'}
+  - hold: 3s
+chapters:
+  - {title: Welcome, start: welcome}
+  - {title: Filter templates, start: filter}
+  - {title: Review the release, start: listing}
+overlays:
+  - {kind: text, start: welcome, duration: 2500ms, text: Find a verified starter, fadeIn: 300ms, fadeOut: 450ms}
+  - {kind: caption, start: filter, duration: 2200ms, text: Narrow the results by technology, fadeIn: 250ms, fadeOut: 250ms}
+  - {kind: image, asset: assets/mark.svg, start: verify, duration: 3s, x: 1730, y: 980, width: 140, height: 48, fadeIn: 300ms}

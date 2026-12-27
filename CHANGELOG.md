@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Add local Demogen acceptance scenes for marketplace discovery and signed-in feedback (#752).
+
 - Mirror the web page tree in the design app. The UI validator reports missing files, handler drift and mismatched endpoint methods. Workflow 3.5 uses the platform pages and sign-in comparisons use the pinned Keycloak theme.
 
 - Show Railway’s disk deletion hold in app removal receipts. Let the owner confirm immediate deletion of a dedicated app project from the same receipt.

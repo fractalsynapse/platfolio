@@ -22,3 +22,4 @@ playwright-report
 
 packages/plugin-sdk/dist
 .platfolio/plugins/.build-*
+.demogen

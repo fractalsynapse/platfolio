@@ -9,6 +9,7 @@
     "node": ">=22"
   },
   "scripts": {
+    "demo:acceptance": "tsx .demogen/acceptance.ts",
     "platfolio": "tsx apps/cli/src/workspace.ts",
     "plugin:sdk:build": "tsx scripts/build-plugin-sdk.ts",
     "spoke-package": "tsx scripts/spoke-package-admission.ts",

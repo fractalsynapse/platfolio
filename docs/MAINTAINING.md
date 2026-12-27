@@ -1522,3 +1522,21 @@ such as shared breakpoint values remain visible. Run `pnpm run ui:check --strict
 to check the whole source inventory, including any recorded errors. The full
 browser comparison exits nonzero for remaining differences, missing evidence,
 unverified screens and routing discrepancies. `ui:report` checks the recorded results and returns the same failure status.
+
+## Demogen acceptance
+
+[Issue 752](https://github.com/fractalsynapse/platfolio/issues/752) adds repeatable local captures of workflows 1.1, 1.2 and 9.1. Run `pnpm run demo:acceptance` from this checkout with the trusted Demogen package tarball in `DEMOGEN_TARBALL` and the matching local Docker image in `DEMOGEN_IMAGE`. The development harness prepares isolated hub and private spoke stacks. Only synthetic local account data and a harmless text attachment belong in demos. No paid operation, publication, provisioning or deployment belongs in the scenes. Retain generated media in private storage outside Git.
+
+Use the Node version in `.nvmrc`, the pinned pnpm, a frozen install and Docker Compose with `!override` support on Linux. The [Demogen build instructions](https://github.com/fractalsynapse/demogen/blob/staging/README.md) describe how to prepare a matching pair. In a clean checkout, run
+
+```sh
+export DEMOGEN_TARBALL="$HOME/.local/share/demogen/fractalsynapse-demogen-0.1.0.tgz"
+export DEMOGEN_IMAGE=demogen:dev
+pnpm run demo:acceptance
+```
+
+The script replaces loopback ports in a temporary override and uses a unique project name per stack. It derives the starter version from the current catalog seed. It checks the actual feedback attachment bytes and removes the isolated projects before changing caption copy, logo color and fade timing in a private scratch directory. It then checks standalone and hosted players with external networking disabled and renders both video formats. The local output in `.demogen/output` includes two archives, scripts, static sites, videos and a report. Set `DEMOGEN_OUTPUT` to a fresh private directory for repeated runs. Use `--capture-only` or `--feedback-only` for diagnosis. These skip qualification. To repeat the complete test use three different output directories and record the candidate revisions with the report. Inspect the candidate at normal speed for smooth motion, readable pauses and captions, unobstructed controls, visible native dialogs, correct final states, no exposed secrets and equivalent playback. Record the reviewer and decision separately. Manual CI runs on trusted branches and discards media with its ephemeral runner. It only prints sanitized status. Keep local copies for private review.
+
+Provision the manual job on an ephemeral Linux Docker runner with the `demogen` label and access restricted to this approved workflow. Restrict the `demo-acceptance` environment to staging and main. Set its variables DEMOGEN_TARBALL to the preinstalled tarball path, DEMOGEN_SHA256 to the expected hash and DEMOGEN_IMAGE to the local immutable image ID. Keep the runner unavailable to pull requests. The runner requires no package or image publication access.
+
+The two projects prepare in parallel and queue their recording sessions to avoid encoder contention. The command fails on a source frame gap over 100 ms. Preserve the original sources privately using `DEMOGEN_EDIT_DIR` set to a fresh absolute path outside the checkout. After success, edit that copy's scenes and run `demogen composition build --all --format all --project "$DEMOGEN_EDIT_DIR"` with Platfolio stopped.

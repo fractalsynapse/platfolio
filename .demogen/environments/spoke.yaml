@@ -1,0 +1,5 @@
+version: 1
+url: http://localhost:5173
+network: host
+compose: [../compose.yaml, ../compose.dev.yaml]
+readiness: [http://localhost:5173/status, http://localhost:8082/readyz]

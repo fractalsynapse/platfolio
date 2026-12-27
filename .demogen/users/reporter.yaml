@@ -1,0 +1,7 @@
+version: 1
+path: /sign-in?next=%2Fdocs
+fields:
+  - {css: '#username', valueFrom: DEMO_REPORTER}
+  - {css: '#password', valueFrom: DEMO_PASSWORD}
+submit: {css: '#kc-login'}
+authenticated: {role: button, name: Feedback}
