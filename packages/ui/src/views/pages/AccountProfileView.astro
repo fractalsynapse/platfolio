@@ -17,7 +17,7 @@ interface Props {
 const { profile, error, saved, revision, follows, loaded, upload } = Astro.props;
 ---
 <Account title="Profile" name={profile.displayName} {...(profile.avatarUrl ? { avatar: profile.avatarUrl } : {})}>
-  <header class="workspace-heading">
+  <header data-region="context" class="workspace-heading">
     <h1 class="workspace-title">Profile</h1>
     <p>Manage your name, avatar, and public profile.</p>
   </header>

@@ -93,7 +93,7 @@ const {
   </div>
 </Public> : server ? <Workspace title={spoke.name} {team} {teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private server · {deployment}</p></header>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private server · {deployment}</p></header>
   <section class="workspace-block workspace-full">
     <WorkspaceFacts>
       <div><dt>Installer</dt><dd>{installer}</dd></div>
@@ -127,7 +127,7 @@ const {
 </Workspace> : <Workspace title={spoke.name} team={team} teams={teams}>
   <InboxReturn />
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
   {reconnect && <form method="post" class="workspace-actions">
     <input type="hidden" name="key" value={randomUUID()} />
     {reconnectUpdate && <input type="hidden" name="purpose" value="update" />}

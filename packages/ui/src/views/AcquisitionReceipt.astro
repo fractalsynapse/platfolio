@@ -29,7 +29,7 @@ const ready = retained?.status === 'verified_offline';
 
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={marketplace}>Marketplace</a> /
     <a href={marketplace + '/acquisitions'}>Acquisitions</a> / <span aria-current="page">{title}</span></nav>
-  <header class="workspace-heading">
+  <header data-region="context" class="workspace-heading">
     <h1 class="workspace-title">{title}</h1>
     <p>{team.displayName}</p>
   </header>

@@ -6,8 +6,10 @@ interface Props {
 const {title,description,evidence,next,label,back,error,backLabel="Back to connections"}=Astro.props;
 ---
 <section class="panel panel-body">
-  <h1 class="workspace-title">{title}</h1>
-  <p>{description}</p>
+  <header data-region="context">
+    <h1 class="workspace-title">{title}</h1>
+    <p>{description}</p>
+  </header>
   <p role={error?'alert':'status'} class:list={[error?'workspace-error':'workspace-notice']}>{evidence}</p>
   <form method="post" class="workspace-actions">
     <slot />

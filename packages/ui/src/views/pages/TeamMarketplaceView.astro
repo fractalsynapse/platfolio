@@ -88,7 +88,7 @@ const {
   <InboxReturn />
   {selected && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={catalog}>Marketplace</a> /
     <span aria-current="page">{listing?.data?.title ?? 'Platform'}</span></nav>}
-  <header class="workspace-heading">
+  <header data-region="context" class="workspace-heading">
     <h1 class="workspace-title">{listing?.data?.title ?? 'Marketplace'}</h1>
     <a class:list={['button', retired ? 'primary' : 'secondary']} href={base + '/acquisitions'}>Acquisitions</a>
   </header>

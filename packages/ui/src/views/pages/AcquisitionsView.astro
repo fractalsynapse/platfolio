@@ -14,7 +14,7 @@ const { team, teams, base, items, receiptLabel, nextCursor } = Astro.props;
 ---
 <Workspace title="Acquisitions" team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> / <span aria-current="page">Acquisitions</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
   {items.length ? <ul class="panel workspace-list">
     {items.map((receipt) => <li><div>
       <a href={base + '/acquisitions/' + encodeURIComponent(receipt.id)}>{receiptLabel(receipt)}</a>

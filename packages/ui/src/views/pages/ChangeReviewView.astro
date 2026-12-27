@@ -369,7 +369,7 @@ const {
     {removingSpoke && <><a href={back}>{spoke?.data?.name}</a> / </>} <span aria-current="page">{title}</span></nav>}
   {retiring || appAccessChange ? <WorkspaceHeading {title} description={appScope}>
     {!!plan.blockers.length && <StatusChip slot="status" tone="attention">Blocked</StatusChip>}
-  </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
+  </WorkspaceHeading> : <header data-region="context" class="workspace-heading"><h1 class="workspace-title">{title}</h1>
     <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the tagged release, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
       : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
       : Astro.locals.gateway.railwayReview)

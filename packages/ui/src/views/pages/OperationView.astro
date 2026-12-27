@@ -410,7 +410,7 @@ const {
     <span aria-current="page">{registrySetup || registryAttach ? 'Registry endpoint' : progress}</span></nav>}
   {successor ? <WorkspaceHeading title={heading} description={[app && app.data?.displayName, environmentName(operation.scope.environment ?? '')].filter(Boolean).join(' · ')}>
     <StatusChip slot="status" tone={ready || restoredBinding ? 'success' : successorBlocked ? 'attention' : 'neutral'}>{restoredBinding ? 'Restored' : ready ? 'Verified' : successorBlocked ? 'Blocked' : restoringBinding ? 'Restoring' : 'Verifying'}</StatusChip>
-  </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
+  </WorkspaceHeading> : <header data-region="context" class="workspace-heading"><h1 class="workspace-title">{registrySetup ? ready ? 'Registry endpoint verified' : 'Verify included registry'
     : registryAttach ? ready ? 'Upstream image verified' : working ? 'Verifying registry connection' : 'Registry connection needs attention'
     : retention ? ready ? 'Release available offline' : operation.state === 'failed' ? 'Registry copy interrupted' : 'Sync release to spoke registry' : heading}</h1>
     {rollback && <StatusChip tone={ready ? 'success' : working ? 'neutral' : 'attention'}>{ready ? 'Verified' : working ? 'Verifying' : 'Needs attention'}</StatusChip>}

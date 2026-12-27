@@ -14,7 +14,7 @@ interface Props {
 const { team, teams, base, review, error } = Astro.props;
 ---
 <Workspace title="Connect private workspace to marketplace" {team} {teams}>
-  <div class="workspace-heading">
+  <div data-region="context" class="workspace-heading">
     <a href={base + '/connections'}>Connections</a>
     <h1 class="workspace-title">Connect private workspace to marketplace</h1>
     <p>Approve marketplace access for this private workspace and team.</p>

@@ -2929,6 +2929,7 @@ workflows:
       - deployment
       - team-deployments
       - registry
+      - marketplace-listing
       - listing-editor
       - operation
     entry: dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
@@ -5266,6 +5267,7 @@ workflows:
       - review-queue
       - proposal-review
       - publishing
+      - marketplace-listing
       - listing-editor
       - marketplace-release
       - review-plan
@@ -21772,7 +21774,7 @@ screens:
       desktop-dark: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/dark.webp
       desktop-light: dashboard/teams/product-engineering/publishing/field-notes/oci-private-upstream/light.webp
   dashboard-teams-product-engineering-publishing-field-notes-preview-f1f5dc7d:
-    page: listing-editor
+    page: marketplace-listing
     title: Preview the public listing privately
     review: historical
     implementation: interactive

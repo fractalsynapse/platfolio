@@ -67,7 +67,7 @@ const {
 <Workspace title={name} team={team} teams={teams}>
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/connections'}>Connections</a> /
     <span aria-current="page">{name}</span></nav>
-  <header class="workspace-heading">
+  <header data-region="context" class="workspace-heading">
     <h1 class="workspace-title">{name}</h1>
     <p>{connectionLabels[item.status]} connection for {team.displayName}</p>
   </header>

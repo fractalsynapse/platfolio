@@ -51,7 +51,7 @@ const {
 ---
 <Workspace title={title} teams={[]} setup>
   <div class="setup-page">
-    <header class="workspace-heading">
+    <header data-region="context" class="workspace-heading">
       <span class="workspace-kicker">Private owner setup</span>
       <h1 class="workspace-title">{title}</h1>
       {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}

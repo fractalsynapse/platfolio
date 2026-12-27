@@ -184,3 +184,25 @@ test('application documents retain a separately audited operator route', async (
   // Any new structural divergence must be resolved, even if someone regenerates the baseline.
   assert.deepEqual(findings.filter((issue) => issue.severity === 'error'), []);
 });
+
+test('the impact graph follows the actual fixture handler for every plan and operation', async () => {
+  const { catalog } = await import('../../../viewer/catalog/index.ts');
+  const { alternatePage } = await import('../../../viewer/catalog/targets.ts');
+  const { gatewayDecision } = await import('../../../fixtures/scenarios/decisions.ts');
+  const { session, reset } = await import('../../../fixtures/runtime/session.ts');
+  for (const [id, screen] of Object.entries(catalog.screens)) {
+    const path = screen.url?.split('?')[0];
+    if (!path || !/^\/dashboard\/(changes|operations)\//.test(path)) continue;
+    const scenario = screen.scenario!;
+    const run = session(id, id, scenario, 'http://127.0.0.1:4328');
+    try {
+      const change = run.state.change;
+      const pinned = change?.plan.action === 'redeploy' && change.plan.expected;
+      const decision = change?.decision && path.endsWith('/' + change.plan.id) && !pinned && !gatewayDecision(scenario);
+      const target = path.startsWith('/dashboard/operations/') ? 'operation-decision' : 'decision';
+      assert.equal(alternatePage(screen), decision ? target : undefined, id);
+    } finally {
+      reset(id);
+    }
+  }
+});

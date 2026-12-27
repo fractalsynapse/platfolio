@@ -283,6 +283,13 @@ async function runCase(
         'Navigation ended at ' +
           pages.map((p, i) => new URL(p.url()).pathname.replace(i ? prefix : '\0', '')).join(' / '),
       );
+    // The Railway example submits a second document after hydration. Observe
+    // the intended result before checking landmarks, including on slower hosts.
+    if (!control && s.scenario === 'access-confirm')
+      await nav.getByRole('button', { name: 'Connect Internal Platfolio' }).waitFor();
+    if (!control && s.scenario === 'access-mismatch')
+      await nav.locator('main').getByText(/different Railway workspace/).first().waitFor();
+    if (!control && s.scenario === 'access-replacement') await nav.locator('#oci-key-token').waitFor();
     if (await nav.locator('[data-preview-error]').count()) observations.add('Design reported a missing fixture');
     const missing = run.state.traces.filter((t) => t.issue).map((t) => t.operation);
     if (missing.length) observations.add('Unimplemented web fixture: ' + [...new Set(missing)].join(', '));
@@ -292,7 +299,7 @@ async function runCase(
     await Promise.all(
       pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
     );
-    if (s.scenario!.startsWith('report-') || s.scenario!.startsWith('access-')) await nav.waitForTimeout(400);
+    if (s.scenario!.startsWith('report-')) await nav.waitForTimeout(400);
     if (/^store-(hub|spoke)-.*-managed$/.test(s.scenario!)) {
       const details = web.locator('main .workspace-list details').first();
       if (!control && (await details.count()))

@@ -418,7 +418,13 @@ const progressActions = new Set([
   'prepare_images', 'retain_release', 'unlock_vault', 'verify_mail',
 ]);
 export function gatewayDecision(scenario: string) {
-  if (scenario === 'launch-resume') return true;
+  // These records are created by the same fixture commands as form submissions.
+  // Keep the dedicated review for disconnect and backup requests with no matching
+  // gateway review. The progress routes can render the recorded checkpoint.
+  if (scenario.startsWith('launch-')) return true;
+  if (scenario.startsWith('store-')) return scenario !== 'store-spoke-cloudflare-disconnect';
+  if (['service-rollback', 'service-rolled-back', 'service-restore', 'service-restored',
+       'service-recovered', 'service-checkpoint', 'service-backed-up', 'service-blocked', 'service-verified'].includes(scenario)) return true;
   if (!Object.hasOwn(decisionScenarios, scenario)) return false;
   const { id } = decisionScenarios[scenario as keyof typeof decisionScenarios];
   const { action } = decisions[id];

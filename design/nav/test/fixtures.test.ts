@@ -330,6 +330,35 @@ test('only the recipient can verify the exact scoped handover package, and a ref
     assert.equal((await verify(record.digest)).response.status,200,JSON.stringify(state.traces));
     const result=(await load()).data!;
     assert.equal(result.verification?.recipientId,state.session.subjectId);
+    assert.equal((await verify(record.digest)).response.status,409);
     assert.equal(result.canRecordVerification,false);
+  }
+});
+
+test('launch reserves exactly one workspace on apply and exposes its address only after verification', async () => {
+  const { startLaunch } = await import('../../fixtures/operations/launch.ts');
+  for (const cancel of [false, true]) {
+    const { state, client } = fixture('launch-review');
+    startLaunch(state);
+    const { id: planId, digest } = state.change!.plan;
+    const workspace = () => state.spokes.find((row) => row.id === 'studio-sandbox');
+    const request = { ...params, path: { planId } };
+    const approval = await client.POST('/plans/{planId}/approvals', { params: request, body: { digest } });
+    assert.equal(workspace(), undefined);
+    const result = await client.POST('/plans/{planId}/applications', {
+      params: request, body: { digest, approvalId: approval.data!.id },
+    });
+    assert.equal(result.data?.state, 'queued');
+    assert.equal(workspace()?.state, 'verifying');
+    assert.equal(workspace()?.site, undefined);
+    if (cancel) {
+      await client.POST('/operations/{operationId}/cancellation', { params: { ...params, path: { operationId: planId } } });
+      assert.equal(workspace(), undefined);
+    } else {
+      for (let i = 0; i < 3; i++) tick(state.change, planId);
+      assert.equal(workspace()?.state, 'succeeded');
+      assert.ok(workspace()?.site);
+      assert.equal(state.spokes.filter((row) => row.id === 'studio-sandbox').length, 1);
+    }
   }
 });

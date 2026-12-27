@@ -48,7 +48,7 @@ const {
 } = Astro.props;
 ---
 <Workspace title="Workspace domains" team={team} teams={teams}>
-  <header class="workspace-heading"><h1 class="workspace-title">Workspace domains</h1>
+  <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Workspace domains</h1>
     <p><a href={back}>{spoke.data.name}</a></p>
   </header>
   {error && <p class="workspace-error" role="alert">{error}</p>}

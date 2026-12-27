@@ -76,6 +76,7 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
       operation.observed={kind:'source',digest:plan.digest,composeDigest:plan.digest,sourceCommit:'b'.repeat(40),sourceTag:'0.1.3'};
     } else operation.workspaceUpdate={phase:failed?'needs_attention':'applying'};
   }
+  if ('record' in seed) seed.onState?.(state);
   if (succeeded && change.operation?.state!=="succeeded" && "record" in seed) seed.complete();
   change.operation=operation;
   return operation;
@@ -90,10 +91,11 @@ export interface SubmittedDecision {
   record:{target:string;submit:string;proof:string;changes:[string,string]};
   back:string;
   current?:()=>boolean;
+  onState?:(state:Model['OperationState'])=>void;
   complete:()=>void;
 }
 export function submittedDecision(installation:Model['Installation'],time:string,
-  options:Pick<SubmittedDecision,'id'|'record'|'back'|'current'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
+  options:Pick<SubmittedDecision,'id'|'record'|'back'|'current'|'onState'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
   const {id,scope,record,action,blocker}=options;
   const digest='sha256:'+createHash('sha256').update(JSON.stringify([id,scope,action,record])).digest('hex');
   return {plan:{id,scope,action,digest,changes:record.changes,approval:'human',expiresAt:'2099-01-01T00:00:00Z',
