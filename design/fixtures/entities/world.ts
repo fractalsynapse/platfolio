@@ -34,7 +34,7 @@ export function world(scenario: Scenario, origin: string) {
     name: spoke ? 'Fractal Studio' : 'Platfolio Hub', capabilities: [],
   };
   const profile: Model['AccountProfile'] = { displayName: 'Adrian Webb', handle: 'adrianwebb', public: true };
-  const session: Model['Session'] = { installationId: installation.id, subjectId: 'adrian', issuer: origin,
+  const session: Model['Session'] = { installationId: installation.id, subjectId: 'adrian', issuer: origin+'/realms/platfolio',
     verifiedPrimaryEmail: 'adrian@studio.example' };
   const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
     team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),

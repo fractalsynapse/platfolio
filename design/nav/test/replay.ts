@@ -327,6 +327,8 @@ try {
     await expect(product.locator('h1')).toContainText('Deployments');
     runs.push({clicked:'select workspace for Workbench, inspect Field Notes release, follow environment history',direct:'paused checkout'});
     await go('server-spoke-owner-setup-preview');
+    await product.getByLabel('New password').fill('example-only');
+    await product.getByLabel('Confirm password').fill('example-only');
     await product.getByRole('button',{name:'Set password'}).click();
     await expect(product.locator('h1')).toHaveText('Set up email');
     await go('feedback-connect-preview');

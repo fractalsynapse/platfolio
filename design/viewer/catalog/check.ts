@@ -1,4 +1,4 @@
-import { alternatePage,routePattern,specificity } from './targets.ts';
+import { alternatePage,applicationHost,routePattern,specificity } from './targets.ts';
 import { screens as managed } from '../../fixtures/managed/states.ts';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
@@ -47,10 +47,12 @@ for (const {reason,states} of catalog.comparisons) {
   comparisons.push('');
 }
 assert.equal(compared.size,190,'Keep every previously matching screen in the regression review');
-for (const adapter of ['pages/dashboard/mockup-managed-app/[state]','managed/CatalogFixture','managed/ConfigurationFixture','managed/PlatformFixture']) {
-  const source=readDesign('nav/src/'+adapter+'.astro');
-  assert.match(source,/@platfolio\/ui\/views\/deployment\//,adapter);
-  assert.doesNotMatch(source,/<(?:style|section|form|input|button|div|h[1-6])\b/,adapter);
+const managedPage = readDesign('nav/src/pages/dashboard/mockup-managed-app/[state].astro');
+for (const view of ['DeploymentSetup','WorkspaceCatalog','PlatformDetails','GuidedDeployment']) {
+  assert.ok(managedPage.includes('@platfolio/ui/views/deployment/'+view+'.astro'),view);
+}
+for (const source of [managedPage,...['catalog','configuration','platform'].map(name=>readDesign('nav/src/managed/'+name+'.ts'))]) {
+  assert.doesNotMatch(source,/<(?:style|section|form|input|button|div|h[1-6])\b/);
 }
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
@@ -193,7 +195,12 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(managed.some(screen=>screen.id===id),id);
     assert.equal(s.url,'/dashboard/mockup-managed-app/'+id);
   }
-  const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.url!.split('?')[0]!));
+  const host = applicationHost(s);
+  assert.equal(Boolean(host), Boolean(s.gateway), 'Invalid companion gateway for '+id);
+  if (host) assert.equal(s.gateway,host==='enroll'
+    ? '/dashboard/teams/product-engineering/apps/workbench/environments/staging'
+    : '/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains',id);
+  const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.gateway ?? s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
   if (Object.hasOwn(decisionScenarios,s.scenario)) {
     const seed = decisionScenarios[s.scenario as keyof typeof decisionScenarios];
@@ -204,7 +211,8 @@ for (const [id,s] of Object.entries(screens)) {
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
   const adapter = alternatePage(s);
   const source = adapter ? resolve(root,'design/nav/src/pages/'+adapter+'.astro') : existsSync(local) ? local : route.file;
-  for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
+  const sources = host ? [source,existsSync(local) ? local : route.file] : [source];
+  for (const dep of new Set(sources.flatMap(file=>[...dependencies(file)]))) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 for (const [step,entry] of Object.entries(identityStudies)) {
   assert.ok(Object.values(screens).some(s=>s.url===entry.path+'?step='+step),'Missing identity study '+step);

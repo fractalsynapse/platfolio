@@ -50,3 +50,8 @@ export const scenarios = {
   feedback: {world:'hub'}, 'feedback-submit': {world:'spoke'},
 } as const;
 export type Scenario = keyof typeof scenarios;
+
+/** Match the installed integration gateway on both sides of a review. */
+export function integrationMarketplace(scenario: Scenario) {
+  return /^(edition-(package|review)|store-hub)-/.test(scenario);
+}

@@ -1,0 +1,8 @@
+---
+import RecoveryPage from '@platfolio/ui/views/pages/RecoveryPage.astro';
+import { inspectionPage as load } from '../server/inspection.ts';
+const pageProps = await load(Astro);
+if (pageProps instanceof Response) return pageProps;
+const view = { inspection: pageProps };
+---
+<RecoveryPage {...view} />

@@ -1,6 +1,5 @@
 ---
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
-import AccessReview from '@platfolio/ui/views/AccessReview.astro';
+import EnvironmentConfigurationPage from '@platfolio/ui/views/pages/EnvironmentConfigurationPage.astro';
 import { current } from '../../../fixtures/runtime/session.ts';
 import { providerPath, providerTask, startProvider } from '../../../fixtures/operations/providers.ts';
 const {state}=current();
@@ -19,17 +18,8 @@ if (Astro.request.method==='POST') {
 }
 const title=task.subject;
 const guidance=task.phase==='needed' ? 'Access to '+task.resource+' is required before this task can continue.' : task.changes[1];
+
+const pageProps = { title, team, task, error, guidance, providerPath, teams: state.teams } as const;
+const view = { grant: pageProps };
 ---
-<Workspace {title} {team} teams={state.teams}>
-  <AccessReview {title} description={task.changes[0]} {error}
-    evidence={error?'The selected resource does not match this task. Select '+task.resource+'.':guidance}
-    next="review" label="Verify access and continue" back={providerPath} backLabel="Back to configuration">
-    <label>Authorized resource
-      <select name="resource" required>
-        <option value="">Choose a resource</option>
-        <option selected={error} value="other">Another project</option>
-        <option value={task.resource}>{task.resource}</option>
-      </select>
-    </label>
-  </AccessReview>
-</Workspace>
+<EnvironmentConfigurationPage {...view} />

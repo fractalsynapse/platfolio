@@ -1,0 +1,36 @@
+---
+import type { Model, Success } from './model.ts';
+import Account from '@platfolio/ui/layouts/Account.astro';
+import ProfileEditor from '@platfolio/ui/components/account/ProfileEditor.tsx';
+import { randomUUID } from 'node:crypto';
+import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
+
+interface Props {
+  profile: Model['AccountProfile'];
+  error: undefined | string;
+  saved: null | string;
+  revision: string;
+  follows: undefined | Array<Model['Listing']>;
+  loaded: Success<Model['AccountProfile']>;
+  upload: boolean | undefined;
+}
+const { profile, error, saved, revision, follows, loaded, upload } = Astro.props;
+---
+<Account title="Profile" name={profile.displayName} {...(profile.avatarUrl ? { avatar: profile.avatarUrl } : {})}>
+  <header class="workspace-heading">
+    <h1 class="workspace-title">Profile</h1>
+    <p>Manage your name, avatar, and public profile.</p>
+  </header>
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {!error && (saved === '1' || saved === 'avatar') && <p class="account-saved" role="status">{saved === 'avatar' ? 'Avatar saved.' : 'Profile saved.'}</p>}
+  <ProfileEditor client:load {profile} {revision} request={randomUUID()} {...(follows ? { follows } : {})}
+    {...(loaded.data.public ? { savedHandle: loaded.data.handle } : {})}
+    {...(saved === 'avatar' ? { avatarDisclosure: 'upload' as const } :
+      error ? { avatarDisclosure: upload ? 'upload' as const : 'link' as const } : {})} />
+  <form method="post" enctype="multipart/form-data" id="upload-avatar">
+    <input type="hidden" name="idempotency" value={randomUUID()} />
+  </form>
+  <section class="account-appearance" id="appearance">
+    <div class="workspace-actions"><h2>Appearance</h2><ThemeControl client:load /></div>
+  </section>
+</Account>

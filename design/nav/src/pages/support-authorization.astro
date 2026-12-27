@@ -1,6 +1,6 @@
 ---
 import { current } from '../../../fixtures/runtime/session.ts';
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import AccessReview from '@platfolio/ui/views/AccessReview.astro';
 const {state}=current();
 const team=state.teams.find(t=>t.id==='fractalsynapse' && t.role==='owner');

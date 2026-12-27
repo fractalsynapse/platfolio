@@ -160,3 +160,27 @@ test('primary evidence is retained when a control matches and missing files fail
   assert.equal(observed.results[0]?.changed, 2);
   assert.equal(observed.control?.results[0]?.changed, 0);
 });
+
+test('application documents retain a separately audited operator route', async () => {
+  const { audit } = await import('./audit.ts');
+  const { screens, pairs, findings } = audit();
+  const hosts = pairs.filter((pair) => pair.mode === 'external');
+  assert.deepEqual(hosts.map((pair) => pair.design.split('/').pop()).sort(), ['enroll.astro', 'report-host.astro']);
+  for (const host of hosts) {
+    assert.equal(host.web, '');
+    assert.ok(host.to.components.length > 0);
+    for (const id of host.screens) {
+      const screen = screens.find((s) => s.id === id)!;
+      assert.match(screen.url, /^\/external\//);
+      assert.match(screen.gateway!, /^\/dashboard\//);
+      assert.equal(screen.host, host.design);
+      const route = pairs.find((p) => p.web === screen.web && p.design === screen.design);
+      assert.ok(route);
+      assert.ok(route.screens.includes(id));
+      assert.ok(route.web.startsWith('apps/web/src/pages/'));
+      assert.ok(route.mode === 'equivalent' || route.mode === 'shared');
+    }
+  }
+  // Any new structural divergence must be resolved, even if someone regenerates the baseline.
+  assert.deepEqual(findings.filter((issue) => issue.severity === 'error'), []);
+});

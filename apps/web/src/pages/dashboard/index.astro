@@ -1,6 +1,5 @@
 ---
-import View from '@platfolio/ui/views/Dashboard.astro';
-import Workspace from '../../layouts/Workspace.astro';
+import DashboardView from '@platfolio/ui/views/pages/DashboardView.astro';
 import { backupAttention } from '@platfolio/ui/regions/backup-attention.ts';
 import { productClient } from '../../server/product.ts';
 import { sessionUnavailable } from '../../server/session.ts';
@@ -51,19 +50,31 @@ const workspaces = workspaceLists.flatMap(({ team, result }) => (result?.items ?
 const incomplete = workspaceLists.some(({ result }) => !result);
 const moreWorkspaces = teams.length > dashboardTeamLimit || workspaceLists.some(({ result }) => result?.nextCursor);
 if (!list) Astro.response.status = 503;
+
+const pageProps = {
+  teams,
+  list,
+  pending,
+  notices,
+  notifications,
+  critical,
+  recent,
+  deploymentTeam,
+  release,
+  workspaces,
+  incomplete,
+  moreWorkspaces,
+  dashboard,
+  installation,
+  pairingTeams,
+  pairingId,
+  setup,
+  recoveryNotice,
+  launchWithRelease,
+  connectMarketplace,
+  deploymentOwners,
+  teamPath,
+  email: identity.session.verifiedPrimaryEmail,
+} as const;
 ---
-<Workspace title="Your workspaces" teams={teams}>
-  <View {teams} loaded={Boolean(list)} email={identity.session.verifiedPrimaryEmail} {pending} notificationCount={notices?.data?.totalUnread} {notifications} {critical} {recent} {deploymentTeam} release={Boolean(release)} {workspaces} {incomplete} {moreWorkspaces} {dashboard} installationName={installation?.data?.name} gatewayName={Astro.locals.gateway.name} {pairingTeams} {pairingId} {setup} {recoveryNotice}>
-  {release && dashboard.handoff && (dashboard.showAppDeployment || launchWithRelease) && <section class="panel workspace-highlight" aria-labelledby="release-handoff">
-    <h2 id="release-handoff">{dashboard.handoff.title}</h2>
-    {connectMarketplace && deploymentOwners.length ? <p><a href="/dashboard/setup">Connect the marketplace</a> to continue with the selected release.</p>
-      : deploymentOwners.length ? <ul class="workspace-list">{deploymentOwners.map((team) => <li>
-      <strong>{team.displayName}</strong>
-      <a href={teamPath(team.slug) + dashboard.handoff?.destination(release)}>
-        {dashboard.handoff?.label}
-      </a>
-    </li>)}</ul> : <p>Use a team you own or <a href="/dashboard/create-team">create a team</a> to continue.</p>}
-    {dashboard.handoff.returnToRelease && <a href={dashboard.handoff.returnToRelease(release)}>Return to the selected release</a>}
-  </section>}
-  </View>
-</Workspace>
+<DashboardView {...pageProps} />

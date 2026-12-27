@@ -1,9 +1,6 @@
 ---
-import { randomUUID } from 'node:crypto';
+import ProposalDraftView from '@platfolio/ui/views/pages/ProposalDraftView.astro';
 import type { components } from '@platfolio/api-contract/product-types';
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
 
@@ -58,51 +55,7 @@ if (Astro.request.method === 'POST') {
   error ??= 'Platfolio couldn’t save this change. Check the draft and try again.';
 }
 const proposedText = '## Problem\n\n' + draft.content.problem + '\n\n## Proposed outcome\n\n' + draft.content.outcome + '\n\n## Acceptance criteria\n\n';
+
+const pageProps = { team, teams, base, draft, error, canEdit, detail, proposedText } as const;
 ---
-<Workspace title="Proposal draft" {team} {teams}>
-  <WorkspaceHeading title="Support" />
-  <SupportTabs {base} active="drafts" />
-  <a href={base + '/drafts'}>Back to drafts</a>
-  <h2>{draft.content.title}</h2>
-  <p>{draft.status.replaceAll('_', ' ')} · Revision {draft.revision}</p>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <section class="workspace-block panel">
-    <h3>Private draft</h3>
-    {canEdit ? <form method="post" class="workspace-form">
-      <input type="hidden" name="key" value={randomUUID()} />
-      <input type="hidden" name="etag" value={detail.response.headers.get('ETag')} />
-      <label>Title<input name="title" required maxlength="160" value={draft.content.title} /></label>
-      <label>Problem<textarea name="problem" required maxlength="8000">{draft.content.problem}</textarea></label>
-      <label>Proposed outcome<textarea name="outcome" required maxlength="8000">{draft.content.outcome}</textarea></label>
-      <label>Existing GitHub issue number<input name="issue" type="number" min="1" value={draft.content.existingIssue} /></label>
-      <button name="action" value="save" class="button secondary" type="submit">Save private draft</button>
-    </form> : <dl><dt>Problem</dt><dd>{draft.content.problem}</dd><dt>Proposed outcome</dt><dd>{draft.content.outcome}</dd></dl>}
-    <h3>Related feedback</h3>
-    <ul>{draft.content.feedbackIds.map(id => <li><a href={base + '/feedback/' + encodeURIComponent(id)}>{id}</a></li>)}</ul>
-  </section>
-  {draft.status !== 'closed' && <section class="workspace-block panel">
-    <h3>Prepare a decision</h3>
-    <form method="post" class="workspace-form">
-      <input type="hidden" name="key" value={randomUUID()} />
-      <input type="hidden" name="revision" value={draft.revision} />
-      <label>Decision<select name="disposition">
-        {draft.publicProposalId ? <option value="revise_public">Publish a new edition</option> : <>
-          <option value="approve_local">Approve for local work</option>
-          <option value="publish_for_voting">Publish for team voting</option>
-          <option value="merge">Link reports to a canonical proposal</option>
-          <option value="defer">Defer</option><option value="close">Close draft</option>
-        </>}
-      </select></label>
-      {draft.publicProposalId ? <label>Current public edition ID<input name="expectedPublicEditionId" /></label>
-        : <label>Canonical proposal ID for a merge<input name="canonicalProposalId" /></label>}
-      <details>
-        <summary>Public text for publication</summary>
-        <label>Summary<textarea name="publicSummary" maxlength="4000"></textarea></label>
-        <label>Document<textarea name="publicDocument" rows="12" maxlength="24000">{proposedText}</textarea></label>
-        <label>Topic<input name="publicTopic" maxlength="63" pattern="[a-z0-9][a-z0-9-]*" /></label>
-        <label>Change note<input name="publicChangeNote" maxlength="500" /></label>
-      </details>
-      <button class="button primary" type="submit">Review decision</button>
-    </form>
-  </section>}
-</Workspace>
+<ProposalDraftView {...pageProps} />

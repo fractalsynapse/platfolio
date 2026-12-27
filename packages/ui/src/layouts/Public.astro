@@ -3,8 +3,8 @@ import '@platfolio/ui/styles/tokens.css';
 import '@platfolio/ui/styles/public.css';
 import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
 import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
-import '../../../../apps/identity/themes/platfolio/login/resources/css/brand.css';
-import favicon from '../../../../apps/identity/themes/platfolio/login/resources/img/favicon.ico?url';
+import '../styles/brand.css';
+import favicon from '../assets/favicon.ico?url';
 
 interface Props {
   title: string;
@@ -132,7 +132,7 @@ const active = (href: string) => current === href || (href === '/integrations' |
   .has-feedback-dock .site-region { flex: 1 1 auto; max-block-size: var(--capture-height); overflow: auto; position: relative; isolation: isolate; contain: layout paint; }
   .has-feedback-dock .site-frame { min-inline-size: var(--site-frame-inline-size, 0); }
   .site-frame { flex: 1; min-inline-size: 0; display: flex; flex-direction: column; }
-  .site-region [data-site-modal] { z-index: 30; box-shadow: 0 0 0 100vmax rgb(18 30 51 / .42); }
+  .site-region [data-site-modal] { z-index: 30; box-shadow: 0 0 0 100vmax var(--modal-backdrop); }
   .site-frame .public-content { flex: 1; }
   [data-feedback-dock]:not([hidden]) { display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); min-inline-size: 0; }
   [data-feedback-dock] iframe { inline-size: 100%; border: 0; min-block-size: 30rem; flex: 1; }

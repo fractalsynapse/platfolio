@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { components } from '@platfolio/api-contract/product-types';
-import { hostingForm } from '../src/features/deployment/hosting-form.ts';
+import { hostingForm } from '@platfolio/ui/components/deployment/hosting-form.ts';
 
 const volume = { volume: 'assets', storage: 'existing' as const, resourceId: 'owned-fixture-volume' };
 const saved: components['schemas']['HostingMappings'] = {

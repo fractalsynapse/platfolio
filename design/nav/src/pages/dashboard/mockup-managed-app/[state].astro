@@ -5,11 +5,16 @@ import { productClient } from '../../../../../fixtures/operations/product.ts';
 import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
 import GuidedDeployment from '@platfolio/ui/views/deployment/GuidedDeployment.astro';
 import { materialize } from '../../../../../fixtures/managed/draft.ts';
-import Workspace from '../../../../../../apps/web/src/layouts/Workspace.astro';
-import AppAccessSettings from '../../../../../../apps/web/src/features/deployment/AppAccessSettings.astro';
-import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
-import PlatformFixture from '../../../managed/PlatformFixture.astro';
-import CatalogFixture from '../../../managed/CatalogFixture.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import AppAccessSettings from '@platfolio/ui/components/deployment/AppAccessSettings.astro';
+import DeploymentSetup from '@platfolio/ui/views/deployment/DeploymentSetup.astro';
+import { configurationInputs } from '../../../managed/configuration.ts';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+import ListingLayout from '@platfolio/ui/layouts/ListingPage.astro';
+import PlatformDetails from '@platfolio/ui/views/deployment/PlatformDetails.astro';
+import { platformInputs } from '../../../managed/platform.ts';
+import WorkspaceCatalog from '@platfolio/ui/views/deployment/WorkspaceCatalog.astro';
+import { catalogInputs } from '../../../managed/catalog.ts';
 import { deployTabs, id, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
 import type { components } from '@platfolio/api-contract/product-types';
 
@@ -85,18 +90,23 @@ const heading = headingAction && installed && canInviteAppUser(installed.access)
   catalog ? {label:'Acquisitions',href:base+'/marketplace/acquisitions',secondary:true} : undefined;
 const related = configuration || dependencies ? {path:environmentPath,active:environmentPath+'/'+screen.route} : undefined;
 const setup = configure ? {navigation,active:destination(id(currentTab?.state ?? 'install'))} : undefined;
+const page = screen.productPage && platformInputs(screen.productPage);
 const edits = review ? navigation.map((link,index)=>({...link,name:sectionEdits[index]!})) : [];
 ---
-{screen.productPage ? <PlatformFixture product={screen.productPage} /> : <Workspace title={draft.title} team={teamRecord} teams={[teamRecord]} {account} {navigationPath}>
+{page ? page.overviewPage ? <ListingLayout listing={page.listing} tab="overview">
+  <PlatformDetails {...page.details} />
+</ListingLayout> : <Public title={page.title} description={page.description}>
+  <PlatformDetails {...page.details} />
+</Public> : <Workspace title={draft.title} team={teamRecord} teams={[teamRecord]} {account} {navigationPath}>
   <GuidedDeployment title={draft.title} description={draft.description ?? (catalog ?
       'Find platforms to deploy and integrations to use in Platfolio.' : draft.subject)}
     {trail} {currentLabel} {heading} {related} {setup} {edits} {actions} sections={draft.sections}
     notice={draft.notice} accessHref={configuration && !resize ? destination(id('access')) : undefined}
     step={review ? 'Review' : (configure || starter || screen.providerConfig) ? 'Configure' : undefined}>
-  {catalog && <CatalogFixture />}
+  {catalog && <WorkspaceCatalog {...catalogInputs(Astro.url.searchParams)} hub={Astro.locals.gateway.role === 'hub'} allFree />}
   {(configure || screen.providerConfig || starter) &&
-    <ConfigurationFixture tab={configure ?? 'target'} provider={screen.providerConfig ?? false}
-      starter={starter ?? false} state={screen.id} base={reviewBase} {platform} fields={managed.fields} />}
+    <DeploymentSetup {...configurationInputs({tab: configure ?? 'target', provider: screen.providerConfig ?? false,
+       starter: starter ?? false, state: screen.id, base: reviewBase, platform, fields: managed.fields})} />}
   {resize && <ServiceMemoryForm services={['keycloak']} deployment="resize-fixture" requestKey="resize-fixture"
     memory={String(managed.memory ?? 1536)} service="keycloak" />}
   {invitationProps && installed && <AppAccessSettings policy={installed.access} scopeName={draft.subject} {address}

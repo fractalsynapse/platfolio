@@ -1,0 +1,42 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import AppNavigation from '@platfolio/ui/regions/AppNavigation.astro';
+import { environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  routes: { apps: string; app: string; environment: (name: string) => string };
+  app: Model['App'];
+  targets: Array<Model['Environment']>;
+}
+const { team, teams, routes, app, targets } = Astro.props;
+---
+<Workspace title="Dependencies" team={team} teams={teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a></nav>
+  <WorkspaceHeading title="Dependencies" description={'Choose the ' + app.displayName + ' environment you want to manage.'} />
+  <AppNavigation app={routes.app} />
+  <section aria-labelledby="dependency-environments">
+    <h2 id="dependency-environments">Environments</h2>
+    {targets.length ? <ul class="panel workspace-list dependency-environments">
+      {targets.map(({ name }) => <li>
+        <div><strong>{environmentName(name)}</strong><span>{app.displayName} · {environmentName(name)}</span></div>
+        <StatusChip>Environment</StatusChip>
+        <a class="button secondary" href={routes.environment(name) + '/dependencies'}>Open {name}</a>
+      </li>)}
+    </ul> : <p>No environments have been configured. <a href={routes.app}>Open the app overview</a>.</p>}
+  </section>
+</Workspace>
+
+<style>
+  h2 { margin: 0 0 .55rem; font-size: 1.1rem; }
+  .dependency-environments li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr) auto; }
+  .dependency-environments li > div > span { color: var(--muted); }
+  @container (width < 28rem) {
+    .dependency-environments li { grid-template-columns: 1fr auto; }
+    .dependency-environments li :global(.status-chip) { display: none; }
+  }
+</style>

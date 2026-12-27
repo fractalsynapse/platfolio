@@ -1,0 +1,16 @@
+---
+import type { ComponentProps } from 'astro/types';
+import type { Model } from './model.ts';
+import Workspace from '../../layouts/WorkspacePage.astro';
+import DecisionRecord from '../DecisionRecord.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Model['Team'][];
+  record: ComponentProps<typeof DecisionRecord>;
+}
+const { team, teams, record } = Astro.props;
+---
+<Workspace title={record.title} {team} {teams}>
+  <DecisionRecord {...record} />
+</Workspace>

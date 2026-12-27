@@ -1,7 +1,7 @@
 import { enrollmentScenarios } from '../scenarios/enrollment.ts';
 import type { World } from '../entities/world.ts';
 
-export const entryPath='/dashboard/teams/product-engineering/apps/workbench/environments/staging';
+export const entryPath='/external/workbench';
 export const entry=(step:string)=>entryPath+'?enroll='+step;
 export function enrollment(scenario:string) {
   const example=enrollmentScenarios[scenario as keyof typeof enrollmentScenarios];

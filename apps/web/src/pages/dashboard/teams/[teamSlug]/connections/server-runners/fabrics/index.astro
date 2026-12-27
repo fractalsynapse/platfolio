@@ -1,9 +1,7 @@
 ---
+import FabricsView from '@platfolio/ui/views/pages/FabricsView.astro';
+import { verify } from 'node:crypto';
 import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
-import { randomUUID, verify } from 'node:crypto';
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import { productClient } from '../../../../../../../server/product.ts';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../server/session.ts';
@@ -113,71 +111,20 @@ if (Astro.request.method === 'POST') {
 Astro.response.headers.set('Cache-Control', 'no-store');
 const labels = { pending_approval: 'Pending approval', checking: 'Checking TLS and host readiness', ready: 'Verified and ready',
   blocked: 'Needs attention', rejected: 'Rejected', revoked: 'Revoked' };
+
+const pageProps = {
+  team,
+  teams,
+  base,
+  error,
+  registrations,
+  discoveryRelease,
+  trust,
+  needsEmail,
+  namedFabrics,
+  labels,
+  defaultFleetId,
+  fabrics,
+} as const;
 ---
-<Workspace title="Server fabrics" {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fabrics</span></nav>
-  <WorkspaceHeading title="Server fabrics" description="Enroll Linux servers that call home to this team. Approve each server before it can take work.">
-    <a class="button secondary" href={base + '/tls-settings'}>Runner TLS settings</a>
-  </WorkspaceHeading>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <section class="workspace-block workspace-full">
-    <h2>Add a server</h2>
-    {!registrations?.data ? <p class="workspace-notice" role="status">Runner enrollment is unavailable on this installation.</p>
-    : !discoveryRelease ? <p class="workspace-notice" role="status">Enable a reviewed Server release with signed discovery installers. <a href={Astro.locals.gateway.role === 'hub' ? '/dashboard/teams/' + encodeURIComponent(team.slug) + '/marketplace' : '/dashboard/administration/integrations'}>Manage installed integrations</a></p>
-    : !trust?.jobKey ? <p class="workspace-notice" role="status">The installation operator must configure the Server publisher and issuer keys.</p>
-    : needsEmail ? <p class="workspace-notice" role="status"><a href="/dashboard/account/emails">Verify your primary email</a> to prepare a download.</p>
-    : <form method="post" class="workspace-form">
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      {namedFabrics.length > 0 && <p><label>Fleet <select name="fabricId"><option value="">Default fleet</option>{namedFabrics.map(fabric =>
-        <option value={fabric.id}>{fabric.settings.name}</option>)}</select></label></p>}
-      {discoveryRelease.version === '0.13.3'
-        ? <p><strong>Supported operating systems for Server 0.13.3.</strong> Debian 12 or 13, and Red Hat Enterprise Linux 9 or 10. Install curl and OpenSSL before running this version.</p>
-        : <p><strong>Supported operating systems verified on x86-64.</strong> Ubuntu 26.04 LTS, Debian 13, Rocky Linux 10.3, AlmaLinux 10.3, Fedora 45, Amazon Linux 2023, and openSUSE Leap 16.0.</p>}
-      <p>Use a systemd host with a private address, outbound HTTPS, and access to its package repositories. The installer verifies the signed DEB or RPM for your CPU and installs Docker and Compose if needed. {discoveryRelease.version !== '0.13.3' && 'It installs curl and OpenSSL from those repositories if either is missing. '}Minimal Rocky Linux images may need a reboot into an updated kernel before Docker can start.</p>
-      <ol>
-        <li>Review the <a href={base + '/tls-settings'}>certificate policy</a> and download one private installer per server.</li>
-        <li>Run it from that server’s local sudo session.</li>
-        <li>Compare its terminal fingerprint with the pending registration below and approve it. The server can take work after TLS and host checks pass.</li>
-      </ol>
-      <pre><code>sudo sh ./platfolio-runner-1.sh</code></pre>
-      <button type="submit" name="action" value="download" class="button primary">Download installer</button>
-    </form>}
-  </section>
-  {registrations?.data && <section class="workspace-block workspace-full">
-    <h2>Registered servers</h2>
-    {registrations.data.items.length === 0 && <p>No servers have registered yet.</p>}
-    {registrations.data.items.map(row => <article class="workspace-block">
-      <h3>{row.host.hostname} · {labels[row.state]}</h3>
-      <WorkspaceFacts>
-        <div><dt>Fleet</dt><dd>{row.fabricId === defaultFleetId ? 'Default fleet' : namedFabrics.find(fabric => fabric.id === row.fabricId)?.settings.name ?? 'Named fabric'}</dd></div>
-        <div><dt>Host</dt><dd>{row.host.distribution === 'debian' ? 'DEB' : 'RPM'} packages{row.host.distributionVersion !== '0' && ` · OS version ${row.host.distributionVersion}`} · {row.host.architecture} · Server {row.host.runnerVersion}</dd></div>
-        <div><dt>Listener</dt><dd>{row.host.listenerAddress ?? 'No unique private listener'}</dd></div>
-        <div><dt>Reported addresses</dt><dd class="workspace-wrap-code">{row.host.addresses.join(', ') || 'None'}</dd></div>
-        {row.proposedWorkspaceDomain && <div><dt>Certificate suffix</dt><dd>{row.proposedWorkspaceDomain}</dd></div>}
-        <div><dt>Fingerprint</dt><dd><code class="workspace-wrap-code">{row.fingerprint}</code></dd></div>
-      </WorkspaceFacts>
-      {row.firstBlocker && <p class="workspace-notice" role="status">{row.firstBlocker.message}</p>}
-      {(row.state === 'checking' || row.state === 'ready') && <a class="button secondary" href={base + '/rollouts/' + encodeURIComponent(row.id) + '/targets/' + encodeURIComponent(row.id)}>Review readiness</a>}
-      {(row.state === 'pending_approval' || row.state === 'blocked') && <form method="post" class="workspace-form">
-        <input type="hidden" name="requestKey" value={randomUUID()} />
-        <input type="hidden" name="runnerId" value={row.id} />
-        <input type="hidden" name="reviewDigest" value={row.reviewDigest} />
-        {row.state === 'pending_approval' && <>
-          <input type="hidden" name="fingerprint" value={row.fingerprint} />
-          <p>Compare the fingerprint above with the server’s terminal before approving.</p>
-          <button type="submit" name="action" value="approve" class="button primary">Approve runner</button>
-        </>}
-        <p><label>Rejection reason <input name="reason" maxlength="300" /></label></p>
-        <button type="submit" name="action" value="reject" class="button secondary">Reject registration</button>
-      </form>}
-    </article>)}
-    {registrations.data.nextCursor && <a href={'?runners=' + encodeURIComponent(registrations.data.nextCursor)}>Next servers</a>}
-  </section>}
-  {fabrics?.data && <section class="workspace-block workspace-full">
-    <h2>Fleets</h2>
-    {fabrics.data.items.length > 0 ? <ul>{fabrics.data.items.map(fabric => <li>
-      <a href={base + '/fabrics/' + encodeURIComponent(fabric.id)}>{fabric.settings.name}</a> · {fabric.runnerCount} runners
-    </li>)}</ul> : <p>Servers join the default fleet when they register.</p>}
-    {fabrics.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(fabrics.data.nextCursor)}>Next fabrics</a>}
-  </section>}
-</Workspace>
+<FabricsView {...pageProps} />

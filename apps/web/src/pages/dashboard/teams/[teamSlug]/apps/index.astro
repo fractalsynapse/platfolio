@@ -1,20 +1,7 @@
 ---
-import Apps from '@platfolio/ui/views/Apps.astro';
-import Workspace from '../../../../../layouts/Workspace.astro';
-import { sessionUnavailable } from '../../../../../server/session.ts';
-import { readTeamPage } from '../../../../../server/team.ts';
-
-const scope = await readTeamPage(Astro);
-if (scope.state === 'hidden') return Astro.rewrite('/404');
-if (scope.state !== 'ready') return sessionUnavailable();
-const { team, teams, client } = scope;
-const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
-const result = await client.GET('/teams/{teamId}/apps', { params: {
-  path: { teamId: team.id }, query: { limit: 30, ...(cursor ? { cursor } : {}) },
-} }).catch(() => null);
-if (!result?.data) return sessionUnavailable();
-const { items, nextCursor } = result.data;
+import AppsView from '@platfolio/ui/views/pages/AppsView.astro';
+import { teamApps } from '../../../../../server/team-apps.ts';
+const page = await teamApps(Astro);
+if (page instanceof Response) return page;
 ---
-<Workspace title="Apps" team={team} teams={teams}>
-  <Apps work={Astro.props.work} {team} {items} {nextCursor} />
-</Workspace>
+<AppsView {...page} work={undefined} />

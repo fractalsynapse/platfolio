@@ -26,7 +26,7 @@ export function providerAccounts(scenario:string,teams:Model['Team'][],privateSi
     if (mode.startsWith('store-')) connection('cloudflare','Cloudflare','verified',['studio.example']);
     connection('github','GitHub',mode.startsWith('github')?'expired':'verified',['platfolio-fixtures/workbench']);
     const pending=['enable','consent','new','token','confirm'].includes(mode);
-    const railway=connection('railway','Railway',pending?'pending':mode==='wrong'?'failed':'verified',pending?[]:['Internal Platfolio']);
+    const railway=connection('railway','Railway',scenario==='review-remove-studio-sandbox-reauthorize'?'expired':pending?'pending':mode==='wrong'?'failed':'verified',pending?[]:['Internal Platfolio']);
     railway.railwayAccess=privateSite?pending?{method:'oauth'}:{method:'workspace_token',workspaceName:'Internal Platfolio'}:{method:'oauth'};
     connection('marketplace','Marketplace',mode==='later'?'pending':mode==='offline'?'revoked':'verified',['Fractal Synapse']);
     connection('server','Server',mode==='key-verified'?'verified':'pending',['studio-node-01']);

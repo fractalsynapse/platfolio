@@ -1,0 +1,176 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import InstallationAdministration from '@platfolio/ui/layouts/InstallationAdministration.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import BackupAttention from '@platfolio/ui/regions/BackupAttention.astro';
+import { recoveryHref as href } from '@platfolio/ui/regions/backup-attention.ts';
+import SpokeRecoveryHandoff from '@platfolio/ui/components/setup/SpokeRecoveryHandoff.astro';
+import RecoveryPolicy from '@platfolio/ui/components/setup/RecoveryPolicy.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import { randomUUID } from 'node:crypto';
+
+interface Props {
+  title: string;
+  requirements: boolean;
+  notice: undefined | { issue: Model['Issue']; hasRestorePoint: boolean; title: string };
+  editing: boolean;
+  point: undefined | Model['RestorePoint'];
+  reviewId: null | string;
+  restorePlan: undefined | Model['Plan'];
+  recoveryReview: undefined | null | ReadResult<Model['Plan']>;
+  review: (id: string) => string;
+  page: string;
+  draft: Model['BackupPolicy'];
+  revision: string;
+  error: undefined | string;
+  requestKey: undefined | string;
+  ownerNeeds: ReadonlyArray<readonly [string, string]>;
+  downloadInstructions: string;
+  handoff: undefined | Model['Observation'];
+  policy: Model['BackupPolicy'];
+  items: Array<Model['RestorePoint']>;
+  cursor: undefined | string;
+  nextCursor: undefined | string;
+  coverage: Array<string>;
+  gaps: Array<Model['Issue']>;
+  lastVerifiedAt: undefined | string;
+  potentialDataLossSince: undefined | string;
+}
+const {
+  title,
+  requirements,
+  notice,
+  editing,
+  point,
+  reviewId,
+  restorePlan,
+  recoveryReview,
+  review,
+  page,
+  draft,
+  revision,
+  error,
+  requestKey,
+  ownerNeeds,
+  downloadInstructions,
+  handoff,
+  policy,
+  items,
+  cursor,
+  nextCursor,
+  coverage,
+  gaps,
+  lastVerifiedAt,
+  potentialDataLossSince,
+} = Astro.props;
+---
+<InstallationAdministration {title}>
+  <WorkspaceHeading {title} description={requirements ? 'Keep these instructions outside this private workspace.' : 'Prepare for recovery of the whole private workspace.'} />
+  {notice && !editing && !requirements && !point && !reviewId && <BackupAttention {notice}
+    action={{ href: href + '?view=requirements', label: 'View recovery requirements' }} />}
+  {reviewId ? <SpokeRecoveryHandoff plan={restorePlan} error={recoveryReview?.error?.title} back={restorePlan?.restorePointId ? review(restorePlan.restorePointId) : page} />
+  : editing ? <RecoveryPolicy policy={draft} {revision} {href} {...(error ? { error } : {})} {...(requestKey ? { requestKey } : {})} />
+  : requirements ? <section class="workspace-block">
+    <h2>What the owner needs</h2>
+    <ul class="panel recovery-list">
+      {ownerNeeds.map(([label, detail]) => <li><div><strong>{label}</strong><small>{detail}</small></div>
+        <StatusChip tone="attention">Required</StatusChip></li>)}
+    </ul>
+    <div class="workspace-actions">
+      <a class="button secondary" href={downloadInstructions} download="platfolio-owner-recovery.txt">Save recovery instructions</a>
+      <a href={href}>Back to backup and recovery</a>
+    </div>
+  </section> : point ? <div class="recovery-columns">
+    <section class="workspace-block">
+      <h2>Backup record</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Captured</dt><dd><ObservationTime value={point.capturedAt} /></dd></div>
+        <div><dt>Status</dt><dd><StatusChip tone="success">Verified copy</StatusChip>{point.evidence?.[0]?.freshness === 'stale' && ' · Inventory check overdue'}</dd></div>
+        <div><dt>Scope</dt><dd>{point.dataScopes?.join(', ')}</dd></div>
+        <div><dt>Data change after restore</dt><dd>Writes after <ObservationTime value={point.capturedAt} /> may be absent.</dd></div>
+      </WorkspaceFacts>
+      {error && <p class="workspace-error" role="alert">{error}</p>}
+      <div class="workspace-actions">
+        {handoff?.reference && <form method="post">
+          <input type="hidden" name="action" value="review-restore" />
+          <input type="hidden" name="requestKey" value={randomUUID()} />
+          <input type="hidden" name="point" value={point.id} />
+          <input type="hidden" name="target" value={handoff.reference} />
+          <button class="button primary" type="submit">Review workspace restore</button>
+        </form>}
+        <a class:list={['button', handoff ? 'secondary' : 'primary']} href={href + '?view=requirements'}>Open owner recovery instructions</a>
+        <a href={page}>Back to restore points</a>
+      </div>
+    </section>
+    <aside class="panel recovery-card">
+      <h2>Recovery notes</h2>
+      <p>Use the original Vault seal material with this copy. Recover separate application data before reopening those apps.</p>
+    </aside>
+  </div> : !policy.storageConnectionId ? <section class="workspace-block">
+    <div class="workspace-notice workspace-heading-actions"><div><strong>Set up workspace backups</strong>
+      <div>Keep a recovery copy in storage you can reach when this workspace is down.</div></div>
+      <a class="button secondary" href={href + '?view=policy'}>Set up backup policy</a></div>
+    <a href={href + '?view=requirements'}>View recovery requirements</a>
+  </section> : <div class="recovery-columns">
+    <div class="recovery-main">
+      <section class="workspace-block">
+        <h2>Restore points</h2>
+        {items.length ? <ul class="panel recovery-list">
+          {items.map((item) => <li><div><strong><ObservationTime value={item.capturedAt} /></strong>
+            <small>Workspace recovery copy</small></div>
+            <StatusChip tone={item.evidence?.[0]?.freshness === 'stale' ? 'attention' : 'success'}>
+              {item.evidence?.[0]?.freshness === 'stale' ? 'Check overdue' : 'Verified'}
+            </StatusChip>
+            <a class="button secondary" href={review(item.id)}>Review point</a>
+          </li>)}
+        </ul> : <p>There are no verified restore points.</p>}
+        {(cursor || nextCursor) && <div class="workspace-actions">
+          {cursor && <a href={href}>First page</a>}
+          {nextCursor && <a href={href + '?' + new URLSearchParams({ cursor: nextCursor })}>Older restore points</a>}
+        </div>}
+      </section>
+      <section class="workspace-block">
+        <h2>Backup coverage</h2>
+        <ul class="panel recovery-list">
+          {coverage.map((item) => <li><strong>{item}</strong><StatusChip tone="success">In latest verified copy</StatusChip></li>)}
+          {gaps.filter((gap) => gap !== notice?.issue).map(({ message }) => <li><span>{message}</span><StatusChip tone="attention">Needs attention</StatusChip></li>)}
+        </ul>
+      </section>
+    </div>
+    <aside class="recovery-main">
+      <section class="workspace-block">
+        <h2>Backup policy</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Schedule</dt><dd>{gaps.some(({ field }) => field === 'policy') ? 'Unavailable'
+            : policy.enabled ? 'Every ' + policy.cadenceMinutes + ' minutes' : 'Manual recovery copies'}</dd></div>
+          {policy.enabled && <div><dt>Retention</dt><dd>{policy.retentionDays} days</dd></div>}
+          <div><dt>Destination</dt><dd>Owner-controlled storage</dd></div>
+          {lastVerifiedAt && <div><dt>Last verified</dt><dd><ObservationTime value={lastVerifiedAt} /></dd></div>}
+          {potentialDataLossSince && <div><dt>Potential data loss</dt><dd>Changes after <ObservationTime value={potentialDataLossSince} /></dd></div>}
+        </WorkspaceFacts>
+        <div class="workspace-actions"><a class="button secondary" href={href + '?view=policy'}>Edit backup policy</a></div>
+      </section>
+      <section class="panel recovery-card">
+        <h2>If this workspace is unavailable</h2>
+        <p>Save the owner recovery instructions outside this workspace.</p>
+        <a href={href + '?view=requirements'}>Open owner recovery instructions</a>
+      </section>
+    </aside>
+  </div>}
+</InstallationAdministration>
+
+<style>
+  .recovery-columns { display: grid; grid-template-columns: minmax(0, 5fr) minmax(13rem, 2fr); gap: 1rem; align-items: start; }
+  .recovery-main { display: grid; gap: 1rem; min-width: 0; }
+  .recovery-card { padding: .85rem; }
+  .recovery-card h2 { font-size: 1rem; margin: 0 0 .4rem; }
+  .recovery-card p { margin: 0 0 .6rem; color: var(--muted); }
+  .recovery-list { list-style: none; padding: 0; margin: 0; }
+  .recovery-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: .6rem; padding: .65rem .8rem; }
+  .recovery-list li + li { border-top: 1px solid var(--line); }
+  .recovery-list small { display: block; color: var(--muted); }
+  @container (width < 46rem) { .recovery-columns { grid-template-columns: minmax(0, 1fr); } }
+  @container (width < 28rem) { .recovery-list li { grid-template-columns: minmax(0, 1fr); justify-items: start; } }
+</style>

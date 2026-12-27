@@ -40,6 +40,8 @@ export function startLaunch(w:World) {
     launchOperation(w,'planSpokeChange',{teamId},{name:workspace.id,action:update?'update':'launch',spokeId:workspace.id,
       packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:'internal-platfolio'});
     if (['launched','verified','updated','resume'].includes(step)) {
+      // A resumed launch has a project record before the site has verified.
+      if (step==='resume') w.spokes.push({id:workspace.id,name:workspace.name,state:'verifying',packageReleaseId:'studio-next'});
       const change=w.change!;
       recordDecision(change,change.decision!,step==='resume'?'uncertain':'succeeded',step==='resume'?'The project is confirmed. Resume the saved verification.':'');
     }

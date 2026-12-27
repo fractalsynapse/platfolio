@@ -4,7 +4,21 @@
 
 The web gateway and the local design application render the same Astro page views and React islands. Put reusable visuals, styles, assets, text and typed inputs in `packages/ui/src`. Keep identity, permission checks, loading, submissions and redirects in the gateway. The design server supplies local request state and substitutes a typed fixture transport for the production SDK transport. Its allowlist of page adapters excludes production middleware, callbacks and machine ingress. Review changes using the [design workspace](../design/README.md#interactive-review).
 
+Put page compositions in `packages/ui/src/views/pages`. Use typed inputs for
+alternate states of a route. Only the gateway resolves which input the caller may
+receive. Keep proposed actions in the fixture server and expose no production
+query switch for them. Layouts receive a request-scoped presentation adapter via
+`Astro.locals.presentation`. The two gateways provide their own session and
+navigation context. Share the brand artwork and stylesheet from the UI package
+with the identity theme when assembling the Keycloak image.
+
 The [UI parity validator](MAINTAINING.md#investigate-ui-parity) compares the presentation contract of paired handlers. Data loading, authentication, links and component input values belong to adapters. Component identities, nesting, order, guards, named slots, hydration and literal markup are comparable. The dependency report follows static imports and includes conditional branches. It does not establish that a branch was rendered. Preserve the product asset root and shared styles in both builds.
+
+Use a local `/external/` address for application-owned documents. Record the
+operator URL in the screen's `gateway` field. The impact report follows both
+documents. The validator compares the operator handler against the same route
+and checks the separate application handoff without granting operator access.
+An app-user document cannot establish visual parity with the operator dashboard.
 
 Compare the assembled web and design gateways against separate copies of the same synthetic records. The browser audit fixes the clock, holds operation polling at entry and blocks external requests. It compares the document title, accessible snapshot, visible geometry and computed styles, controls, text, resolved artwork and exact full-page pixels. It strips local origin and preview prefixes, omits hidden inputs and excludes the fixture-only Chat tab and its two-tab selector. A second comparison for differences removes only the preview initialization scripts from the design response. Keep the primary observation visible. A matching capture says nothing about unexercised branches or live services.
 

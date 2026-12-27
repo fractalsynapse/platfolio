@@ -1,8 +1,7 @@
 ---
+import ConnectionPage from '@platfolio/ui/views/pages/ConnectionPage.astro';
 import { stages } from '../../../fixtures/scenarios/ssh.ts';
 import { current } from '../../../fixtures/runtime/session.ts';
-import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
-import AccessReview from '@platfolio/ui/views/AccessReview.astro';
 const {state}=current();
 const team=state.teams.find(t=>t.id===Astro.url.searchParams.get('team') && t.role==='owner');
 const step=Astro.url.searchParams.get('step')??'';
@@ -24,7 +23,6 @@ if (Astro.request.method==='POST') {
   if (next==='key-verified') state.access.byTeam.get(team.id)!.find(row=>row.id==='server')!.status='verified';
   return Astro.redirect(back+'/server?step='+next,303);
 }
+const view = { access: { team, teams: state.teams, review: { title, description, evidence, next, label, back, error: step==='expired' } } };
 ---
-<Workspace {title} {team} teams={state.teams}>
-  <AccessReview {title} {description} {evidence} {next} {label} {back} error={step==='expired'}/>
-</Workspace>
+<ConnectionPage {...view} />

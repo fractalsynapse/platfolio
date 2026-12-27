@@ -1,4 +1,5 @@
 ---
+import { outcomes } from '../content/outcomes.ts';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
@@ -143,7 +144,7 @@ const packageId = (name: string) => name.split('/').at(-1) ?? name;
       {releases.items.map(release => <li><div><strong>{release.package}@{release.version}</strong>
         <span>{release.placement === 'spokes_only' ? 'Spokes only' : 'Hub and spokes'}</span>
         <span>{release.capabilities.join(', ')}</span></div>
-        {role === 'hub' && release.placement === 'spokes_only' ? <p role="status">The hub enables approved @platfolio releases.</p>
+        {role === 'hub' && release.placement === 'spokes_only' ? <p role="status">{outcomes.blocked(release.package)} The hub enables approved @platfolio releases.</p>
           : owner && (role === 'hub' || platforms.length > 0) ? <form class="workspace-form" method="post">
             <input type="hidden" name="action" value="enable" />
             <input type="hidden" name="requestKey" value={randomUUID()} />

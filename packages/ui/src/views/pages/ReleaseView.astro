@@ -1,0 +1,48 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import ListingLayout from '@platfolio/ui/layouts/ListingPage.astro';
+import InboxReturn from '@platfolio/ui/components/notifications/InboxReturn.astro';
+import ReleaseEntry from '@platfolio/ui/components/ReleaseEntry.astro';
+import PaidOffers from '@platfolio/ui/components/commerce/PaidOffers.astro';
+import { kindLabel, listingHref, releaseHref } from '@platfolio/ui/components/catalog.ts';
+
+interface Props {
+  listing: Model['Listing'];
+  release: Model['Release'];
+  offers: Array<Model['Offer']>;
+  owners: Array<Model['Team']>;
+  versions: undefined | ReadResult<Model['ReleasePage']>;
+  checkoutPaused: boolean | undefined;
+}
+const { listing, release, offers, owners, versions, checkoutPaused } = Astro.props;
+---
+<ListingLayout {...(checkoutPaused !== undefined && {checkoutPaused})} {listing} tab="releases" title={listing.title + ' ' + release.version} selectedRelease={release}>
+  <InboxReturn />
+  <div class="listing-columns">
+    <div class="listing-primary">
+      <ReleaseEntry {listing} {release} detail releaseHeading />
+      <PaidOffers anonymous={Astro.locals.identity.state === 'anonymous'} {offers} {owners} paused={checkoutPaused} />
+    </div>
+    <aside class="listing-aside">
+      {versions?.data && <section>
+        <details>
+          <summary>Release {release.version}</summary>
+          <ul>{versions.data.items.map(item=><li>
+            <a href={releaseHref(listing.id,item.id)} aria-current={item.id===release.id?'page':undefined}>{item.version}</a>
+          </li>)}</ul>
+          {versions.data.nextCursor && <a href={listingHref(listing.id)+'/releases'}>All releases</a>}
+        </details>
+      </section>}
+      <section>
+        <h2>About this release</h2>
+        <p>{kindLabel[release.kind]}</p>
+        {listing.summary && <p>{listing.summary}</p>}
+        {listing.support && <p><a href={listing.support.href}>Project support</a></p>}
+        <a href={listingHref(listing.id) + '/releases'}>View changelog</a>
+      </section>
+      {release.id !== listing.latestReleaseId && listing.latestReleaseId && <section>
+        <a href={releaseHref(listing.id, listing.latestReleaseId)}>View latest release</a>
+      </section>}
+    </aside>
+  </div>
+</ListingLayout>

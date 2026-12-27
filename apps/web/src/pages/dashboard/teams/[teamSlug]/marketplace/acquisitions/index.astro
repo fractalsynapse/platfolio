@@ -1,6 +1,6 @@
 ---
+import AcquisitionsView from '@platfolio/ui/views/pages/AcquisitionsView.astro';
 import { receiptLabel } from '../../../../../../features/deployment/receipt-label.ts';
-import Workspace from '../../../../../../layouts/Workspace.astro';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 
@@ -15,16 +15,7 @@ const result = await client.GET('/teams/{teamId}/receipts', { params: {
 } }).catch(() => null);
 if (!result?.data) return sessionUnavailable();
 const { items, nextCursor } = result.data;
+
+const pageProps = { team, teams, base, items, receiptLabel, nextCursor } as const;
 ---
-<Workspace title="Acquisitions" team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Marketplace</a> / <span aria-current="page">Acquisitions</span></nav>
-  <header class="workspace-heading"><h1 class="workspace-title">Acquisitions</h1></header>
-  {items.length ? <ul class="panel workspace-list">
-    {items.map((receipt) => <li><div>
-      <a href={base + '/acquisitions/' + encodeURIComponent(receipt.id)}>{receiptLabel(receipt)}</a>
-      <span>{receipt.pin.kind === 'source' ? 'Source starter' : 'Image release'}</span>
-      <time datetime={receipt.acquiredAt}>{new Date(receipt.acquiredAt).toISOString().slice(0, 10)}</time>
-    </div></li>)}
-  </ul> : <p>This team has no acquired releases yet.</p>}
-  {nextCursor && <a href={base + '/acquisitions?cursor=' + encodeURIComponent(nextCursor)}>Next page</a>}
-</Workspace>
+<AcquisitionsView {...pageProps} />

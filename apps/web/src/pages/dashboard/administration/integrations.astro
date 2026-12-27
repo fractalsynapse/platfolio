@@ -1,9 +1,6 @@
 ---
-import { randomUUID } from 'node:crypto';
+import InstalledIntegrationsView from '@platfolio/ui/views/pages/InstalledIntegrationsView.astro';
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import InstallationAdministration from '../../../layouts/InstallationAdministration.astro';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 
@@ -38,43 +35,7 @@ if (installed?.data && Astro.request.method === 'POST') {
   if (response?.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
   error = response?.error?.detail ?? 'Platfolio couldn’t prepare the workspace integration review.';
 }
+
+const pageProps = { error, installed, base, integrationId, releases, catalog } as const;
 ---
-<InstallationAdministration title="Workspace integration defaults">
-  <WorkspaceHeading title="Workspace integration defaults" description="Set the default release for hosted platforms. A platform owner can set its own release or disable the package for that platform." />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <section class="workspace-block">
-    <h2>Installed</h2>
-    {installed?.data ? installed.data.items.length ? <ul class="panel workspace-list">
-      {installed.data.items.map(item => <li>
-        <div><strong>{item.package}</strong><span>{item.version}</span></div>
-        <StatusChip tone={item.state === 'enabled' ? 'success' : 'neutral'}>{item.state === 'enabled' ? 'Enabled' : 'Disabled'}</StatusChip>
-        <form method="post">
-          <input type="hidden" name="requestKey" value={randomUUID()} />
-          <input type="hidden" name="package" value={item.package} />
-          <input type="hidden" name="revision" value={item.revision} />
-          {item.state === 'enabled' ? <button class="button secondary" name="action" value="disable">Review disable</button>
-            : <><input type="hidden" name="releaseId" value={item.releaseId} /><button class="button secondary" name="action" value="enable">Review enable</button></>}
-        </form>
-      </li>)}
-    </ul> : <p class="panel panel-body">No workspace defaults are installed.</p>
-    : <p class="workspace-error" role="status">The installed defaults are unavailable.</p>}
-    {installed?.data?.nextCursor && <a href={base + '?cursor=' + encodeURIComponent(installed.data.nextCursor)}>Next page</a>}
-  </section>
-  <section class="workspace-block">
-    <h2>Set a default release</h2>
-    {integrationId ? <>
-      <a href={base}>Back to integrations</a>
-      {releases?.data?.items.length ? <ul class="panel workspace-list">
-        {releases.data.items.map(item => <li><strong>{item.package}@{item.version}</strong>
-          <form method="post">
-            <input type="hidden" name="requestKey" value={randomUUID()} />
-            <input type="hidden" name="package" value={item.package} />
-            <input type="hidden" name="releaseId" value={item.id} />
-            <button class="button primary" name="action" value="enable">Review workspace default</button>
-          </form></li>)}
-      </ul> : <p>There are no reviewed releases available for this integration.</p>}
-    </> : catalog?.data?.items.length ? <ul class="panel workspace-list">
-      {catalog.data.items.map(item => <li><a href={base + '?integration=' + encodeURIComponent(item.id)}>{item.name}</a></li>)}
-    </ul> : <p class="workspace-error" role="status">The integration catalog is unavailable.</p>}
-  </section>
-</InstallationAdministration>
+<InstalledIntegrationsView {...pageProps} />

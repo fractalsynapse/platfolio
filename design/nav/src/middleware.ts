@@ -1,5 +1,7 @@
 import { installedApp } from '../../fixtures/managed/access.ts';
 import { otherUser } from '../../fixtures/managed/states.ts';
+import { gatewayDecision } from '../../fixtures/scenarios/decisions.ts';
+import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { entryOutcome } from './server/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { providerPath } from '../../fixtures/operations/providers.ts';
@@ -13,6 +15,7 @@ import { linkState } from '../../fixtures/operations/account.ts';
 import { tick } from '../../fixtures/operations/lifecycle.ts';
 import { invokeTool } from '../../fixtures/operations/mcp.ts';
 import { templates, identityAsset, identityPage } from './server/identity.ts';
+import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
 import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
 import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
@@ -80,8 +83,9 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       nonce:'11111111-1111-4111-8111-111111111111',frameNonce:'22222222-2222-4222-8222-222222222222'}).toString();
   }
   const authenticated = path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
-  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:w.scenario.startsWith('edition-package-')||w.scenario.startsWith('edition-review-')?'on':'off' });
+  ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:integrationMarketplace(w.scenario)?'on':'off' });
   ctx.locals.browserOrigin = origin;
+  ctx.locals.presentation = presentation;
   if (ctx.request.method==='GET' && path+query===screen.url && !w.writes.size) {
     const message=entryOutcome(w);
     if (message) ctx.locals.workspaceOutcome=message;
@@ -137,23 +141,22 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     // A pinned redeploy uses the web gateway's review and progress pages.
     // The fixture decision still owns the approval and simulated completion.
     const pinnedRestart=w.change?.plan.action==='redeploy' && w.change.plan.expected;
-    if (w.change?.decision && !pinnedRestart) {
+    if (w.change?.decision && !pinnedRestart && !gatewayDecision(w.scenario)) {
       const id = w.change.plan.id;
       if (path==='/dashboard/changes/'+id || path==='/dashboard/operations/'+id) {
-        url.pathname='/decision';
-        url.searchParams.set('page',path.startsWith('/dashboard/changes/')?'review-plan':'operation');
+        url.pathname=path.startsWith('/dashboard/changes/') ? '/decision' : '/operation-decision';
       }
     }
     if (path.startsWith('/integrations/') && url.searchParams.has('choose') && w.scenario.startsWith('store-')) {
       url.pathname='/integration-destination';
       url.searchParams.set('id',path.split('/')[2]!);
     }
-    if (w.scenario==='report-external' && path.endsWith('/domains')) url.pathname='/report-host';
+    if (w.scenario==='report-external' && path==='/external/starter-web/domains') url.pathname='/report-host';
     if (path==='/dashboard/teams/fractalsynapse/development' && url.searchParams.has('invoice') &&
       (w.scenario.startsWith('commerce-development-invoice') || w.scenario==='commerce-development-payment-due')) url.pathname='/billing';
     if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
-    if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname='/inspection';
-    if (w.enrollment && path===entryPath && url.searchParams.has('enroll')) url.pathname='/enroll';
+    if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname=path.endsWith('/recovery') ? '/recovery-check' : '/inspection';
+    if (w.enrollment && (path===entryPath || path===screen.gateway) && url.searchParams.has('enroll')) url.pathname='/enroll';
     if (path===providerPath && url.searchParams.has('grant') && w.scenario.startsWith('provider-')) url.pathname='/grant';
     const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
     if (provider && url.searchParams.has('step')) {
@@ -187,9 +190,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       if (dest.origin !== origin) throw new Error('Unexpected external dock source');
       return start + origin + base + dest.pathname + dest.search + '"';
     });
-    const listing=w.scenario.startsWith('store-') && path.startsWith('/integrations/') && !url.searchParams.has('choose')
-      ? html.replace('href="/sign-in?next=%2Fdashboard"','href="'+path+'?choose=1"') : html;
-    const isolated=listing.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
+    const isolated=html.replace('data-scope="[','data-scope="[&quot;'+id+'&quot;,');
     const issues = w.traces.slice(start).filter(t=>t.issue);
     const notice = issues.length ? '<aside role="alert" data-preview-error>Part of this preview is unavailable.</aside>' : '';
     const headers = new Headers(response.headers);

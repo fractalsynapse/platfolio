@@ -1,7 +1,5 @@
 ---
-import WorkspacePassword from '@platfolio/ui/views/WorkspacePassword.astro';
-import Public from '../../layouts/Public.astro';
-import WorkspaceCredential from '@platfolio/ui/views/WorkspaceCredential.astro';
+import OwnerAccess from '@platfolio/ui/views/OwnerAccess.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 import { productApiOrigin } from '../../server/product.ts';
 import { redirect } from '../../server/session.ts';
@@ -91,7 +89,4 @@ const showPassword = !disclose && validHandle && Boolean(Astro.cookies.get(cooki
 const trust = Astro.locals.gateway.role === 'spoke' && JSON.parse(process.env.PLATFOLIO_SERVER_OWNER_SETUP ?? '{}') as { identity?: string };
 const consoleUrl = trust && trust.identity ? new URL('/admin/master/console/', trust.identity).href : undefined;
 ---
-<Public title="Private workspace access" workspace setup>
-  {!showPassword ? <WorkspaceCredential site={origin} admin={purpose === 'identity_admin'} {credential} error={error ?? (!disclose ? 'Open a fresh setup handoff from the hub.' : undefined)}
-    {back} {consoleUrl} /> : <WorkspacePassword {error} />}
-</Public>
+<OwnerAccess {...{showPassword, error, site:origin, admin:purpose==='identity_admin', credential, back, consoleUrl, disclose}} />

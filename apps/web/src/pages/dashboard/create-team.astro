@@ -1,7 +1,7 @@
 ---
 import View from '@platfolio/ui/views/CreateTeam.astro';
 import { randomUUID } from 'node:crypto';
-import Workspace from '../../layouts/Workspace.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
 import { productClient } from '../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../server/session.ts';
 import { resumeTeamTask } from '../../server/team.ts';

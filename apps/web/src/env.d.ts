@@ -1,5 +1,6 @@
 declare namespace App {
   interface Locals {
+    presentation: typeof import('./server/presentation.ts').presentation;
     gateway: ReturnType<typeof import('./server/gateway.ts').webGateway>;
     browserOrigin: string;
     identity: import('./server/session.ts').RequestIdentity;

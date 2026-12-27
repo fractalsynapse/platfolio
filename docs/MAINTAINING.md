@@ -1454,7 +1454,11 @@ The viewer links assume the standard local viewer port.
    that the second run matched. Review the original prefill, focus, disclosures or
    simulated interactions. **Seeded** identifies a decision or post-action outcome
    supplied by the preview. Check the actual transition using `design:replay`.
-3. Consider proposals, managed prototypes and external identity documents separately.
+3. **Handoff** requires the production gateway to challenge the anonymous visitor,
+   preserve the intended destination and render the same signed-in gateway page as
+   the design build. Check the external document against its own scenario. A gateway
+   match gives no evidence of pixel equality with an external application.
+   Consider proposals, managed prototypes and external identity documents separately.
    Screens without a production counterpart have no pixel comparison. Check identity
    examples using the design catalog and theme tests. Direct route probes borrow the
    parent fixture and do not add new catalog screens.
@@ -1467,10 +1471,9 @@ The viewer links assume the standard local viewer port.
    acceptance evidence for real interactions and successful recovery.
 
 The regression gate in `pnpm run verify` runs the static check and validator tests.
-[The baseline](../design/ui-baseline.json) records existing errors by file and rule.
-Each identifier includes a hash of the rule, path and normalized observation plus an occurrence number.
-Line movements preserve identity. Resolve new violations. After debt is removed,
-run `pnpm run ui:check --record-baseline` and review the diff for deletions and
-any unexpected additions. Ordinary checks leave the baseline untouched. The full
+[The baseline](../design/ui-baseline.json) is empty. Keep it empty. A validator
+test requires zero structural errors independently of the baseline. Review items
+such as shared breakpoint values remain visible. Run `pnpm run ui:check --strict`
+to check the whole source inventory, including any recorded errors. The full
 browser comparison exits nonzero for remaining differences, missing evidence,
 unverified screens and routing discrepancies. `ui:report` is for inspecting results.

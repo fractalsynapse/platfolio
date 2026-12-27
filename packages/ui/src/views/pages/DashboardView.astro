@@ -1,0 +1,71 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import View from '@platfolio/ui/views/Dashboard.astro';
+
+interface Props {
+  teams: Array<Model['Team']>;
+  list: undefined | Array<Model['Team']>;
+  pending: Array<Model['Invitation']>;
+  notices: null | ReadResult<Model['NotificationPage']>;
+  notifications: boolean;
+  critical: undefined | Array<Model['Notification']>;
+  recent: Array<{ name: string; team: string; environment: string; href: string }>;
+  deploymentTeam: undefined | Model['Team'];
+  release: undefined | { listing: string; release: string };
+  workspaces: Array<{ team: Model['Team']; spoke: Model['Spoke'] }>;
+  incomplete: boolean;
+  moreWorkspaces: boolean;
+  dashboard: App.Locals['gateway']['dashboard'];
+  installation: undefined | null | ReadResult<Model['Installation']>;
+  pairingTeams: undefined | Array<Model['Team']>;
+  pairingId: null | string;
+  setup: undefined | Model['Setup'];
+  recoveryNotice: undefined | { issue: Model['Issue']; hasRestorePoint: boolean; title: string };
+  launchWithRelease: boolean;
+  connectMarketplace: boolean;
+  deploymentOwners: Array<Model['Team']>;
+  teamPath: (slug: string) => string;
+  email: string | undefined;
+}
+const {
+  teams,
+  list,
+  pending,
+  notices,
+  notifications,
+  critical,
+  recent,
+  deploymentTeam,
+  release,
+  workspaces,
+  incomplete,
+  moreWorkspaces,
+  dashboard,
+  installation,
+  pairingTeams,
+  pairingId,
+  setup,
+  recoveryNotice,
+  launchWithRelease,
+  connectMarketplace,
+  deploymentOwners,
+  teamPath,
+  email,
+} = Astro.props;
+---
+<Workspace title="Your workspaces" teams={teams}>
+  <View {teams} loaded={Boolean(list)} {email} {pending} notificationCount={notices?.data?.totalUnread} {notifications} {critical} {recent} {deploymentTeam} release={Boolean(release)} {workspaces} {incomplete} {moreWorkspaces} {dashboard} installationName={installation?.data?.name} gatewayName={Astro.locals.gateway.name} {pairingTeams} {pairingId} {setup} {recoveryNotice}>
+  {release && dashboard.handoff && (dashboard.showAppDeployment || launchWithRelease) && <section class="panel workspace-highlight" aria-labelledby="release-handoff">
+    <h2 id="release-handoff">{dashboard.handoff.title}</h2>
+    {connectMarketplace && deploymentOwners.length ? <p><a href="/dashboard/setup">Connect the marketplace</a> to continue with the selected release.</p>
+      : deploymentOwners.length ? <ul class="workspace-list">{deploymentOwners.map((team) => <li>
+      <strong>{team.displayName}</strong>
+      <a href={teamPath(team.slug) + dashboard.handoff?.destination(release)}>
+        {dashboard.handoff?.label}
+      </a>
+    </li>)}</ul> : <p>Use a team you own or <a href="/dashboard/create-team">create a team</a> to continue.</p>}
+    {dashboard.handoff.returnToRelease && <a href={dashboard.handoff.returnToRelease(release)}>Return to the selected release</a>}
+  </section>}
+  </View>
+</Workspace>

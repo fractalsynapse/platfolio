@@ -1,0 +1,16 @@
+---
+import type { ComponentProps } from 'astro/types';
+import type { Model } from './model.ts';
+import Workspace from '../../layouts/WorkspacePage.astro';
+import AccessReview from '../AccessReview.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Model['Team'][];
+  review: ComponentProps<typeof AccessReview>;
+}
+const { review, team, teams } = Astro.props;
+---
+<Workspace title={review.title} {team} {teams}>
+  <AccessReview {...review} />
+</Workspace>

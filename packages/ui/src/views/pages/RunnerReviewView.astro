@@ -1,0 +1,48 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { randomUUID } from 'node:crypto';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  plan: Model['Plan'];
+  details: Model['SharedServerFleetPlan'];
+  record: undefined | { name: string; type: 'A' | 'AAAA'; value: string };
+  members: undefined | Array<{ runnerId: string; bindingRevision: number }>;
+  inventory: undefined | Array<Model['SharedServerFleetServer']>;
+  error: undefined | string;
+  gateway: undefined | Model['ServerRunnerRolloutTarget'];
+  gatewayLink: string;
+}
+const { team, teams, base, plan, details, record, members, inventory, error, gateway, gatewayLink } = Astro.props;
+---
+<Workspace title="Review Server fleet change" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Review change</span></nav>
+  <WorkspaceHeading title="Review Server fleet change" description={plan.changes[0] ?? 'Review the exact fleet revision and scope.'} />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Fleet revision</dt><dd>{details.revision}</dd></div>
+      {details.release && <div><dt>Server release</dt><dd>{details.release.version}</dd></div>}
+      {details.intent.consumer && <div><dt>Delegated installation</dt><dd>{details.intent.consumer.installationId} · {details.intent.consumer.teamId}</dd></div>}
+      {details.delegationOffer && <div><dt>Fleet owner</dt><dd>{details.delegationOffer.owner.installationId} · {details.delegationOffer.owner.teamId}</dd></div>}
+      {details.workspaceIngress && <div><dt>Private workspace suffix</dt><dd>{details.workspaceIngress.workspaceDomain}</dd></div>}
+      {record && <div><dt>Private DNS record</dt><dd><code class="workspace-wrap-code">
+        {[record.name, record.type, record.value].join(' ')}
+      </code></dd></div>}
+      {members && <div><dt>Discovered gateway members</dt>
+        <dd>{members.map(member => inventory?.find(server => server.id === member.runnerId)?.hostname ?? member.runnerId).join(', ')}</dd></div>}
+      <div><dt>Affected workloads</dt><dd>{details.affectedWorkloads.length}</dd></div>
+    </WorkspaceFacts>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {plan.blockers.length ? <ul>{plan.blockers.map(blocker => <li>{blocker.message}</li>)}</ul> :
+      gateway ? <a class="button primary" href={gatewayLink}>Review gateway TLS</a> : <form method="post" class="workspace-form">
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <input type="hidden" name="digest" value={plan.digest} />
+      <button type="submit" class="button primary">Approve and apply</button>
+    </form>}
+  </section>
+</Workspace>

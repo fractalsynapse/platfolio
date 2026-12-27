@@ -1,0 +1,195 @@
+---
+import type { Model } from './model.ts';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+import WorkspaceCredential from '@platfolio/ui/views/WorkspaceCredential.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import WorkspaceAccess from '@platfolio/ui/views/WorkspaceAccess.astro';
+import { randomUUID } from 'node:crypto';
+import SpokeInstallerSelect from '@platfolio/ui/components/setup/SpokeInstallerSelect.astro';
+import InboxReturn from '@platfolio/ui/components/notifications/InboxReturn.astro';
+
+interface Props {
+  disclosure:
+    | undefined
+    | {
+        admin: boolean;
+        credential?: undefined | Model['BootstrapCredential'] | Model['IdentityAdminBootstrap'];
+        error?: undefined | string;
+      };
+  spoke: Model['Spoke'];
+  error: undefined | string;
+  deploymentUrl: undefined | string;
+  server: undefined | Model['ServerSpokePlacement'];
+  consoleUrl: undefined | string;
+  ownerHandoff: undefined | { setupUrl: string; ticket: string; verifier: string };
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  deployment: string;
+  installer: string;
+  owner: boolean;
+  serverAddresses: Array<{ label: string; url: string }>;
+  ingressBlocker: undefined | string;
+  updates: Array<Model['SpokePackage']>;
+  installerChoice: (installer: Model['SpokePackage']) => string;
+  installerLabel: (installer: Model['SpokePackage']) => string;
+  rollbackRelease: undefined | null | string;
+  reconnect: boolean;
+  reconnectUpdate: boolean;
+  railwayStatus: null | string;
+  selectedInstaller: undefined | string;
+  removal: undefined | Model['Observation'];
+  firstSignInComplete: undefined | boolean;
+  siteCandidate: undefined | Model['Domain'];
+  marketplaceDisconnected: undefined | boolean;
+  progress: undefined | Model['Link'];
+  retired: boolean;
+}
+const {
+  disclosure,
+  spoke,
+  error,
+  deploymentUrl,
+  server,
+  consoleUrl,
+  ownerHandoff,
+  team,
+  teams,
+  base,
+  deployment,
+  installer,
+  owner,
+  serverAddresses,
+  ingressBlocker,
+  updates,
+  installerChoice,
+  installerLabel,
+  rollbackRelease,
+  reconnect,
+  reconnectUpdate,
+  railwayStatus,
+  selectedInstaller,
+  removal,
+  firstSignInComplete,
+  siteCandidate,
+  marketplaceDisconnected,
+  progress,
+  retired,
+} = Astro.props;
+---
+{disclosure && spoke.site ? <Public title={disclosure.admin ? 'Identity administrator' : 'Private workspace first sign-in'} workspace setup>
+  <WorkspaceCredential site={spoke.site} admin={disclosure.admin} credential={disclosure.credential}
+    error={disclosure.error} {deploymentUrl} back={Astro.url.pathname}
+    consoleUrl={server?.origins ? new URL('/admin/master/console/', server.origins.identity).href : consoleUrl} />
+</Public> : ownerHandoff ? <Public title="Open private workspace" workspace setup>
+  <div class="wrap">
+    <form id="server-owner-handoff" method="post" action={ownerHandoff.setupUrl} class="button-row">
+      <input type="hidden" name="ticket" value={ownerHandoff.ticket} />
+      <input type="hidden" name="browserVerifier" value={ownerHandoff.verifier} />
+      <input type="hidden" name="returnTo" value={new URL(Astro.url.pathname, Astro.locals.browserOrigin).href} />
+      <button class="button primary" type="submit">Continue to private workspace</button>
+    </form>
+  </div>
+</Public> : server ? <Workspace title={spoke.name} {team} {teams}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Private server · {deployment}</p></header>
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Installer</dt><dd>{installer}</dd></div>
+      <div><dt>Server runner</dt><dd>{owner ? <a href={base + '/connections/server-runners/' + encodeURIComponent(server.runnerId)}>{server.runnerId}</a> : server.runnerId}</dd></div>
+      {serverAddresses.map(({ label, url }) => <div><dt>{label}</dt><dd><a href={url} target="_blank" rel="noopener noreferrer">{url}</a></dd></div>)}
+      {!serverAddresses.length && spoke.site && <div><dt>Private address</dt><dd><a href={spoke.site} target="_blank" rel="noopener noreferrer">{spoke.site}</a></dd></div>}
+      {server.ingress?.dnsRecord && <div><dt>Fleet DNS record</dt><dd>
+        <code>{server.ingress.dnsRecord.name} {server.ingress.dnsRecord.type} {server.ingress.dnsRecord.value}</code>
+      </dd></div>}
+    </WorkspaceFacts>
+    {ingressBlocker && <div class="workspace-actions">
+      <p role="status">{ingressBlocker}</p>
+      {owner && <a class="button secondary" href={base + '/connections/server-runners/access'}>Open Fleet access</a>}
+    </div>}
+    {owner && server.ownerSetup && <WorkspaceAccess
+      owner={{ state: server.credentialAccess?.owner ?? (server.ownerSetup === 'complete' ? 'complete' : 'unavailable'),
+        action: 'server-owner-credential', destination: spoke.site }}
+      admin={{ state: server.credentialAccess?.identity_admin ?? 'unavailable', action: 'server-admin-credential',
+        destination: server.origins && new URL('/admin/master/console/', server.origins.identity).href }} />}
+    {spoke.launchOperationId && <p><a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Open operation status</a></p>}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {owner && spoke.state === 'succeeded' && updates.length > 0 && <form class="workspace-form" method="post">
+      <input type="hidden" name="key" value={randomUUID()} />
+      <SpokeInstallerSelect {installerChoice} {installerLabel} packages={updates} />
+      <button type="submit" name="action" value="update" class="button primary">Review workspace update</button>
+    </form>}
+    {owner && spoke.state === 'succeeded' && rollbackRelease && server.rollbackRecoveryPointId && <form class="workspace-actions" method="post">
+      <input type="hidden" name="key" value={randomUUID()} /><button type="submit" name="action" value="rollback" class="button secondary">Review rollback</button>
+    </form>}
+  </section>
+</Workspace> : <Workspace title={spoke.name} team={team} teams={teams}>
+  <InboxReturn />
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>{team.displayName}</a> / <span aria-current="page">{spoke.name}</span></nav>
+  <header class="workspace-heading"><h1 class="workspace-title">{spoke.name}</h1><p>Manage the private installation and finish owner setup.</p></header>
+  {reconnect && <form method="post" class="workspace-actions">
+    <input type="hidden" name="key" value={randomUUID()} />
+    {reconnectUpdate && <input type="hidden" name="purpose" value="update" />}
+    {error ? <p class="workspace-error" role="alert">{error}</p>
+      : <p class="workspace-notice" role="status">{railwayStatus === 'project-retry' ? 'Railway could not verify the selected project.' : 'Railway authorization expired.'}</p>}
+    {reconnectUpdate && <p>Authorize only the Railway project <strong>{spoke.name}</strong>.</p>}
+    <button type="submit" name="action" value="reconnect" class="button primary">Reconnect Railway</button>
+  </form>}
+  {railwayStatus === 'connected' && selectedInstaller && <p class="workspace-notice" role="status">Railway project connected. Review the selected installer to continue.</p>}
+  <p class="muted"><strong class="deployment-status" data-ready={spoke.state === 'succeeded'}>{deployment}</strong> {installer}</p>
+  {owner && spoke.site && spoke.state === 'succeeded' && !removal && <WorkspaceAccess
+    owner={{ state: firstSignInComplete ? 'complete' : 'available', action: 'first-sign-in', destination: deploymentUrl ?? spoke.site }}
+    admin={{ state: 'available', action: 'identity-admin', destination: consoleUrl }} />}
+  {spoke.site && <section class="workspace-block details-section">
+    <h2>Workspace address</h2>
+    <WorkspaceFacts>
+      <div><dt>Current address</dt><dd><a href={spoke.site} target="_blank" rel="noopener noreferrer">{new URL(spoke.site).hostname}</a></dd></div>
+      {owner && <div><dt>Custom domain</dt><dd>
+        {siteCandidate && <p class="muted"><span class="workspace-wrap-code">{siteCandidate.hostname}</span> · {siteCandidate.endpoint === 'verified' ? 'Activation pending' : 'Verification pending'}</p>}
+        <a href={Astro.url.pathname + '/domains'}>Manage domains</a>
+      </dd></div>}
+    </WorkspaceFacts>
+  </section>}
+  <section class="workspace-block details-section">
+    <h2>Launch details</h2>
+    <WorkspaceFacts>
+      <div><dt>Workspace</dt><dd>{spoke.name}</dd></div>
+      <div><dt>Deployment</dt><dd>Production</dd></div>
+      <div><dt>Installer</dt><dd>{installer}</dd></div>
+    </WorkspaceFacts>
+    {error && !reconnect && <p class="workspace-error" role="alert">{error}</p>}
+    {updates.length > 0 && <p>A Platfolio update is available for this workspace.</p>}
+    <div class="workspace-actions">
+      {spoke.site && (!owner || spoke.state !== 'succeeded') && <a class="button primary" href={spoke.site} target="_blank" rel="noopener noreferrer">Open private workspace</a>}
+      {owner && !removal && spoke.state === 'succeeded' && marketplaceDisconnected && <form method="post">
+        <button type="submit" name="action" value="reauthorize-marketplace" class="button secondary">Reconnect marketplace</button>
+      </form>}
+      {updates.length > 0 && <form class="workspace-form" method="post">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <input type="hidden" name="expected" value={spoke.packageReleaseId} />
+        <SpokeInstallerSelect {installerChoice} {installerLabel} packages={updates} {...(selectedInstaller ? { selected: selectedInstaller } : {})} />
+        <button type="submit" name="action" value="update" class="button secondary">Review update</button>
+      </form>}
+      {owner && !removal && spoke.state === 'succeeded' && <form method="post">
+        <input type="hidden" name="key" value={randomUUID()} />
+        <button type="submit" name="action" value="remove" class="button secondary">Review workspace removal</button>
+      </form>}
+      {spoke.launchOperationId && <a href={'/dashboard/operations/' + encodeURIComponent(spoke.launchOperationId)}>Launch progress</a>}
+      {progress && <a href={progress.href}>Update progress</a>}
+      {removal?.link && <a href={removal.link.href}>{retired ? 'View verified removal' : 'Removal progress'}</a>}
+    </div>
+  </section>
+</Workspace>}
+<style>
+  .deployment-status { display: inline-block; background: var(--attention-bg); color: var(--attention); border-radius: 1rem; padding: .1rem .55rem; margin-inline-end: .4rem; }
+  .deployment-status[data-ready="true"] { background: var(--success-bg); color: var(--success); }
+  .details-section { max-inline-size: none; }
+  .details-section > :is(h2, p) { margin-block-end: .5rem; }
+  .details-section > p, .details-section > .workspace-actions { margin-block-start: .75rem; }
+</style>
+
+<script>
+  const handoff = document.querySelector<HTMLFormElement>('#server-owner-handoff');
+  handoff?.requestSubmit();
+</script>

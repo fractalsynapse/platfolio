@@ -1,0 +1,73 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import InstallationAdministration from '@platfolio/ui/layouts/InstallationAdministration.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import FederationSettings from '@platfolio/ui/components/setup/FederationSettings.astro';
+import WorkspaceUpdates from '@platfolio/ui/components/setup/WorkspaceUpdates.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import MailSettings from '@platfolio/ui/regions/MailSettings.astro';
+
+interface Props {
+  identityView: boolean;
+  error: undefined | string;
+  federation: null | ReadResult<Model['Federation']>;
+  review: boolean;
+  integrationReviews: null | ReadResult<Model['IntegrationSubmissionPage']>;
+  integrationDefaults: null | ReadResult<Model['IntegrationActivationPage']>;
+  showUpdates: boolean;
+  workspaceUpdates: null | ReadResult<
+    | Model['WorkspaceUpdateAvailability']
+    | Model['WorkspaceUpdateAvailability']
+    | Model['WorkspaceUpdateAvailability']
+  >;
+  updateError: undefined | string;
+  recovery: undefined | null | ReadResult<Model['BackupStatus']>;
+  relay: null | ReadResult<Model['MailStatus']>;
+}
+const {
+  identityView,
+  error,
+  federation,
+  review,
+  integrationReviews,
+  integrationDefaults,
+  showUpdates,
+  workspaceUpdates,
+  updateError,
+  recovery,
+  relay,
+} = Astro.props;
+---
+<InstallationAdministration title={identityView ? 'Sign-in' : 'Administration'}>
+  {identityView ? <>
+    <WorkspaceHeading title="Sign-in" description="Private workspace" />
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {federation?.data ? <FederationSettings federation={federation.data} {review} /> :
+      <p class="workspace-error" role="status">Platfolio couldn’t read sign-in settings. <a href="?view=sign-in">Check again</a></p>}
+  </> : <>
+  <WorkspaceHeading title="Administration" description="Manage services for this installation." />
+  {integrationReviews?.data && <a class="button secondary" href="/dashboard/administration/integration-reviews">Integration reviews</a>}
+  {integrationDefaults?.data && <a class="button secondary" href="/dashboard/administration/integrations">Workspace integration defaults</a>}
+  {showUpdates && workspaceUpdates?.response.status !== 403 && <WorkspaceUpdates availability={workspaceUpdates?.data} error={updateError} />}
+  {recovery && recovery.data && <section class="workspace-block" aria-labelledby="installation-recovery">
+    <div class="panel workspace-actions recovery-service">
+      <div>
+        <h2 id="installation-recovery">Backup and recovery</h2>
+        <p>{recovery.data.lastVerifiedAt ? <>Latest inventory check · <ObservationTime value={recovery.data.lastVerifiedAt} /></> : 'No recovery copy has been verified.'}</p>
+      </div>
+      <a class="button secondary" href="/dashboard/administration/recovery">View recovery</a>
+    </div>
+  </section>}
+  {relay?.response.status !== 403 && relay?.response.status !== 404 && <section class="workspace-block" id="mail">
+    <h2>Mail relay</h2>
+    <p>This relay sends account emails and app notifications for this installation.</p>
+    {relay?.data ? <MailSettings relay={relay.data} error={error} /> : <p class="workspace-error" role="alert">Platfolio couldn’t read your relay. <a href="/dashboard/administration">Try again</a></p>}
+  </section>}
+  </>}
+</InstallationAdministration>
+
+<style>
+  .recovery-service { justify-content: space-between; padding: .8rem; }
+  .recovery-service h2 { margin: 0; }
+  .recovery-service p { margin: .15rem 0 0; }
+</style>

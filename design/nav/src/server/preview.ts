@@ -11,6 +11,10 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       const url = new URL(value, location.href);
       if (url.origin !== location.origin) return base + '/handoff';
       if (url.pathname.startsWith('/preview/')) return url.href;
+      // Simulate the sign-in continuation only when following the storefront CTA.
+      if (state.startsWith('store-') && location.pathname.startsWith(base+'/integrations/') &&
+          url.pathname==='/sign-in' && url.searchParams.get('next')==='/dashboard')
+        return location.pathname+'?choose=1';
       return base + url.pathname + url.search + url.hash;
     };
     if (state.startsWith('priorities-') && location.pathname+location.search===base+start) {
@@ -48,6 +52,24 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
     },true);
     document.addEventListener('DOMContentLoaded', () => {
       if (window.parent!==window) window.parent.postMessage('preview-ready',location.origin);
+      const removal=document.querySelector<HTMLInputElement>('.remove-confirmation input[name=removeTarget]');
+      if (removal && (state==='review-remove-studio-sandbox-confirm'||state==='review-remove-studio-sandbox-project-name-entered')) {
+        for (const checkbox of document.querySelectorAll<HTMLInputElement>('.remove-confirmation input[type=checkbox]')) checkbox.checked=true;
+        if (state.endsWith('entered')) removal.value='Studio Sandbox';
+      }
+      const checklist=document.querySelector<HTMLFormElement>('#handover-verification');
+      if (checklist && state.startsWith('job-export-workbench-staging-')) {
+        const complete=state.endsWith('checks-complete');
+        if (complete || state.endsWith('cutover-checklist') || state.endsWith('destination-checklist')) {
+          for (const box of checklist.querySelectorAll<HTMLInputElement>('input[type=checkbox]')) {
+            box.checked=complete || box.name==='images' || (box.name==='data' && state.endsWith('cutover-checklist'));
+          }
+          if (complete || state.endsWith('cutover-checklist')) {
+            for (const selection of checklist.querySelectorAll('select')) selection.value='confirmed';
+          }
+          checklist.dispatchEvent(new Event('input',{bubbles:true}));
+        }
+      }
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
       const recovery=document.querySelector<HTMLInputElement>('#recovery-secret');

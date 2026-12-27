@@ -1,3 +1,4 @@
+import { verifyHandoff } from './handoffs.ts';
 import { entries, sessionScreen } from './probes.ts';
 import { identityTarget } from '../../../viewer/catalog/targets.ts';
 import { chromium, type Page, type Browser } from '@playwright/test';
@@ -120,7 +121,7 @@ async function runCase(
   const proposed = !!s.proposed || s.state === 'proposed';
   const observations = new Set<string>();
   const record = { id, proposed, results, notes: [] as string[], errors: [] as string[], status: 'unverified' };
-  const path = s.url!.split('?')[0]!;
+  const path = s.gateway ?? s.url!.split('?')[0]!;
   if (catalog.pages[s.page]?.identity || s.scenario === 'managed' || identityTarget(s)) {
     record.status = s.scenario === 'managed' ? 'proposed' : 'external';
     record.notes.push(
@@ -130,7 +131,11 @@ async function runCase(
     );
     return record;
   }
-  const { origin, signedIn, role, notes, run } = await service.prepare(sessionScreen(id), s.scenario!, path);
+  const { origin, signedIn, role, notes, run, destination } = await service.prepare(
+    sessionScreen(id),
+    s.scenario!,
+    path,
+  );
   record.notes.push(...notes);
   const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
   // Cookies are scoped to a host, not a port. Keep the web session cookie
@@ -184,6 +189,15 @@ async function runCase(
             });
             return route.fulfill({ response, body });
           }
+          // The isolated site is HTTP loopback. Supply the redeemed Secure handle
+          // only to this request, never to the viewer or to other routes.
+          if (ctx === live && url.origin === origin && url.pathname === '/setup/server-owner') {
+            const response = await route.fetch({
+              maxRedirects: 0,
+              headers: { cookie: '__Host-platfolio-server-owner=' + handle },
+            });
+            return route.fulfill({ response });
+          }
           if ((ctx === live ? origin : design) === url.origin) return route.continue();
           observations.add('Blocked external ' + route.request().resourceType() + ': ' + url.origin);
           return route.abort();
@@ -203,16 +217,64 @@ async function runCase(
             frameNonce: '22222222-2222-4222-8222-222222222222',
           })
         : '';
+    const reset =
+      s.scenario === 'relay-unavailable' &&
+      path === '/dashboard/account/password' &&
+      s.url!.endsWith('?request=1');
+    const reserve = s.scenario === 'report-confirmed';
+    const handoff = !!s.gateway || s.scenario === 'edition-sign-in';
     const addresses = [origin + s.url + query, design + prefix + s.url];
+    if (handoff) {
+      const owner = await preview.newPage();
+      owner.on('pageerror', (e) => observations.add('Handoff script: ' + e.message.slice(0, 200)));
+      await verifyHandoff(owner, s.scenario!, addresses[1]!, origin + path, destination);
+      await owner.close();
+      addresses[0] = origin + path;
+      addresses[1] = design + prefix + path;
+      record.notes.push(
+        'Gateway compared on its operator route. Anonymous redirect and app or issuer preview checked separately. No live external comparison.',
+      );
+    }
     const statuses = await Promise.all(
       pages.map(async (p, i) => {
         p.setDefaultTimeout(7000);
         p.on('pageerror', (e) => observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)));
         if (path.startsWith('/dashboard/operations/')) paused.add(p);
-        const response = await p.goto(addresses[i]!, { timeout: 15000 });
+        // The production page renders these outcomes only after submission.
+        // Exercise its actual form, including CSRF and idempotency fields.
+        const posted =
+          reset || (reserve && !i)
+            ? p.waitForResponse(
+                (r) =>
+                  r.request().isNavigationRequest() &&
+                  r.request().method() === 'POST' &&
+                  r.url() === (i ? design + prefix : origin) + path,
+              )
+            : undefined;
+        const response = await p.goto(reset && !i ? origin + path : addresses[i]!, {
+          timeout: 15000,
+          waitUntil: posted ? 'commit' : 'load',
+        });
+        if (posted) {
+          if (!i)
+            await p
+              .locator(reset ? '.account-recovery + form button' : 'form:has(input[name=reviewDigest]) button')
+              .first()
+              .click();
+          const result = await posted;
+          await result.finished();
+          await p.waitForLoadState('load');
+          if (result.status() !== (reset ? 503 : 200))
+            observations.add('Unexpected submission status ' + result.status());
+          if (reset) addresses[i] = (i ? design + prefix : origin) + path;
+          return result.status();
+        }
         return response?.status();
       }),
     );
+    if (reserve && !run.state.intents.get('review-dns')?.confirmed) observations.add('Reservation missing');
+    if (reset && !run.state.traces.some((t) => t.method === 'POST' && t.status === 503))
+      observations.add('Relay failure missing');
     if (statuses[0] !== statuses[1] || statuses.some((n) => !n || n >= 400))
       record.notes.push('HTTP web/design ' + statuses.join('/'));
     const redirect = pages.some((p, i) => p.url() !== addresses[i]);
@@ -231,6 +293,48 @@ async function runCase(
       pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
     );
     if (s.scenario!.startsWith('report-') || s.scenario!.startsWith('access-')) await nav.waitForTimeout(400);
+    if (/^store-(hub|spoke)-.*-managed$/.test(s.scenario!)) {
+      const details = web.locator('main .workspace-list details').first();
+      if (!control && (await details.count()))
+        await details.locator('summary').evaluate((el) => (el as HTMLElement).click());
+    }
+    // Reach the same pre-confirmation state with production controls.
+    if (
+      !control &&
+      ['review-remove-studio-sandbox-confirm', 'review-remove-studio-sandbox-project-name-entered'].includes(
+        s.scenario!,
+      )
+    ) {
+      for (const name of ['outsideApps', 'outsideBackups']) await web.locator('input[name=' + name + ']').check();
+      if (s.scenario!.endsWith('entered')) await web.locator('#remove-target').fill('Studio Sandbox');
+      await web.locator('#remove-target').blur();
+      await web.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    }
+    if (
+      !control &&
+      s.scenario!.startsWith('job-export-workbench-staging-') &&
+      /(?:checks-complete|cutover-checklist|destination-checklist)$/.test(s.scenario!)
+    ) {
+      const form = web.locator('#handover-verification');
+      await form.locator('[name=images]').check();
+      if (!s.scenario!.endsWith('destination-checklist')) {
+        await form.locator('[name=data]').check();
+        for (const name of ['identity', 'dependencies'])
+          await form.locator('select[name=' + name + ']').selectOption('confirmed');
+      }
+      if (s.scenario!.endsWith('checks-complete')) await form.locator('[name=health]').check();
+      await web.evaluate(() => document.activeElement instanceof HTMLElement && document.activeElement.blur());
+    }
+    // Playwright scrolls the focused control into view. Start both snapshots at
+    // the top after the interaction, with the pointer outside the form.
+    if (!control && /^(review-remove-studio-sandbox-|job-export-workbench-staging-)/.test(s.scenario!)) {
+      await web.mouse.move(0, 0);
+      await web.locator('main').evaluate((main) => {
+        // In the dock layout the site itself is the scroll container.
+        for (let parent: Element | null = main; parent; parent = parent.parentElement)
+          if (parent.scrollTop) parent.scrollTo({ top: 0, behavior: 'instant' });
+      });
+    }
     for (const theme of themes)
       for (const width of widths) {
         results.push(await sample(web, nav, prefix, id, width, theme));
@@ -256,13 +360,17 @@ async function runCase(
       ? 'proposed'
       : observations.size
         ? 'unverified'
-        : statuses.some((n) => !n || n >= 500) || statuses[0] !== statuses[1] || redirect
+        : statuses.some((n) => !n || (n >= 500 && !(reset && n === 503))) ||
+            statuses[0] !== statuses[1] ||
+            redirect
           ? 'routing'
-          : notes.some((note) => !note.startsWith('Operation polling'))
+          : drift && notes.some((note) => !note.startsWith('Operation polling'))
             ? 'seeded'
             : drift
               ? 'different'
-              : 'match';
+              : handoff
+                ? 'handoff'
+                : 'match';
     return { ...record, role, statuses };
   } catch (error) {
     observations.add(String(error).replaceAll(prefix, '').split('\n')[0]!.slice(0, 250));

@@ -39,10 +39,12 @@ ENV JAVA_OPTS_KC_HEAP="-Xms128m -Xmx1024m"
 COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
-COPY --chown=1000:0 packages/ui/src/styles/palette.css /opt/keycloak/themes/platfolio/login/resources/css/palette.css
+COPY --chown=1000:0 packages/ui/src/styles/palette.css packages/ui/src/styles/brand.css /opt/keycloak/themes/platfolio/login/resources/css/
+COPY --chown=1000:0 packages/ui/src/assets/favicon.ico packages/ui/src/assets/platfolio-wordmark.png /opt/keycloak/themes/platfolio/login/resources/img/
 COPY --chown=1000:0 packages/ui/src/assets/home-hero.webp /opt/keycloak/themes/platfolio/login/resources/img/workspace-auth.webp
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
+    && sed -i 's|../assets/|../img/|g' resources/css/brand.css \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \
     && mv resources/img/platfolio-wordmark.png "resources/img/$wordmark" \
     && sed -i "s/platfolio-wordmark\.png/$wordmark/" resources/css/brand.css \

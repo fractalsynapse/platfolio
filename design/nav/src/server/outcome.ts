@@ -75,11 +75,6 @@ export function entryOutcome(w:World): string | undefined {
       if (pin?.state==='enabled') return outcomes.enabled(pin.package,pin.version);
       break;
     }
-    case 'store-hub-northline-blocked': {
-      const release=store.releases.get('northline')?.find(item=>item.placement==='spokes_only');
-      if (release) return outcomes.blocked(release.package);
-      break;
-    }
     case 'triage-returned': {
       const reason=triage.reviews[0]?.evidence?.at(2)?.reference;
       if (reason) return outcomes.returned(reason);

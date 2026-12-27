@@ -1,5 +1,5 @@
 ---
-import Public from '../../layouts/Public.astro';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
 import Proposal from '@platfolio/ui/views/Proposal.astro';
 import { productClient } from '../../server/product.ts';
 
@@ -25,5 +25,5 @@ const updateLink = (values: Record<string, string | undefined>) => {
 if (!proposal) Astro.response.status = result?.response.status === 400 ? 400 : 503;
 ---
 <Public title={proposal?.title ?? 'Proposal'}>
-  <Proposal {proposal} editions={revisions?.data} params={Astro.url.searchParams} {updateLink} />
+  <Proposal {proposal} editions={revisions?.data} params={Astro.url.searchParams} {updateLink} allocation={undefined} />
 </Public>

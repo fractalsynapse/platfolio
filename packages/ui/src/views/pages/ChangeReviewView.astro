@@ -1,0 +1,539 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { randomUUID } from 'node:crypto';
+import InstallationAdministration from '@platfolio/ui/layouts/InstallationAdministration.astro';
+import ManagedWorkspaceUpdateReview from '@platfolio/ui/components/setup/ManagedWorkspaceUpdateReview.astro';
+import ReleasePublicationDetails from '@platfolio/ui/components/deployment/ReleasePublicationDetails.astro';
+import ReviewDecision from '@platfolio/ui/views/ReviewDecision.astro';
+import Markdown from '@platfolio/ui/components/Markdown.astro';
+import ListingDecisionDetails from '@platfolio/ui/components/publishing/ListingDecisionDetails.astro';
+import IntegrationActivationReview from '@platfolio/ui/components/integrations/IntegrationActivationReview.astro';
+import { environmentName } from '@platfolio/ui/regions/app-overview.ts';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import AppEnrollmentDetails from '@platfolio/ui/components/deployment/AppEnrollmentDetails.astro';
+import AppAccessRevocationDetails from '@platfolio/ui/components/deployment/AppAccessRevocationDetails.astro';
+import ServiceRetirementDetails from '@platfolio/ui/components/deployment/ServiceRetirementDetails.astro';
+import ConfigurationReview from '@platfolio/ui/components/deployment/ConfigurationReview.astro';
+import WorkspaceRemovalReview from '@platfolio/ui/components/setup/WorkspaceRemovalReview.astro';
+import AppRemovalReview from '@platfolio/ui/components/deployment/AppRemovalReview.astro';
+import RetainedLifecycleReview from '@platfolio/ui/components/deployment/RetainedLifecycleReview.astro';
+import StagingReleaseReview from '@platfolio/ui/components/deployment/StagingReleaseReview.astro';
+import ImageRollbackReview from '@platfolio/ui/components/deployment/ImageRollbackReview.astro';
+import SpokeInstallerEvidence from '@platfolio/ui/components/setup/SpokeInstallerEvidence.astro';
+import ServiceSuccessorReview from '@platfolio/ui/components/deployment/ServiceSuccessorReview.astro';
+import ServiceBindingReview from '@platfolio/ui/components/deployment/ServiceBindingReview.astro';
+import ServicePublicationDetails from '@platfolio/ui/components/deployment/ServicePublicationDetails.astro';
+import RemovalConfirmation from '@platfolio/ui/regions/RemovalConfirmation.astro';
+
+interface Props {
+  workspacePlacement: undefined | Model['ServerFabricPlacementPlan'];
+  team: Model['Team'];
+  teams: undefined | Array<Model['Team']>;
+  runnerBase: string;
+  plan: Model['Plan'];
+  error: undefined | string;
+  expired: boolean;
+  rollout: undefined | Model['ServerRunnerRolloutPlanDetails'];
+  terms: Map<string, string>;
+  serverSpoke: undefined | Model['ServerSpokePlanDetails'];
+  teamPath: string;
+  managed: undefined | Model['WorkspaceUpdateReviewDetails'];
+  managedHub: boolean;
+  releasePublication: undefined | false | Model['ReleasePublicationProjection'];
+  back: string;
+  developmentRenewal: boolean;
+  coverageRenewal: boolean;
+  title: string;
+  renewalPath: string;
+  supportDecision: undefined | false | Model['ProposalDecision'];
+  connectedSellerDecision: boolean;
+  reviewedTitle: 'Review proposal decision' | 'Review seller change';
+  reviewPath: string;
+  sellerDecision: boolean;
+  sellerHeading: 'Review buyer coverage' | 'Review listing retirement' | 'Review listing visibility';
+  sellerBack: undefined | string;
+  sellerRetirement: undefined | boolean;
+  sellerCoverage: boolean;
+  runtimeIntegration: boolean;
+  integrationReviewTitle:
+    | 'Review disabling integration'
+    | 'Review integration rollback'
+    | 'Review integration update'
+    | 'Review integration activation';
+  integrationPath: string;
+  rollback: boolean;
+  staging: boolean;
+  configuring: boolean;
+  publication: boolean;
+  dependencyChange: boolean;
+  appAccessChange: boolean;
+  environmentPath: undefined | string;
+  routes: undefined | { apps: string; app: string; environment: (name: string) => string };
+  app: ReadResult<Model['App']> | null;
+  accountRecovery: boolean;
+  appEnrollment: boolean;
+  appAccessRevocation: boolean;
+  retiring: boolean;
+  binding: boolean;
+  lifecycle: boolean;
+  deployment: undefined | { appId: string; environment: string };
+  launch: boolean;
+  removingSpoke: boolean;
+  spoke: null | ReadResult<Model['Spoke']>;
+  appScope: string;
+  system: undefined | null | ReadResult<Model['Installation']>;
+  starter: boolean;
+  disconnect: boolean;
+  disconnectName: undefined | string;
+  domain: boolean;
+  update: boolean;
+  returnTo:
+    | undefined
+    | { href: string; label: 'Return to activity'; kind: 'activity' }
+    | { href: string; label: 'Return to deployments'; kind: 'history' };
+  restore: boolean;
+  removing: boolean;
+  successor: boolean;
+  handover: undefined | false | Model['AppHandoverDetails'];
+  redeploy: boolean;
+  appPlacement: undefined | Model['ServerFabricPlacementPlan'];
+  promotion: boolean;
+  stop: boolean;
+  resume: boolean;
+  appReviewRecipient: undefined | string;
+  retained: boolean;
+  recoveryPoint: undefined | Model['Observation'];
+  safetyPoint: undefined | Model['Observation'];
+  installerLabel: string;
+  cutover: boolean;
+  revokingBinding: boolean;
+  platformConfiguration: undefined | string;
+  editPlatform: (step: 'services' | 'target') => string;
+  imageUpdate: boolean;
+  stagingEvidence: undefined | Model['Observation'];
+  backLink: string;
+  productionEvidence: undefined | Model['Observation'];
+  removalTarget: undefined | string;
+  needsRailway: boolean;
+  retiringName: undefined | string;
+  publicEnrollment: boolean;
+  schemaUpgrade: undefined | Model['PlannedStagingSchemaUpgrade'];
+  renewalReview: boolean;
+  resizeReview: boolean;
+  headerLabel: boolean;
+  accessRequestsLink: undefined | false | Model['Link'];
+}
+const {
+  workspacePlacement,
+  team,
+  teams,
+  runnerBase,
+  plan,
+  error,
+  expired,
+  rollout,
+  terms,
+  serverSpoke,
+  teamPath,
+  managed,
+  managedHub,
+  releasePublication,
+  back,
+  developmentRenewal,
+  coverageRenewal,
+  title,
+  renewalPath,
+  supportDecision,
+  connectedSellerDecision,
+  reviewedTitle,
+  reviewPath,
+  sellerDecision,
+  sellerHeading,
+  sellerBack,
+  sellerRetirement,
+  sellerCoverage,
+  runtimeIntegration,
+  integrationReviewTitle,
+  integrationPath,
+  rollback,
+  staging,
+  configuring,
+  publication,
+  dependencyChange,
+  appAccessChange,
+  environmentPath,
+  routes,
+  app,
+  accountRecovery,
+  appEnrollment,
+  appAccessRevocation,
+  retiring,
+  binding,
+  lifecycle,
+  deployment,
+  launch,
+  removingSpoke,
+  spoke,
+  appScope,
+  system,
+  starter,
+  disconnect,
+  disconnectName,
+  domain,
+  update,
+  returnTo,
+  restore,
+  removing,
+  successor,
+  handover,
+  redeploy,
+  appPlacement,
+  promotion,
+  stop,
+  resume,
+  appReviewRecipient,
+  retained,
+  recoveryPoint,
+  safetyPoint,
+  installerLabel,
+  cutover,
+  revokingBinding,
+  platformConfiguration,
+  editPlatform,
+  imageUpdate,
+  stagingEvidence,
+  backLink,
+  productionEvidence,
+  removalTarget,
+  needsRailway,
+  retiringName,
+  publicEnrollment,
+  schemaUpgrade,
+  renewalReview,
+  resizeReview,
+  headerLabel,
+  accessRequestsLink,
+} = Astro.props;
+---
+{workspacePlacement ? <Workspace title="Review automatic placement" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+  <WorkspaceHeading title="Review automatic placement" {...(plan.changes[0] ? { description: plan.changes[0] } : {})} />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Installer release</dt><dd>{plan.proposed?.sourceTag ?? plan.proposed?.releaseId}</dd></div>
+      <div><dt>Services</dt><dd>{workspacePlacement.serviceNames.join(', ')}</dd></div>
+      <div><dt>Reservation</dt><dd>{workspacePlacement.resources.cpuMillis / 1000} cores · {workspacePlacement.resources.memoryBytes / 1024 ** 3} GiB RAM · {workspacePlacement.resources.storageBytes / 1024 ** 3} GiB disk</dd></div>
+    </WorkspaceFacts>
+    <h2>Reviewed runners</h2>
+    <ul>{workspacePlacement.candidates.map(candidate => <li>
+      <a href={runnerBase + '/' + encodeURIComponent(candidate.runnerId)}>{candidate.runnerId}</a>
+      {' · ' + (candidate.blocker?.message ?? 'Eligible to claim')}
+    </li>)}</ul>
+    {plan.blockers.map(({ message }) => <p class="workspace-notice" role="status">{message}</p>)}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {expired && <p class="workspace-notice" role="status">This review expired. Prepare a new review.</p>}
+    <form method="post" class="workspace-actions">
+      {team.role === 'owner' && !expired && !plan.blockers.length && <>
+        <input type="hidden" name="digest" value={plan.digest} />
+        <input type="hidden" name="continuationTeam" value={team.id} />
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" type="submit">Approve placement</button>
+      </>}
+      <a href={runnerBase + '/fabrics/' + encodeURIComponent(workspacePlacement.fabricId)}>Back to fabric</a>
+    </form>
+  </section>
+</Workspace> : rollout ? <Workspace title="Review Server rollout" {team} teams={teams ?? [team]} navigationPath={runnerBase}>
+  <WorkspaceHeading title="Review Server rollout" description="Confirm each host, certificate policy and installer before opening the first wave." />
+  {rollout.waves.map((wave, index) => <section class="workspace-block workspace-full">
+    <h2>{'Wave ' + (index + 1)}</h2>
+    {rollout.targets.filter(target => wave.includes(target.label)).map(target => <WorkspaceFacts>
+      <div><dt>Host</dt><dd>{target.hostname} · {target.privateAddress}</dd></div>
+      <div><dt>Certificate</dt><dd>{target.workspaceDomain} · {target.tls.mode === 'dns_01' ? 'Marketplace DNS-01' : 'Existing certificate'}</dd></div>
+      <div><dt>Installer</dt><dd>{target.package.platform} · <code class="workspace-wrap-code">{target.package.artifactDigest}</code></dd></div>
+    </WorkspaceFacts>)}
+  </section>)}
+  {plan.blockers.map(({ message }) => <p class="workspace-notice">{message}</p>)}
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {expired && <p class="workspace-notice" role="status">This review expired. Prepare a new review.</p>}
+  <form method="post" class="workspace-block workspace-full">
+    {team.role === 'owner' && !expired && !plan.blockers.length && <>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="continuationTeam" value={team.id} />
+      <input type="hidden" name="continuationKind" value="rollout" />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      {[...terms].map(([digest, agreement]) => <p><label><input type="checkbox" name="acmeAgreement" value={digest} required /> I accept the <a href={agreement}>certificate authority subscriber agreement</a></label></p>)}
+      <button class="button primary" type="submit">Approve rollout</button>
+    </>}
+    <a href={runnerBase + '/fabrics/' + encodeURIComponent(rollout.fabricId)}>Back to fabric</a>
+  </form>
+</Workspace> : serverSpoke ? <Workspace title="Review Server workspace change" {team} teams={teams ?? [team]} navigationPath={teamPath + '/connections/server-runners'}>
+  <WorkspaceHeading title={'Review Server workspace ' + serverSpoke.action} description="Confirm the private destination, installer and placement before approving." />
+  <section class="workspace-block workspace-full">
+    <WorkspaceFacts>
+      <div><dt>Destination</dt><dd>{serverSpoke.origins.site}</dd></div>
+      <div><dt>Runner</dt><dd><a href={teamPath + '/connections/server-runners/' + encodeURIComponent(serverSpoke.placement.runnerId)}>{serverSpoke.placement.runnerId}</a></dd></div>
+      <div><dt>Installer release</dt><dd>{serverSpoke.installer.pin.sourceTag ?? serverSpoke.installer.packageReleaseId}</dd></div>
+      <div><dt>Installer digest</dt><dd><code>{serverSpoke.installer.installerDigest}</code></dd></div>
+      <div><dt>Locked profile</dt><dd><code>{serverSpoke.installer.profileDigest}</code></dd></div>
+      {serverSpoke.recoveryPoint && <div><dt>Verified recovery point</dt><dd>{serverSpoke.recoveryPoint.id}</dd></div>}
+    </WorkspaceFacts>
+    {plan.changes.map(change => <p>{change}</p>)}
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {expired && <p role="status">This review expired. Prepare a new review.</p>}
+    <form class="workspace-actions" method="post">
+      {team.role === 'owner' && !expired && !plan.blockers.length && <>
+        <input type="hidden" name="digest" value={plan.digest} /><input type="hidden" name="continuationTeam" value={team.id} /><input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" type="submit">{'Approve ' + serverSpoke.action}</button>
+      </>}
+      <a href={teamPath + (serverSpoke.action === 'launch' ? '/spokes/new?provider=server' : '/spokes/' + encodeURIComponent(plan.scope.spokeId!))}>Cancel</a>
+    </form>
+  </section>
+</Workspace> : managed ? <InstallationAdministration title="Review workspace update">
+  <ManagedWorkspaceUpdateReview {plan} hub={managedHub} {error} />
+</InstallationAdministration> : releasePublication ? <Workspace title="Review publication" team={team} teams={teams ?? [team]} navigationPath={back}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={back}>Publishing</a> / <span aria-current="page">Review release</span></nav>
+  <ReleasePublicationDetails publication={releasePublication} digest={plan.digest} environment={plan.scope.environment} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {expired && <p class="workspace-notice" role="status">This review expired. Open Publishing to review the release again.</p>}
+  {plan.blockers.map(({ message }) => <p class="workspace-notice">{message}</p>)}
+  <form class="workspace-actions" method="post">
+    {team.role === 'owner' && !expired && !plan.blockers.length && <>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" type="submit">Approve and publish</button>
+    </>}
+    <a class="button secondary" href={back}>Back to Publishing</a>
+  </form>
+</Workspace> : (developmentRenewal || coverageRenewal) ? <Workspace title={title} {team} teams={teams ?? [team]} navigationPath={renewalPath}>
+  <ReviewDecision {title} {plan} {error} requestKey={randomUUID()} cancel={renewalPath} submit="Approve renewal change" />
+</Workspace> : (supportDecision || connectedSellerDecision) ? <Workspace title={reviewedTitle} {team} teams={teams ?? [team]} navigationPath={reviewPath}>
+  <WorkspaceHeading title={reviewedTitle} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <section class="workspace-block panel">
+    <ul>{plan.changes.map(change => <li>{change}</li>)}</ul>
+    {supportDecision && <>
+      {supportDecision.canonicalProposalId && <p>Canonical proposal <code>{supportDecision.canonicalProposalId}</code></p>}
+      {supportDecision.publicSummary && <><h2>Public summary</h2><p>{supportDecision.publicSummary}</p></>}
+      {supportDecision.publicTopic && <p>Topic · {supportDecision.publicTopic}</p>}
+      {supportDecision.publicChangeNote && <p>Revision note · {supportDecision.publicChangeNote}</p>}
+      {supportDecision.publicDocument && <><h2>Public proposal</h2><Markdown document={supportDecision.publicDocument} /></>}
+    </>}
+    {plan.sellerOfferReview && <>
+      <h2>Offer revision {plan.sellerOfferReview.offer.revision}</h2>
+      <p>{plan.sellerOfferReview.offer.terms}</p>
+      {plan.sellerOfferReview.offer.releaseId && <p>Release <code>{plan.sellerOfferReview.offer.releaseId}</code></p>}
+      {plan.sellerOfferReview.offer.coverageDays && <p>Coverage · {plan.sellerOfferReview.offer.coverageDays} days</p>}
+      {plan.sellerOfferReview.serviceDelivery && <p>Buyer delivery link · {plan.sellerOfferReview.serviceDelivery.href}</p>}
+    </>}
+    {expired && <p role="status">Prepare a new review to continue.</p>}
+    {plan.blockers.map(blocker => <p role="status">{blocker.message}</p>)}
+    <form method="post" class="workspace-form">
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" type="submit" disabled={expired || Boolean(plan.blockers.length)}>Approve change</button>
+      <a href={reviewPath}>Cancel</a>
+    </form>
+  </section>
+</Workspace> : sellerDecision ? <Workspace title={sellerHeading} {team} teams={teams ?? [team]} navigationPath={teamPath + '/publishing'}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath + '/publishing'}>Publishing</a> /
+    <a href={sellerBack ?? teamPath + '/publishing'}>{plan.changes[0]}</a> / <span aria-current="page">Review</span></nav>
+  <WorkspaceHeading title={sellerHeading} description={plan.changes[0] + ' · ' + team.displayName} />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  {expired && <p class="workspace-notice" role="status">This review expired. Return to the listing to prepare a new review.</p>}
+  <ListingDecisionDetails {plan} publisher={team.displayName} />
+  <form class="workspace-actions" method="post">
+    {team.role === 'owner' && !expired && <>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class:list={['button', 'primary', sellerRetirement && 'destructive']} type="submit">
+        {sellerRetirement ? 'Retire ' + plan.changes[0] : sellerCoverage ? 'Approve coverage change' : 'Approve visibility change'}
+      </button>
+    </>}
+    <a href={sellerBack ?? teamPath + '/publishing'}>Cancel</a>
+  </form>
+</Workspace> : runtimeIntegration ? <Workspace title={integrationReviewTitle} {team} teams={teams ?? [team]} navigationPath={integrationPath}>
+  <IntegrationActivationReview {plan} title={integrationReviewTitle} back={integrationPath} {error} {expired} />
+</Workspace> : <Workspace title={title} team={team} teams={teams ?? [team]} navigationPath={rollback || staging || configuring ? teamPath + '/deployments' : back}>
+  {(publication || dependencyChange || appAccessChange) && environmentPath && routes ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href={routes.apps}>Apps</a> / <a href={routes.app}>{app?.data?.displayName}</a> /
+    <a href={environmentPath}>{environmentName(plan.scope.environment ?? '')}</a> / <span aria-current="page">{accountRecovery ? 'Sign-in recovery' : appEnrollment ? 'Registration review' : appAccessRevocation ? 'App access revocation' : retiring ? 'Service retirement' : binding ? 'Connection review' : 'Publication review'}</span>
+  </nav> : (rollback || staging || lifecycle || configuring) && environmentPath ? <nav class="breadcrumbs" aria-label="Breadcrumb">
+    <a href={teamPath + '/apps'}>Apps</a> / <a href={environmentPath.split('/environments/')[0]}>{app?.data?.displayName}</a> /
+    <a href={environmentPath}>{environmentName(deployment?.environment ?? '')}</a> /
+    <a href={environmentPath + (lifecycle ? '/lifecycle' : configuring ? '/configuration' : '/deployments')}>{lifecycle ? 'Lifecycle' : configuring ? 'Configuration' : 'Deployments'}</a> / <span aria-current="page">Review</span>
+  </nav> : !launch && <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={teamPath}>{team.displayName}</a> /
+    {removingSpoke && <><a href={back}>{spoke?.data?.name}</a> / </>} <span aria-current="page">{title}</span></nav>}
+  {retiring || appAccessChange ? <WorkspaceHeading {title} description={appScope}>
+    {!!plan.blockers.length && <StatusChip slot="status" tone="attention">Blocked</StatusChip>}
+  </WorkspaceHeading> : <header class="workspace-heading"><h1 class="workspace-title">{title}</h1>
+    <p>{(publication || dependencyChange) ? [app?.data?.displayName, environmentName(plan.scope.environment ?? ''), system?.data?.name].filter(Boolean).join(' · ') : removingSpoke ? spoke?.data?.name + ' · Production' : deployment ? app?.data?.displayName + ' · ' + environmentName(deployment.environment) : starter ? 'Check the tagged release, destination branch, and workflows before creating the project.' : disconnect ? (disconnectName === 'Marketplace' ? 'Review marketplace access and the releases retained by this workspace.'
+      : disconnectName === 'GitHub' ? 'Review the repository scope and the apps that use it.'
+      : Astro.locals.gateway.railwayReview)
+      : domain ? 'Review the hostname change for this Railway project.' : update ? 'Compare the installed and proposed packages for the existing Railway project.' : 'Check the Railway workspace and pinned installer before creating the project.'}</p>
+  </header>}
+  {returnTo?.kind === 'history' && <p><a href={returnTo.href}>{returnTo.label}</a></p>}
+  {(restore || removing || binding && !successor) && environmentPath && <EnvironmentNavigation path={environmentPath} lifecycle active={environmentPath + (binding ? '/dependencies' : '/lifecycle')} />}
+  <section class:list={['workspace-block', (rollback || staging || lifecycle || removingSpoke || configuring || publication || dependencyChange || appAccessChange) && 'workspace-full', launch && 'launch-review']}>
+    {error && <p class="workspace-error" role="alert">{error}</p>}
+    {expired && <p class="workspace-error" role="status">This review expired. Go back and request a fresh plan.</p>}
+    {handover && <div class="workspace-launch-layout workspace-block workspace-full">
+      <section>
+        <h2>Registry delivery</h2>
+        <p>{handover.source.kind === 'release' ? 'Acquire this exact release, retain its images in the destination spoke, then deploy.'
+          : 'Use a pull-only key for the source registry and retain the exact images at the destination.'}</p>
+        <WorkspaceFacts stacked>{handover.images.map(({ service, digest }) =>
+          <div><dt>{service}</dt><dd><code class="workspace-wrap-code">{digest}</code></dd></div>)}</WorkspaceFacts>
+      </section>
+      <section>
+        <h2>Destination</h2>
+        <WorkspaceFacts stacked>
+          <div><dt>Target</dt><dd>{handover.destination}</dd></div>
+          <div><dt>Data cutoff</dt><dd>{handover.cutoff ? <ObservationTime value={handover.cutoff} /> : 'No backup selected'}</dd></div>
+        </WorkspaceFacts>
+        <p>The source remains online while the next operator verifies the destination.</p>
+      </section>
+    </div>}
+    {redeploy && !appPlacement && <p class="workspace-notice">Railway will fetch the reviewed images again. The selected services may be briefly unavailable.</p>}
+    {appPlacement && <WorkspaceFacts>
+      <div><dt>Hosting</dt><dd>Shared Server fleet</dd></div>
+      <div><dt>Eligible runners</dt><dd>{appPlacement.candidates.filter(candidate => candidate.state === 'eligible').length}</dd></div>
+      {appPlacement.appExecutionProfile && <div><dt>Registry access</dt><dd>Scoped to the assigned runner and the reviewed private image digests</dd></div>}
+    </WorkspaceFacts>}
+    {promotion && <p class="workspace-notice">Promote the exact images verified in staging using the existing production configuration.</p>}
+    {!rollback && !staging && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
+      <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>
+      <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message, next }) => <li>{message}
+        {update && next?.rel === 'reconnect_railway' && <a href={next.href}>Reconnect Railway</a>}</li>)}</ul>
+    </section>}
+    {appEnrollment ? <AppEnrollmentDetails changes={plan.changes} scope={appScope} appName={app?.data?.displayName ?? 'this app'} blocker={plan.blockers[0]?.message} />
+    : appAccessRevocation ? <AppAccessRevocationDetails changes={plan.changes} scope={appScope} preview />
+    : accountRecovery ? <section class="panel panel-body">
+      <h2>Shared sign-in account</h2>
+      {appReviewRecipient ? <p>{appReviewRecipient}</p> : <p class="workspace-error" role="alert">Reload to verify the recipient before sending.</p>}
+      <p>The identity provider sends a password reset link. This account may be used by other workspace apps.</p>
+    </section>
+    : retiring ? <ServiceRetirementDetails {plan} />
+    : configuring ? <ConfigurationReview {plan} environment={environmentName(deployment?.environment ?? '')} />
+    : removingSpoke && spoke?.data ? <WorkspaceRemovalReview {plan} name={spoke.data.name} />
+    : removing ? <AppRemovalReview {plan} team={team.displayName} app={app?.data?.displayName ?? ''} environment={environmentName(deployment?.environment ?? '')} />
+    : retained ? <RetainedLifecycleReview {plan} target={app?.data?.displayName + ' · ' + environmentName(deployment?.environment ?? '')} />
+    : staging ? <StagingReleaseReview {plan} app={app?.data?.displayName ?? 'App'} />
+    : rollback && environmentPath ? <ImageRollbackReview {plan} app={app?.data?.displayName ?? ''} /> : restore ? <>
+      <h2>Restore scope</h2>
+      <WorkspaceFacts>
+        <div><dt>Environment</dt><dd>{app?.data?.displayName} · {environmentName(deployment?.environment ?? '')}</dd></div>
+        <div><dt>Checkpoint</dt><dd>{recoveryPoint?.observedAt && <ObservationTime value={recoveryPoint.observedAt} />}</dd></div>
+        <div><dt>Storage and schema</dt><dd>{recoveryPoint?.reference}</dd></div>
+        {safetyPoint && plan.expected && plan.expected.digest !== plan.proposed?.digest &&
+          <div><dt>Current release pin</dt><dd class="workspace-wrap-code"><code>{plan.expected.digest}</code></dd></div>}
+        <div><dt>Retained release</dt><dd class="workspace-wrap-code">{recoveryPoint?.link?.label} <code>{plan.proposed?.digest}</code></dd></div>
+        {safetyPoint?.link && <div><dt>Safety checkpoint</dt><dd><a href={safetyPoint.link.href}>{safetyPoint.link.label}</a>
+          {safetyPoint.observedAt && <> · <ObservationTime value={safetyPoint.observedAt} /></>}</dd></div>}
+      </WorkspaceFacts>
+      <ul>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+    </> : <>
+    {launch ? <>
+      <p class="workspace-kicker">Configure <span aria-hidden="true">›</span> <strong>Review</strong> <span aria-hidden="true">›</span> Launch</p>
+      <h2>Launch target</h2>
+      <WorkspaceFacts>
+        <div><dt>Team</dt><dd>{team.displayName}</dd></div>
+        <div><dt>Railway deployment</dt><dd>{plan.changes.map((change) => <p>{change}</p>)}</dd></div>
+        <div><dt>Installer</dt><dd>{installerLabel}</dd></div>
+      </WorkspaceFacts>
+      <div class="workspace-launch-layout launch-review-panels">
+        <section class="panel workspace-highlight">
+          <h2>Planned resources</h2>
+          <p>Site, API, background worker, identity, vault, and persistent storage.</p>
+        </section>
+        <section class="panel workspace-highlight">
+          <h2>Immutable installer</h2><p><strong>{installerLabel}</strong></p>
+          {plan.spokePackage && <SpokeInstallerEvidence evidence={plan.spokePackage} />}
+          <details>
+            <summary>Show exact pins</summary>
+            <p class="workspace-wrap-code"><code>{plan.proposed?.recipeDigest ?? plan.proposed?.digest}</code></p>
+            <ul class="workspace-wrap-code">{plan.services?.map(({ service, imageDigest }) => <li>{service} <code>{imageDigest}</code></li>)}</ul>
+          </details>
+        </section>
+      </div>
+      <p class="workspace-notice">Railway requires workspace administrator access to create the approved project.</p>
+    </> : successor ? <ServiceSuccessorReview {plan} app={app?.data?.displayName ?? 'App'} environment={environmentName(plan.scope.environment ?? '')} {cutover} />
+    : binding ? <ServiceBindingReview {plan} workspace={system?.data?.name ?? 'Private Platfolio'} team={team.displayName}
+      app={app?.data?.displayName ?? 'App'} environment={environmentName(plan.scope.environment ?? '')} revoking={revokingBinding} /> : publication ? <ServicePublicationDetails changes={plan.changes} app={app?.data?.displayName ?? 'Service'} environment={environmentName(plan.scope.environment ?? '')} /> : <>
+      {platformConfiguration && <nav class="workspace-actions configuration-sections" aria-label="Deployment setup">
+        <a href={editPlatform('target')}>App and target</a>
+        <a href={editPlatform('services')}>Workspace services</a>
+        <span aria-current="step">Review deployment</span>
+      </nav>}
+      <h2>{deployment ? 'Hosting plan' : starter ? 'Repository changes' : disconnect ? 'What’s affected' : domain ? 'Domain change' : 'Deployment'}</h2>
+      <ul class:list={['workspace-wrap-code', disconnect && 'panel workspace-list']}>{plan.changes.map((change) => <li>{change}</li>)}</ul>
+      {plan.firstAdministratorRequested && <section class="panel panel-body">
+        <h2>First administrator</h2>
+        {appReviewRecipient ? <p>{appReviewRecipient} receives an invitation after verification.</p>
+          : <p class="workspace-error" role="alert">Platfolio couldn’t read the reviewed recipient. Reload before approving.</p>}
+      </section>}
+    </>}
+    {!binding && !staging && plan.expected && <><h2>{promotion ? 'Current production pin' : staging ? 'Current staging pin' : redeploy ? 'Current pin' : 'Installed package'}</h2>
+      {imageUpdate && <p class="workspace-wrap-code">{plan.expected.sourceTag ?? plan.expected.releaseId ?? 'Recorded source'}</p>}
+      <p class="workspace-wrap-code"><code>{redeploy || imageUpdate ? plan.expected.digest : plan.expected.recipeDigest ?? plan.expected.digest}</code></p></>}
+    {!binding && !staging && !launch && !redeploy && plan.proposed && <><h2>{deployment ? 'Proposed source or release' : starter ? 'Starter source' : update ? 'Proposed package' : 'Installer pin'}</h2>
+    {deployment && (plan.proposed.releaseId || promotion && plan.proposed.sourceTag) &&
+      <p class="workspace-wrap-code">{plan.proposed.sourceTag ?? plan.proposed.releaseId}</p>}
+    <p class="workspace-wrap-code"><code>{imageUpdate ? plan.proposed.digest : plan.proposed.sourceTag ?? plan.proposed.recipeDigest ?? plan.proposed.digest}</code></p></>}
+    {update && plan.spokePackage && <SpokeInstallerEvidence evidence={plan.spokePackage} />}
+    {stagingEvidence?.link && <p><a href={backLink}>View verified staging deployment</a></p>}
+    {productionEvidence?.link && <p><a href={new URL(productionEvidence.link.href).pathname}>View previous production deployment</a></p>}
+    {!launch && !staging && !successor && !!plan.services?.length && <ul class="panel workspace-list">{plan.services.map(({ service, imageDigest, healthPath, public: exposed, kind }) => <li>
+      <div><strong>{service}</strong>
+        {deployment && <span>{kind === 'storage' ? 'Storage' : exposed ? 'Public HTTPS' : 'Private'}</span>}
+        {imageDigest && <code class="workspace-wrap-code">{imageDigest}</code>}
+        {healthPath && <span>HTTP readiness path <code>{healthPath}</code></span>}</div>
+    </li>)}</ul>}
+    </>}
+    <form method="post" class:list={['workspace-form', rollback && 'rollback-approval', (removalTarget || removingSpoke) && !plan.blockers.length && 'panel remove-confirmation']}>
+      <input type="hidden" name="digest" value={plan.digest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      {removalTarget && !expired && !plan.blockers.length && <RemovalConfirmation target={removalTarget}>
+        <p>Export a newer copy first if you need to keep more recent data.</p>
+      </RemovalConfirmation>}
+      {removingSpoke && spoke?.data && !expired && !needsRailway && !plan.blockers.length && <RemovalConfirmation target={spoke.data.name}>
+        <Fragment slot="checks">
+          <label class="workspace-checkbox"><input type="checkbox" name="outsideApps" required /> I reviewed the separate app projects.</label>
+          <label class="workspace-checkbox"><input type="checkbox" name="outsideBackups" required /> I reviewed the backup and handover choices.</label>
+        </Fragment>
+      </RemovalConfirmation>}
+      <div class="workspace-actions">
+        {!expired && needsRailway && <button class="button primary" type="submit" name="action" value="reconnect">Reconnect Railway</button>}
+        {!expired && !needsRailway && !plan.blockers.length && retiring && <button class="button workspace-destructive" type="submit">Retire {retiringName ?? 'service'}</button>}
+        {appEnrollment && !expired && !plan.blockers.length && <button class="button primary" type="submit">
+          {publicEnrollment ? 'Enable public registration' : 'Apply enrollment policy'}
+        </button>}
+        {appAccessRevocation && !expired && !plan.blockers.length && <button class="button app-access-remove" type="submit">Remove app access</button>}
+        {accountRecovery && appReviewRecipient && !expired && !plan.blockers.length && <button class="button primary" type="submit">Send recovery email</button>}
+        {!expired && !needsRailway && !plan.blockers.length && (!plan.firstAdministratorRequested || appReviewRecipient) && !retiring && !appAccessChange && <button class:list={['button', disconnect || removing || removingSpoke ? 'workspace-destructive' : 'primary']}
+          type="submit">{cutover ? 'Switch sign-in' : successor ? 'Verify successor connection' : binding ? revokingBinding ? 'Approve revocation' : 'Connect and verify' : publication ? 'Publish service contract' : handover ? 'Approve handover' : removingSpoke ? `Permanently remove ${spoke?.data?.name}` : removing ? `Permanently remove ${deployment?.environment}` : stop ? 'Stop workloads and keep data' : resume ? 'Resume saved deployment' : restore ? 'Approve checkpoint restore' : rollback ? 'Roll back images' : promotion ? 'Approve production promotion' : staging ? schemaUpgrade ? 'Approve schema upgrade' : 'Approve staging update' : renewalReview ? 'Approve credential renewal' : resizeReview ? 'Approve memory change' : redeploy ? 'Redeploy the current pin' : configuring ? `Apply ${headerLabel ? 'header label' : 'setting'} to ${deployment?.environment}` : deployment ? 'Approve and deploy' : starter ? 'Approve and create project' : disconnect ? `Disconnect ${disconnectName}` : domain ? 'Approve domain change' : update ? 'Approve and update' : 'Approve and launch'}</button>}
+        {(rollback || staging && plan.blockers.some(({ message }) => message.includes('checkpoint'))) && plan.blockers.length > 0 && environmentPath && <a class="button primary" href={environmentPath + '/lifecycle'}>Open Lifecycle</a>}
+        {accessRequestsLink && <a class="button primary" href={new URL(accessRequestsLink.href).pathname + new URL(accessRequestsLink.href).search}>Review consuming environments</a>}
+        {appEnrollment && plan.blockers.length && environmentPath ? <>
+          <a class="button primary" href={backLink}>Back to app access</a>
+          <a href={environmentPath + '/dependencies'}>Review the identity binding</a>
+        </> : <a href={backLink}>{appAccessChange ? 'Cancel' : retiring ? plan.blockers.length ? 'Back to provided service' : 'Cancel' : successor && !plan.blockers.length ? 'Cancel' : binding ? 'Back to Dependencies' : publication ? 'Back to provided services' : handover ? 'Back to preparation' : lifecycle ? 'Back to Lifecycle' : rollback ? plan.blockers.length ? 'Back to deployment' : 'Cancel' : promotion ? 'Back to staging' : redeploy || staging ? 'Back to deployment' : headerLabel ? 'Back to app settings' : deployment ? 'Back to configuration' : starter ? 'Back to acquisitions' : disconnect || removingSpoke ? 'Cancel' : domain ? 'Back to domains' : update ? 'Back to workspace' : 'Back to launch'}</a>}
+      </div>
+    </form>
+  </section>
+</Workspace>}
+
+<style>
+  .app-access-remove { background: var(--danger); border-color: var(--danger); color: var(--surface); }
+  .launch-review { max-width: none; }
+  .launch-review > h2, .launch-review > .workspace-kicker { margin-bottom: .7rem; }
+  .launch-review-panels, .launch-review > .workspace-notice, .launch-review > form { margin-top: 1rem; }
+  .launch-review-panels .workspace-highlight > p { margin-bottom: .35rem; }
+  .rollback-approval { margin-top: 1rem; }
+  .remove-confirmation { max-width: none; padding: 1rem; margin-block-start: 1.25rem; gap: .65rem; }
+  .remove-confirmation :global(input[name="removeTarget"]) { max-width: 42rem; }
+  .remove-confirmation :global(h2), .remove-confirmation :global(p) { margin: 0; }
+</style>

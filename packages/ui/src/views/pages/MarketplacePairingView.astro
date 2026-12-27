@@ -1,0 +1,44 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import { randomUUID } from 'node:crypto';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  review: Model['MarketplacePairingReview'];
+  error: undefined | string;
+}
+const { team, teams, base, review, error } = Astro.props;
+---
+<Workspace title="Connect private workspace to marketplace" {team} {teams}>
+  <div class="workspace-heading">
+    <a href={base + '/connections'}>Connections</a>
+    <h1 class="workspace-title">Connect private workspace to marketplace</h1>
+    <p>Approve marketplace access for this private workspace and team.</p>
+  </div>
+  <section class="workspace-block pairing-review">
+    <WorkspaceFacts>
+    {[
+      { label: 'Private workspace', value: review.workspaceName },
+      { label: 'Hub team', value: team.displayName },
+      { label: 'Access', value: 'Marketplace only' },
+      { label: 'Deployment control', value: 'Repository CI' },
+    ].map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
+      <div><dt>Key fingerprint</dt><dd><code title={review.keyFingerprint}>{review.keyFingerprint.slice(0, 23)}…</code></dd></div>
+    </WorkspaceFacts>
+    {error && <p role="alert" class="workspace-error">{error}</p>}
+    {review.state === 'pending' ? <form method="post" class="workspace-actions">
+      <input type="hidden" name="reviewDigest" value={review.reviewDigest} />
+      <input type="hidden" name="requestKey" value={randomUUID()} />
+      <button class="button primary" name="action" value="approve">Approve marketplace access</button>
+      {error && <button class="button secondary" name="action" value="confirm-sign-in">Confirm hub sign-in</button>}
+    </form> : <p class="workspace-notice" role="status">Marketplace access approved. Return to the private workspace tab.</p>}
+  </section>
+</Workspace>
+
+<style>
+  .pairing-review .workspace-actions, .pairing-review .workspace-notice { margin-block-start: 1rem; }
+</style>

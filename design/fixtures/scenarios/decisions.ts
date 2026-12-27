@@ -399,3 +399,29 @@ export const decisionScenarios = {
   'job-verify-workbench-identity-next-role-mismatch': example('replace-workbench-identity-staging', 'failed', "The successor returned a viewer role. Keep the original editor client active."),
   'job-starter-organization-created': example('starter-organization-review', 'succeeded'),
 } as const;
+
+// Use the native gateway whenever the installation has a matching task view.
+// Some proposals and agent approvals still need the separate decision flow.
+const gatewayActions = new Set([
+  'attach_app_domain', 'attach_workspace_domain', 'bind_service', 'change_enrollment',
+  'deploy', 'disconnect_github', 'disconnect_marketplace', 'disconnect_railway',
+  'disconnect_registry', 'handover_app', 'launch_private_workspace',
+  'marketplace_buyer_coverage', 'marketplace_listing_visibility', 'prepare_starter',
+  'publish_release', 'publish_service', 'redeploy', 'remove', 'remove_app_domain',
+  'remove_private_workspace', 'retire_service', 'review_coverage_renewal',
+  'review_development_renewal', 'review_seller_pause', 'review_seller_refund',
+  'review_seller_resume', 'revoke_app_grant', 'revoke_service_binding',
+  'stage_release', 'update_private_workspace', 'verify_service_successor',
+]);
+const progressActions = new Set([
+  'build_source', 'disable_hub_sign_in', 'enable_hub_sign_in', 'enroll_marketplace',
+  'prepare_images', 'retain_release', 'unlock_vault', 'verify_mail',
+]);
+export function gatewayDecision(scenario: string) {
+  if (scenario === 'launch-resume') return true;
+  if (!Object.hasOwn(decisionScenarios, scenario)) return false;
+  const { id } = decisionScenarios[scenario as keyof typeof decisionScenarios];
+  const { action } = decisions[id];
+  if (id.startsWith('mcp-')) return false;
+  return gatewayActions.has(action) || (scenario.startsWith('job-') && progressActions.has(action));
+}

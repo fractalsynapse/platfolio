@@ -120,7 +120,7 @@ const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug
   .dashboard-scope strong { color: var(--ink); }
   .dashboard-heading .workspace-title { font-size: clamp(1.7rem, 4cqi, 2.25rem); }
   .dashboard-heading { align-items: end; }
-  .dashboard-unread { border-radius: .25rem; background: #ffffff29; padding: .16rem .35rem; font-size: .75rem; }
+  .dashboard-unread { border-radius: .25rem; background: var(--dashboard-unread-bg); padding: .16rem .35rem; font-size: .75rem; }
   .dashboard-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1.3rem; align-items: start; }
   .dashboard-sections :global(section > header) { min-block-size: 2.75rem; margin-block-end: .65rem; align-items: start; }
   .dashboard-sections :global(section > header > div) { flex: 1; min-inline-size: min(12ch, 100%); }

@@ -11,6 +11,7 @@ export interface Screen {
   references: Record<string, string>;
   implementation: 'reference' | 'interactive';
   url?: string;
+  gateway?: string;
   evidence: string[];
   state: string;
   proposed?: boolean;

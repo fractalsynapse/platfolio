@@ -1,14 +1,7 @@
 ---
+import EnvironmentLifecycleView from '@platfolio/ui/views/pages/EnvironmentLifecycleView.astro';
+import { appRoutes, environmentRemovalEvidence, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../../../../layouts/Workspace.astro';
-import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
-import EnvironmentPicker from '../../../../../../../../features/deployment/EnvironmentPicker.astro';
-import AppBackupCoverage from '../../../../../../../../features/deployment/AppBackupCoverage.astro';
-import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
-import { appRoutes, deploymentPin, environmentName, environmentRemovalEvidence, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
 import { readProductCollection } from '../../../../../../../../server/collection.ts';
 import { readAppPage } from '../../../../../../../../server/app.ts';
 import { redirect, sessionUnavailable } from '../../../../../../../../server/session.ts';
@@ -100,194 +93,38 @@ const status = { pending: ['Checking', 'neutral'], verified: ['Verified', 'succe
 const plannedStorage = configuration?.data?.mappings.services.flatMap(({ service, runtime, volumes }) => runtime === 'container'
   ? volumes.map(({ volume }) => service + ' · ' + volume)
   : [(runtime === 'managed_postgres' ? 'PostgreSQL' : 'Redis') + ' · ' + service]) ?? [];
+
+const pageProps = {
+  title,
+  team,
+  teams,
+  routes,
+  app,
+  base,
+  environment,
+  stopped,
+  overview,
+  verified,
+  pin,
+  lifecycle,
+  requestKey,
+  error,
+  handover,
+  members,
+  form,
+  inventory,
+  review,
+  plannedStorage,
+  point,
+  status,
+  resumed,
+  retainedVolumes,
+  imageSources,
+  retainedEvidence,
+  removalEvidence,
+  backup,
+  recentPoints,
+  policyUrl,
+} as const;
 ---
-<Workspace title={title} team={team} teams={teams}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
-    <a href={base}>{environmentName(environment)}</a> / <span aria-current="page">Lifecycle</span></nav>
-  <WorkspaceHeading {title} description={app.displayName + ' · ' + environmentName(environment)}>
-    <Fragment slot="status">{stopped && overview && <StatusChip tone="neutral">Stopped</StatusChip>}</Fragment>
-    {overview && <EnvironmentPicker {environment} environments={app.environments} destination={(name) => routes.environment(name) + '/lifecycle'}>
-      {verified && pin && !stopped && <a class="button primary" href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}
-      {stopped && pin && <form method="post">
-        <input type="hidden" name="requestKey" value={requestKey} />
-        <input type="hidden" name="pin" value={pin.digest} />
-        <button name="lifecycleAction" value="resume" class="button primary" type="submit">Review resume</button>
-      </form>}
-    </EnvironmentPicker>}
-  </WorkspaceHeading>
-  <EnvironmentNavigation path={base} lifecycle />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  {handover ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
-    <section>
-      {verified && pin && members ? <form class="workspace-form" method="post">
-        <input type="hidden" name="requestKey" value={requestKey} />
-        <input type="hidden" name="pin" value={pin.digest} />
-        <label>Next operator <span class="muted">(required)</span>
-          <select name="recipientId" required><option value="">Choose a current team member</option>
-            {members.map(({ id, displayName }) => <option value={id} selected={form?.get('recipientId') === id}>{displayName}</option>)}
-          </select>
-        </label>
-        <label>Destination <span class="muted">(required)</span>
-          <input name="destination" required maxlength="160" placeholder="Team recovery workspace" value={String(form?.get('destination') ?? '')} />
-        </label>
-        <label>Verified restore point
-          <select name="restorePointId"><option value="">No data to restore</option>
-            {(inventory?.data?.items ?? []).filter(({ status }) => status === 'verified').map(({ id, capturedAt }) =>
-              <option value={id} selected={id === form?.get('restorePointId')}>{new Date(capturedAt).toLocaleString('en-US', { timeZone: 'UTC' })} UTC</option>)}
-          </select>
-        </label>
-        <p class="muted">Select a compatible restore point if the app has data to transfer.</p>
-        <div class="workspace-actions"><button class="button primary">Review handover</button><a href={lifecycle}>Back to Lifecycle</a></div>
-      </form> : <p class="workspace-notice">Verify the current deployment and team access before preparing a handover.</p>}
-    </section>
-    <section>
-      <h2>Current deployment</h2>
-      <WorkspaceFacts stacked>
-        <div><dt>Environment</dt><dd>{app.displayName} · {environmentName(environment)}</dd></div>
-        <div><dt>Applied pin</dt><dd>{pin ? deploymentPin(pin) : 'Awaiting verification'}</dd></div>
-        <div><dt>Image delivery</dt><dd>{pin?.kind === 'release' ? 'Acquire through the hub, then retain in the destination registry.'
-          : 'Grant the next operator pull access to the source spoke registry.'}</dd></div>
-      </WorkspaceFacts>
-    </section>
-  </div> : review ? <div class="workspace-launch-layout workspace-block workspace-full checkpoint-review">
-    <section>
-      <div class="panel checkpoint-description">
-        <h2>What this checkpoint includes</h2>
-        <WorkspaceFacts stacked>
-          <div><dt>Storage</dt><dd>{plannedStorage.join(', ') || 'The storage attached to the verified deployment'}</dd></div>
-          <div><dt>Applied release</dt><dd>{pin ? deploymentPin(pin) : 'Waiting for a verified deployment'}</dd></div>
-          <div><dt>Artifacts</dt><dd>Exact image references in the workspace registry</dd></div>
-        </WorkspaceFacts>
-        <p class="muted">The private worker verifies storage, backups, and images before this checkpoint appears as a usable restore point.</p>
-      </div>
-      <form class="workspace-actions" method="post">
-        <input type="hidden" name="requestKey" value={requestKey} />
-        <input type="hidden" name="deployment" value={verified?.reference} />
-        {verified && pin && <button class="button primary" type="submit">Create checkpoint</button>}
-        <a href={lifecycle}>Back to Lifecycle</a>
-      </form>
-    </section>
-    <section>
-      <h2>Target</h2>
-      <WorkspaceFacts stacked><div><dt>Team</dt><dd>{team.displayName}</dd></div>
-        <div><dt>App</dt><dd>{app.displayName}</dd></div><div><dt>Environment</dt><dd>{environmentName(environment)}</dd></div>
-      </WorkspaceFacts>
-    </section>
-  </div> : point ? <section class="workspace-block workspace-full">
-    <h2>Checkpoint evidence <StatusChip tone={status[point.status][1]}>{status[point.status][0]}</StatusChip></h2>
-    <WorkspaceFacts>
-      <div><dt>Captured</dt><dd><ObservationTime value={point.capturedAt} /></dd></div>
-      {point.retainedUntil && <div><dt>Retained until</dt><dd><ObservationTime value={point.retainedUntil} /></dd></div>}
-      {point.pin && <div><dt>Release pin</dt><dd class="workspace-wrap-code"><code>{point.pin.digest}</code></dd></div>}
-      {point.schemaVersion && <div><dt>Data schema</dt><dd>{point.schemaVersion}</dd></div>}
-      <div><dt>Covered data</dt><dd>{point.dataScopes?.join(', ') || 'Awaiting verification'}</dd></div>
-    </WorkspaceFacts>
-    {point.status === 'verified' && !point.schemaVersion && <p class="workspace-notice" data-tone="attention">
-      This checkpoint has a verified storage backup. To restore it from Platfolio, the release must declare a data recovery check.
-    </p>}
-    <div class="workspace-actions">
-      {point.status === 'verified' && point.schemaVersion && pin && <form method="post">
-        <input type="hidden" name="requestKey" value={requestKey} />
-        <input type="hidden" name="pin" value={pin.digest} />
-        <button class="button primary" type="submit">Review checkpoint restore</button>
-      </form>}
-      {environment === 'production' && error && <a href={lifecycle + '?checkpoint=1'}>Create checkpoint</a>}
-      <a href={'/dashboard/operations/' + encodeURIComponent(point.id)}>View checkpoint operation</a><a href={lifecycle}>Back to Lifecycle</a>
-    </div>
-  </section> : <>
-  {pin && (stopped || resumed) && <section class="workspace-block workspace-full retained-lifecycle">
-    <p class="workspace-notice"><strong>{environmentName(environment)} {stopped ? 'is stopped. Storage is retained.' : 'resumed on the saved release.'}</strong></p>
-    <div class="workspace-launch-layout">
-      <div>
-        <h2>Saved deployment</h2>
-        <WorkspaceFacts stacked>
-          <div><dt>Environment</dt><dd>{app.displayName} · {environmentName(environment)}</dd></div>
-          <div><dt>Railway project</dt><dd>{app.slug}</dd></div>
-          {retainedVolumes.length > 0 && <div><dt>Retained storage</dt><dd class="workspace-wrap-code">{retainedVolumes.join(', ')}</dd></div>}
-          <div><dt>Saved release</dt><dd>{deploymentPin(pin)}</dd></div>
-          {imageSources.length > 0 && <div><dt>Verified image source</dt><dd class="workspace-wrap-code">{imageSources.join(', ')}</dd></div>}
-        </WorkspaceFacts>
-      </div>
-      <div>
-        <h2>Latest lifecycle activity</h2>
-        <WorkspaceFacts stacked><div><dt>{stopped ? 'Stopped with storage retained' : 'Resume verified'}
-          <StatusChip tone="success">{stopped ? 'Recorded' : 'Verified'}</StatusChip></dt>
-          <dd>{retainedEvidence?.observedAt && <ObservationTime value={retainedEvidence.observedAt} />}</dd>
-          <dd>{verified?.reference && <a href={base + '/deployments/' + encodeURIComponent(verified.reference)}>View verification evidence</a>}</dd>
-        </div></WorkspaceFacts>
-      </div>
-    </div>
-  </section>}
-  <div class="workspace-launch-layout lifecycle-layout">
-    <div>
-      <section class="workspace-block workspace-full" aria-labelledby="restore-points">
-        <h2 id="restore-points">Restore points</h2>
-        {inventory?.data ? inventory.data.items.length ? <ul class="panel workspace-list lifecycle-records">
-          {inventory.data.items.map((item) => <li>
-            <div><strong><ObservationTime value={item.capturedAt} /></strong>
-              <small>{[...(item.dataScopes ?? []), ...(item.pin ? [deploymentPin(item.pin)] : [])].join(' · ')}</small></div>
-            <div class="restore-point-status"><StatusChip tone={status[item.status][1]}>{status[item.status][0]}</StatusChip>
-              {item.status === 'verified' && item.retainedUntil && <small>Expires <ObservationTime value={item.retainedUntil} compact /></small>}</div>
-            <a class="button secondary" href={lifecycle + '?point=' + encodeURIComponent(item.id)}>Review point</a>
-          </li>)}
-        </ul> : <p>No restore points have been recorded for this environment.</p>
-        : <p class="workspace-notice">Restore point inventory is unavailable for this environment.</p>}
-        {inventory?.data?.nextCursor && <a href={lifecycle + '?cursor=' + encodeURIComponent(inventory.data.nextCursor)}>Older restore points</a>}
-      </section>
-      {removalEvidence?.link && <section class="workspace-block workspace-full">
-        <h2>{environmentName(environment)} removed</h2>
-        <a class="button secondary" href={new URL(removalEvidence.link.href).pathname}>View removal evidence</a>
-      </section>}
-      {pin && <section class="workspace-block workspace-full">
-        <h2>Stop or remove</h2>
-        <form method="post">
-          <input type="hidden" name="requestKey" value={requestKey} />
-          <input type="hidden" name="pin" value={pin.digest} />
-          <ul class="panel workspace-list lifecycle-records">
-            {!stopped && <li><div><strong>Stop and keep data</strong>
-              <small>Stop the {environment} workloads and retain their storage and release.</small></div>
-              <button name="lifecycleAction" value="stop_keep_data" class="button secondary" type="submit">Review stop with data retained</button></li>}
-            <li><div><strong>Permanently remove {environment}</strong>
-              <small>Review the {environment} workloads and attached storage that would be deleted.</small></div>
-              <button name="lifecycleAction" value="remove" class="button secondary" type="submit">Review permanent removal</button></li>
-          </ul>
-        </form>
-      </section>}
-      {verified && pin && !removalEvidence && <section class="workspace-block workspace-full">
-        <h2>Hand over this app</h2>
-        <p class="muted">Share the pinned images, deployment inputs, and recovery instructions with a current team member.</p>
-        <a class="button secondary" href={lifecycle + '?handover=1'}>Prepare handover</a>
-      </section>}
-      {!stopped && !removalEvidence && <section class="workspace-block workspace-full">
-        <h2>Image rollback</h2>
-        <div class="workspace-actions">
-          {verified?.reference && <a class="button secondary" href={base + '/deployments/' + encodeURIComponent(verified.reference)}>Review verified deployment</a>}
-          <a href={base + '/deployments'}>View deployment history</a>
-        </div>
-      </section>}
-    </div>
-    <AppBackupCoverage appId={app.id} policy={backup?.data?.policy} recent={recentPoints?.items}
-      olderPoints={Boolean(recentPoints?.nextCursor)} {policyUrl} />
-  </div>
-  </>}
-</Workspace>
-<style>
-  .checkpoint-description { padding: .85rem; }
-  .checkpoint-review h2 { font-size: 1.125rem; margin: 0 0 .45rem; }
-  .checkpoint-review form, .workspace-block > .workspace-actions { margin-block: .85rem; }
-  .retained-lifecycle > .workspace-notice { margin-block-end: 1rem; }
-  .retained-lifecycle dt :global(.status-chip) { margin-inline-start: .35rem; }
-  .lifecycle-layout .workspace-block:first-child { margin-block-start: 0; }
-  .lifecycle-records { margin-block: 0; }
-  .lifecycle-records li { justify-content: space-between; flex-wrap: wrap; }
-  .lifecycle-records li > div:first-child { flex: 1 1 14rem; min-width: 0; overflow-wrap: anywhere; }
-  .lifecycle-records small { color: var(--muted); }
-  .restore-point-status { justify-items: start; min-inline-size: 7rem; }
-  @container (width >= 40rem) {
-    .lifecycle-layout { grid-template-columns: minmax(0, 7fr) minmax(0, 3fr); }
-  }
-  @container (width < 32rem) {
-    .lifecycle-records li { align-items: start; }
-    .lifecycle-records li > :is(a, button) { max-inline-size: 100%; text-align: start; }
-  }
-</style>
+<EnvironmentLifecycleView {...pageProps} />

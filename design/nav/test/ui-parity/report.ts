@@ -220,7 +220,7 @@ export function report(
       '|---|---:|',
       list(summary.statuses),
       '',
-      'Direct entries use loopback fixtures in both builds. A difference can reflect a prefilled control, a proposed view, a gateway restriction or a presentation change. Initializer rows matched in a second run without the preview setup script. Different rows still diverged in the second run. Seeded views include decisions and outcomes supplied only in the preview. Routing and unverified rows need investigation before visual approval. External documents and unpaired prototypes have no comparable product capture. A match covers only sampled states.',
+      'Direct entries use loopback fixtures in both builds. A difference can reflect a prefilled control, a proposed view, a gateway restriction or a presentation change. Initializer rows matched in a second run without the preview setup script. Different rows still diverged in the second run. Seeded views include decisions and outcomes supplied only in the preview. Routing and unverified rows need investigation before visual approval. Handoff rows verify the anonymous challenge, the destination, the external scenario and a paired signed-in gateway capture. The external page itself has no production pixel comparison. External documents and unpaired prototypes have no comparable product capture. A match covers only sampled states.',
       '',
       '| Viewport and theme | Entries |',
       '|---|---:|',
