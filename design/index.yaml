@@ -3862,6 +3862,9 @@ workflows:
       - dashboard-operations-remove-studio-sandbox-cf1dc0a6
       - dashboard-operations-remove-studio-sandbox-inventory-unavailable-c325ec58
       - dashboard-operations-remove-studio-sandbox-verified-f5dd5e3b
+      - app-removal-shared-project-disk-hold
+      - app-removal-dedicated-project-disk-hold
+      - app-removal-dedicated-project-verified
       - dashboard-operations-remove-workbench-staging-verified-3dcce4b0
     operations:
       - getSpoke
@@ -3871,6 +3874,8 @@ workflows:
       - approvePlan
       - applyPlan
       - getOperation
+      - retryOperation
+      - confirmRailwayAppProjectRemoval
     tools:
       - platfolio_get_spoke
       - platfolio_list_service_bindings
@@ -3889,6 +3894,9 @@ workflows:
       - dashboard-operations-remove-studio-sandbox-cf1dc0a6
       - dashboard-operations-remove-studio-sandbox-inventory-unavailable-c325ec58
       - dashboard-operations-remove-studio-sandbox-verified-f5dd5e3b
+      - app-removal-shared-project-disk-hold
+      - app-removal-dedicated-project-disk-hold
+      - app-removal-dedicated-project-verified
       - dashboard-operations-remove-workbench-staging-verified-3dcce4b0
   "8.1":
     title: Deliver Platfolio first, then onboard Compose projects
@@ -12137,6 +12145,56 @@ screens:
       compact-light: dashboard/operations/remove-studio-sandbox/verified/compact-light.webp
       desktop-dark: dashboard/operations/remove-studio-sandbox/verified/dark.webp
       desktop-light: dashboard/operations/remove-studio-sandbox/verified/light.webp
+  app-removal-shared-project-disk-hold:
+    page: operation
+    title: Railway holds a disk in a multi-environment project
+    review: draft
+    implementation: interactive
+    scenario: job-remove-workbench-staging-held
+    url: /dashboard/operations/remove-workbench-staging
+    state: uncertain
+    evidence:
+      - Railway is holding 1 disk for deletion.
+      - The owner can check the existing removal again.
+      - Whole-project deletion is unavailable while production shares the project.
+    actions:
+      - label: Check removal again
+        destination: app-removal-shared-project-disk-hold
+        kind: recovery
+    references: {}
+  app-removal-dedicated-project-disk-hold:
+    page: operation
+    title: Review immediate removal while Railway holds a disk
+    review: draft
+    implementation: interactive
+    scenario: job-remove-field-notes-project-held
+    url: /dashboard/operations/remove-field-notes-project
+    state: uncertain
+    evidence:
+      - Railway is holding 1 disk for deletion.
+      - The dedicated Railway project is field-notes.
+      - The owner must enter the exact name to permanently remove the project and storage.
+    actions:
+      - label: Permanently remove project
+        destination: app-removal-dedicated-project-verified
+        kind: submit
+    references: {}
+  app-removal-dedicated-project-verified:
+    page: operation
+    title: Dedicated Railway project removal verified
+    review: draft
+    implementation: interactive
+    scenario: job-remove-field-notes-project-verified
+    url: /dashboard/operations/remove-field-notes-project
+    state: succeeded
+    evidence:
+      - Railway confirmed the project is absent.
+      - Platfolio recorded the outcome on the original operation.
+    actions:
+      - label: Back to app
+        destination: dashboard-teams-product-engineering-d91ac6c7
+        kind: open
+    references: {}
   dashboard-operations-remove-workbench-staging-verified-3dcce4b0:
     page: operation
     title: Confirm removal from provider inventory

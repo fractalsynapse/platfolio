@@ -25,7 +25,7 @@ import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, ra
   railwayProjectDescription, readRailwayProjectPlacement, updateRailwayProjectDescription } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
 import { RailwayRetainedPlacementSchema, readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
-import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
+import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval, type RailwayEnvironmentRemovalResult } from './railway-environment-removal.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
   type MarketplaceRecoveryCheckpoint, type MarketplaceRecoveryDeclaration } from './marketplace-recovery.ts';
@@ -1184,12 +1184,58 @@ export class RailwayInfraProvider implements InfraProvider {
     }
   }
 
-  async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval) {
-    if (reviewed.placement.projectId !== pin.projectId) throw new Error('The reviewed Railway project changed');
-    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) {
-      return { projectId: pin.projectId, environmentId: reviewed.placement.environmentId,
-        workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] };
+  private async appProjectRemovalTarget(instanceId: string, scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>,
+    reviewed: RailwayRetainedPlacement, inventory: Awaited<ReturnType<RailwayInfraProvider['readEnvironmentRemoval']>>) {
+    const { project, environment, workspace } = scope;
+    if (!this.project || this.project.instanceId !== instanceId || this.project.existingId ||
+        this.project.environment || workspace.kind !== 'workspace' || !/^[a-z0-9][a-z0-9-]*$/.test(project.name) ||
+        [...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) return;
+    type Page = { edges: { node: { id: string } }[]; pageInfo: { hasNextPage: boolean } };
+    const result = await this.transport.graphql<{ project: (ProjectNode & {
+      workspaceId: string; deletedAt: string | null; services: Page; volumes: Page; environments: Page; buckets: Page;
+    }) | null }>({
+      operation: 'project.appRemoval', credential: workspace, variables: { id: project.id },
+      query: `query ($id: String!) {
+        project(id: $id) {
+          id name workspaceId description deletedAt
+          environments(first: 2) { edges { node { id } } pageInfo { hasNextPage } }
+          services(first: 100) { edges { node { id } } pageInfo { hasNextPage } }
+          volumes(first: 100) { edges { node { id } } pageInfo { hasNextPage } }
+          buckets(first: 1) { edges { node { id } } pageInfo { hasNextPage } }
+        }
+      }`,
+    });
+    const target = result.project;
+    if (!target || target.id !== project.id || target.name !== project.name || target.workspaceId !== this.workspaceId ||
+        !this.ownsBoundProject(target) || target.deletedAt !== null && typeof target.deletedAt !== 'string') return;
+    function only(page: Page | undefined, ids: ReadonlySet<string>) {
+      if (page?.pageInfo?.hasNextPage !== false || !Array.isArray(page.edges)) return false;
+      const listed = new Set(page.edges.map(({ node }) => node?.id));
+      return listed.size === page.edges.length && [...listed].every((id) => ids.has(id));
     }
+    if (!only(target.environments, new Set([environment.id])) || target.environments.edges.length !== 1 ||
+        !only(target.services, new Set(inventory.workloads.keys())) || target.services.edges.length !== inventory.workloads.size ||
+        !only(target.volumes, inventory.projectVolumes) || target.volumes.edges.length !== inventory.projectVolumes.size ||
+        !target.volumes.edges.every(({ node }) => reviewed.volumes.some(({ volumeId }) => volumeId === node.id)) ||
+        !only(target.buckets, new Set())) return;
+    return { name: target.name, scheduled: target.deletedAt !== null };
+  }
+
+  async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval): Promise<{
+    projectId: string;
+    environmentId: string;
+    workloadsRemaining: string[];
+    volumesRemaining: string[];
+    volumesPendingDeletion: string[];
+  }>;
+  async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval,
+    projectName: string | undefined): Promise<RailwayEnvironmentRemovalResult>;
+  async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval,
+    projectName?: string): Promise<RailwayEnvironmentRemovalResult> {
+    if (reviewed.placement.projectId !== pin.projectId) throw new Error('The reviewed Railway project changed');
+    const absent = { projectId: pin.projectId, environmentId: reviewed.placement.environmentId,
+      workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] };
+    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment, workspace, credential } = scope;
     const locked = reviewed.placement;
@@ -1216,6 +1262,26 @@ export class RailwayInfraProvider implements InfraProvider {
       return { inventory, evidence };
     };
 
+    if (projectName !== undefined) {
+      const readTarget = async () => {
+        const inventory = await this.readEnvironmentRemoval(scope, locked);
+        scopedRemovalEvidence(reviewed, inventory);
+        const target = await this.appProjectRemovalTarget(instanceId, scope, locked, inventory);
+        if (target?.name !== projectName) throw new Error('The Railway project removal scope changed');
+        return target;
+      };
+      if (!(await readTarget()).scheduled) {
+        await this.transport.graphql({ operation: 'projectScheduleDelete', credential: workspace,
+          query: 'mutation ($id: String!) { projectScheduleDelete(id: $id) }', variables: { id: project.id } }).catch(() => undefined);
+        if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
+        if (!(await readTarget()).scheduled) throw new Error('Railway has not confirmed scheduled project removal');
+      }
+      await this.transport.graphql({ operation: 'projectScheduleDeleteForce', credential: workspace,
+        query: 'mutation ($id: String!) { projectScheduleDeleteForce(id: $id) }', variables: { id: project.id } }).catch(() => undefined);
+      if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
+      throw new Error('Railway has not confirmed permanent project removal');
+    }
+
     let { inventory, evidence } = await check();
     for (const volume of locked.volumes) {
       if (evidence.volumesRemaining.includes(volume.volumeId)) {
@@ -1232,7 +1298,9 @@ export class RailwayInfraProvider implements InfraProvider {
       await this.deleteServiceWithRetry(environment, { id: workload.serviceId, name: workload.name }, workspace).catch(() => undefined);
       ({ inventory, evidence } = await check());
     }
-    return evidence;
+    const target = evidence.volumesPendingDeletion.length && !evidence.volumesRemaining.length
+      ? await this.appProjectRemovalTarget(instanceId, scope, locked, inventory).catch(() => undefined) : undefined;
+    return target ? { ...evidence, projectRemoval: { name: target.name } } : evidence;
   }
 
   private async readEnvironmentRemoval(scope: Awaited<ReturnType<RailwayInfraProvider['retainedEnvironmentScope']>>,

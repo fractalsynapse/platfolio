@@ -19972,7 +19972,7 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.8.0";
+var CONTRACT_VERSION = "60.9.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -21709,6 +21709,8 @@ function requireRetainedState(saved, instances, beforeStart = false) {
 
 // packages/contracts/src/railway-environment-removal.ts
 var id4 = external_exports.string().min(1).max(160);
+var projectName = id4.regex(/^[a-z0-9][a-z0-9-]*$/);
+var projectRemoval = external_exports.strictObject({ name: projectName, confirmedAt: external_exports.iso.datetime().optional() });
 var RailwayEnvironmentRemovalSchema = external_exports.strictObject({
   placement: RailwayRetainedPlacementSchema,
   hostnames: external_exports.array(external_exports.string().min(1).max(253)).max(100)
@@ -21718,7 +21720,8 @@ var RailwayEnvironmentRemovalResultSchema = external_exports.strictObject({
   environmentId: id4,
   workloadsRemaining: external_exports.array(id4).max(100),
   volumesRemaining: external_exports.array(id4).max(100),
-  volumesPendingDeletion: external_exports.array(id4).max(100)
+  volumesPendingDeletion: external_exports.array(id4).max(100),
+  projectRemoval: projectRemoval.optional()
 });
 function scopedRemovalEvidence(saved, inventory) {
   const { placement, hostnames } = saved;
@@ -22728,17 +22731,43 @@ var RailwayInfraProvider = class {
       throw error62;
     }
   }
-  async removeAppEnvironment(instanceId, pin, reviewed) {
-    if (reviewed.placement.projectId !== pin.projectId) throw new Error("The reviewed Railway project changed");
-    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) {
-      return {
-        projectId: pin.projectId,
-        environmentId: reviewed.placement.environmentId,
-        workloadsRemaining: [],
-        volumesRemaining: [],
-        volumesPendingDeletion: []
-      };
+  async appProjectRemovalTarget(instanceId, scope, reviewed, inventory) {
+    const { project, environment: environment2, workspace } = scope;
+    if (!this.project || this.project.instanceId !== instanceId || this.project.existingId || this.project.environment || workspace.kind !== "workspace" || !/^[a-z0-9][a-z0-9-]*$/.test(project.name) || [...inventory.workloads.values()].some(({ deploymentsStopped }) => !deploymentsStopped)) return;
+    const result = await this.transport.graphql({
+      operation: "project.appRemoval",
+      credential: workspace,
+      variables: { id: project.id },
+      query: `query ($id: String!) {
+        project(id: $id) {
+          id name workspaceId description deletedAt
+          environments(first: 2) { edges { node { id } } pageInfo { hasNextPage } }
+          services(first: 100) { edges { node { id } } pageInfo { hasNextPage } }
+          volumes(first: 100) { edges { node { id } } pageInfo { hasNextPage } }
+          buckets(first: 1) { edges { node { id } } pageInfo { hasNextPage } }
+        }
+      }`
+    });
+    const target = result.project;
+    if (!target || target.id !== project.id || target.name !== project.name || target.workspaceId !== this.workspaceId || !this.ownsBoundProject(target) || target.deletedAt !== null && typeof target.deletedAt !== "string") return;
+    function only(page, ids) {
+      if (page?.pageInfo?.hasNextPage !== false || !Array.isArray(page.edges)) return false;
+      const listed = new Set(page.edges.map(({ node: node2 }) => node2?.id));
+      return listed.size === page.edges.length && [...listed].every((id6) => ids.has(id6));
     }
+    if (!only(target.environments, /* @__PURE__ */ new Set([environment2.id])) || target.environments.edges.length !== 1 || !only(target.services, new Set(inventory.workloads.keys())) || target.services.edges.length !== inventory.workloads.size || !only(target.volumes, inventory.projectVolumes) || target.volumes.edges.length !== inventory.projectVolumes.size || !target.volumes.edges.every(({ node: node2 }) => reviewed.volumes.some(({ volumeId }) => volumeId === node2.id)) || !only(target.buckets, /* @__PURE__ */ new Set())) return;
+    return { name: target.name, scheduled: target.deletedAt !== null };
+  }
+  async removeAppEnvironment(instanceId, pin, reviewed, projectName2) {
+    if (reviewed.placement.projectId !== pin.projectId) throw new Error("The reviewed Railway project changed");
+    const absent = {
+      projectId: pin.projectId,
+      environmentId: reviewed.placement.environmentId,
+      workloadsRemaining: [],
+      volumesRemaining: [],
+      volumesPendingDeletion: []
+    };
+    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment: environment2, workspace, credential } = scope;
     const locked = reviewed.placement;
@@ -22767,6 +22796,33 @@ var RailwayInfraProvider = class {
       }
       return { inventory: inventory2, evidence: evidence2 };
     };
+    if (projectName2 !== void 0) {
+      const readTarget = async () => {
+        const inventory2 = await this.readEnvironmentRemoval(scope, locked);
+        scopedRemovalEvidence(reviewed, inventory2);
+        const target2 = await this.appProjectRemovalTarget(instanceId, scope, locked, inventory2);
+        if (target2?.name !== projectName2) throw new Error("The Railway project removal scope changed");
+        return target2;
+      };
+      if (!(await readTarget()).scheduled) {
+        await this.transport.graphql({
+          operation: "projectScheduleDelete",
+          credential: workspace,
+          query: "mutation ($id: String!) { projectScheduleDelete(id: $id) }",
+          variables: { id: project.id }
+        }).catch(() => void 0);
+        if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
+        if (!(await readTarget()).scheduled) throw new Error("Railway has not confirmed scheduled project removal");
+      }
+      await this.transport.graphql({
+        operation: "projectScheduleDeleteForce",
+        credential: workspace,
+        query: "mutation ($id: String!) { projectScheduleDeleteForce(id: $id) }",
+        variables: { id: project.id }
+      }).catch(() => void 0);
+      if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) return absent;
+      throw new Error("Railway has not confirmed permanent project removal");
+    }
     let { inventory, evidence } = await check2();
     for (const volume of locked.volumes) {
       if (evidence.volumesRemaining.includes(volume.volumeId)) {
@@ -22780,7 +22836,8 @@ var RailwayInfraProvider = class {
       await this.deleteServiceWithRetry(environment2, { id: workload2.serviceId, name: workload2.name }, workspace).catch(() => void 0);
       ({ inventory, evidence } = await check2());
     }
-    return evidence;
+    const target = evidence.volumesPendingDeletion.length && !evidence.volumesRemaining.length ? await this.appProjectRemovalTarget(instanceId, scope, locked, inventory).catch(() => void 0) : void 0;
+    return target ? { ...evidence, projectRemoval: { name: target.name } } : evidence;
   }
   async readEnvironmentRemoval(scope, reviewed) {
     const { project, environment: environment2, workspace, credential } = scope;

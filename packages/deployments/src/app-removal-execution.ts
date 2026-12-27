@@ -30,19 +30,22 @@ export async function inspectEnvironmentRemoval(worker: EnvironmentRemovalWorker
 }
 
 export async function runEnvironmentRemoval(worker: EnvironmentRemovalWorker, target: HostingTarget, plan: InfraPlan,
-  prior: AppDeploymentRecord, removal: RailwayEnvironmentRemoval): Promise<
+  prior: AppDeploymentRecord, removal: RailwayEnvironmentRemoval,
+  projectRemoval?: NonNullable<AppDeploymentRecord['removal']>['projectRemoval']): Promise<
     Pick<AppDeploymentRecord, 'state' | 'reason' | 'projectId' | 'removal'>> {
   const pin = switchEvidence(prior, plan);
   if (!pin || pin.projectId !== removal.placement.projectId) return { state: 'failed', reason: 'pin_changed' };
-  const result = await worker({ mode: 'remove', target, plan, pin, removal }).catch(() => undefined);
+  const result = await worker({ mode: 'remove', target, plan, pin, removal,
+    ...(projectRemoval?.confirmedAt ? { projectName: projectRemoval.name } : {}) }).catch(() => undefined);
   if (result === 'pin_changed') return { state: 'uncertain', reason: 'pin_changed' };
-  if (!result || !('workloadsRemaining' in result) || result.projectId !== pin.projectId ||
+  if (!result || !('workloadsRemaining' in result) || result.projectRemoval?.confirmedAt || result.projectId !== pin.projectId ||
     result.environmentId !== removal.placement.environmentId ||
     result.workloadsRemaining.some((id) => !removal.placement.workloads.some(({ serviceId }) => serviceId === id)) ||
     [...result.volumesRemaining, ...result.volumesPendingDeletion].some((id) => !removal.placement.volumes.some(({ volumeId }) => volumeId === id))) {
     return { state: 'uncertain', reason: 'unconfirmed' };
   }
+  const evidence = projectRemoval?.confirmedAt ? { ...result, projectRemoval } : result;
   return result.workloadsRemaining.length || result.volumesRemaining.length || result.volumesPendingDeletion.length
-    ? { state: 'uncertain', reason: 'removal_pending', projectId: result.projectId, removal: result }
-    : { state: 'succeeded', projectId: result.projectId, removal: result };
+    ? { state: 'uncertain', reason: 'removal_pending', projectId: result.projectId, removal: evidence }
+    : { state: 'succeeded', projectId: result.projectId, removal: evidence };
 }

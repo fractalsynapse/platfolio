@@ -3879,6 +3879,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/operations/{operationId}/railway-project-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm permanent removal of a dedicated Railway app project
+         * @description An interactive spoke owner confirms the exact project name on the existing approved app removal. The app project must contain only the reviewed environment and resources. Recheck ownership, inventory, and the original connection before dispatch. Journal the confirmation on the same operation and verify project absence before completing it. Ordinary verification never initiates whole-project removal.
+         */
+        post: operations["confirmRailwayAppProjectRemoval"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/operations/{operationId}/cancellation": {
         parameters: {
             query?: never;
@@ -9046,9 +9066,18 @@ export interface components {
             observed?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
             workspaceUpdate?: components["schemas"]["WorkspaceUpdateProgress"];
+            railwayAppRemoval?: components["schemas"]["RailwayAppRemovalProgress"];
             /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
             imagePreparation?: components["schemas"]["PreparedServiceImage"][];
         } & (unknown & unknown & unknown & unknown & unknown);
+        RailwayAppRemovalProgress: {
+            disksHeldForDeletion: number;
+            project?: {
+                name: string;
+                /** @description The owner's explicit confirmation was journaled on this operation. */
+                confirmedAt?: components["schemas"]["Timestamp"];
+            };
+        };
         PreparedServiceImage: {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
@@ -18483,6 +18512,44 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmRailwayAppProjectRemoval: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    projectName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The same journaled removal with the accepted confirmation */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

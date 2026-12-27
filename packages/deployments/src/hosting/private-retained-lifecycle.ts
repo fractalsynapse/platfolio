@@ -28,7 +28,7 @@ export function privateRetainedLifecycle(team: string, sources: ReleaseSources, 
             placement.workloads.length !== recipe.services.length + recipe.databases.length ||
             ![...recipe.services, ...recipe.databases].every(({ name }) =>
               placement.workloads.some((row) => row.name === name))) throw changed();
-        return driver.removeAppEnvironment(target.id, pin, input.removal);
+        return driver.removeAppEnvironment(target.id, pin, input.removal, input.projectName);
       }
       const snapshot = await driver.readState(target.id);
       if (snapshot.projectExternalId !== pin.projectId) throw changed();

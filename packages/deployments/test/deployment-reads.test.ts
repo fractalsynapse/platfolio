@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
+import { samplePlan } from '@platfolio/contracts';
+import type { RailwayEnvironmentRemoval } from '../../contracts/src/railway-environment-removal.ts';
 import { MemoryStore } from '../../contracts/src/memory-store.ts';
 import { PostgresStore } from '../../contracts/src/postgres-store.ts';
 import { applyMigrations, dropSchema } from '../../contracts/src/migrations.ts';
@@ -206,6 +208,114 @@ for (const driver of ['memory', 'postgres'] as const) {
     assert.equal((await portfolio.list(address, {}))?.items.length, 0);
     assert.equal((await portfolio.read(address, { id: appId }))?.state, 'archived');
     assert.equal((await execution.read(saved.document as DeploymentReview, id))?.body.evidence[0]?.source, 'platfolio');
+  });
+}
+
+for (const driver of ['memory', 'postgres'] as const) {
+  test(`dedicated Railway project removal records explicit confirmation and reuses it on retry (${driver})`,
+    { skip: driver === 'postgres' && !database }, async (t) => {
+    const schema = 'dedicated_removal_' + randomUUID().replaceAll('-', '');
+    const postgres = driver === 'postgres' ? { connectionString: database!, schema } : undefined;
+    if (postgres) await applyMigrations(postgres);
+    const store = postgres ? new PostgresStore(postgres) : new MemoryStore();
+    const projectId = 'fixture-railway-project';
+    const name = 'fixture-app';
+    const volumeId = 'fixture-disk';
+    const baseEvidence = { projectId, environmentId: 'fixture-environment', volumesRemaining: [] };
+    const projectRequests: (string | undefined)[] = [];
+    const workspaceId = 'fixture-workspace';
+    const connectionId = 'fixture-connection';
+    const execution = deploymentExecution(store, 'https://workspace.example', scope.teamId,
+      async () => ({ id: connectionId, status: 'verified', integrationId: 'railway', teamId: scope.teamId, allowedResources: [workspaceId] }), {
+      checkVolumes: noProviderCall, apply: noProviderCall, rollback: noProviderCall, restore: noProviderCall, observe: noProviderCall,
+      redeploy: noProviderCall, stage: noProviderCall, stageBuild: noProviderCall, promote: noProviderCall,
+      async removeEnvironment(command) {
+        assert.equal(command.mode, 'remove');
+        assert.equal(command.pin.projectId, projectId);
+        projectRequests.push(command.projectName);
+        if (!command.projectName) return { ...baseEvidence, workloadsRemaining: ['fixture-service'], volumesPendingDeletion: [volumeId],
+          projectRemoval: { name } };
+        if (projectRequests.filter((request) => request === name).length === 1) return undefined;
+        return { ...baseEvidence, workloadsRemaining: [], volumesPendingDeletion: [] };
+      },
+    });
+    t.after(async () => {
+      await execution.close();
+      await store.close();
+      if (postgres) await dropSchema(postgres.connectionString, schema);
+    });
+    const owner = await store.resolvePerson({ issuer: 'https://identity.example.test', subject: 'owner' });
+    assert.ok(owner.ok);
+    const { teamId, appId, environment } = scope;
+    const personId = owner.value.person.id;
+    const now = new Date().toISOString();
+    const expiresAt = new Date(Date.now() + 60_000).toISOString();
+    const revision = 'draft-revision';
+    const digest = 'sha256:' + 'b'.repeat(64);
+    assert.ok((await store.seedInstallationTeam({ id: teamId, name: 'fixture-team', personId })).ok);
+    assert.ok(await store.reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: personId, slug: name,
+      displayName: 'Fixture app', kind: 'hosted_application', requestDigest: digest, inputDigest: digest, createdAt: now,
+      compose: { filename: 'compose.yaml', digest, text: 'services: {}' } }));
+    assert.equal((await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
+      draft: { teamId, appId, name: environment, revision, mappings: { definitionDigest: digest, services: [] } } })).status, 'saved');
+
+    const providerPlan = samplePlan({ teamId, instanceId: appId, provider: 'railway', planHash: 'a'.repeat(64) });
+    providerPlan.environments = providerPlan.environments.filter(({ name }) => name === environment);
+    const save = async (action: 'deploy' | 'remove', previous?: string, removal?: RailwayEnvironmentRemoval) => {
+      const id = randomUUID();
+      const approvalId = randomUUID();
+      const document: DeploymentReview = { kind: 'deployment', mappingRevision: revision, providerTarget: workspaceId, providerPlan,
+        plan: { id, digest, action, scope, targetConnection: connectionId, expiresAt, approval: 'human', changes: [], blockers: [] },
+        ...(previous ? { previousDeploymentId: previous } : {}), ...(removal ? { removal } : {}) };
+      assert.ok(await store.reserveWorkspaceReview({ id, teamId, actorId: personId, requestKey: randomUUID(),
+        intentDigest: digest, digest, expiresAt, document }));
+      const saved = await store.approveWorkspaceReview(id, personId, digest, approvalId, now);
+      assert.ok(saved);
+      return { id, approvalId, document, saved };
+    };
+    const prior = await save('deploy');
+    const initial = await store.reserveAppDeployment({ ...prior, teamId, appId, environment, actorId: personId, action: 'deploy',
+      mappingRevision: revision, createdAt: now });
+    assert.ok(initial);
+    const observed = providerPlan.environments[0]!.services.map(({ name: service, digest }) => ({
+      service, digest, deploymentId: 'deployed-' + service,
+    }));
+    assert.ok(await store.writeAppDeployment({ ...initial, projectId, state: 'succeeded', observed, revision: 1, attempts: 1 }));
+    const reviewed = await save('remove', prior.id, {
+      placement: { projectId, environmentId: baseEvidence.environmentId,
+        workloads: [{ name: observed[0]!.service, serviceId: 'fixture-service', instanceId: 'fixture-instance',
+          deploymentId: observed[0]!.deploymentId, sourceImage: 'source-image', image: 'running-image' }],
+        volumes: [{ id: 'fixture-attachment', volumeId, serviceId: 'fixture-service', mountPath: '/data' }],
+      }, hostnames: [],
+    });
+    assert.equal((await execution.apply(reviewed.document, reviewed.saved, reviewed.approvalId)).status, 202);
+    async function receipt(state: AppDeploymentRecord['state']) {
+      for (let i = 0; i < 80; i++) {
+        const operation = await execution.read(reviewed.document, reviewed.id);
+        if (operation?.body.state === state) return operation.body;
+        await delay(25);
+      }
+      assert.fail('Expected the removal journal to reach ' + state + ': ' + JSON.stringify(await execution.read(reviewed.document, reviewed.id)));
+    }
+    const held = await receipt('uncertain');
+    assert.deepEqual(held.railwayAppRemoval, { disksHeldForDeletion: 1, project: { name } });
+    assert.equal((await execution.confirmRailwayAppProjectRemoval(reviewed.document, reviewed.saved, 'another-project')).status, 409);
+    assert.deepEqual(projectRequests, [undefined]);
+
+    const accepted = await execution.confirmRailwayAppProjectRemoval(reviewed.document, reviewed.saved, name);
+    assert.equal(accepted.status, 202);
+    if (accepted.status !== 202) assert.fail();
+    const confirmedAt = accepted.body.railwayAppRemoval?.project?.confirmedAt;
+    assert.ok(confirmedAt);
+    assert.equal((await receipt('uncertain')).railwayAppRemoval?.project?.confirmedAt, confirmedAt);
+    assert.equal((await execution.retry(reviewed.document, reviewed.saved)).status, 202);
+    const verified = await receipt('succeeded');
+    assert.equal(verified.id, reviewed.id);
+    assert.deepEqual(verified.railwayAppRemoval, { disksHeldForDeletion: 0, project: { name, confirmedAt } });
+    assert.deepEqual(await execution.confirmRailwayAppProjectRemoval(reviewed.document, reviewed.saved, name),
+      await execution.read(reviewed.document, reviewed.id));
+    assert.deepEqual(projectRequests, [undefined, name, name]);
+    assert.equal((await appDrafts(store, 'https://workspace.example', scope.installationId).list({ ...scope, personId }, {}))?.items.length, 0);
   });
 }
 

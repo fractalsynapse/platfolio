@@ -5,8 +5,9 @@ import { RailwayAuthorizationDenied } from '../src/railway-transport.ts';
 import type { ImageSwitchPin } from '../src/marketplace-release-update.ts';
 import { RailwayMock } from './railway-mock.ts';
 
-async function applied(projectName?: string) {
+async function applied(projectName?: string, dedicated = false) {
   const plan = samplePlan();
+  if (dedicated) plan.environments = plan.environments.filter(({ name }) => name === 'staging');
   const mock = new RailwayMock({ simulateDatabaseVolume: true });
   const provider = new RailwayInfraProvider({
     credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20, deployTimeoutMs: 4_000,
@@ -208,6 +209,45 @@ test('saved removal verifies an absent project through the original authorized w
 
   mock.graphql = async () => { throw new RailwayAuthorizationDenied('projects'); };
   await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), RailwayAuthorizationDenied);
+});
+
+test('dedicated project removal requires matching confirmation and verifies absence after a lost reply', async () => {
+  const { provider, mock, instanceId, pin, recipe } = await applied('reviewed-app', true);
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  const request = mock.graphql.bind(mock);
+  let deletes = 0;
+  mock.graphql = async (call) => {
+    if (call.operation === 'volumeDelete') {
+      mock.volumes.find(({ id }) => id === call.variables?.volumeId)!.pendingDeletion = true;
+      return { volumeDelete: true } as never;
+    }
+    const result = await request(call);
+    if (call.operation === 'projectScheduleDeleteForce') {
+      deletes++;
+      throw new Error('Railway deleted the project before the response was lost');
+    }
+    return result as never;
+  };
+  const pending = await provider.removeAppEnvironment(instanceId, pin, plan, undefined);
+  assert.deepEqual(pending.projectRemoval, { name: 'reviewed-app' });
+  assert.equal(pending.volumesPendingDeletion.length, 1);
+  assert.equal(deletes, 0);
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan, 'other-app'), /project removal scope changed/);
+  const siblingId = 'additional-environment';
+  mock.environments.set(siblingId, { id: siblingId, projectId: pin.projectId, name: 'production' });
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan, 'reviewed-app'), /project removal scope changed/);
+  assert.equal(deletes, 0);
+  mock.environments.delete(siblingId);
+  mock.buckets.set('unreviewed-bucket', { id: 'unreviewed-bucket', name: 'extra-data', projectId: pin.projectId });
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan, 'reviewed-app'), /project removal scope changed/);
+  assert.equal(deletes, 0);
+  mock.buckets.delete('unreviewed-bucket');
+  const completed = await provider.removeAppEnvironment(instanceId, pin, plan, 'reviewed-app');
+  assert.deepEqual(completed, { projectId: pin.projectId, environmentId: plan.placement.environmentId,
+    workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] });
+  assert.deepEqual(await provider.removeAppEnvironment(instanceId, pin, plan, 'reviewed-app'), completed);
+  assert.equal(deletes, 1);
+  assert.equal(mock.operations.filter((operation) => operation === 'projectScheduleDelete:workspace').length, 1);
 });
 
 test('scoped removal refuses a sibling attachment, an unplaced disk, or missing provider inventory', async () => {

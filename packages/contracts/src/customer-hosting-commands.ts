@@ -187,7 +187,8 @@ export type RetainedLifecycleCommand = z.infer<typeof RetainedLifecycleCommandSc
 
 export const EnvironmentRemovalCommandSchema = z.discriminatedUnion('mode', [
   z.strictObject({ ...appBackupInput, mode: z.literal('review_remove'), stopped: RailwayRetainedPlacementSchema.optional() }),
-  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema }),
+  z.strictObject({ ...appBackupInput, mode: z.literal('remove'), removal: RailwayEnvironmentRemovalSchema,
+    projectName: z.string().min(1).max(160).regex(/^[a-z0-9][a-z0-9-]*$/).optional() }),
 ]);
 export type EnvironmentRemovalCommand = z.infer<typeof EnvironmentRemovalCommandSchema>;
 

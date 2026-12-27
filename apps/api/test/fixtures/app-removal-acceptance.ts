@@ -94,6 +94,12 @@ export async function verifyAppRemoval({ client, mcp, path, owner, outside, stor
   assert.equal((await retry()).response.status, 202);
   const pending = await waitFor('uncertain');
   assert.match(pending.evidence[0]?.reference ?? '', /Volumes pending deletion 1/);
+  assert.deepEqual(pending.railwayAppRemoval, { disksHeldForDeletion: 1 });
+  const force = (headers: Headers) => client().POST('/operations/{operationId}/railway-project-removal', {
+    headers, params: { path: target, header: header() }, body: { projectName: 'fixture-staging' },
+  });
+  assert.equal((await force(outside)).response.status, 404);
+  assert.equal((await force(owner)).response.status, 409, 'a scoped removal cannot delete the sibling environment’s project');
   assert.equal((await bind()).ok, false, 'pending removal keeps the provider fenced');
   assert.equal(await store().reserveIdentityClient(signIn), undefined, 'the selected environment cannot gain a sign-in client during removal');
   assert.equal(await store().hasAppRemovalFence(path.appId, 'production'), false);

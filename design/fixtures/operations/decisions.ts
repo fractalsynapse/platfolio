@@ -63,6 +63,19 @@ export function recordDecision(change:Change, seed:DecisionSeed, state:Model['Op
     retryable:failed || state==='waiting',cancellable:state==='queued',
     link:{rel:'operation',href:origin+'/dashboard/operations/'+id}};
   if (plan.firstAdministratorRequested) operation.firstAdministrator=succeeded?'sent':'pending';
+  const dedicatedRemoval = id === 'remove-field-notes-project';
+  if (dedicatedRemoval || id === 'remove-workbench-staging' && state === 'uncertain') {
+    const confirmedAt = change.operation?.railwayAppRemoval?.project?.confirmedAt ?? (succeeded ? time : undefined);
+    operation.railwayAppRemoval = {
+      disksHeldForDeletion: state === 'uncertain' ? 1 : 0,
+      ...(dedicatedRemoval ? { project: { name: 'field-notes',
+        ...(confirmedAt ? { confirmedAt } : {}) } } : {}),
+    };
+    if (state === 'uncertain') {
+      operation.blockers = [{ code: 'provider_unavailable', message: 'Railway is still removing the reviewed services or disks.' }];
+      observe('provider', 'Remaining workloads 1 · Remaining volumes 0 · Volumes pending deletion 1', 'pending');
+    }
+  }
   if (plan.evidence) evidence.push(...plan.evidence);
   if (id==='update-studio-sandbox-from-spoke') {
     operation.cancellable=false;

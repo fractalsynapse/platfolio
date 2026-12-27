@@ -584,6 +584,8 @@ Identify the exact hosting target, environment scope, dependencies, and loss of 
 
 Use the same confirmation and progress pattern for both scopes. An environment removal can continue if Railway starts a replacement on a reviewed service after its reviewed disk is scheduled for deletion or gone. Verify that the replacement is stopped, the reviewed workloads and disks are absent, and other environments remain outside the removal scope.
 
+When Railway holds a disk for deletion, name the hold on the existing operation and show the number of affected disks. The owner can wait and check again. If the reviewed environment is the sole environment in a Platfolio-managed Railway project and the project contains only reviewed resources, the owner can review permanent project removal on the same screen. Require the exact Railway project name, recheck the scope and current ownership before deleting, and confirm project absence before closing the operation. The whole-project action is interactive and recorded in the same receipt.
+
 ## 8. Publish platforms and manage marketplace access
 
 ### Deliver Platfolio first, then onboard Compose projects

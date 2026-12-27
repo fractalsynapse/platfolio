@@ -50,8 +50,8 @@ const resume = operation.action === 'resume';
 const removing = operation.action === 'remove';
 const removingSpoke = operation.action === 'remove_private_workspace';
 const waitingOnRemovalInventory = removing && operation.state === 'uncertain' &&
-  operation.evidence.some(({ source, result, reference }) =>
-    source === 'provider' && result === 'pending' && reference?.startsWith('Remaining workloads '));
+  (operation.railwayAppRemoval !== undefined || operation.evidence.some(({ source, result, reference }) =>
+    source === 'provider' && result === 'pending' && reference?.startsWith('Remaining workloads ')));
 const update = operation.action === 'update_private_workspace';
 const launch = operation.action === 'launch_private_workspace';
 const retained = stop || resume;
@@ -107,7 +107,7 @@ const restoringBinding = cutover && operation.evidence.some(({ reference }) => r
 // Stable evidence changes refresh the view while an operation is still active.
 const checks = operation.evidence.map(({ source, result, freshness, reference, link }) => [source, result, freshness, reference, link]);
 const revision = createHash('sha256').update(JSON.stringify([operation.state, operation.firstAdministrator, checks, imagePreparation, operation.blockers,
-  operation.retryable, operation.cancellable, managed])).digest('hex');
+  operation.retryable, operation.cancellable, managed, operation.railwayAppRemoval])).digest('hex');
 const canRetry = operation.retryable === true && (!retention || team?.role === 'owner');
 const receiptLink = retention && operation.evidence.find(({ link }) => link?.rel === 'receipt')?.link;
 const appDomain = operation.action.endsWith('_app_domain');
@@ -298,6 +298,14 @@ if (managed && team && Astro.request.method === 'POST') {
       if (requested?.data?.action === 'switch_service_successor') return redirect('/dashboard/changes/' + encodeURIComponent(requested.data.id));
       error = requested?.error?.detail ?? 'The successor check expired or changed. Return to Dependencies to review it again.';
     } else error = 'The successor must pass verification before you can review the switch.';
+  } else if (form?.get('action') === 'confirm-railway-project-removal') {
+    if (!removing || team.role !== 'owner') return Astro.rewrite('/404');
+    const projectName = String(form.get('projectName') ?? '');
+    const confirmation = await client.POST('/operations/{operationId}/railway-project-removal', {
+      params: { path, header }, body: { projectName },
+    }).catch(() => null);
+    if (confirmation?.data) return redirect(operationUrl);
+    error = confirmation?.error?.detail ?? confirmation?.error?.title ?? 'Platfolio couldn’t confirm permanent project removal.';
   } else if (form?.get('action') === 'reconnect') {
     const consent = await client.POST('/teams/{teamId}/connections', { params: { path: { teamId: team.id }, header },
       body: { integrationId: 'railway', label: 'Railway', continuation: 'resume-' + operation.id } }).catch(() => null);

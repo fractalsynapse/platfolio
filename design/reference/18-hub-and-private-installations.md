@@ -57,6 +57,8 @@ The rollout exercised launch and removal with earlier browser screens and
 Railway layouts. See the [historical launch and removal record](https://github.com/fractalsynapse/platfolio/blob/e35ba082c64af6dbdd4a7e91de941f3e2a4f3f98/design/reference/18-hub-and-private-installations.md#browser-launch-and-app-removal)
 for those results.
 
+For a Railway app removal, the spoke reports disks that Railway is holding for deletion. If the owner confirms the name of a dedicated project on the removal receipt, the spoke checks the original connection and full project inventory, then requests permanent project deletion. The receipt closes after the same Railway workspace confirms the project is absent. Projects with other environments or unreviewed resources continue through environment removal. [Removal workflow](../workflows.md#permanently-remove-an-app-or-private-installation)
+
 ### Hosted starter launch
 
 The spoke worker handles source starter and acquired release deployment.

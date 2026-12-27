@@ -47,11 +47,19 @@ export async function canCancelPrepared(record: AppDeploymentRecord, review: Dep
 export function deploymentOperation(siteOrigin: string, record: AppDeploymentRecord, review: DeploymentReview) {
   const { id, state, reason, createdAt, updatedAt } = record;
   const href = new URL('/dashboard/operations/' + id, siteOrigin).href;
+  const removal = record.action === 'remove' ? record.removal : undefined;
+  const projectRemoval = removal?.projectRemoval;
   const body: components['schemas']['Operation'] = {
     id, scope: review.plan.scope, action: record.action, state, createdAt, updatedAt, planId: id,
     link: { rel: 'operation', href },
     blockers: reason ? [issue(reason, record.action)] : [],
     evidence: deploymentEvidence(record, review),
+    ...(removal ? { railwayAppRemoval: {
+      disksHeldForDeletion: removal.volumesPendingDeletion.length,
+      ...(projectRemoval && (projectRemoval.confirmedAt || state === 'uncertain' && reason === 'removal_pending') ? {
+        project: { name: projectRemoval.name, ...(projectRemoval.confirmedAt ? { confirmedAt: projectRemoval.confirmedAt } : {}) },
+      } : {}),
+    } } : {}),
     ...(state === 'succeeded' && record.firstAdministrator ? { firstAdministrator: record.firstAdministrator } : {}),
     ...(review.plan.expected ? { before: review.plan.expected } : {}),
     cancellable: canCancelBeforeDispatch(record) || canCheckPreparedCancellation(record, review),
