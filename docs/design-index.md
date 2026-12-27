@@ -4943,6 +4943,8 @@ The maintainer approved this contract change on December 8, 2026, for OpenAPI `0
 
 On staging, use `/realms/master` for Railway and check issuer discovery and signing keys independently over the public HTTPS address. Verify the original image digest, saved hostname, bootstrap secret presence, and database attachment. Refuse stale approvals and leave the immutable release recipe intact.
 
+If Railway rejects the readiness path before starting the app, the operation identifies the rejected setting and calls for a fresh review. An earlier unconfirmed first deployment from a verified source image can be cancelled after Railway confirms every reviewed app service has no attached source or deployment in the same placement. Cancellation preserves the prepared database and volumes.
+
 The additive `healthPath` field advances the package contract to `46.9.0`. The API and worker packages deploy together for the hosted check.
 
 
