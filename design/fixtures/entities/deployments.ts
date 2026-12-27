@@ -111,13 +111,14 @@ export function history(entries:Deployment[],change:Change,teamId:string) {
   const rows = entries.filter(row=>row.scope.teamId===teamId);
   if (change?.plan.scope.teamId===teamId) {
     const {plan,operation,environment,approval,time} = change;
+    const desired=plan.proposed ?? (plan.action==='redeploy' ? plan.expected : undefined);
     const blocker = operation?.blockers[0]?.message ?? plan.blockers[0]?.message;
     rows.unshift({id:plan.id,scope:plan.scope,state:operation?.state ?? 'waiting',evidence:operation?.evidence ?? [],
-      ...(plan.proposed && {desired:plan.proposed}),...(environment.applied && {applied:environment.applied}),
+      ...(desired && {desired}),...(environment.applied && {applied:environment.applied}),
       ...(operation ? {operationId:operation.id} : {review:{status:blocker?'blocked':approval?'approved':'awaiting_approval'}}),
       summary:{change:plan.action==='rollback_images'?'rollback_images':plan.action==='restore'?'restore':plan.action==='redeploy'?'redeploy':plan.action==='resume'?'resume':
         plan.action==='stop_keep_data'?'stop_keep_data':'promote_release',updatedAt:time,
-        actorName:plan.action==='redeploy'?'Deployment assistant':'Adrian Webb',...(blocker && {blocker})}});
+        actorName:plan.action==='redeploy' && !(change.decision && 'record' in change.decision)?'Deployment assistant':'Adrian Webb',...(blocker && {blocker})}});
   }
   return rows;
 }

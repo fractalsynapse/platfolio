@@ -1944,6 +1944,7 @@ workflows:
       - field-notes-optional-vault-saved
       - field-notes-optional-vault-review
       - field-notes-optional-vault-verified
+      - field-notes-optional-vault-evidence
     operations:
       - getPlan
       - approvePlan
@@ -1996,6 +1997,7 @@ workflows:
       - record_policy
     pages:
       - configuration
+      - deployment
       - app-domains
       - spoke-domains
       - environment
@@ -2090,6 +2092,7 @@ workflows:
       - field-notes-optional-vault-saved
       - field-notes-optional-vault-review
       - field-notes-optional-vault-verified
+      - field-notes-optional-vault-evidence
     operations:
       - getPlan
       - approvePlan
@@ -2098,6 +2101,7 @@ workflows:
       - placeSecret
       - planEnvironmentChange
       - getOperation
+      - getDeployment
       - listDomains
       - planDomain
       - probeDomain
@@ -18607,7 +18611,7 @@ screens:
     evidence:
       - The owner can review the service, release and input name without exposing its value.
     actions:
-      - label: Redeploy application
+      - label: Redeploy the current pin
         destination: field-notes-optional-vault-verified
         kind: submit
     references: {}
@@ -18622,8 +18626,26 @@ screens:
     evidence:
       - The verified restart keeps the existing pin and clears the pending input change on Staging.
     actions:
-      - label: Staging
-        destination: dashboard-teams-product-engineering-apps-field-notes-environments-staging-ad53d8a8
+      - label: View deployment evidence
+        destination: field-notes-optional-vault-evidence
+        kind: open
+      - label: View deployment review
+        destination: field-notes-optional-vault-review
+        kind: open
+    references: {}
+  field-notes-optional-vault-evidence:
+    page: deployment
+    title: Inspect the retained pin after applying the optional Vault input
+    review: draft
+    implementation: interactive
+    scenario: app-optional-vault-verified
+    url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-optional-vault
+    state: verified
+    evidence:
+      - The requested and applied release remain 0.2.2. Opening Configuration confirms that a restart is no longer pending.
+    actions:
+      - label: View operation
+        destination: field-notes-optional-vault-verified
         kind: open
     references: {}
   dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110:

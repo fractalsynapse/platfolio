@@ -134,9 +134,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
     const identity = receiptLogin || linking || Object.hasOwn(templates,path);
-    // Keep the browser on the contracted plan or operation URL. Only explicitly
-    // registered decision records use the offline review adapter.
-    if (w.change?.decision) {
+    // A pinned redeploy uses the web gateway's review and progress pages.
+    // The fixture decision still owns the approval and simulated completion.
+    const pinnedRestart=w.change?.plan.action==='redeploy' && w.change.plan.expected;
+    if (w.change?.decision && !pinnedRestart) {
       const id = w.change.plan.id;
       if (path==='/dashboard/changes/'+id || path==='/dashboard/operations/'+id) {
         url.pathname='/decision';

@@ -23,11 +23,11 @@ export async function observeJourneys(page:Page) {
     const method=nav?.type==='reload'?'reload':
       action?.base===base && action.source===document.referrer && nav?.type==='navigate'?action.method:
       document.referrer.startsWith(location.origin+'/viewer')?'direct':'unattributed';
-    document.addEventListener('DOMContentLoaded',()=>{
-      const visits=JSON.parse(sessionStorage.getItem(key)??'[]');
-      visits.push({start,method,path:location.pathname.slice(base.length)+location.search});
-      sessionStorage.setItem(key,JSON.stringify(visits));
-    },{once:true});
+    // Record the committed document here. A reviewer can follow a visible link
+    // before deferred development scripts finish and DOMContentLoaded fires.
+    const visits=JSON.parse(sessionStorage.getItem(key)??'[]');
+    visits.push({start,method,path:location.pathname.slice(base.length)+location.search});
+    sessionStorage.setItem(key,JSON.stringify(visits));
 
     let form:HTMLFormElement|null=null;
     document.addEventListener('click',event=>{
@@ -60,7 +60,16 @@ export async function journeyEvidence(page:Page) {
     return {...visit,matchingScreens};
   });
   const interactions=entries.filter(entry=>entry.method==='link'||entry.method==='submit');
-  return {entries,interactions:interactions.length,
+  // A shared URL cannot prove a particular destination. Require a real control
+  // in a session started in the workflow and a different, uniquely addressed
+  // screen in the same workflow. Preserve the visit for inspection.
+  const journeys=Object.fromEntries(Object.entries(catalog.workflows).map(([id,workflow])=>{
+    const members=new Set(workflow.screens);
+    const reached=interactions.find(entry=>members.has(entry.start) && entry.matchingScreens.length===1 &&
+      entry.matchingScreens[0]!==entry.start && members.has(entry.matchingScreens[0]!));
+    return [id,reached ? {start:reached.start,method:reached.method,destination:reached.matchingScreens[0]!} : null] as const;
+  }));
+  return {entries,journeys,interactions:interactions.length,
     uniqueDestinations:[...new Set(interactions.flatMap(e=>e.matchingScreens.length===1?e.matchingScreens:[]))],
     ambiguousVisits:interactions.filter(e=>e.matchingScreens.length>1).length};
 }
@@ -72,9 +81,10 @@ export function workflowEvidence(visits:Awaited<ReturnType<typeof journeyEvidenc
     'Every direct visit checks the loaded screen in both themes at 1440, 768 and 360 CSS pixels.',
     'Starts count screens whose session included a link or submission. Arrivals count unique destinations reached by those controls.',
     'Screens can belong to multiple workflows. Shared addresses, reloads and direct opens are excluded from arrivals.',
+    'The example links show a starting session and one distinct screen reached within that workflow. Intermediate steps may occur.',
     'These counts describe local fixture replay. They cannot establish visual approval or live service behavior.','',
-    '| Workflow | Six direct checks | Starts | Arrivals |',
-    '| --- | ---: | ---: | ---: |'];
+    '| Workflow | Six direct checks | Starts | Arrivals | Example |',
+    '| --- | ---: | ---: | ---: | --- |'];
   const opened=new Map<string,Set<string>>();
   for (const run of runs) {
     if (!('direct' in run && typeof run.direct==='string' && 'width' in run && 'theme' in run)) continue;
@@ -88,8 +98,11 @@ export function workflowEvidence(visits:Awaited<ReturnType<typeof journeyEvidenc
     const w=catalog.workflows[id]!;
     const count=(ids:Set<string>)=>w.screens.filter(key=>ids.has(key)).length;
     const matrix=w.screens.filter(key=>opened.get(key)?.size===6).length;
+    const example=visits.journeys[id];
+    const link=(key:string)=>'['+catalog.screens[key]!.title.replaceAll('|','&#124;')+'](http://127.0.0.1:4328/viewer#reviewed-workflow/'+w.anchor+'/'+key+')';
+    const pair=example ? link(example.start)+' → '+link(example.destination) : 'Missing interaction';
     rows.push('| ['+id+' '+w.title+'](http://127.0.0.1:4328/viewer#reviewed-workflow/'+w.anchor+') | '+
-      matrix+' / '+w.screens.length+' | '+count(starts)+' | '+count(arrivals)+' |');
+      matrix+' / '+w.screens.length+' | '+count(starts)+' | '+count(arrivals)+' | '+pair+' |');
   }
   return rows.join('\n')+'\n';
 }

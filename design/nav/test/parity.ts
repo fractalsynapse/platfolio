@@ -3,12 +3,15 @@ import { createServer } from 'node:http';
 import { listen,start as launch } from './server.ts';
 import { chromium, expect, type Page } from '@playwright/test';
 import { world } from '../../fixtures/entities/world.ts';
+import { startApps } from '../../fixtures/operations/apps.ts';
 import { dispatch } from '../../fixtures/operations/product.ts';
 import { catalog } from '../../viewer/catalog/index.ts';
 
 // Check the emitted CSS as well as the shared source. Astro can order the same
 // styles differently when the two sites import different sets of routes.
 const screens = [
+  'field-notes-optional-vault-input', 'field-notes-optional-vault-saved',
+  'field-notes-optional-vault-review', 'field-notes-optional-vault-verified', 'field-notes-optional-vault-evidence',
   'dashboard-account-notifications-a46cbb3f', 'dashboard-account-notifications-add-rule-b866175d',
   'dashboard-teams-product-engineering-apps-510aa6c7',
   'dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645',
@@ -98,6 +101,7 @@ try {
     const screen = catalog.screens[id];
     assert.ok(screen?.url && screen.scenario,id);
     records = world(screen.scenario,web);
+    startApps(records);
     const pages = await Promise.all([live.goto(web+screen.url),preview.goto(design+'/preview/'+crypto.randomUUID()+'/'+id+screen.url)]);
     assert.deepEqual(pages.map(page=>page?.status()),[200,200],id);
     await expect(live.locator('main h1')).toBeVisible();

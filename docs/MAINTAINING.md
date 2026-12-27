@@ -1403,13 +1403,16 @@ Use these checks from the repository root with the repository's Chromium install
 | --- | --- |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
-| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains and Activity at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
+| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
 | `pnpm run design:replay` | Build the design site, replay browser actions and open every screen in both themes at all three fixed widths. Use `--journey` for a focused development server replay. Read `test-results/design/replay.json` for the matrix or `journey.json` for focused runs. The accompanying `navigation.json` separates direct visits and reloads from link and form navigation. A shared destination lists its candidate screens without claiming acceptance for any of them. |
 | `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
 | `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |
 
 After a full replay, `test-results/design/workflows.md` lists responsive checks, sessions with
-recorded interactions and unambiguous arrivals by workflow. Use `test-results/design/comparisons.md` for grouped links and review notes. The light-theme
+recorded interactions and unambiguous arrivals by workflow. Each workflow needs a session
+started on one of its screens and a link or form that reaches another unique address in that
+workflow. A shared journey can exercise more than one workflow. Inspect the examples and
+the full sequence in `navigation.json` before assessing a specific path. Use `test-results/design/comparisons.md` for grouped links and review notes. The light-theme
 sweep at each fixed width writes `comparison-desktop.json`, `comparison-tablet.json` and
 `comparison-compact.json` in the same directory. These checks use visible text, disclosure
 state and editable controls. They exclude hidden request IDs, password fields and URL prefixes.

@@ -291,6 +291,12 @@ try {
     await expect(product.locator('h1')).toHaveText('Your workspace is ready');
     await expect(product.locator('.setup-marketplace-team')).toHaveCount(0);
     runs.push({clicked:'verify relay, download example owner and recovery files, verify storage, connect marketplace or defer after failure'});
+    await go('marketplace-starter-web-5d1fc054');
+    await product.getByRole('link',{name:'0.1.0',exact:true}).click();
+    await expect(product.locator('main')).toContainText('Starter Web · Release notes');
+    await go('dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b');
+    await product.getByRole('link',{name:'Shared Identity 1.3.0'}).click();
+    await expect(product.locator('main')).toContainText('The recipe and pinned images were verified');
     await go('marketplace-field-notes-releases-0-2-1-checkout-paused-f083773c');
     await expect(product.getByText('Checkout paused',{exact:true})).toBeVisible();
     await expect(product.getByRole('link',{name:'Deploy'})).toHaveCount(0);
@@ -317,6 +323,8 @@ try {
     await product.getByLabel('https://starter.studio.example').check();
     await product.getByRole('button',{name:'Save allowed sites'}).click();
     await expect(product.getByLabel('Iframe code')).toHaveValue(/starter.studio.example/);
+    await product.getByRole('link',{name:'Drafts',exact:true}).click();
+    await expect(product.locator('main')).toContainText('Proposal drafts');
     await go(support+'drafts-616a82ce');
     await product.getByRole('link',{name:'Keep verified DNS status when reopening Domains'}).click();
     await product.locator('input[name=title]').first().fill('Keep the last verified DNS result');
@@ -465,6 +473,16 @@ try {
     runs.push({direct:'stale pin and uncertain promotion', clicked:'approve, cancel before apply, reconcile and resume the saved deployment'});
     await go('contributors-5725bafd');
     await expect(product.locator('.supporter-tier li')).toHaveCount(10);
+    await go('dashboard-teams-product-engineering-apps-workbench-9c521e1f');
+    await follow('Dependencies');
+    await expect(product.locator('main')).toContainText('Choose the Workbench environment');
+    await follow('Open staging');
+    await expect(product.locator('main')).toContainText('Workbench');
+    await go('dashboard-teams-product-engineering-apps-workbench-9c521e1f');
+    await follow('Staging');
+    await follow('Deployment history');
+    await expect(product.locator('.deployment-history li')).toHaveCount(3);
+    runs.push({clicked:'inspect Workbench dependencies and check the staging deployment history from the app'});
     await go('contributors-team-credits-draft-cf3782fc');
     await expect(product.locator('.supporter-tier li')).toHaveCount(4);
     await expect(product.locator('[data-tier="2"]')).toContainText('Harbor Labs');
@@ -571,6 +589,9 @@ try {
     expect(visits.entries.some(item=>item.method==='submit')).toBe(true);
     await mkdir(output,{recursive:true});
     await writeFile(output+'/navigation.json',JSON.stringify(visits,null,2));
+    for (const [id,example] of Object.entries(visits.journeys)) {
+      if (!example) errors.add('Workflow '+id+' needs a link or form that reaches a distinct indexed screen within the workflow.');
+    }
     if (process.argv.includes('--journey')) {
       if (errors.size) throw new Error([...errors].join('\n'));
       console.log('Journeys passed');
