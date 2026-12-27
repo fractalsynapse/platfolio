@@ -21739,7 +21739,7 @@ function scopedRemovalEvidence(saved, inventory) {
   for (const [id6, workload2] of inventory.workloads) {
     const expected = placement.workloads.find(({ serviceId }) => serviceId === id6);
     const diskRemovalObserved = placement.volumes.some(({ serviceId, volumeId }) => serviceId === id6 && deletingDisks.has(volumeId));
-    if (!expected || workload2.instanceId !== expected.instanceId || workload2.hasRepository || ![expected.sourceImage, expected.image].includes(workload2.image) || !diskRemovalObserved && workload2.deploymentId !== expected.deploymentId && (workload2.deploymentId || !workload2.deploymentsStopped) || workload2.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
+    if (!expected || workload2.instanceId !== expected.instanceId || workload2.hasRepository || ![expected.sourceImage, expected.image].includes(workload2.image) || !diskRemovalObserved && workload2.deploymentId !== expected.deploymentId && !workload2.deploymentsStopped || workload2.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }
   return RailwayEnvironmentRemovalResultSchema.parse({
     projectId: placement.projectId,
@@ -22708,7 +22708,37 @@ var RailwayInfraProvider = class {
     }
     return reviewed;
   }
+  async reviewedRemovalProjectAbsent(instanceId, projectId) {
+    if (!this.project || this.project.existingId) return false;
+    const name = this.projectName({ instanceId });
+    const credential = await this.credentials.workspace();
+    if (credential.kind !== "workspace") return false;
+    const projects = await this.workspaceProjects(credential);
+    if (projects.some((project) => project.id === projectId || project.name === name || project.name === compactRailwayProjectName(name))) return false;
+    try {
+      const result = await this.transport.graphql({
+        operation: "project",
+        credential,
+        variables: { id: projectId },
+        query: "query ($id: String!) { project(id: $id) { id } }"
+      });
+      return result.project === null;
+    } catch (error62) {
+      if (error62 instanceof RailwayAuthorizationDenied) return true;
+      throw error62;
+    }
+  }
   async removeAppEnvironment(instanceId, pin, reviewed) {
+    if (reviewed.placement.projectId !== pin.projectId) throw new Error("The reviewed Railway project changed");
+    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) {
+      return {
+        projectId: pin.projectId,
+        environmentId: reviewed.placement.environmentId,
+        workloadsRemaining: [],
+        volumesRemaining: [],
+        volumesPendingDeletion: []
+      };
+    }
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment: environment2, workspace, credential } = scope;
     const locked = reviewed.placement;
@@ -23101,7 +23131,7 @@ var RailwayInfraProvider = class {
         const active = [...node2.activeDeployments, ...node2.latestDeployment ? [node2.latestDeployment] : []];
         if (retained) {
           const expected = retained.workloads.find(({ serviceId }) => serviceId === node2.serviceId);
-          if (!expected || checked.has(node2.serviceId) || expected.instanceId !== node2.id || expected.sourceImage !== node2.source?.image || active.some(({ id: id6 }) => id6 !== expected.deploymentId && id6 !== observedIds?.get(node2.serviceId))) {
+          if (!expected || checked.has(node2.serviceId) || expected.instanceId !== node2.id || expected.sourceImage !== node2.source?.image || active.some(({ id: id6, status }) => id6 !== expected.deploymentId && id6 !== observedIds?.get(node2.serviceId) && (!observedIds || !terminalRemovalDeployment.has(status)))) {
             throw new Error("Railway workloads changed after the stop was reviewed");
           }
           checked.add(node2.serviceId);

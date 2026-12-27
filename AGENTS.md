@@ -73,6 +73,10 @@ templates everyone actually forks, and it hides the fact that the real projects 
 projects also cost the templates directly — a probe repo that works because it was hand-fitted proves nothing
 about a fork.
 
+Cleanup of an authorized disposable hosted project is complete once the provider
+confirms its project and test data are gone. A stopped deployment or scheduled
+deletion is progress toward cleanup.
+
 Run routine tests locally or in CI. Reuse the named staging target when Railway
 is required. Temporary hosted projects require explicit approval and verified
 teardown, including an accounting of any retained volumes.
