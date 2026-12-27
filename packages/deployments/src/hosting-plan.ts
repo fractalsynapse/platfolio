@@ -14,6 +14,7 @@ import { maintainerHosting } from './maintainer-hosting.ts';
 import { placementMappingIssue, resolveComposePlacement } from './compose-placement.ts';
 import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { composeDependencies } from '../../manifest/src/deployment-dependencies.ts';
+import { optionalSecretReference } from '../../manifest/src/compose-inputs.ts';
 import { applyDeploymentDependencies, type DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacementDraft } from '../../contracts/src/deployment-dependency-placement.ts';
 
@@ -99,6 +100,24 @@ export function credentialProviderUpgrade(current: Placement | undefined, candid
   const comparable = { ...candidate, services: candidate.services.map(entry => entry === service
     ? { ...entry, secrets: entry.secrets.filter(secret => secret.name !== sharedCredentialProvisionerInput) } : entry) };
   if (sameDeploymentRecipe(current, comparable)) return service.name;
+}
+
+export function optionalSecretUpgrade(current: Placement | undefined, candidate: Placement | undefined) {
+  if (!current || !candidate) return;
+  const additions: { service: string; name: string }[] = [];
+  const services = candidate.services.map(service => {
+    const installed = current.services.find(({ name }) => name === service.name);
+    if (!installed) return service;
+    const secrets = service.secrets.filter(({ name, required, source }) => {
+      if (required !== false || source !== 'preserve' || name === sharedCredentialProvisionerInput ||
+          installed.secrets.some(secret => secret.name === name) || installed.env.some(input => input.name === name) ||
+          installed.references?.some(input => input.variable === name)) return true;
+      additions.push({ service: service.name, name });
+      return false;
+    });
+    return { ...service, secrets };
+  });
+  if (additions.length && sameDeploymentRecipe(current, { ...candidate, services })) return additions;
 }
 
 export function matchesApprovedPlan(current: InfraPlan | undefined, approved: InfraPlan) {
@@ -267,7 +286,7 @@ function mapInputs(name: string, service: ManifestService, mapping: Mapping, val
         issues.push(issue('Save the declared variable in this environment before reviewing deployment.', prefix + input));
       } else service.env[input] = literal;
     } else if (mapped.name === input) {
-      service.secrets.push({ name: input, source: 'customer-held' });
+      service.secrets.push({ name: input, source: 'customer-held', ...(optionalSecretReference(input, value) ? { required: false } : {}) });
     } else {
       issues.push(issue('Use a hosted input with the same name until worker-side aliases are available.', prefix + input,
         'unsupported_capability'));

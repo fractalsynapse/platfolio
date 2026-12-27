@@ -68,16 +68,16 @@ export function portableInstallRecipe(source: string, plan: EnvironmentPlan, ima
     if (!image) throw new Error('Match each deployment service to its exact release image.');
     const env: Record<string, string> = {};
     const declared = originalEnvironment(original[service.name]);
-    function addInput(name: string, kind: RecipeInput['kind']) {
+    function addInput(name: string, kind: RecipeInput['kind'], required = true) {
       if (!/^[A-Za-z_][A-Za-z0-9_]{0,127}$/.test(name)) throw new Error('Use a portable environment input name.');
       if (inputs.some((input) => input.service === service.name && input.name === name)) return;
-      inputs.push({ service: service.name, name, kind, required: true });
+      inputs.push({ service: service.name, name, kind, required });
       env[name] = '${' + name + '}';
     }
     for (const { service: consumer, input } of dependencies.flatMap(dependency => dependency.inputs)) {
       if (consumer === service.name) addInput(input, 'service_binding');
     }
-    for (const { name } of service.secrets) addInput(name, 'secret');
+    for (const { name, required } of service.secrets) addInput(name, 'secret', required);
     for (const { name, literal } of service.env) {
       if (Object.hasOwn(env, name)) continue;
       const value = portableDefault(name, declared[name], literal);
@@ -134,7 +134,7 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
   const dependencyInputs = new Set(composeDependencies(recipe.compose).flatMap(({ inputs }) =>
     inputs.map(({ service, input }) => JSON.stringify([service, input]))));
   if (inputs.size !== recipe.inputs.length || [...inputs].some(([key, { required, kind }]) =>
-    !required || (kind === 'service_binding') !== dependencyInputs.has(key)) ||
+    (!required && kind !== 'secret') || (kind === 'service_binding') !== dependencyInputs.has(key)) ||
     [...dependencyInputs].some(key => !inputs.has(key))) {
     throw new Error('Verify the portable input inventory.');
   }
@@ -153,7 +153,7 @@ export function approvedInstallBundle(recipe: { digest: string; compose: string;
       const secret = recipe.inputs.find((entry) => entry.service === bundle.service && entry.name === 'POSTGRES_PASSWORD');
       if (bundle.service === service || record(database['x-platfolio']).public !== false ||
           !Array.isArray(item.depends_on) || item.depends_on.length !== 1 || item.depends_on[0] !== bundle.service ||
-          sourceEnv.POSTGRES_PASSWORD !== '${POSTGRES_PASSWORD}' || secret?.kind !== 'secret' ||
+          sourceEnv.POSTGRES_PASSWORD !== '${POSTGRES_PASSWORD}' || secret?.kind !== 'secret' || !secret.required ||
           (sourceEnv.POSTGRES_USER ?? 'postgres') !== bundle.username ||
           (sourceEnv.POSTGRES_DB ?? bundle.username) !== bundle.database ||
           environment.DATABASE_URL !== '${DATABASE_URL}' || inputs.has(JSON.stringify([service, 'DATABASE_URL']))) {

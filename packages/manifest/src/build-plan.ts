@@ -107,7 +107,7 @@ export function compilePlacement(manifest: Manifest, config: Omit<InstanceConfig
           // knows which environment it is building, so no consumer has to re-derive an effective value.
           env: Object.entries({ ...svc.env, ...(svc.environmentValues?.[envName] ?? {}) })
             .map(([key, value]) => ({ name: key, literal: value })),
-          secrets: svc.secrets.map((s) => ({ name: s.name, source: s.source })),
+          secrets: svc.secrets.map((secret) => ({ ...secret })),
           references: svc.references ?? [],
         };
       });

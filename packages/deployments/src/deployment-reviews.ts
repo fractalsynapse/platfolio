@@ -10,7 +10,7 @@ import { existingVolumeSelections, type ImageRollbackResult, type InfraPlan, typ
 import type { CheckVolumes } from './app-environments.ts';
 import { appSourcePin, type AppDraftScope } from './app-drafts.ts';
 import { acquiredDeployment } from './acquired-release.ts';
-import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, nameDeploymentDomains, optionalSecretUpgrade, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
 import { workspaceEndpointDigest } from '../../kernel/src/deployment-dependencies.ts';
@@ -515,7 +515,8 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const blockers: Plan['blockers'] = [...(candidate?.blockers ?? compiled?.issues ?? [])];
     if (!sameConnection) blockers.push({ code: 'provider_authorization_required', message: 'Reconnect the existing hosting target for this deployment.' });
     const provisionerService = candidate && credentialProviderUpgrade(placement, providerPlan?.environments[0]);
-    if (!provisionerService && !sameDeploymentRecipe(placement, providerPlan?.environments[0])) {
+    const optionalSecrets = candidate && optionalSecretUpgrade(placement, providerPlan?.environments[0]);
+    if (!provisionerService && !optionalSecrets && !sameDeploymentRecipe(placement, providerPlan?.environments[0])) {
       blockers.push({ code: 'unsupported_capability', message: 'Keep the current services, configuration, domains and storage for an image-only update.' });
     }
     const dependencies = applied.dependencyPlacements ?? [];
@@ -550,6 +551,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
         blockers: blockers.slice(0, 100),
         changes: ['Switch the existing deployment to the reviewed images.',
           ...(provisionerService ? ['Generate a shared-service provisioner credential in the spoke Vault for ' + provisionerService + '.'] : []),
+          ...(optionalSecrets ?? []).map(({ service, name }) => `Allow the optional Vault input ${name} on ${service}.`),
           'Keep the current hosting project, domains, configuration, storage and service bindings.'],
         ...(providerPlan ? { services: projection(providerPlan, 'update').slice(0, 100) } : {}),
         ...(expected ? { expected } : {}), ...(candidate ? { proposed: candidate.release.source } : {}),

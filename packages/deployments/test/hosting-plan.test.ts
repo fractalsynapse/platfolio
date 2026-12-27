@@ -6,7 +6,7 @@ import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment
 import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, optionalSecretUpgrade, sameDeploymentRecipe } from '../src/hosting-plan.ts';
 import { acquiredDeployment } from '../src/acquired-release.ts';
 import { retainedPublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
 import { isNewerPlatformVersion } from '../src/stage-release-review.ts';
@@ -613,8 +613,9 @@ test('an acquired stable update can replace a retained prerelease through the no
 
 test('a retained portable release adds only the managed credential to an already deployed service', () => {
   const { app, environment } = fixture();
-  const compile = (version: string, digest: string, managed: boolean, publicService = true) => {
-    const compose = `services:\n  web:\n    image: ghcr.io/example/provider:${version}@${digest}\n    expose: [9090]\n    x-platfolio: { public: true, healthPath: /readyz }\n`;
+  const compile = (version: string, digest: string, managed: boolean, publicService = true, optional = false) => {
+    const extra = optional ? '    environment: { EXCHANGE_SECRET: "${EXCHANGE_SECRET:-}" }\n' : '';
+    const compose = `services:\n  web:\n    image: ghcr.io/example/provider:${version}@${digest}\n    expose: [9090]\n${extra}    x-platfolio: { public: true, healthPath: /readyz }\n`;
     const definition = { filename: 'compose.yaml', text: compose };
     const composeApp = { ...app, compose: { ...definition, digest: hashComposeDefinition(definition) } };
     const mapping = { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 9090,
@@ -647,4 +648,16 @@ test('a retained portable release adds only the managed credential to an already
   ]);
   assert.equal(credentialProviderUpgrade(previous.plan?.environments[0], next.plan?.environments[0]), 'web');
   assert.equal(compile('0.2.0', nextDigest, true, false).plan, undefined);
+
+  const optional = compile('0.3.0', nextDigest, false, true, true);
+  assert.deepEqual(optional.issues, []);
+  assert.ok(optional.plan);
+  const placement = optional.plan.environments[0]!;
+  assert.deepEqual(placement.services[0]?.secrets, [
+    { name: 'EXCHANGE_SECRET', source: 'preserve', required: false }, { name: 'APP_SECRET', source: 'preserve' },
+  ]);
+  assert.deepEqual(optionalSecretUpgrade(previous.plan?.environments[0], placement), [{ service: 'web', name: 'EXCHANGE_SECRET' }]);
+  assert.equal(optionalSecretUpgrade(placement, previous.plan?.environments[0]), undefined);
+  delete placement.services[0]!.secrets[0]!.required;
+  assert.equal(optionalSecretUpgrade(previous.plan?.environments[0], placement), undefined);
 });
