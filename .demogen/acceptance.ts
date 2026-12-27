@@ -1,0 +1,300 @@
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { spawn, execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { resolve, join } from 'node:path'
+import { readFileSync, writeFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, statSync } from 'node:fs'
+import { FREE_STARTER_RELEASE } from '../packages/manifest/src/template-catalog.ts'
+const output = resolve(process.env.DEMOGEN_OUTPUT ?? '.demogen/output')
+const pkg = process.env.DEMOGEN_TARBALL
+const image = process.env.DEMOGEN_IMAGE
+if (!image || !pkg) throw Error('Set DEMOGEN_IMAGE and DEMOGEN_TARBALL to matching local candidates.')
+const digest = execFileSync('docker', ['image', 'inspect', '--format', '{{.Id}}', image], {
+  encoding: 'utf8',
+}).trim()
+const home = mkdtempSync(join(tmpdir(), 'platfolio-demo-'))
+const root = join(home, '.demogen')
+const env = { PATH: process.env.PATH, HOME: process.env.HOME, DEMOGEN_IMAGE: digest, CI: 'true' }
+const bin = join(home, 'node_modules/.bin/demogen')
+const signal = new AbortController()
+for (const sig of ['SIGTERM', 'SIGINT'] as const) process.once(sig, () => signal.abort())
+async function run(command: string, args: string[], extra: Record<string, string> = {}, cleanup = false) {
+  if (!cleanup) signal.signal.throwIfAborted()
+  const child = spawn(command, args, {
+    stdio: 'inherit',
+    env: { ...env, ...extra },
+    signal: cleanup ? undefined : signal.signal,
+  })
+  const [code] = await once(child, 'close')
+  if (code !== 0) throw Error(command + ' ' + args[0] + ' failed')
+}
+async function ports() {
+  const sockets = Array.from({ length: 6 }, () => createServer())
+  try {
+    return await Promise.all(
+      sockets.map(async (server) => {
+        server.listen(0, '127.0.0.1')
+        await once(server, 'listening')
+        return (server.address() as { port: number }).port
+      }),
+    )
+  } finally {
+    for (const s of sockets) s.close()
+  }
+}
+const scenes = ['marketplace-discovery', 'submit-feedback']
+const hubPorts = await ports()
+const hubOrigin = 'http://127.0.0.1:' + hubPorts[0]
+const hubApiOrigin = 'http://127.0.0.1:' + hubPorts[1]
+const demo = (...args: string[]) =>
+  run(bin, [...args, '--project', home, '--output', output], {
+    DEMO_REPORTER: 'hire',
+    DEMO_PASSWORD: 'platfolio-dev-only',
+  })
+async function capture(role: 'hub' | 'spoke', name: string) {
+  const project = 'demogen-' + randomUUID()
+  const override = join(home, role + '.yaml')
+  const [web, api, kc, db, mail, smtp] = role === 'hub' ? hubPorts : await ports()
+  const site = 'http://127.0.0.1:' + web,
+    origin = 'http://127.0.0.1:' + api,
+    issuer = 'http://127.0.0.1:' + kc
+  const realm = issuer + '/realms/platfolio'
+  const support =
+    role === 'spoke'
+      ? {
+          PLATFOLIO_SUPPORT_PROJECT: JSON.stringify({
+            id: 'platfolio',
+            title: 'Platfolio',
+            team: 'platfolio',
+            intakeOrigin: site,
+            hubOrigin,
+            hubApiOrigin,
+            allowedOrigins: [site, hubOrigin],
+          }),
+          PLATFOLIO_SUPPORT_PUBLISHER: randomBytes(32).toString('base64url'),
+        }
+      : {}
+  const bind = (port: number, target: number) => '127.0.0.1:' + port + ':' + target
+  const check = { interval: '4s', retries: 35, timeout: '4s' }
+  const overlay = {
+    main: { ports: [bind(db, 5432)] },
+    mailpit: { ports: [bind(mail, 8025), bind(smtp, 1025)] },
+    identity: {
+      image: 'platfolio-demogen-identity:' + project,
+      ports: [bind(kc, 8080)],
+      environment: { KC_HOSTNAME: issuer, PLATFOLIO_SITE_ORIGIN: site },
+    },
+    api: {
+      healthcheck: check,
+      ports: [bind(api, 8080)],
+      environment: {
+        PLATFOLIO_ALLOWED_ORIGINS: site,
+        PLATFOLIO_IDENTITY_ISSUER: realm,
+        PLATFOLIO_API_ORIGIN: origin,
+        ...support,
+      },
+    },
+    site: {
+      healthcheck: check,
+      ports: [bind(web, 4321)],
+      environment: { PLATFOLIO_SITE_ORIGIN: site, PLATFOLIO_URL: origin, PLATFOLIO_IDENTITY_ISSUER: realm },
+    },
+  }
+  writeFileSync(
+    override,
+    'services:\n' +
+      Object.entries(overlay)
+        .map(
+          ([service, { ports, ...rest }]) =>
+            '  ' +
+            service +
+            ':\n    ports: !override ' +
+            JSON.stringify(ports) +
+            '\n' +
+            Object.entries(rest)
+              .map(([k, v]) => '    ' + k + ': ' + JSON.stringify(v) + '\n')
+              .join(''),
+        )
+        .join(''),
+    { mode: 0o600 },
+  )
+  writeFileSync(
+    join(root, 'environments', role + '.yaml'),
+    JSON.stringify({
+      version: 1,
+      url: site,
+      readiness: [site + '/status', origin + '/readyz'],
+      network: 'host',
+    }),
+  )
+  const compose = (...args: string[]) =>
+    run(
+      'docker',
+      [
+        'compose',
+        '--env-file',
+        '/dev/null',
+        '-p',
+        project,
+        '-f',
+        'compose.yaml',
+        '-f',
+        'compose.dev.yaml',
+        '-f',
+        override,
+        ...args,
+      ],
+      { PLATFOLIO_DEPLOY_PROFILE: role },
+      args[0] === 'down',
+    )
+  console.log('Preparing', project, role)
+  try {
+    await compose('up', '--build', '--wait', '--wait-timeout', '200', 'main', 'identity', 'mailpit')
+    const settings = { KC_BASE: issuer, PLATFOLIO_API_ORIGIN: origin, PLATFOLIO_ALLOWED_ORIGINS: site }
+    await run('pnpm', ['run', 'identity:seed'], settings)
+    await run(
+      'pnpm',
+      ['run', 'identity:theme', '--enable-self-service', '--enable-account-profile', '--local-mailpit'],
+      settings,
+    )
+    await compose('up', '--wait', 'api', 'site')
+    if (role === 'hub') await run('pnpm', ['exec', 'tsx', 'scripts/seed-local-catalog.ts', project])
+    await demo('scene', 'capture', name)
+    await demo('composition', 'build', name, '--format', 'standalone')
+  } finally {
+    await compose('down', '--volumes')
+    for (const resource of ['container', 'network', 'volume']) {
+      const resources = execFileSync(
+        'docker',
+        [
+          resource,
+          'ls',
+          ...(resource === 'container' ? ['-a'] : []),
+          '-q',
+          '--filter',
+          'label=com.docker.compose.project=' + project,
+        ],
+        { encoding: 'utf8' },
+      )
+      if (resources.trim()) throw Error('Retained project resources ' + project)
+    }
+    await run('docker', ['image', 'rm', overlay.identity.image], {}, true).catch(() =>
+      console.warn('Check local identity tag', project),
+    )
+  }
+}
+try {
+  cpSync('.demogen', root, {
+    recursive: true,
+    filter: (src) => !['.demogen/output', '.demogen/.cache'].includes(src),
+  })
+  mkdirSync(output, { recursive: true, mode: 0o700 })
+  const path = join(root, 'scenes', scenes[0] + '.yaml')
+  writeFileSync(path, readFileSync(path, 'utf8').replaceAll('0.1.0', FREE_STARTER_RELEASE.version))
+  await run('npm', [
+    'install',
+    '--offline',
+    '--no-audit',
+    '--no-fund',
+    '--ignore-scripts',
+    '--prefix',
+    home,
+    resolve(pkg),
+  ])
+  await demo('project', 'validate')
+  await demo('runtime', 'inspect')
+  const subset = process.argv.includes('--feedback-only')
+  await Promise.allSettled(
+    subset ? [capture('spoke', scenes[1])] : [capture('hub', scenes[0]), capture('spoke', scenes[1])],
+  ).then((results) => {
+    const failures = results.filter((r) => r.status === 'rejected')
+    if (failures.length)
+      throw new AggregateError(
+        failures.map((f) => f.reason),
+        'Capture failed',
+      )
+  })
+  if (!subset && !process.argv.includes('--capture-only')) {
+    // Both projects have been removed. Change only the presentation in the scratch copy.
+    const mark = join(root, 'assets/mark.svg')
+    writeFileSync(mark, readFileSync(mark, 'utf8').replace('#162442', '#19465c'))
+    const reports = []
+    for (const scene of scenes) {
+      const dir = join(output, scene)
+      const archive = () => JSON.parse(readFileSync(join(dir, scene + '.demogen'), 'utf8'))
+      const before = archive()
+      const yaml = join(root, 'scenes', scene + '.yaml')
+      writeFileSync(
+        yaml,
+        readFileSync(yaml, 'utf8')
+          .replace('Send an idea to the team', 'Share an idea with the team')
+          .replace('Narrow the results by technology', 'Filter templates by technology')
+          .replace(/fadeIn: (250|300)ms/g, 'fadeIn: 400ms'),
+      )
+      await demo('composition', 'build', scene, '--format', 'web')
+      await demo('export', 'standalone', scene)
+      const after = archive()
+      const layer = (data: typeof before, kind: string) =>
+        data.layers.find((l: { kind: string }) => l.kind === kind)
+      if (
+        after.source !== before.source ||
+        layer(before, 'image').asset === layer(after, 'image').asset ||
+        layer(before, 'caption').text === layer(after, 'caption').text ||
+        layer(before, 'caption').fadeIn === layer(after, 'caption').fadeIn
+      )
+        throw Error('Offline edit failed')
+      for (const asset of [before, after]) {
+        const metadata = JSON.stringify({ ...asset, assets: null })
+        if (metadata.includes('platfolio-dev-only') || metadata.includes('DEMO_PASSWORD'))
+          throw Error('Unexpected authentication metadata')
+      }
+      await run('docker', [
+        'run',
+        '--rm',
+        '--init',
+        '--shm-size=1g',
+        '--network',
+        'none',
+        '-v',
+        dir + ':/samples/' + scene + ':ro',
+        '--entrypoint',
+        'node',
+        digest,
+        '/app/check-player.mjs',
+        '/samples/' + scene,
+      ])
+      for (const [input, format] of [
+        ['.js', 'mp4'],
+        ['.demogen', 'webm'],
+      ]) {
+        await run(bin, ['video', 'render', join(dir, scene + input), '--format', format])
+      }
+      const sizes = Object.fromEntries(
+        ['.demogen', '.mp4', '.webm', '.js'].map((suffix) => [
+          suffix,
+          statSync(join(dir, scene + suffix)).size,
+        ]),
+      )
+      if (Object.values(sizes).includes(0)) throw Error('Empty export')
+      reports.push({ scene, source: after.source, duration: after.duration, sizes })
+    }
+    const sha = createHash('sha256').update(readFileSync(pkg)).digest('hex')
+    writeFileSync(
+      join(output, 'acceptance-report.json'),
+      JSON.stringify(
+        {
+          scenes: reports,
+          digest,
+          tarballSha256: sha,
+          revision: execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim(),
+          humanReview: 'pending',
+        },
+        null,
+        2,
+      ),
+    )
+  }
+} finally {
+  rmSync(home, { recursive: true, force: true })
+}

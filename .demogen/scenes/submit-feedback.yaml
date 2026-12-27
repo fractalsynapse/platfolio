@@ -1,0 +1,34 @@
+version: 1
+id: submit-feedback
+title: Send feedback and review an attachment
+environment: spoke
+user: reporter
+steps:
+  - navigate: /docs
+  - id: open
+    click: {role: button, name: Feedback}
+  - frame: {css: 'iframe[title="Feedback"]'}
+  - waitFor: {css: 'button[data-feedback-tab="submit"]'}
+  - id: idea
+    select: {role: combobox, name: Type, option: Share an idea}
+  - type: {label: Message, value: Show the last successful release beside each application.}
+  - id: attach
+    upload: {css: 'input[name="files"]', file: fixtures/proposal.txt}
+  - click: {role: button, name: Send feedback}
+  - assert: {text: Feedback sent.}
+  - id: review
+    click: {role: button, name: My feedback}
+  - click: {role: button, name: Show the last successful release beside each application.}
+  - id: retrieve
+    download: {role: button, name: Download proposal.txt, saveAs: proposal.txt, expect: fixtures/proposal.txt}
+  - assert: {role: heading, name: Show the last successful release beside each application.}
+  - frame: main
+  - assert: {role: heading, name: Platfolio documentation}
+  - hold: 2500ms
+chapters:
+  - {title: Share an idea, start: open}
+  - {title: Attach a proposal, start: attach}
+  - {title: Check the report, start: review}
+overlays:
+  - {kind: caption, start: idea, duration: 3s, text: Send an idea to the team, width: 890, x: 100, fadeIn: 300ms, fadeOut: 300ms}
+  - {kind: image, asset: assets/mark.svg, start: review, duration: 2s, x: 80, y: 970, width: 140, height: 48}
