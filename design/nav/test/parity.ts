@@ -53,13 +53,14 @@ async function checkNavigation(page: Page, origin: string) {
 
 async function presentation(page: Page) {
   await page.evaluate(async()=>{await document.fonts.ready;});
-  return page.locator('main').evaluate(main=>({
+  return page.locator('header.site-header,main,footer.site-footer').evaluateAll(regions=>regions.map(main=>({
+    region:main.getAttribute('data-region'),
     text:(main as HTMLElement).innerText,
     elements:[...main.querySelectorAll<HTMLElement>('h1,h2,li,a,th,td,button,select')].map(element=>{
       const {display,color,fontSize} = getComputedStyle(element);
       return [element.tagName,element.innerText.trim(),display,color,fontSize];
     }),
-  }));
+  })));
 }
 
 // Exercise the production middleware and SDK over loopback. Only the local

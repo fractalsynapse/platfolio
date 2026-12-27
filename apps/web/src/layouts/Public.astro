@@ -1,7 +1,7 @@
 ---
 import PublicShell from '@platfolio/ui/layouts/Public.astro';
 import SignInControl from '../features/account/SignInControl.astro';
-import { feedbackProject } from '../server/feedback.ts';
+import { dock } from '../server/dock.ts';
 
 interface Props {
   title: string;
@@ -14,13 +14,9 @@ interface Props {
 
 const { account, setup, administration } = Astro.props;
 const gateway = Astro.locals.gateway;
-const support = !setup && Astro.locals.identity?.state === 'authenticated'
-  ? await feedbackProject(Astro.request).catch(() => undefined) : undefined;
-const dockSource = support?.allowedOrigins.includes(Astro.locals.browserOrigin) &&
-  URL.parse('/embed/support/' + encodeURIComponent(support.id) + '/submit', support.intakeOrigin);
-if (dockSource) dockSource.searchParams.set('origin', Astro.locals.browserOrigin);
+const {dockSource,applications}=await dock(Astro.request,Astro.locals.browserOrigin,!setup && Astro.locals.identity?.state==='authenticated');
 ---
-<PublicShell {...Astro.props} {gateway} dockSource={dockSource || undefined} applications={support?.applications}>
+<PublicShell {...Astro.props} {gateway} {dockSource} {applications}>
   <slot name="workspace-menu" slot="workspace-menu" />
   <slot name="workspace-tools" slot="workspace-tools" />
   <slot name="workspace-navigation" slot="workspace-navigation" />
