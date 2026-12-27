@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Preserve verified startup arguments and named managed PostgreSQL bindings in portable releases such as Shared Identity.
+
+- Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.
+
 - Retire the image-based mockup viewer. Inspect visual review findings and archived originals from the design index. Use the same launch guide, recognition cards, invitation context and feedback states in both Astro sites.
 
 - Keep deployment choices when reviewing a managed installation, exercise app access against the same local team records, and compare related screens in the design replay reports.
@@ -14,8 +18,6 @@ change; entries describe merged intent, not aspirations.
 - Review shared Platfolio pages in a local Astro viewer with linked account, team and deployment records, search and dock tabs. Desktop, tablet and mobile previews fit the window. The viewer remembers theme and width in local cookies. Only the initial gateway opens with the viewer controls expanded.
 
 - Centralize the design contracts, decision records and historical mockups under `design/`.
-
-- Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.
 
 - Resume hub verification after a timeout without redeploying the same Railway workloads, and identify the public check that timed out.
 

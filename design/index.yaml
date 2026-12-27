@@ -4164,7 +4164,7 @@ workflows:
       - platfolio_list_github_repository_tags
       - platfolio_list_publishing_listings
       - platfolio_list_publishing_releases
-    acceptance: The spoke owner reviews and applies the exact release. Only then can the hub accept the recipe and approved delivery. A buyer can retain and deploy the same digest set.
+    acceptance: The spoke owner reviews and applies the exact release. Only then can the hub accept the recipe and approved delivery. A buyer can retain and deploy the same digest set. A portable release preserves the verified startup arguments and named PostgreSQL bindings. The buyer selects the database placement.
     handoffs:
       - dashboard-changes-publish-field-notes-020-ebbba615
       - dashboard-changes-publish-field-notes-023-upstream-af2b1f2a
