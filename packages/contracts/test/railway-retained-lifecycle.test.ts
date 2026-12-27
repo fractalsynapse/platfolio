@@ -1,16 +1,18 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { physicalServiceName, RailwayInfraProvider, samplePlan } from '../src/index.ts';
+import { RailwayAuthorizationDenied } from '../src/railway-transport.ts';
 import type { ImageSwitchPin } from '../src/marketplace-release-update.ts';
 import { RailwayMock } from './railway-mock.ts';
 
-async function applied() {
+async function applied(projectName?: string) {
+  const plan = samplePlan();
   const mock = new RailwayMock({ simulateDatabaseVolume: true });
   const provider = new RailwayInfraProvider({
     credentials: mock, transport: mock, workspaceId: 'ws-1', deployBudget: 20, deployTimeoutMs: 4_000,
     pollIntervalMs: 1, sleep: async () => {},
+    ...(projectName ? { project: { instanceId: plan.instanceId, name: projectName } } : {}),
   });
-  const plan = samplePlan();
   for (const environment of plan.environments) {
     environment.buckets = [];
     environment.domains = [];
@@ -119,10 +121,12 @@ test('removal reviews the actual image even when the journal pin is older and th
   assert.equal(removal.placement.workloads.find(({ serviceId }) => serviceId === workload.serviceId)?.deploymentId, running.deploymentId);
 
   running.deploymentId = 'changed-after-review';
+  running.status = 'SUCCESS';
   await assert.rejects(provider.removeAppEnvironment(instanceId, pin, removal), /removal scope changed/);
   assert.equal(mock.volumes.some(({ pendingDeletion }) => pendingDeletion), false);
 
   running.deploymentId = 'changed-deployment';
+  running.status = 'CRASHED';
   const result = await provider.removeAppEnvironment(instanceId, pin, removal);
   assert.deepEqual(result.volumesRemaining, []);
 });
@@ -161,6 +165,49 @@ test('scoped removal waits for scheduled storage deletion and reconciles an inte
   assert.equal(mock.projects.size, 1);
   assert.equal(mock.volumes.length, 1);
   assert.notEqual(mock.volumes[0]!.environmentId, retained.environmentId);
+});
+
+test('scoped removal replays after stopping exposes an older failed deployment', async () => {
+  const { provider, mock, instanceId, pin, recipe, retained } = await applied();
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  const workload = retained.workloads.find(row => row.name === pin.services[0]?.name)!;
+  const service = mock.instances.get(retained.environmentId + ':' + workload.serviceId)!;
+  const request = mock.graphql.bind(mock);
+  mock.graphql = async call => {
+    const result = await request(call);
+    if (call.operation === 'deploymentRemove' && call.variables?.id === workload.deploymentId) {
+      service.deploymentId = 'historical-failed';
+      service.status = 'FAILED';
+      delete service.deployedDigest;
+    }
+    return result as never;
+  };
+  const result = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(result.volumesRemaining, []);
+  assert.deepEqual(await provider.removeAppEnvironment(instanceId, pin, plan), result);
+});
+
+test('saved removal verifies an absent project through the original authorized workspace', async () => {
+  const { provider, mock, instanceId, pin, recipe } = await applied('reviewed-app');
+  const plan = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  const project = mock.projects.get(pin.projectId)!;
+  project.name = 'renamed-app';
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), /Railway project or environment changed/);
+  assert.equal(mock.volumes.some(({ pendingDeletion }) => pendingDeletion), false);
+
+  mock.projects.delete(pin.projectId);
+  const request = mock.graphql.bind(mock);
+  mock.graphql = async call => {
+    assert.equal(call.query.startsWith('mutation'), false);
+    if (call.operation === 'project') throw new RailwayAuthorizationDenied('project');
+    return request(call) as never;
+  };
+  const confirmed = await provider.removeAppEnvironment(instanceId, pin, plan);
+  assert.deepEqual(confirmed, { projectId: pin.projectId, environmentId: plan.placement.environmentId,
+    workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] });
+
+  mock.graphql = async () => { throw new RailwayAuthorizationDenied('projects'); };
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, plan), RailwayAuthorizationDenied);
 });
 
 test('scoped removal refuses a sibling attachment, an unplaced disk, or missing provider inventory', async () => {

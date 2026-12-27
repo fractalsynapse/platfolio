@@ -12,7 +12,7 @@ import {
   type Issue, type RedeployResult, type SecretPresence, type SecretWriteResult, type ServicePlan, type StateSnapshot,
 } from './infra.ts';
 import {
-  HttpRailwayTransport, type RailwayCredential, type RailwayCredentialSource, type RailwayTransport,
+  HttpRailwayTransport, RailwayAuthorizationDenied, type RailwayCredential, type RailwayCredentialSource, type RailwayTransport,
 } from './railway-transport.ts';
 import { readRailwayCustomDomain, railwayServiceDomains, type RailwayCustomDomain } from './railway-domains.ts';
 import type { AppDomainTarget } from './customer-hosting-commands.ts';
@@ -1162,7 +1162,34 @@ export class RailwayInfraProvider implements InfraProvider {
     return reviewed;
   }
 
+  private async reviewedRemovalProjectAbsent(instanceId: string, projectId: string) {
+    if (!this.project || this.project.existingId) return false;
+    const name = this.projectName({ instanceId });
+    const credential = await this.credentials.workspace();
+    if (credential.kind !== 'workspace') return false;
+    // Require the authorized workspace inventory first. An authorization error by itself proves nothing.
+    const projects = await this.workspaceProjects(credential);
+    if (projects.some(project => project.id === projectId || project.name === name ||
+        project.name === compactRailwayProjectName(name))) return false;
+    try {
+      const result = await this.transport.graphql<{ project: { id: string } | null }>({
+        operation: 'project', credential, variables: { id: projectId },
+        query: 'query ($id: String!) { project(id: $id) { id } }',
+      });
+      return result.project === null;
+    } catch (error) {
+      // Railway masks permanently deleted project IDs as Not Authorized.
+      if (error instanceof RailwayAuthorizationDenied) return true;
+      throw error;
+    }
+  }
+
   async removeAppEnvironment(instanceId: string, pin: ImageSwitchPin, reviewed: RailwayEnvironmentRemoval) {
+    if (reviewed.placement.projectId !== pin.projectId) throw new Error('The reviewed Railway project changed');
+    if (await this.reviewedRemovalProjectAbsent(instanceId, pin.projectId)) {
+      return { projectId: pin.projectId, environmentId: reviewed.placement.environmentId,
+        workloadsRemaining: [], volumesRemaining: [], volumesPendingDeletion: [] };
+    }
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment, workspace, credential } = scope;
     const locked = reviewed.placement;
@@ -1584,7 +1611,8 @@ export class RailwayInfraProvider implements InfraProvider {
           const expected = retained.workloads.find(({ serviceId }) => serviceId === node.serviceId);
           if (!expected || checked.has(node.serviceId) || expected.instanceId !== node.id ||
               expected.sourceImage !== node.source?.image ||
-              active.some(({ id }) => id !== expected.deploymentId && id !== observedIds?.get(node.serviceId))) {
+              active.some(({ id, status }) => id !== expected.deploymentId && id !== observedIds?.get(node.serviceId) &&
+                (!observedIds || !terminalRemovalDeployment.has(status)))) {
             throw new Error('Railway workloads changed after the stop was reviewed');
           }
           checked.add(node.serviceId);
