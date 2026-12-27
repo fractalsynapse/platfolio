@@ -1,5 +1,6 @@
 import { services } from './services.ts';
 import { apps } from './apps.ts';
+import { providers } from './providers.ts';
 import { launch } from './launch.ts';
 import { administration } from './administration.ts';
 import { editions } from './editions.ts';
@@ -45,6 +46,7 @@ try {
       await expect.poll(() => page.frames()[1]?.url()).toContain('/'+id+'/');
       // Wait for interactive controls before navigating away from the server-rendered page.
       await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
+      if (['app-taken','app-invalid'].includes(catalog.screens[id]?.scenario??'')) await expect(product.locator('main [role=alert]')).toBeVisible();
     };
     await page.goto(origin + '/viewer');
     await expect(product.getByRole('heading',{level:1})).toContainText('Bring your apps',{timeout:20000});
@@ -177,6 +179,8 @@ try {
     await product.getByRole('button',{name:'Check DNS now'}).click();
     await expect(product.locator('main')).toContainText('serves this app over HTTPS');
     runs.push({clicked:'review the requested hostname, approve attachment and verify DNS before HTTPS'});
+    await providers(page,go);
+    runs.push({clicked:'reject a different repository, verify provider access and dispatch a scoped build'});
     await apps(page,go);
     runs.push({clicked:'inspect Compose, invite an app user, set a secret and apply a label change'});
     await services(page,go);

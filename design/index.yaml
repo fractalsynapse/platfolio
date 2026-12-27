@@ -20916,8 +20916,16 @@ screens:
     page: app-new
     title: GitHub repository import · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-import-review
+    url: "/dashboard/changes/provider-import"
     state: review
+    evidence:
+      - "Build the selected Compose source at v0.1.0."
+    actions:
+      - label: "Run reviewed build"
+        destination: dashboard-teams-workspace-apps-new-integration-github-import-verified-f6e45a18
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-review/compact-light.webp
@@ -20927,8 +20935,16 @@ screens:
     page: app-new
     title: GitHub repository import · Wrong resource
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-import-blocked
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=import"
     state: blocked
+    evidence:
+      - "Access to another repository cannot authorize this import."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-new-integration-github-import-review-5bb4dded
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-scope-mismatch/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-scope-mismatch/compact-light.webp
@@ -20938,8 +20954,16 @@ screens:
     page: app-new
     title: GitHub repository import · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-import-verified
+    url: "/dashboard/operations/provider-import"
     state: verified
+    evidence:
+      - "The source commit and image digest match the selected repository."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/new/integration-github-import-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/new/integration-github-import-verified/compact-light.webp
@@ -20987,8 +21011,16 @@ screens:
     page: configuration
     title: GitHub identity · App OAuth grant needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: provider-signin-needed
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=signin"
+    state: needed
+    evidence:
+      - "Access to workbench.studio.example/auth/callback is required."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-review-dd3190f9
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-oauth/compact-light.webp
@@ -20998,8 +21030,16 @@ screens:
     page: configuration
     title: GitHub identity · Browser sign-in verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: provider-signin-observed
+    url: "/dashboard/operations/provider-signin"
+    state: observed
+    evidence:
+      - "The signed-in user returned to Workbench staging with a verified address."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-github-sign-in-verified/compact-light.webp
@@ -21009,8 +21049,16 @@ screens:
     page: configuration
     title: GitHub human sign-in · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-signin-review
+    url: "/dashboard/changes/provider-signin"
     state: review
+    evidence:
+      - "Register the Workbench staging callback."
+    actions:
+      - label: "Verify browser sign-in"
+        destination: dashboard-teams-workspace-apps-shared-identity-environments-production-configuration-integration-oauth-verified-a1fd3f5f
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-review/compact-light.webp
@@ -21020,8 +21068,16 @@ screens:
     page: configuration
     title: GitHub human sign-in · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-signin-verified
+    url: "/dashboard/operations/provider-signin"
     state: verified
+    evidence:
+      - "The signed-in user returned to Workbench staging with a verified address."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/shared-identity/environments/production/configuration/integration-oauth-verified/compact-light.webp
@@ -21031,8 +21087,16 @@ screens:
     page: configuration
     title: GitHub scoped GHCR pull · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-registry-review
+    url: "/dashboard/changes/provider-registry"
     state: review
+    evidence:
+      - "Limit package access to read-only for the selected image."
+    actions:
+      - label: "Verify image pull"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-ghcr-verified-1ae7e38c
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-review/compact-light.webp
@@ -21042,8 +21106,16 @@ screens:
     page: configuration
     title: GitHub scoped GHCR pull · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-registry-verified
+    url: "/dashboard/operations/provider-registry"
     state: verified
+    evidence:
+      - "The runner pulled the exact approved image with read-only package access."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-ghcr-verified/compact-light.webp
@@ -21053,8 +21125,16 @@ screens:
     page: configuration
     title: Railway spoke app hosting · Authorize provider access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: provider-railway-authorize
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=railway"
+    state: authorize
+    evidence:
+      - "Confirm access only to Starter Web · Staging"
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-review-19c40b3f
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-authorize/compact-light.webp
@@ -21064,8 +21144,16 @@ screens:
     page: configuration
     title: Railway spoke app hosting · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-railway-review
+    url: "/dashboard/changes/provider-railway"
     state: review
+    evidence:
+      - "Deploy the approved web image to the staging project."
+    actions:
+      - label: "Deploy to Railway"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-verified-8e4669d9
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-review/compact-light.webp
@@ -21075,8 +21163,16 @@ screens:
     page: configuration
     title: Railway spoke app hosting · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-railway-verified
+    url: "/dashboard/operations/provider-railway"
     state: verified
+    evidence:
+      - "The active image digest matches and the HTTPS check passed."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-hosting-verified/compact-light.webp
@@ -21086,8 +21182,16 @@ screens:
     page: configuration
     title: R2 attachment · Exact bucket grant needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: provider-bucket-needed
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=bucket"
+    state: needed
+    evidence:
+      - "Access to starter-web-staging is required."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-review-e92c4de4
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-grant/compact-light.webp
@@ -21097,8 +21201,16 @@ screens:
     page: configuration
     title: Cloudflare R2 attachment · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-bucket-review
+    url: "/dashboard/changes/provider-bucket"
     state: review
+    evidence:
+      - "Give the staging service read and write access to this bucket only."
+    actions:
+      - label: "Attach bucket"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-storage-verified-064b338d
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-review/compact-light.webp
@@ -21108,8 +21220,16 @@ screens:
     page: configuration
     title: Cloudflare R2 attachment · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-bucket-verified
+    url: "/dashboard/operations/provider-bucket"
     state: verified
+    evidence:
+      - "The application wrote and read back an object in starter-web-staging."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verified/compact-light.webp
@@ -21119,8 +21239,16 @@ screens:
     page: configuration
     title: Cloudflare R2 attachment · Verification in progress
     review: historical
-    implementation: reference
-    state: working
+    implementation: interactive
+    scenario: provider-bucket-progress
+    url: "/dashboard/operations/provider-bucket"
+    state: progress
+    evidence:
+      - "Wait for the provider and application checks."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-r2-verified-a36d05a3
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verifying/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-storage-verifying/compact-light.webp
@@ -21130,8 +21258,16 @@ screens:
     page: configuration
     title: R2 attachment · Bucket and app read/write verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: provider-bucket-observed
+    url: "/dashboard/operations/provider-bucket"
+    state: observed
+    evidence:
+      - "The application wrote and read back an object in starter-web-staging."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-r2-verified/compact-light.webp
@@ -21141,8 +21277,16 @@ screens:
     page: configuration
     title: Railway hosting · Project authorization needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: provider-railway-needed
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=railway"
+    state: needed
+    evidence:
+      - "Access to Starter Web · Staging is required."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-configuration-integration-hosting-authorize-1d845bbb
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/configuration/integration-railway-connect/compact-light.webp
@@ -21152,8 +21296,16 @@ screens:
     page: deployment
     title: GitHub Actions and workload OIDC · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-oidc-review
+    url: "/dashboard/changes/provider-oidc"
     state: review
+    evidence:
+      - "Dispatch the managed build workflow for staging."
+    actions:
+      - label: "Dispatch reviewed build"
+        destination: dashboard-teams-workspace-apps-starter-web-environments-staging-deployments-integration-actions-verified-1102e20d
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-review/compact-light.webp
@@ -21163,8 +21315,16 @@ screens:
     page: deployment
     title: GitHub Actions and workload OIDC · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-oidc-verified
+    url: "/dashboard/operations/provider-oidc"
     state: verified
+    evidence:
+      - "Workload identity and the exact GHCR image pull were verified."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-actions-verified/compact-light.webp
@@ -21174,8 +21334,16 @@ screens:
     page: deployment
     title: GitHub build · Workload identity and exact GHCR pull verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: provider-oidc-observed
+    url: "/dashboard/operations/provider-oidc"
+    state: observed
+    evidence:
+      - "Workload identity and the exact GHCR image pull were verified."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-github-build-verified/compact-light.webp
@@ -21185,8 +21353,16 @@ screens:
     page: deployment
     title: Railway hosting · Image and HTTPS verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: provider-railway-observed
+    url: "/dashboard/operations/provider-railway"
+    state: observed
+    evidence:
+      - "The active image digest matches and the HTTPS check passed."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-web/environments/staging/deployments/integration-railway-verified/compact-light.webp
@@ -21420,8 +21596,16 @@ screens:
     page: configuration
     title: Server hosting · SSH and placement needed
     review: historical
-    implementation: reference
-    state: blocked
+    implementation: interactive
+    scenario: provider-server-needed
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server"
+    state: needed
+    evidence:
+      - "Access to studio-node-01 is required."
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-authorize-66cfad72
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-server-connect/compact-light.webp
@@ -21431,8 +21615,16 @@ screens:
     page: configuration
     title: Server SSH setup and deployment · Authorize provider access
     review: historical
-    implementation: reference
-    state: ready
+    implementation: interactive
+    scenario: provider-server-authorize
+    url: "/dashboard/teams/product-engineering/apps/studio-web/environments/staging/configuration?grant=server"
+    state: authorize
+    evidence:
+      - "Confirm access only to studio-node-01"
+    actions:
+      - label: "Verify access and continue"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-review-f2501d2a
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-authorize/compact-light.webp
@@ -21442,8 +21634,16 @@ screens:
     page: configuration
     title: Server SSH setup and deployment · Review
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-server-review
+    url: "/dashboard/changes/provider-server"
     state: review
+    evidence:
+      - "Confirm the SSH host fingerprint and select the worker placement."
+    actions:
+      - label: "Deploy worker"
+        destination: dashboard-teams-workspace-apps-starter-worker-environments-staging-configuration-integration-ssh-deploy-verified-f8c0c0c6
+        kind: submit
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-review/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-review/compact-light.webp
@@ -21453,8 +21653,16 @@ screens:
     page: configuration
     title: Server SSH setup and deployment · Verified result
     review: historical
-    implementation: reference
+    implementation: interactive
+    scenario: provider-server-verified
+    url: "/dashboard/operations/provider-server"
     state: verified
+    evidence:
+      - "The server reports the expected digest and a healthy worker heartbeat."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/configuration/integration-ssh-deploy-verified/compact-light.webp
@@ -21464,8 +21672,16 @@ screens:
     page: deployment
     title: Server hosting · Image and worker verified
     review: historical
-    implementation: reference
-    state: verified
+    implementation: interactive
+    scenario: provider-server-observed
+    url: "/dashboard/operations/provider-server"
+    state: observed
+    evidence:
+      - "The server reports the expected digest and a healthy worker heartbeat."
+    actions:
+      - label: "Back to configuration"
+        destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-configuration-e255f505
+        kind: open
     references:
       compact-dark: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-dark.webp
       compact-light: dashboard/teams/workspace/apps/starter-worker/environments/staging/deployments/integration-server-verified/compact-light.webp

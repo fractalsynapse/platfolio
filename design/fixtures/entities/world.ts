@@ -38,7 +38,7 @@ export function world(scenario: Scenario, origin: string) {
   const directory = [team('fractalsynapse', 'Fractal Synapse', scenario === 'member' ? 'member' : 'owner'),
     team('design-studio', 'Design Studio', 'member'), team('product-engineering', 'Product Engineering'),
     team('open-tools', 'Open Tools', 'member')];
-  if (scenario.startsWith('service-')) {
+  if (scenario.startsWith('service-')||scenario.startsWith('provider-server-')) {
     directory.push(team('northline','Northline'));
     installation.capabilities.push('cross_spoke_services');
   }
@@ -87,7 +87,7 @@ export function world(scenario: Scenario, origin: string) {
     id: t.slug + '-' + slug, slug, teamId: t.id, displayName: slug === 'workbench' ? 'Workbench' : 'Studio Workbench',
     kind: 'hosted_application' as const, state: 'running' as const, environments: ['production','staging'],
   })));
-  if (scenario.startsWith('service-')) {
+  if (scenario.startsWith('service-')||scenario.startsWith('provider-server-')) {
     apps.push({id:'northline-identity',slug:'northline-identity',teamId:'northline',kind:'shared_service',displayName:'Northline Identity',state:'running',environments:['production']},
       {id:'product-engineering-starter-worker',slug:'starter-worker',teamId:'product-engineering',kind:'hosted_application',displayName:'Starter Worker',state:'running',environments:['staging']});
   }

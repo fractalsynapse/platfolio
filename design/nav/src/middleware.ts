@@ -1,3 +1,4 @@
+import { providerPath } from '../../fixtures/operations/providers.ts';
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
@@ -135,6 +136,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     }
     if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
     if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname='/inspection';
+    if (path===providerPath && url.searchParams.has('grant') && w.scenario.startsWith('provider-')) url.pathname='/grant';
     const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
     if (provider && url.searchParams.has('step')) {
       url.pathname='/provider';
