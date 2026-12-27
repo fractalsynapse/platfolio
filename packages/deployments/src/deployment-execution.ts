@@ -24,7 +24,7 @@ import { deploymentProblem, deploymentProblems, issue, needsReview } from './dep
 import { canCancelBeforeDispatch, canCancelPrepared, deploymentOperation } from './deployment-operation.ts';
 import { retainedLifecycleAction, type InspectRetainedLifecycle } from './retained-lifecycle-review.ts';
 import { inspectRetainedLifecycle, runRetainedLifecycle, type RetainedLifecycleWorker } from './retained-lifecycle-execution.ts';
-import { inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
+import { hasDeploymentWork, inspectEnvironmentRemoval, runEnvironmentRemoval, type EnvironmentRemovalWorker } from './app-removal-execution.ts';
 import { applyReviewedRedeploy, reviewedRedeployInput, type RedeployWorker } from './reviewed-redeploy.ts';
 import { reportableWorkerServices } from '../../contracts/src/worker-report-grant.ts';
 type Operation = components['schemas']['Operation'];
@@ -46,7 +46,7 @@ type RestoreRequest = Extract<CustomerHostingCommand, { action: 'hosting-recover
 type DeploymentStore = Pick<Store, 'reserveAppDeployment' | 'readAppDeployment' | 'readAppDeploymentEvidence' | 'pendingAppDeployments' |
   'writeAppDeployment' | 'withAppDeploymentExecution' | 'readWorkspaceReview' | 'findAppDraft' |
   'listAppEnvironments' | 'readSpokeAcquisition' | 'readAppBuild' | 'getTeam' | 'getTeamMember' | 'latestAppDeployment' | 'appCheckpoints' |
-  'hasAppRemovalDependants'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
+  'hasAppRemovalDependants' | 'listAppWork'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type DeploymentWorker = RedeployWorker & {
   localIdentityReady?: LocalIdentityReadiness;
   inviteFirstAdministrator?(record: Record, address: string): Promise<Exclude<Record['firstAdministrator'], 'pending'> | undefined>;
@@ -100,18 +100,25 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
 
   const operation = (record: Record, review: DeploymentReview) => deploymentOperation(siteOrigin, record, review);
   async function resolve(review: DeploymentReview, actorId: string, retrying = false): Promise<
-    { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } | PriorError> {
+    { target: HostingTarget; prior: Record | undefined; change: ImageChange | undefined } |
+    { target: undefined; prior: undefined; change: undefined } | PriorError> {
     const { action, scope, targetConnection, blockers } = review.plan;
     const plan = review.providerPlan;
-    if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length || !plan ||
-      plan.teamId !== teamId || plan.instanceId !== scope.appId ||
-      plan.environments.length !== 1 || plan.environments[0]?.name !== scope.environment) return 'settings_changed';
+    if (scope.teamId !== teamId || !scope.appId || !scope.environment || blockers.length) return 'settings_changed';
     const owner = await store.getTeamMember(teamId, actorId);
     if (!owner.ok || owner.value.role !== 'owner') return 'settings_changed';
     const app = await store.findAppDraft(teamId, { id: scope.appId });
     const environments = await store.listAppEnvironments(teamId, scope.appId);
     const settings = environments.find(({ name }) => name === scope.environment);
     if (!app || !settings) return 'settings_changed';
+    if (review.unusedEnvironmentRemoval) {
+      if (action !== 'remove' || review.previousDeploymentId || settings.revision !== review.mappingRevision ||
+          await hasDeploymentWork(store, { teamId, personId: actorId, appId: app.id, environment: scope.environment }, review.plan.id)) return 'pin_changed';
+      if (await store.hasAppRemovalDependants(app.id, scope.environment)) return 'removal_dependants';
+      return { target: undefined, prior: undefined, change: undefined };
+    }
+    if (!plan || plan.teamId !== teamId || plan.instanceId !== scope.appId ||
+        plan.environments.length !== 1 || plan.environments[0]?.name !== scope.environment) return 'settings_changed';
     if ((action === 'deploy' || action === 'redeploy') &&
         settings.mappings.dependencies?.some(selection => selection.mode !== 'managed' &&
           !review.dependencyPlacements?.some(({ id }) => id === selection.id))) return 'settings_changed';
@@ -166,6 +173,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (prior && !previousPin) return 'pin_changed';
       target.serverOperation = { id: review.plan.id, ...(previousPin ? { previous: previousPin } : {}) };
     }
+    if (action === 'remove' && !review.retainedPlacement) return { target, prior, change: undefined };
     if (review.buildId) {
       const build = await store.readAppBuild(review.buildId);
       const origin = scope.environment === 'production' && review.stagingDeploymentId ? 'staging' : scope.environment;
@@ -380,6 +388,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       return;
     }
     const { target, prior, change } = resolved;
+    if (!target) {
+      await write(current, { state: 'succeeded', attempts: current.attempts });
+      return;
+    }
     const plan = review.providerPlan!;
     const environment = plan.environments[0]!;
     const reportServices = worker.reportTarget && reportableWorkerServices(environment);
@@ -529,7 +541,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     previewRetainedLifecycle: (async (review, personId) => {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
-      if (!review.providerPlan || !resolved.prior) return { blocker: issue('unconfirmed') };
+      if (!review.providerPlan || !resolved.target || !resolved.prior) return { blocker: issue('unconfirmed') };
       const { action } = review.plan;
       if (action === 'remove') {
         if (!worker.removeEnvironment) return { blocker: issue('unconfirmed') };
@@ -545,7 +557,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     async previewRestore(review: DeploymentReview, personId: string) {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return issue(resolved);
-      if (!review.restore || !review.providerPlan) return issue('pin_changed');
+      if (!review.restore || !review.providerPlan || !resolved.target) return issue('pin_changed');
       const result = await worker.restore({ ...review.restore, target: resolved.target, plan: review.providerPlan,
         bindingVariables: {}, reviewStep: 'prepare' });
       if (typeof result === 'string') return issue(result);
@@ -563,7 +575,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
     async previewRollback(review: DeploymentReview, personId: string) {
       const resolved = await resolve(review, personId);
       if (typeof resolved === 'string') return { blocker: issue(resolved) };
-      if ((resolved.change?.origin !== 'rollback' && resolved.change?.origin !== 'image-update') || !review.providerPlan) return { blocker: issue('pin_changed') };
+      if (!resolved.target || (resolved.change?.origin !== 'rollback' && resolved.change?.origin !== 'image-update') || !review.providerPlan) return { blocker: issue('pin_changed') };
       if (resolved.target.provider === 'server') {
         const compatible = resolved.change.origin === 'rollback' && !resolved.change.probe && await worker.serverApp?.('rollback-check', resolved.target, review.providerPlan, review);
         return compatible ? { witness: { volumes: [] } } : { blocker: issue('pin_changed') };
@@ -598,12 +610,12 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!action) return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       if (action !== 'deploy' && action !== 'redeploy' && action !== 'apply_configuration' && action !== 'stage_release' && action !== 'promote_release' &&
         (action !== 'rollback_images' || !review.rollbackWitness) && (action !== 'restore' || !review.restore) &&
-        (action === 'remove' ? !review.removal || !worker.removeEnvironment
+        (action === 'remove' ? !review.unusedEnvironmentRemoval && (!review.removal || !worker.removeEnvironment)
           : !retainedLifecycleAction(action) || !review.retainedPlacement || !worker.retainedLifecycle)) {
         return { status: 422, reason: 'Choose a supported deployment action.' } as const;
       }
       const queued = await store.reserveAppDeployment({ id: saved.id, teamId, actorId: saved.actorId, approvalId,
-        appId: resolved.target.id, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
+        appId: review.plan.scope.appId!, environment: review.plan.scope.environment!, createdAt: now(), mappingRevision: review.mappingRevision, action,
         ...(action === 'deploy' && review.firstAdministrator ? { inviteFirstAdministrator: true } : {}),
         ...(review.previousDeploymentId ? { previous: review.previousDeploymentId } : {}) });
       if (!queued) return { status: 409, reason: 'Check the current settings and existing deployment before applying again' } as const;

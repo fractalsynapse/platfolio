@@ -217,17 +217,17 @@ const {
         <h2>{environmentName(environment)} removed</h2>
         <a class="button secondary" href={new URL(removalEvidence.link.href).pathname}>View removal evidence</a>
       </section>}
-      {pin && <section class="workspace-block workspace-full">
-        <h2>Stop or remove</h2>
+      {!removalEvidence && <section class="workspace-block workspace-full">
+        <h2>{pin ? 'Stop or remove' : 'Remove environment'}</h2>
         <form method="post">
           <input type="hidden" name="requestKey" value={requestKey} />
-          <input type="hidden" name="pin" value={pin.digest} />
+          {pin && <input type="hidden" name="pin" value={pin.digest} />}
           <ul class="panel workspace-list lifecycle-records">
-            {!stopped && <li><div><strong>Stop and keep data</strong>
+            {pin && !stopped && <li><div><strong>Stop and keep data</strong>
               <small>Stop the {environment} workloads and retain their storage and release.</small></div>
               <button name="lifecycleAction" value="stop_keep_data" class="button secondary" type="submit">Review stop with data retained</button></li>}
             <li><div><strong>Permanently remove {environment}</strong>
-              <small>Review the {environment} workloads and attached storage that would be deleted.</small></div>
+              <small>{pin || verified ? 'Review which workloads and attached storage would be deleted.' : 'Check whether this environment can be removed from Portfolio.'}</small></div>
               <button name="lifecycleAction" value="remove" class="button secondary" type="submit">Review permanent removal</button></li>
           </ul>
         </form>

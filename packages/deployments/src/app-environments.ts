@@ -142,10 +142,10 @@ export function appEnvironments(store: HostingStore, inspect: ReturnType<typeof 
   async function recordedDeployment(address: Address, draft: AppEnvironmentDraft): Promise<Environment> {
     const result = describe(draft);
     const current = await store.latestAppDeployment(address);
-    if (current?.action === 'remove' && current.removal) {
+    if (current?.action === 'remove') {
       const saved = await store.readAppDeploymentEvidence({ ...address, id: current.id });
       const href = (saved?.review as DeploymentReview | undefined)?.plan.review?.href;
-      return { ...result, state: 'unconfigured', evidence: [{ source: 'provider', freshness: 'current',
+      return { ...result, state: 'unconfigured', evidence: [{ source: current.removal ? 'provider' : 'platfolio', freshness: 'current',
         observedAt: current.updatedAt, result: 'verified', reference: 'Environment removal verified',
         ...(href ? { link: { rel: 'environment-removal', href: new URL('/dashboard/operations/' + current.id, href).href } } : {}),
       }] };

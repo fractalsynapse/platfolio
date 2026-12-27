@@ -24,6 +24,10 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
   const { action, state, updatedAt: observedAt } = record;
   const verified = { source: 'provider', freshness: 'current', result: 'verified', observedAt } as const;
   if (action === 'stop_keep_data' && state === 'succeeded') return [{ ...verified, reference: 'Workloads stopped and storage retained' }];
+  if (action === 'remove' && review?.unusedEnvironmentRemoval) {
+    return [{ ...verified, source: 'platfolio', result: state === 'succeeded' ? 'verified' : 'pending',
+      reference: state === 'succeeded' ? 'Unused environment removed from Portfolio' : 'Unused environment removal' }];
+  }
   if (action === 'remove' && record.removal) {
     if (state === 'succeeded') return [{ ...verified, reference: 'Railway verified the reviewed workloads and volumes are gone' }];
     const { workloadsRemaining, volumesRemaining, volumesPendingDeletion } = record.removal;

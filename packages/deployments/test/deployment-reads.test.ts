@@ -8,6 +8,11 @@ import { applyMigrations, dropSchema } from '../../contracts/src/migrations.ts';
 import { queuedBuild, type AppBuild } from '../../contracts/src/app-build.ts';
 import { queuedAppDeployment, type AppDeploymentRecord } from '../../contracts/src/app-deployment.ts';
 import { sourceBuilds } from '../src/source-builds.ts';
+import type { SpokeServiceRequest } from '../../contracts/src/spoke-service-requests.ts';
+import type { ServiceDraft } from '../../contracts/src/service-drafts.ts';
+import { serviceRetirements } from '../src/service-retirements.ts';
+import { appDrafts } from '../src/app-drafts.ts';
+import { deploymentReviews, type DeploymentReview } from '../src/deployment-reviews.ts';
 import { deploymentExecution } from '../src/deployment-execution.ts';
 
 const target = { id: '6ee83219-a157-4cb6-9074-d709e8748548', teamId: 'fixture-team',
@@ -149,3 +154,96 @@ for (const driver of ['memory', 'postgres'] as const) {
     assert.deepEqual(await store.pendingAppDeployments(teamId), []);
   });
 }
+
+for (const driver of ['memory', 'postgres'] as const) {
+  test(`reviewed removal clears an unused Portfolio entry without calling a provider (${driver})`,
+    { skip: driver === 'postgres' && !database }, async (t) => {
+    const schema = 'unused_environment_' + randomUUID().replaceAll('-', '');
+    const postgres = driver === 'postgres' ? { connectionString: database!, schema } : undefined;
+    if (postgres) await applyMigrations(postgres);
+    const store = postgres ? new PostgresStore(postgres) : new MemoryStore();
+    const execution = deploymentExecution(store, 'https://workspace.example', scope.teamId, noProviderCall, {
+      checkVolumes: noProviderCall, apply: noProviderCall, rollback: noProviderCall, restore: noProviderCall, observe: noProviderCall,
+      redeploy: noProviderCall, stage: noProviderCall, stageBuild: noProviderCall, promote: noProviderCall,
+    });
+    t.after(async () => {
+      await execution.close();
+      await store.close();
+      if (postgres) await dropSchema(postgres.connectionString, schema);
+    });
+    const owner = await store.resolvePerson({ issuer: 'https://identity.example.test', subject: 'owner' });
+    assert.ok(owner.ok);
+    const personId = owner.value.person.id;
+    const { appId, environment, teamId, installationId } = scope;
+    const address = { teamId, appId, environment, personId };
+    const now = new Date().toISOString();
+    const digest = 'sha256:' + 'b'.repeat(64);
+    assert.ok((await store.seedInstallationTeam({ id: teamId, personId, name: 'fixture-team' })).ok);
+    assert.ok(await store.reserveAppDraft({ id: appId, operationId: randomUUID(), teamId, authorId: personId,
+      slug: 'unused-app', displayName: 'Unused app', kind: 'hosted_application', requestDigest: digest, inputDigest: digest,
+      createdAt: now, compose: { filename: 'compose.yaml', digest, text: 'services: {}' } }));
+    const revision = 'draft-revision';
+    assert.equal((await store.createAppEnvironment({ actorId: personId, key: randomUUID(), requestHash: digest,
+      draft: { teamId, appId, name: environment, revision, mappings: { definitionDigest: digest, services: [] } } })).status, 'saved');
+    const portfolio = appDrafts(store, 'https://workspace.example', installationId);
+    assert.equal((await portfolio.list(address, {}))?.items.length, 1);
+    const reviews = deploymentReviews(store, 'https://workspace.example', installationId, noProviderCall);
+    const result = await reviews(address, { action: 'remove' }, randomUUID());
+    assert.equal(result.status, 201);
+    if (result.status !== 201) assert.fail();
+    const { id, digest: reviewDigest } = result.body;
+    const approvalId = randomUUID();
+    assert.ok(await store.approveWorkspaceReview(id, personId, reviewDigest, approvalId, now));
+    const saved = await store.readWorkspaceReview(id, personId);
+    assert.ok(saved);
+    const accepted = await execution.apply(saved.document as DeploymentReview, saved, approvalId);
+    assert.equal(accepted.status, 202);
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if ((await store.readAppDeployment(id))?.state === 'succeeded') break;
+      await delay(25);
+    }
+    assert.equal((await store.readAppDeployment(id))?.state, 'succeeded');
+    assert.equal((await portfolio.list(address, {}))?.items.length, 0);
+    assert.equal((await portfolio.read(address, { id: appId }))?.state, 'archived');
+    assert.equal((await execution.read(saved.document as DeploymentReview, id))?.body.evidence[0]?.source, 'platfolio');
+  });
+}
+
+test('offer retirement accepts an unused grant for a verified removed local consumer only', async () => {
+  const { installationId, teamId, appId, environment } = scope;
+  const serviceId = randomUUID();
+  const consumer = { ...scope, appId: randomUUID() };
+  let record = { id: randomUUID(), appName: 'Old app', consumer,
+    decision: { choice: 'approve' } } as SpokeServiceRequest;
+  let deployment: AppDeploymentRecord | undefined;
+  const baseStore = scopedStore();
+  const store = Object.assign(baseStore, {
+    serviceDrafts: { ...baseStore.serviceDrafts, async publishedService() {
+      return { id: serviceId, ...scope, input: { audience: 'workspace', name: 'Identity', capability: 'oidc', version: '1.0' },
+        publication: { planId: randomUUID() } } as ServiceDraft;
+    } },
+    serviceRequests: { ...baseStore.serviceRequests, async list() { return [record]; } },
+    async findAppDraft() { return { slug: 'fixture-app' } as NonNullable<Awaited<ReturnType<MemoryStore['findAppDraft']>>>; },
+    async readTeamDirectory() { return [{ team: { id: teamId, name: 'workspace' } }] as Awaited<ReturnType<MemoryStore['readTeamDirectory']>>; },
+    async latestAppDeployment() { return deployment; },
+    async reserveWorkspaceReview(input: Parameters<MemoryStore['reserveWorkspaceReview']>[0]) { return input; },
+  });
+  const retire = serviceRetirements(store, installationId, 'https://workspace.example');
+  const plan = async () => {
+    const result = await retire.plan({ installationId, teamId, appId, environment, personId: actorId }, serviceId, randomUUID());
+    assert.equal(result.status, 201);
+    if (result.status !== 201) assert.fail();
+    return result.body;
+  };
+  assert.equal((await plan()).blockers[0]?.code, 'precondition_failed');
+  deployment = { ...queuedAppDeployment({ ...consumer, actorId, id: randomUUID(), createdAt,
+    action: 'remove', approvalId: randomUUID(), mappingRevision: 'fixture' }), state: 'succeeded' };
+  const removed = await plan();
+  assert.deepEqual(removed.blockers, []);
+  assert.ok(removed.changes.includes('Removed consumer · Old app · staging'));
+  const unused = record;
+  record = { ...record, placement: 'placed' };
+  assert.equal((await plan()).blockers[0]?.code, 'precondition_failed');
+  record = { ...unused, consumer: { ...consumer, installationId: 'external-spoke' } };
+  assert.equal((await plan()).blockers[0]?.code, 'precondition_failed');
+});
