@@ -34,6 +34,14 @@ in addition to the page acceptance criterion. Both describe what a reviewer shou
 catalog check establishes these links, not visual acceptance or successful interaction.
 The standalone historic previews also identify their owning page.
 
+The `comparisons` section records 87 groups of previously matching screens. For example,
+the two seller orders share a page, but their receipts must identify different orders.
+The original and surviving proposal links intentionally reach the same proposal. Keep such
+bookmarks in one state list. Put states that need to look different in separate lists.
+Run `pnpm run design:check` for a linked review list in `test-results/design/comparisons.md`.
+The comparison checks cover visible content and controls. Layout and wording still need review
+against the originals before retiring their comparison tools.
+
 ### How to change a screen
 
 1. Look up its permanent ID and workflow in [index.yaml](index.yaml). Check the [sitemap](sitemap.yaml),
@@ -90,7 +98,18 @@ For rollback, open [the previous production deployment](http://127.0.0.1:4328/vi
 Expand **Deployment options** and choose **Review image rollback**. The schema mismatch scenario
 blocks approval. Under Workbench staging, create a checkpoint from **Lifecycle** and inspect its
 verification before reviewing a restore. The local progress states simulate provider checks.
-The Starlight article layout is a draft. Production still serves the existing article layout.
+The [Starlight article](http://127.0.0.1:4328/viewer#reviewed/docs-launch-private-platfolio-15509668)
+keeps topic and on-page navigation. Its header and three shorter sections differ from the original
+launch guide, which shows prerequisites, Railway permissions and the handoff to the owner.
+Production still serves the existing article layout. The documentation landing uses an explicit
+Search button and a taller hero than the original.
+
+The proposed invoice puts the credit summary below the receipt. The original places it beside
+the invoice. The proposed Apps table groups records with their current environment and applied
+revision. Checkout paused uses the shared single-release view. The original included a release
+picker, update plans and a price. These differences remain visible for design review.
+The Starter Web production bookmark opens its own verified domain, DNS records and active
+address. The installed-integration card in the original is absent from the shared view.
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
 Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
@@ -105,7 +124,13 @@ For a queued change, try **Review exact-image production promotion**. The produc
 the local operation, advancing from queued to applying, verifying and succeeded. Cancel before
 apply or open the uncertain scenario to exercise reconciliation. An ordinary refresh preserves the record.
 Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These draft pages
-reuse the platform controls and local transitions. They do not deploy a service or send email.
+use the shared catalog, release, deployment and access views. The review and completion screens
+retain the two-column summary and the deployment checklist. The shell uses the current product
+navigation and spacing. Edit the app name, environment and services, then return from review to
+check the saved choices. A completed install adds the app to the local inventory. The app access
+form reads its grants through the fixture SDK. Recovery uses example inputs and sends no email.
+The original **Send reset link** opens a review now labelled **Review sign-in recovery**.
+The confirmation still names the selected recipient.
 In App access, inviting a user records a pending grant for one app environment. A separate
 Workbench invitation scenario lets the reviewer register, verify their example address and
 explicitly accept the role. An existing account without an invitation remains outside the

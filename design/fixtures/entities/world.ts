@@ -54,6 +54,10 @@ export function world(scenario: Scenario, origin: string) {
     { id: 'welcome', teamId: target.id, teamDisplayName: target.displayName, address: session.verifiedPrimaryEmail!,
       role: 'member', status: scenario === 'expired' ? 'expired' : 'pending', delivery: 'sent' },
   ];
+  if (scenario==='invited') {
+    const other=directory.find(row=>row.id==='open-tools')!;
+    invitations.push({...invitations[0]!,id:'open-tools-invitation',teamId:other.id,teamDisplayName:other.displayName});
+  }
   const change = changeFor(scenario==='spoke' ? 'cold-redeploy' : scenario, installation, timestamp);
   if (change?.decision?.phase==='member') {
     const member = teams.find(t=>t.id===change.plan.scope.teamId);
@@ -73,6 +77,14 @@ export function world(scenario: Scenario, origin: string) {
         summary, link: { rel: 'team', href: origin + '/dashboard/teams/' + t.slug },
       } });
     }
+  }
+  if (scenario==='spoke-inbox') {
+    const team=teams.find(item=>item.id==='product-engineering')!;
+    notifications.splice(0,notifications.length,{id:'build',read:false,severity:'critical',alertState:'open',event:{
+      id:'build',type:'deployment_failed',target:{installationId:installation.id,teamId:team.id,appId:team.id+'-workbench',environment:'staging'},
+      recordedAt:timestamp,summary:'Workbench staging deployment needs attention',
+      link:{rel:'deployment',href:origin+'/dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build'},
+    }});
   }
   if (scenario==='unread-marketplace') {
     notifications.push({id:'marketplace-release',read:false,severity:'routine',alertState:'none',event:{id:'published',type:'release_published',
@@ -121,6 +133,8 @@ export function world(scenario: Scenario, origin: string) {
   const votes=priorities(scenario,book.budget);
   if (spoke) {
     const teamId = 'product-engineering';
+    if (scenario==='domains-starter') apps.push({id:teamId+'-starter-web',teamId,slug:'starter-web',
+      displayName:'Starter Web',state:'running',kind:'starter_template',environments:['production']});
     apps.find(app=>app.teamId===teamId && app.slug==='studio-workbench')!.environments = ['staging'];
     apps.push({id:teamId+'-api-gateway',slug:'api-gateway',teamId,displayName:'API Gateway',
       kind:'shared_service',state:'running',environments:['production']},

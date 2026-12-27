@@ -17,7 +17,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
   const context={origin,path:'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains'};
   const report:Model['Feedback']={id:dns,kind:'issue',status:mode==='waiting'?'clarification_needed':'received',context,createdAt:time,
     message:'DNS verification status disappears after I reopen Domains'};
-  const file=new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
+  const file=mode==='attachment' ? new File(['Redacted DNS report · preview.studio.example\nPrivate values removed.'],'redacted-dns-report.txt',{type:'text/plain'}) : new File(['Redacted DNS report · preview.studio.example'],'dns-check.txt',{type:'text/plain'});
   if (mode==='text'||mode==='attachment') report.attachments=[{id:'note',mediaType:file.type,name:file.name,sizeBytes:file.size}];
   queue.push({report,priority:{severity:'normal',reason:mode==='offline'?'priority_unavailable':mode==='age'?'age':'team_boost',readySince:time,observedAt:time}});
   queue.push({report:{id:thanks,kind:'other',status:mode==='acknowledged'?'closed':'received',context,createdAt:time,message:'Thanks for the improved setup email'}});
@@ -25,7 +25,7 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
   if (mode==='waiting') messages.push({id:'reply-1',authorKind:'maintainer',createdAt:time,message:'Does this also happen when you reopen the details without refreshing?'});
   const agent:Model['AgentStatus']={
     state:['expired','authorize','worker','enable'].includes(mode)?'awaiting_auth':mode==='denied'?'failed':mode==='running'?'busy':'ready',
-    config:{enabled:true,revision:1,persona:'Triage incoming support reports.',objectives:['Clarify reports before proposing changes.'],
+    config:{enabled:mode!=='enable',revision:1,persona:'Triage incoming support reports.',objectives:['Clarify reports before proposing changes.'],
       measures:['Reports awaiting clarification'],constraints:['No publication or deployment'],allowedActions:['readSupportIntake','writeSupportDraft'],
       maxConcurrent:1,cadenceMinutes:15,
       yaml:['persona: Support triage','cadenceMinutes: 15','maxConcurrent: 1','allowedActions:','  - readSupportIntake','  - writeSupportDraft',
@@ -33,6 +33,8 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
     tools:['readSupportIntake','writeSupportDraft'],active:mode==='running'?1:0,queued:2,lastObservedAt:time,
   };
   const runs:Record<string,string>={
+    expired:'Authorization expired · Reconnect the worker account to resume triage.',
+    enable:'Support automation is disabled. Connect the worker before enabling triage.',
     issue:'Issue draft · Preserve verified DNS while refreshing. Reproduce by reopening Domains.',
     pull:'Pull request draft · Retain the verified status and check the stale response.',
     running:'Run 1047 · Inspecting the latest DNS report',templates:'Draft templates · Issue and pull request pending review',
@@ -54,8 +56,8 @@ export function triage(scenario:string,origin:string,draft:Model['ProposalDraft'
     {rel:'staging',href:origin+'/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging'});
   const release=observation('Version 0.2.1 · Delivery verified and reporters notified.',{rel:'release',href:origin+'/marketplace/field-notes/releases/0.2.1'});
   const review:Model['ReviewItem']={id:reviewId,projectId:'platfolio',draftId:draft.id,publicProposalId:'guided-custom-domains',state,
-    rank:1,rankObservedAt:time,evidence:[observation(mode==='overlap'?'Compare overlapping DNS proposals':'Guide custom domain setup'),
-      ...(state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
+    rank:1,rankObservedAt:time,evidence:[observation(mode==='overlap'?'Compare overlapping DNS proposals':mode==='returned'?'Guide custom domain setup · Returned for revision':'Guide custom domain setup'),
+      ...(mode==='returned'?[stage,observation('Status resets when reopening Domains.')]:state==='staging'?[stage]:state==='delivered'?[stage,release]:[])]};
   const reviews:Model['ReviewItem'][]=[review,{id:'review-alerts',projectId:'platfolio',draftId:'dp-015',state:'ready',
     rank:2,rankObservedAt:time,evidence:[observation('Warn when DNS records change')]}];
   return {mode,agent,queue,messages,reviews,stage,release,file,approved:false};

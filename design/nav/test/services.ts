@@ -16,5 +16,5 @@ export async function services(page:Page,go:(id:string)=>Promise<void>) {
   await click('Connect service');
   await expect(main.locator('.title-status .status-chip')).toHaveText('Verified',{timeout:17000});
   await frame.goto(consumer);
-  await expect(main).toContainText('Credential verified');
+  await expect(main).toContainText('Credential verified in Railway · web');
 }

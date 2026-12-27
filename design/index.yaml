@@ -10355,7 +10355,7 @@ screens:
     title: Spoke inbox /dashboard/notifications
     review: historical
     implementation: interactive
-    scenario: hub
+    scenario: spoke-inbox
     url: /dashboard/notifications
     actions:
       - label: "Your workspaces"
@@ -14248,7 +14248,7 @@ screens:
     title: Domains with record details open before Feedback
     review: historical
     implementation: interactive
-    scenario: domains-before
+    scenario: domains-details
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
     state: details
     evidence:
@@ -16164,7 +16164,7 @@ screens:
     title: Workspace ready for first sign-in
     review: historical
     implementation: interactive
-    scenario: hub
+    scenario: launch-ready
     url: /dashboard/teams/fractalsynapse/spokes/studio-sandbox
     actions:
       - label: "Overview"
@@ -18946,7 +18946,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: domains-starter
-    url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
+    url: /dashboard/teams/product-engineering/apps/starter-web/environments/production/domains
     state: starter
     evidence:
       - "The application address has verified DNS, HTTPS and endpoint checks."
@@ -26913,7 +26913,7 @@ screens:
     actions:
       - label: Invite app user
         destination: managed-app-invite
-      - label: Send reset link
+      - label: Review sign-in recovery
         destination: managed-app-reset-review
       - label: Review removal
         destination: managed-app-remove-review
@@ -26939,7 +26939,7 @@ screens:
         destination: managed-app-invited
       - label: Cancel
         destination: managed-app-access
-      - label: Send reset link
+      - label: Review sign-in recovery
         destination: managed-app-reset-review
       - label: Review removal
         destination: managed-app-remove-review
@@ -26959,7 +26959,7 @@ screens:
     evidence:
       - "A sent invitation remains pending until the recipient accepts it."
     actions:
-      - label: Send reset link
+      - label: Review sign-in recovery
         destination: managed-app-reset-review
       - label: Review removal
         destination: managed-app-remove-review
@@ -27001,7 +27001,7 @@ screens:
     evidence:
       - "The request result confirms submission without revealing any password or recovery token."
     actions:
-      - label: Send reset link
+      - label: Review sign-in recovery
         destination: managed-app-reset-review
       - label: Review removal
         destination: managed-app-remove-review
@@ -27406,3 +27406,371 @@ aliases:
   billing-recovered: dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a
   billing-refunded: dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d
   contributors: contributors-team-credits-draft-cf3782fc
+
+# Screens with matching desktop captures before the workflow audit.
+# Each nested list represents a common screen state. Separate lists must render distinctly.
+comparisons:
+  - reason: "The motion study and home bookmark both start on the same live home page. Playback follows the motion preference."
+    states:
+      - - home-c14cecec
+        - walkthrough-16ee1848
+  - reason: "The completed update check confirms the installed version on return to administration."
+    states:
+      - - dashboard-administration-9a0e9874
+      - - dashboard-administration-workspace-updates-up-to-date-ffd56201
+  - reason: "The saved policy identifies the verified storage destination on return to backup coverage."
+    states:
+      - - dashboard-administration-recovery-backup-saved-d40f6439
+      - - dashboard-administration-recovery-9fed4866
+  - reason: "Reading the inventory and verifying independent storage converge on the verified inventory before point selection."
+    states:
+      - - dashboard-administration-recovery-offline-owner-verified-05c5b916
+        - dashboard-administration-recovery-storage-0d7345c4
+  - reason: "Both restore routes inspect the same latest point and recovery notes."
+    states:
+      - - dashboard-administration-recovery-offline-point-1030-6ecde764
+        - dashboard-administration-recovery-point-1030-34ff0c1a
+  - reason: "The manual seal and vault readiness inspection both require the same owner recovery file."
+    states:
+      - - dashboard-administration-vault-manual-595911dc
+        - dashboard-administration-vault-e620a793
+  - reason: "The same creation form supports onboarding and additional teams. Existing memberships differ after submission."
+    states:
+      - - dashboard-create-team-74a6dac9
+        - dashboard-create-team-team-credits-draft-06a700bf
+  - reason: "The inbox lists multiple pending invitations. The review opens only the selected team."
+    states:
+      - - dashboard-invitations-4727bc95
+      - - dashboard-invitations-review-9e479b46
+  - reason: "The private inbox points to Workbench staging. Hub alerts point to private workspace launches."
+    states:
+      - - dashboard-notifications-9cb0fcfc
+      - - dashboard-notifications-hub-a37fefb7
+  - reason: "The optional hosting defaults file is selected alongside the Compose input."
+    states:
+      - - dashboard-teams-fractalsynapse-apps-new-hosting-defaults-upload-023cccaf
+      - - dashboard-teams-product-engineering-apps-new-file-0d3f079e
+  - reason: "All three entries open the failed staging build. The deployment list preserves its return filter and provider access is checked on retry."
+    states:
+      - - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-github-expired-0e63dd4b
+        - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-from-team-deployments-46d9fb01
+        - dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-example-build-e620aac7
+  - reason: "The image source and its runtime mapping share the deployment definition editor."
+    states:
+      - - dashboard-teams-fractalsynapse-apps-treedx-environments-staging-configuration-compose-to-release-3508f7de
+        - dashboard-teams-product-engineering-apps-new-configure-compose-cee40263
+  - reason: "After reconnecting, expand the saved pins for review before retrying the same build."
+    states:
+      - - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reconnected-bb0b9233
+      - - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-deployments-example-build-reuse-github-0acfdec0
+  - reason: "Starter Web uses production and its own domain. Feedback and reachability use Workbench staging with DNS records inline."
+    states:
+      - - dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72
+        - dashboard-teams-fractalsynapse-feedback-spoke-closed-27c4561a
+        - dashboard-teams-product-engineering-apps-studio-workbench-environments-staging-domains-verified-ff0e257a
+      - - dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645
+  - reason: "Missing consent explains what reconnecting will affect while existing deployments remain online."
+    states:
+      - - dashboard-teams-fractalsynapse-connections-integration-readiness-b023426f
+      - - dashboard-teams-fractalsynapse-connections-railway-1d4874de
+  - reason: "Connection navigation and the private workspace overview both enter the same provider inventory."
+    states:
+      - - dashboard-teams-fractalsynapse-connections-spoke-9ce4a7ef
+        - dashboard-teams-product-engineering-connections-bd106fe5
+  - reason: "The released credits belong to the same closed report whether opened from the dock or the report history."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-credits-returned-b2ba93d5
+        - embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61
+  - reason: "Both entries inspect the same reservation without leaving the application."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-credits-reserved-e1ffce18
+        - embed-support-platfolio-feedback-credit-status-62b8d160
+  - reason: "Counted credits and the proposal link are recorded together on the linked report."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-credits-converted-7c75083f
+        - dashboard-teams-fractalsynapse-feedback-spoke-linked-proposal-99b60b5c
+  - reason: "Full size uses the screenshot zoom control. The two dock bookmarks fit the redacted preview."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-screenshot-expanded-b1190e56
+        - embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182
+      - - embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907
+  - reason: "Browser support and temporarily unavailable capture explain different blockers. Both preserve the draft and file input."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-screenshot-unavailable-407e82d6
+      - - embed-support-platfolio-submit-team-credits-draft-capture-unavailable-5a078aed
+  - reason: "Both entries select the current reporter’s list in the embedded application."
+    states:
+      - - dashboard-teams-fractalsynapse-feedback-spoke-track-ddbfdd71
+        - embed-support-platfolio-feedback-4ef6cd44
+  - reason: "The blocked activation explains the private workspace requirement on the unavailable release."
+    states:
+      - - dashboard-teams-fractalsynapse-marketplace-integrations-community-store-spoke-only-78159d99
+      - - marketplace-integrations-northline-dns-hub-blocked-d5402941
+  - reason: "The verification form waits for proof selection before submission."
+    states:
+      - - dashboard-teams-fractalsynapse-publishing-integrations-store-validated-3ac13323
+      - - dashboard-teams-fractalsynapse-publishing-integrations-submit-a0b1b656
+  - reason: "The onboarding action starts on the disconnected seller account. No external onboarding is automatically submitted."
+    states:
+      - - dashboard-teams-fractalsynapse-seller-connect-c977e3c3
+        - dashboard-teams-fractalsynapse-seller-not-connected-f722934f
+  - reason: "The saved offer names the retained draft and leaves activation pending."
+    states:
+      - - dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27
+      - - dashboard-teams-fractalsynapse-seller-ready-9ceb5435
+  - reason: "The pause confirmation includes the number of inactive offers before managing them."
+    states:
+      - - dashboard-teams-fractalsynapse-seller-manage-paused-offers-a584bef0
+      - - dashboard-teams-fractalsynapse-seller-offer-paused-f76761e9
+  - reason: "The two sale details identify their own order. Verification reads seller capability flags. The other entries focus the offers and sales sections."
+    states:
+      - - dashboard-teams-fractalsynapse-seller-manage-platform-offers-682ff420
+        - dashboard-teams-fractalsynapse-seller-sales-04692dee
+      - - dashboard-teams-fractalsynapse-seller-reverified-53c02012
+      - - dashboard-teams-fractalsynapse-seller-sales-pf-1048-00935797
+      - - dashboard-teams-fractalsynapse-seller-sales-pf-1042-af4e7cf8
+  - reason: "Payout detail relates the paid transfer to its included orders."
+    states:
+      - - dashboard-teams-fractalsynapse-seller-payouts-c2edbc0a
+      - - dashboard-teams-fractalsynapse-seller-payouts-231-580cb40d
+  - reason: "Both launch paths require a Railway grant before installation."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-new-connect-railway-6e598959
+        - dashboard-teams-fractalsynapse-spokes-new-integration-railway-needed-da080924
+  - reason: "The placement and signed package are reviewed together on the same launch plan."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-new-integration-launch-review-71db9876
+        - dashboard-teams-fractalsynapse-spokes-new-server-runner-review-fc87d0b1
+  - reason: "The hub launch result and spoke verification refer to the same successful operation."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-new-integration-launch-verified-9223346d
+        - dashboard-teams-fractalsynapse-spokes-product-engineering-integration-launch-verified-37ef99c3
+  - reason: "Both review the pinned workspace update before approval."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-studio-lab-server-runner-update-b191caa8
+        - dashboard-teams-fractalsynapse-spokes-studio-sandbox-integration-update-review-a45a875d
+  - reason: "Copy controls are inline with the provider records on the manual DNS page."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-product-engineering-domains-manual-dns-528079d5
+        - dashboard-teams-fractalsynapse-spokes-studio-sandbox-domains-d3b10720
+  - reason: "Both access paths require an explicit first sign-in action before showing a temporary password."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-disclosure-3f92f6eb
+        - dashboard-teams-fractalsynapse-spokes-studio-sandbox-first-sign-in-d21f5256
+  - reason: "Workspace access and first sign-in read the same retired password evidence."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-complete-6209095f
+        - dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
+  - reason: "The blocked launch has no site. The ready installation exposes its verified address and first sign-in controls."
+    states:
+      - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-blocked-e94877d0
+      - - dashboard-teams-fractalsynapse-spokes-studio-sandbox-debb94b6
+  - reason: "The recovered subscription confirms the number of paid credits in the active period."
+    states:
+      - - dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5
+      - - dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a
+  - reason: "The recovered order confirms restored coverage against its paid invoice."
+    states:
+      - - dashboard-teams-harbor-studio-orders-pf-1051-active-6ebf09e7
+      - - dashboard-teams-harbor-studio-orders-pf-1051-payment-recovered-24a57436
+  - reason: "The selected proposal and its current priority are compared in the team ballot."
+    states:
+      - - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7
+        - dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b
+  - reason: "Both start in the environment that provides the shared service and owns the requests."
+    states:
+      - - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-provided-bf7242d5
+        - dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-unpublished-6b374b79
+  - reason: "All three inspect the same applied staging release before selecting a follow-up task."
+    states:
+      - - dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-first-deploy-4655a064
+        - dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-dbe9d3d7
+        - dashboard-teams-product-engineering-apps-field-notes-environments-staging-deployments-first-deploy-publishing-entry-9d678b63
+  - reason: "The applied definition and plan are read together from the launched environment."
+    states:
+      - - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-applied-plan-4eb21110
+        - dashboard-teams-product-engineering-apps-field-notes-environments-staging-configuration-43d4e20f
+  - reason: "The staging build form uses the same previously verified repository and CI workflow."
+    states:
+      - - dashboard-teams-product-engineering-apps-new-configure-studio-web-0e52c301
+        - dashboard-teams-product-engineering-apps-studio-web-source-ready-e306e4d1
+  - reason: "The deployment list and lifecycle page open the same verified redeployment with different return destinations."
+    states:
+      - - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
+        - dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-mcp-redeploy-9c1f4c2-851a2dd7
+  - reason: "The successful binding confirms credential placement. Opening and rechecking the same saved connection share a detail view."
+    states:
+      - - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-connected-41e1fd40
+        - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-resume-recovery-fbb0ac83
+      - - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-connected-c9390677
+  - reason: "An explicit access request confirms which service must approve it. Waiting reopens the same dependency."
+    states:
+      - - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-northline-request-pending-c9719a52
+      - - dashboard-teams-product-engineering-apps-workbench-environments-staging-dependencies-requested-1dd5c4bc
+  - reason: "Both paths inspect the expired GitHub connection before reconnecting."
+    states:
+      - - dashboard-teams-product-engineering-connections-github-3cbcdd69
+        - dashboard-teams-product-engineering-connections-github-workbench-stage-blocker-656b4b30
+  - reason: "Expired coverage preserves access to the previously acquired release."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-acquisitions-7b530e9b
+      - - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-ended-53b35aad
+  - reason: "The acquisition library lists the new and previous receipts together. An update does not replace running pins."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-acquisitions-coverage-granted-bb556b76
+        - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-022-acquired-fc2959de
+        - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-update-available-d4d835d0
+  - reason: "Both open the retained copy of the same previously acquired release."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-previously-acquired-ada8b1df
+        - dashboard-teams-product-engineering-marketplace-acquisitions-field-notes-021-ready-c46dbb2d
+  - reason: "Marketplace navigation and release discovery start on the same private catalog."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-b75ee433
+        - dashboard-teams-product-engineering-marketplace-deploy-bed68e86
+  - reason: "Both bookmarks expose the reviewed catalog and the option to import from npm."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-catalog-41c0b710
+        - dashboard-teams-workspace-marketplace-integrations-storefront-spoke-2c5b0e5e
+  - reason: "The app override explains why the workspace default is masked while the retained pin remains visible."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disabled-4deae90d
+      - - dashboard-teams-workspace-marketplace-integrations-cloudflare-override-disabled-d775eb30
+  - reason: "Both review the affected Cloudflare work before confirming disablement."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-cloudflare-disable-7faf2589
+        - dashboard-teams-workspace-marketplace-integrations-cloudflare-disable-review-486617fb
+  - reason: "The activation receipt confirms the version and next connection step. Management opens the retained pin."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-cloudflare-enabled-cf8e7188
+      - - dashboard-teams-workspace-marketplace-integrations-cloudflare-manage-pin-d2cdcf9b
+  - reason: "The imported npm artifact must pass the same validation before activation."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-npm-validated-c6fc3ef5
+        - dashboard-teams-workspace-marketplace-integrations-storefront-import-validated-6b371c5a
+  - reason: "Both rejected packages have the same unsupported SDK blocker and correction path."
+    states:
+      - - dashboard-teams-product-engineering-marketplace-integrations-npm-blocked-1b294afb
+        - dashboard-teams-workspace-marketplace-integrations-storefront-import-incompatible-b2689598
+  - reason: "Opening Publishing from the team or from an app uses the same private publishing queue."
+    states:
+      - - dashboard-teams-product-engineering-publishing-d39e0da2
+        - dashboard-teams-product-engineering-publishing-from-app-9a7793ca
+  - reason: "An inaccessible registry and an ineligible public pull are checked when reviewing the chosen delivery method."
+    states:
+      - - dashboard-teams-product-engineering-publishing-field-notes-artifact-unverified-9c7ccbd3
+        - dashboard-teams-product-engineering-publishing-field-notes-public-delivery-unavailable-7d36661f
+  - reason: "The listing presents published versions, delivery records and management controls together."
+    states:
+      - - dashboard-teams-product-engineering-publishing-field-notes-04e05502
+        - dashboard-teams-product-engineering-publishing-field-notes-manage-listing-c842a379
+        - dashboard-teams-product-engineering-publishing-field-notes-published-a2774fb0
+        - dashboard-teams-product-engineering-publishing-field-notes-releases-and-delivery-fab3b3bc
+  - reason: "The buyer selection starts blank. The grant review includes the team and the end date."
+    states:
+      - - dashboard-teams-product-engineering-publishing-field-notes-grant-active-44181262
+      - - dashboard-teams-product-engineering-publishing-field-notes-grant-buyer-coverage-9882bec1
+  - reason: "Selecting registry delivery precedes entering release notes. The draft retains the notes."
+    states:
+      - - dashboard-teams-product-engineering-publishing-field-notes-oci-hub-registry-27e2b286
+      - - dashboard-teams-product-engineering-publishing-field-notes-release-draft-2c34ac15
+  - reason: "The successful grant confirms the client ID before key issuance."
+    states:
+      - - dashboard-teams-product-engineering-settings-agent-access-af303852
+      - - dashboard-teams-product-engineering-settings-agent-access-grant-active-de00eefc
+  - reason: "Both entries verify the same DNS record, endpoint and HTTPS result."
+    states:
+      - - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-verified-36bf0411
+        - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-verified-cfa28728
+  - reason: "Both start from the missing Cloudflare zone before the owner chooses to authorize it."
+    states:
+      - - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-cloudflare-zone-5bb72acf
+        - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-zone-required-8727c629
+  - reason: "Provider and app routes review the same set of records before provisioning."
+    states:
+      - - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-integration-managed-dns-review-e4284092
+        - dashboard-teams-workspace-apps-starter-web-environments-staging-domains-provider-provision-review-1fae708f
+  - reason: "The converted credits stay on the report. Merged proposals use the original link and resolve to the surviving proposal."
+    states:
+      - - embed-support-platfolio-feedback-pf-1047-converted-d9057dd0
+        - embed-support-platfolio-feedback-pf-1047-merged-thread-2a5ba83f
+        - embed-support-platfolio-feedback-pf-1047-team-credits-draft-converted-0379ff85
+  - reason: "Budget selection and allocation use different amounts on the editable credit form."
+    states:
+      - - embed-support-platfolio-feedback-pf-1047-reserve-team-2d8228ab
+      - - embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb
+  - reason: "Both open the empty feedback form alongside the current application."
+    states:
+      - - embed-support-platfolio-submit-e8edb3d0
+        - embed-support-platfolio-submit-team-credits-draft-a9159a18
+  - reason: "The public store and official release bookmark open the same GitHub capabilities."
+    states:
+      - - marketplace-integrations-github-official-ba831c7a
+        - marketplace-integrations-github-store-listing-add17993
+  - reason: "Both list the same public proposals without an authenticated team."
+    states:
+      - - proposals-e9ed4fb3
+        - proposals-team-credits-draft-8eec0ae3
+  - reason: "Editing a ballot preloads an unsaved allocation. The initial vote and feedback credit entry retain the current amount."
+    states:
+      - - proposals-guided-custom-domains-converted-761a54b9
+        - proposals-guided-custom-domains-vote-2994880d
+      - - proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d
+  - reason: "The original and surviving proposal links converge on the canonical proposal with the combined allocation."
+    states:
+      - - proposals-guided-custom-domains-merge-result-3a0866ac
+        - proposals-guided-custom-domains-team-credits-draft-merged-4af67d64
+  - reason: "Both review the same paired allocation changes and resulting balance."
+    states:
+      - - proposals-guided-custom-domains-reallocation-review-846ef0b5
+        - proposals-guided-custom-domains-vote-review-8bed9457
+  - reason: "All three receipts read the same saved ballot, proposal total and remaining balance."
+    states:
+      - - proposals-guided-custom-domains-saved-7cffe476
+        - proposals-guided-custom-domains-team-credits-draft-saved-c239beda
+        - proposals-guided-custom-domains-vote-saved-3f846b1e
+  - reason: "Both stale submissions retain changes and require a fresh ballot before saving."
+    states:
+      - - proposals-guided-custom-domains-stale-24264035
+        - proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5
+  - reason: "Both identity contexts render the shared expired-session template. The continuation belongs to the originating site."
+    states:
+      - - realms-platfolio-login-actions-authenticate-session-expired-326e43da
+        - keycloak-session-expired
+  - reason: "Registration uses the shared Keycloak template. The installation owns the post-registration return."
+    states:
+      - - realms-platfolio-login-actions-registration-d783ff62
+        - keycloak-register
+  - reason: "The shared identity action result confirms a password change for both contexts."
+    states:
+      - - realms-platfolio-login-actions-required-action-password-updated-18ed3ea6
+        - keycloak-action-result
+  - reason: "The same password recovery form is served by each installation."
+    states:
+      - - realms-platfolio-login-actions-reset-credentials-3c9de481
+        - keycloak-forgot-password
+  - reason: "Expired authorization, missing worker credentials and disabled automation expose different worker state and recovery actions."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-agent-auth-expired-e6a29c95
+      - - dashboard-teams-workspace-support-platfolio-agent-integration-codex-authorize-ab85bc2e
+      - - dashboard-teams-workspace-support-platfolio-agent-integration-enable-first-6dd731b2
+  - reason: "Comparison prepares the canonical merge decision and proposal ID without submitting it."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-compare-f482a0c3
+      - - dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-team-credits-draft-71d33c05
+  - reason: "The redacted report and reporter text are separate attachments with different file names and contents."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-attachment-25cee4ee
+      - - dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-log-af995d4f
+  - reason: "Both entries show the same ranked technical queue."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-reviews-c1d124f9
+        - dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137
+  - reason: "The release confirmation includes the notification result. Reopening delivery shows the stored release evidence."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-delivered-d5fb8476
+      - - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-delivered-d830aa40
+  - reason: "Returning the candidate records the reason alongside the previous staging observation while implementation resumes."
+    states:
+      - - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-implementing-cb165619
+      - - dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-revisions-d245470a

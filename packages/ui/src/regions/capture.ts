@@ -111,6 +111,7 @@ export function previewCapture(root: HTMLElement, captured: HTMLCanvasElement, a
   preview.width = captured.width;
   preview.height = captured.height;
   const context = preview.getContext('2d', { alpha: false })!;
+  const zoom = root.querySelector<HTMLButtonElement>('[data-zoom-capture]');
   const masks: Mask[] = [];
   const abort = new AbortController();
   const { signal } = abort;
@@ -118,7 +119,16 @@ export function previewCapture(root: HTMLElement, captured: HTMLCanvasElement, a
     context.drawImage(captured, 0, 0);
     paintMasks(context, masks);
   };
+  function toggleZoom(expanded: boolean) {
+    if (!zoom) return;
+    zoom.setAttribute('aria-pressed',String(expanded));
+    zoom.textContent = expanded ? 'Fit screenshot' : 'Actual size';
+    preview.parentElement?.scrollTo(0,0);
+    start = undefined;
+  }
+  zoom?.addEventListener('click', () => toggleZoom(zoom.getAttribute('aria-pressed') !== 'true'), { signal });
   function discard() {
+    toggleZoom(false);
     abort.abort();
     root.hidden = true;
     preview.width = 0;
@@ -135,6 +145,7 @@ export function previewCapture(root: HTMLElement, captured: HTMLCanvasElement, a
   };
   let start: ReturnType<typeof point> | undefined;
   preview.addEventListener('pointerdown', event => {
+    if (event.pointerType==='touch' && zoom?.getAttribute('aria-pressed')==='true') return;
     start = point(event);
     preview.setPointerCapture(event.pointerId);
   }, { signal });

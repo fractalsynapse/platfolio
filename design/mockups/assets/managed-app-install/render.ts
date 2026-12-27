@@ -107,10 +107,14 @@ try {
           boxes.page = compact ? [0, rail, w, footerTop - rail] : [rail, scopeBottom, w - rail, footerTop - scopeBottom];
         }
         const visit = new Map<Element, string>();
+        for (const link of document.querySelectorAll<HTMLAnchorElement>('main a[href*="/mockup-managed-app/"]')) {
+          const target = link.pathname.split('/').at(-1);
+          if (target && target !== state) visit.set(link,target);
+        }
         const resizeButton = state === 'managed-app-resize-service' && document.querySelector('button[value="review-memory"]');
         if (resizeButton) visit.set(resizeButton, 'managed-app-resize-review');
-        for (const node of Array.from(document.querySelectorAll('[data-mockup-target]'))) {
-          visit.set(node, node.getAttribute('data-mockup-target')!);
+        for (const node of Array.from(document.querySelectorAll('[data-deployment-target]'))) {
+          visit.set(node, node.getAttribute('data-deployment-target')!);
         }
         for (const node of Array.from(document.querySelectorAll<HTMLAnchorElement>('nav[aria-label="Deployment configuration"] a:not([aria-current])'))) {
           const target = node.pathname.split('/').at(-1);
@@ -155,12 +159,12 @@ try {
           const x = Math.floor(rect.left);
           const y = Math.floor(rect.top);
           return { label: labels.get(node) ?? node.getAttribute('aria-label') ?? text.textContent!.trim(), target, rect: [x, y, Math.ceil(rect.right) - x, Math.ceil(rect.bottom) - y],
-            ...(node.hasAttribute('data-mockup-validate') ? { validate: node.getAttribute('data-mockup-validate') } : {}) };
+            ...(node.hasAttribute('data-deployment-validate') ? { validate: node.getAttribute('data-deployment-validate') } : {}) };
         });
         const nodes = Array.from(document.querySelectorAll<HTMLElement>(
-          '[data-mockup-field], [data-mockup-value]'));
+          '[data-deployment-field], [data-deployment-value]'));
         const items = nodes.map(node => {
-          const readback = node.dataset.mockupValue;
+          const readback = node.dataset.deploymentValue;
           const style = getComputedStyle(node);
           const rect = node.getBoundingClientRect();
           const x = Math.floor(rect.left);
@@ -169,10 +173,10 @@ try {
             : getComputedStyle(document.body).backgroundColor;
           const input = node instanceof HTMLInputElement;
           const select = node instanceof HTMLSelectElement;
-          const key = readback ?? node.dataset.mockupField!;
+          const key = readback ?? node.dataset.deploymentField!;
           return {
             readback: Boolean(readback), key, rect: [x, y, Math.ceil(rect.right) - x, Math.ceil(rect.bottom) - y],
-            label: node.dataset.mockupLabel ?? ({ 'app-name': 'App name', environment: 'Deploy to', 'github-repository': 'GitHub repository',
+            label: node.dataset.deploymentLabel ?? ({ 'app-name': 'App name', environment: 'Deploy to', 'github-repository': 'GitHub repository',
               hosting: 'Hosting connection', identity: 'Identity service', storage: 'TreeDX service',
               administrator: 'First administrator' }[key]),
             style: { backgroundColor: background, color: style.color, fontFamily: style.fontFamily, fontSize: style.fontSize,

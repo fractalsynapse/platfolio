@@ -11,6 +11,7 @@ import { catalog } from '../../viewer/catalog/index.ts';
 const screens = [
   'dashboard-account-notifications-a46cbb3f', 'dashboard-account-notifications-add-rule-b866175d',
   'dashboard-teams-product-engineering-apps-510aa6c7',
+  'dashboard-teams-product-engineering-apps-starter-web-environments-production-domains-integration-dns-verified-7a542645',
   'dashboard-teams-product-engineering-apps-workbench-9c521e1f',
   'dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383',
   'dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b',
@@ -107,6 +108,14 @@ try {
       assert.deepEqual(actual,expected,id+' at '+width+' CSS pixels');
     }
   }
+  // A domain inventory can exist before deployment. Exercise the production
+  // view with no applied pin or attached hostname as well as the ready page.
+  records=world('domains-starter',web);
+  records.domains.items.length=0;
+  const environment=records.deployments.environments.get('product-engineering-starter-web')![0]!;
+  delete environment.applied;
+  await live.goto(web+'/dashboard/teams/product-engineering/apps/starter-web/environments/production/domains');
+  await expect(live.locator('main')).toContainText('Deploy this environment before adding a custom domain.');
   console.log(screens.length * 3,'built page comparisons passed.');
   const viewer=await browser.newPage({reducedMotion:'reduce'});
   await viewer.route('**/*',route=>new URL(route.request().url()).origin===design ? route.continue() : route.abort());

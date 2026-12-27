@@ -1,10 +1,8 @@
 ---
-import CatalogResults from '@platfolio/ui/components/CatalogResults.astro';
-import MarketplaceTabs from '@platfolio/ui/regions/MarketplaceTabs.astro';
+import WorkspaceCatalog from '@platfolio/ui/views/deployment/WorkspaceCatalog.astro';
 import { catalogQuery, type Listing } from '@platfolio/ui/components/catalog.ts';
 import hostedCover from '@platfolio/ui/assets/marketplace-hosted.webp?url';
 import sharedCover from '@platfolio/ui/assets/marketplace-identity.webp?url';
-import '@platfolio/ui/styles/catalog.css';
 import { id } from '../../../fixtures/managed/states.ts';
 
 const base = '/dashboard/mockup-managed-app/' + id('catalog');
@@ -25,8 +23,4 @@ const items = platforms.filter(item => (!query.q || [item.title, item.summary, i
   && (!query.topic || item.presentation?.topics?.includes(query.topic))
   && (!query.technology || item.presentation?.technologies?.includes(query.technology)));
 ---
-<MarketplaceTabs {base} hub={Astro.locals.gateway.role === 'hub'} view="platforms" />
-<section aria-labelledby="browse-platforms" class="workspace-block workspace-full">
-  <h2 id="browse-platforms">Browse platforms</h2>
-  <CatalogResults {query} data={{items}} {base} available={platforms} allFree />
-</section>
+<WorkspaceCatalog {base} hub={Astro.locals.gateway.role === 'hub'} {query} {items} {platforms} allFree />

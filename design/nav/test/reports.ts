@@ -19,6 +19,11 @@ export async function reports(page:Page,go:(key:string)=>Promise<void>) {
   await expect(widget.locator('[data-feedback-list]')).toContainText('1 priority credits');
   await go('embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907');
   await expect(product.locator('[data-capture-preview]')).toBeVisible();
+  const zoom=product.locator('[data-zoom-capture]');
+  await expect(zoom).toHaveAttribute('aria-pressed','true');
+  await expect(product.locator('.capture-image canvas')).toBeVisible();
+  await zoom.click();
+  await expect(zoom).toHaveAttribute('aria-pressed','false');
   await product.getByRole('button',{name:'Attach screenshot'}).click();
   await expect(widget.locator('[data-feedback-screenshot]')).toBeVisible();
 }

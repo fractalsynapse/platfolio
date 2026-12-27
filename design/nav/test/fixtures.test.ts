@@ -240,3 +240,27 @@ test('each development invoice belongs to its own monthly grant and recovery ret
     assert.equal(records.filter(row=>row.periodStartsAt===budget.startsAt).length,1);
   }
 });
+
+test('accepting the selected invitation leaves the other team pending', async () => {
+  const {client,state}=fixture('invited');
+  assert.deepEqual(state.invitations.map(row=>row.id),['welcome','open-tools-invitation']);
+  const result=await client.POST('/account/invitations/{invitationId}/acceptance',{
+    params:{...params,path:{invitationId:'open-tools-invitation'}},
+  });
+  assert.equal(result.data?.id,'open-tools');
+  assert.equal(state.teams.some(team=>team.id==='fractalsynapse'),false);
+  assert.deepEqual(state.invitations.map(row=>row.status),['pending','accepted']);
+});
+
+test('private alerts and production DNS refer to deployed records in the selected workspace',()=>{
+  const {state}=fixture('spoke-inbox');
+  const event=state.notifications[0]!.event;
+  assert.equal(event.target.installationId,state.installation.id);
+  assert.equal(state.installation.role,'spoke');
+  assert.ok(state.apps.some(app=>app.id===event.target.appId && app.teamId===event.target.teamId));
+  const starter=fixture('domains-starter').state;
+  const environment=starter.deployments.environments.get('product-engineering-starter-web')?.[0];
+  assert.equal(environment?.name,'production');
+  assert.ok(environment?.applied);
+  assert.equal(starter.domains.items[0]?.endpoint,'verified');
+});

@@ -1,3 +1,4 @@
+import { comparisons } from './comparisons.ts';
 import { expect, type Browser, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { catalog } from '../../viewer/catalog/index.ts';
@@ -41,6 +42,7 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
       });
       page.setDefaultTimeout(10000);
       const product=page.frameLocator('#product');
+      const comparison=comparisons();
       for (const theme of ['light','dark']) {
         let count=0;
         await page.goto(origin+'/viewer?matrix='+theme+'#public-home');
@@ -65,6 +67,7 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
           if (screen.scenario?.startsWith('feedback')) await expect(product.locator('[data-feedback-dock]')).toBeVisible();
           if (screen.url !== '/404') await expect(product.locator('h1').first()).not.toHaveText('Page unavailable');
           await expect(product.locator('[data-preview-error]')).toHaveCount(0);
+          if (!selected && theme==='light') await comparison.inspect(product,id);
           if (shots) {
             await mkdir(output,{recursive:true});
             const preview = (await page.locator('#product').getAttribute('src'))!;
@@ -86,6 +89,7 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
           runs.push({direct:id,width,theme});
           if (++count%100===0) console.log(mode,theme,count,'screens');
         }
+        if (!selected && theme==="light") await comparison.verify(output+"/comparison-"+mode+".json",errors);
       }
     } finally { await context.close(); }
   }));

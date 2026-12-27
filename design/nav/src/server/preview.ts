@@ -50,7 +50,36 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (window.parent!==window) window.parent.postMessage('preview-ready',location.origin);
       const smtp = document.querySelector<HTMLInputElement>('[data-smtp-settings] input[name=password]');
       if (smtp) { smtp.value='example-only'; smtp.readOnly=true; }
+      const recovery=document.querySelector<HTMLInputElement>('#recovery-secret');
+      const client=document.querySelector<HTMLInputElement>('#recovery-client');
+      if (recovery && client) {
+        const prepare=()=>{
+          client.value='example-recovery-client';
+          recovery.value='local-recovery-example-only';
+          // Keep server attributes unchanged while the island hydrates.
+          for (const field of [client,recovery]) field.addEventListener('beforeinput',event=>event.preventDefault());
+        };
+        const island=recovery.closest('astro-island');
+        if (island?.hasAttribute('ssr')) island.addEventListener('astro:hydrate',prepare,{once:true});
+        else prepare();
+      }
       if (location.pathname+location.search !== base+start) return;
+      if (state==='domains-details' || state==='domains-workspace-records') {
+        document.querySelector('.domain-records-block, .domain-records')?.scrollIntoView({block:'start'});
+      }
+      if (state==='app-upload-defaults') {
+        const field=document.querySelector<HTMLInputElement>('input[type=file][name=hostingDefaults]');
+        if (field) {
+          const files=new DataTransfer();
+          files.items.add(new File(['services: {}\n'],'hosting.yaml',{type:'application/yaml'}));
+          field.files=files.files;
+          field.dispatchEvent(new Event('change',{bubbles:true}));
+        }
+      }
+      if (state==='app-reconnected') {
+        const pins=document.querySelector<HTMLDetailsElement>('main details:has(summary):not(:has(a))');
+        if (pins) pins.open=true;
+      }
       if (state==='admin-menu') {
         const menu=document.querySelector<HTMLDetailsElement>('details.account-menu');
         if (menu) menu.open=true;
@@ -127,6 +156,9 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
             changes:'Keep the verified application state after reopening the workspace.'});
         }
         if (['grant','buyer','expired'].includes(mode)) Object.assign(values,{buyerTeamId:'product-engineering',localEnd:mode==='expired'?'2026-10-01T12:00':'2027-04-01T12:00'});
+        if (mode==='buyer') Object.assign(values,{buyerTeamId:'',localEnd:''});
+        if (mode==='upload') values.changes='';
+        if (mode==='package-verify') values.proof='';
         if (mode.startsWith('review-') && mode!=='review-scope') values.reason='The release matches the declared capabilities and verified digest.';
         for (const [key,value] of Object.entries(values)) {
           const input=document.querySelector<HTMLInputElement>('main [name="'+key+'"]:not([type=hidden])');
@@ -160,6 +192,10 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       if (state.startsWith('priorities-')) {
         const ballot=document.querySelector<HTMLElement>('[data-priority-workspace]');
         const details=ballot?.querySelector('details');
+        if (state==='priorities-edit') {
+          const field=document.querySelector<HTMLInputElement>('input[name=guided-custom-domains]');
+          if (field) {field.value='7';field.focus();}
+        }
         if (details && state==='priorities-collapsed') details.open=false;
       }
       if (state==='domains-add' || state==='domains-workspace-add') {
@@ -188,7 +224,16 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       }
       if (state.startsWith('triage-')) {
         const mode=state.slice(7);
-        if (['issue','pull','running','actions','templates','run','denied','tool','allowed','worker-review','worker-ok','general','acknowledged'].includes(mode)) {
+        if (mode==='compare') {
+          const decision=document.querySelector<HTMLSelectElement>('select[name=disposition]');
+          const proposal=document.querySelector<HTMLInputElement>('input[name=canonicalProposalId]');
+          if (decision && proposal) {
+            decision.value='merge';
+            proposal.value='guided-custom-domains';
+            proposal.focus();
+          }
+        }
+        if (['expired','enable','issue','pull','running','actions','templates','run','denied','tool','allowed','worker-review','worker-ok','general','acknowledged'].includes(mode)) {
           // The compact section menu is also a disclosure. Open the task inside the content panel.
           const section=document.querySelector<HTMLDetailsElement>('main section.workspace-block > details');
           if (section) {

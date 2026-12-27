@@ -7,6 +7,7 @@ export const domainScenarios={
   'domains-workspace-issuing':workspace,
   'domains-workspace-verified':workspace,
   'domains-before':app,
+  'domains-details':app,
   'domains-wrong-zone':app,
   'domains-missing':app,
   'domains-starter':app,

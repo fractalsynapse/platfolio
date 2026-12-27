@@ -12,7 +12,7 @@ const compose=['services:','  web:','    build: .','    ports: ["3000:3000"]',' 
   '      UI_BRAND: Studio Web','      LOG_LEVEL: info','      SESSION_KEY:','  database:','    image: postgres:17'].join('\n');
 const defaults='services:\n  web:\n    exposure: https\n    containerPort: 3000';
 type Source=Model['AppSource'];
-function appConfiguration(mode:string,app:Model['App'],environment:string,source?:Source) {
+export function appConfiguration(mode:string,app:Model['App'],environment:string,source?:Source) {
   const scope={installationId:'studio',teamId:app.teamId,appId:app.id,environment};
   const acquired=source?.kind==='acquisition'||['field-notes','shared-identity'].includes(app.slug);
   const file=source?.kind==='compose_document'||mode==='inspect-file';
@@ -74,7 +74,7 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
   if (op==='listGithubComposeFiles') return ok({items:['compose.yaml','compose.dev.yaml'],complete:true});
   const records=w.appRecords;
   const {mode,settings,sources}=records;
-  const local=w.scenario.startsWith('app-')||w.scenario.startsWith('edition-')||sources.size>0;
+  const local=w.scenario==='managed'||w.scenario.startsWith('app-')||w.scenario.startsWith('edition-')||sources.size>0;
   if (op==='getVault' && local) return ok({state:'ready',autoUnseal:true,workerPublicKey:'example-only'.repeat(45)});
   if (!handled.has(op)) return;
   if (!local && !['prepareApp','getConfiguration','setConfiguration','getAppDeploymentDefinition','getAppComposeSource','getAppAccess','listAppAccessGrants',
@@ -162,13 +162,17 @@ export function appOperation(w:World,op:string,path:Record<string,string>,body:R
     case 'listAppAccessGrants':return ok({items:grants});
     case 'getAppRecoveryDelegation':return ok(delegation);
     case 'setAppRecoveryDelegation':
+      if (body.action==='configure' && body.encryptedHandoff!=='example-recovery') return denied;
       if (Number(body.revision)!==delegation.revision) return stale;
       delegation.revision++;
       delegation.state=body.action==='configure'?'ready':'unconfigured';
       return ok(delegation);
     case 'inviteAppUser': {
       if (!access.roles.includes(body.role!)||access.mode==='closed') return denied;
-      if (grants.some(row=>row.address===body.address&&row.status!=='revoked')) return problem(409,'This person already has access or a pending invitation.');
+      if (grants.some(row=>row.address===body.address&&row.status!=='revoked')) {
+        const conflict=problem(409,'Invitation already exists');
+        return {...conflict,data:{...conflict.data,detail:'This person already has access or a pending invitation.'}};
+      }
       const guest:Model['AppAccessGrant']={id:'guest-'+w.revision,address:body.address!,role:body.role!,status:'pending',delivery:'sent'};
       grants.unshift(guest);
       return ok(guest,201);

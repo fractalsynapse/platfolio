@@ -25,6 +25,32 @@ const has = (map: object,key: string) => assert.ok(Object.hasOwn(map,key),'Unkno
 const asset = (file:string) => assert.ok(resolve(archive,file).startsWith(archive+'/') && existsSync(resolve(archive,file)),file);
 assert.equal(catalog.contract,'platfolio.design');
 assert.equal(catalog.version,'1.0.0');
+// Preserve the investigation of previously indistinguishable screens. A group
+// may include both aliases of a state and other states that must be distinct.
+const compared=new Set<string>();
+const comparisons=['# Screen comparisons','',
+  'Each row links to the design viewer. Screens on the same line can share the same rendered state.',
+  'Separate lines within a group must remain distinguishable in browser replay.',''];
+for (const {reason,states} of catalog.comparisons) {
+  assert.ok(reason.trim() && states.length && states.flat().length>=2,reason);
+  comparisons.push(reason,'');
+  for (const state of states) {
+    assert.ok(state.length,reason);
+    comparisons.push('- '+state.map(id=>{
+      has(screens,id);
+      assert.ok(!compared.has(id),'Duplicate comparison '+id);
+      compared.add(id);
+      return '['+screens[id]!.title+'](http://127.0.0.1:4328/viewer#reviewed/'+id+')';
+    }).join(' · '));
+  }
+  comparisons.push('');
+}
+assert.equal(compared.size,190,'Keep every previously matching screen in the regression review');
+for (const adapter of ['pages/dashboard/mockup-managed-app/[state]','managed/CatalogFixture','managed/ConfigurationFixture','managed/PlatformFixture']) {
+  const source=readDesign('nav/src/'+adapter+'.astro');
+  assert.match(source,/@platfolio\/ui\/views\/deployment\//,adapter);
+  assert.doesNotMatch(source,/<(?:style|section|form|input|button|div|h[1-6])\b/,adapter);
+}
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 const byPage: Record<string,string[]> = {};
@@ -204,6 +230,7 @@ const reports = Object.fromEntries(Object.entries(impact).map(([component,affect
   affected, controls:coverage.interactive!.filter(id=>!affected.includes(id)).slice(0,2),
 }]));
 mkdirSync(output,{recursive:true});
+writeFileSync(output+'/comparisons.md',comparisons.join('\n'));
 writeFileSync(output+'/impact.json',JSON.stringify(reports,null,2));
 writeFileSync(output+'/coverage.json',JSON.stringify({coverage,byPage,byWorkflow,byOperation,byTool,independent,variants,allPages,adapters,routesWithoutAdapter},null,2));
 console.log(order.length,'workflows,',Object.keys(screens).length,'screens,',independent.length,'independent,',variants,'variants,',coverage.interactive!.length,'interactive,',allPages.length,'production pages,',Object.keys(byOperation).length,'HTTP operations,',Object.keys(byTool).length,'MCP tools');

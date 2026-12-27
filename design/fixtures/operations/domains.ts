@@ -22,7 +22,7 @@ function record(service:string, hostname:string, phase:Phase):Domain {
 export function domains(scenario:string) {
   const mode=scenario.replace(/^domains-/,'');
   const workspace=mode.startsWith('workspace-');
-  const hostname=workspace?'studio.example.test':'preview.studio.example';
+  const hostname=workspace?'studio.example.test':mode==='starter'?'starter.studio.example':'preview.studio.example';
   const phase=mode.endsWith('issuing')?'issuing':mode.endsWith('failed') || mode==='wrong-zone'?'failed':
     ['workspace-manual','workspace-records','records','delegation','manual','provider-review','review','authorize','needed'].includes(mode)?'pending':'ready';
   const items:Domain[]=['add','workspace-add','railway','missing'].includes(mode)?[]:[record(workspace?'site':'web',hostname,phase)];
@@ -53,7 +53,9 @@ export function domainOperation(w:World,operation:string,path:Record<string,stri
       definitionDigest:'sha256:'+'a'.repeat(64),connectionId:'railway',services:[{service:'web',runtime:'container',exposure:'https',containerPort:3000,inputs:[],volumes:[]}]}};
     return ok(mapping);
   }
-  if (workspace!==d.workspace || (workspace?spokeId!=='studio-sandbox':appId!=='product-engineering-studio-workbench' || environment!=='staging')) return missing;
+  const starter=d.mode==='starter';
+  const target=starter?'product-engineering-starter-web':'product-engineering-studio-workbench';
+  if (workspace!==d.workspace || (workspace?spokeId!=='studio-sandbox':appId!==target || environment!==(starter?'production':'staging'))) return missing;
   const {items,service}=d;
   if (operation==='listDomains' || operation==='listSpokeDomains') {
     const url='https://'+provider;

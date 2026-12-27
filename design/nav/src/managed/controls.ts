@@ -17,7 +17,7 @@ export function controls(base:string) {
         link.href = base + route + page;
         return;
       }
-      const fields = document.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-mockup-field]');
+      const fields = document.querySelectorAll<HTMLInputElement|HTMLSelectElement>('[data-deployment-field]');
       const removing = link.pathname.endsWith(route+'removed');
       if (!link.pathname.includes(route) || (!fields.length && !removing)) return;
       event.preventDefault();
@@ -35,7 +35,7 @@ export function controls(base:string) {
       add('target',link.pathname.split('/').at(-1)!);
       add('platform',document.querySelector<HTMLElement>('[data-platform]')?.dataset.platform ?? '');
       for (const field of fields) {
-        if (link.dataset.mockupValidate && !field.reportValidity()) return;
+        if (link.dataset.deploymentValidate && !field.reportValidity()) return;
         add(field.name,field.value);
         if (field instanceof HTMLSelectElement) add(field.name+'-label',field.selectedOptions[0]?.textContent ?? '');
       }

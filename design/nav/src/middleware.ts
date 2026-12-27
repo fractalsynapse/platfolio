@@ -1,3 +1,6 @@
+import { installedApp } from '../../fixtures/managed/access.ts';
+import { otherUser } from '../../fixtures/managed/states.ts';
+import { entryOutcome } from './server/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
 import { providerPath } from '../../fixtures/operations/providers.ts';
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
@@ -50,9 +53,24 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
   if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
   if (path.startsWith(route) && ctx.request.method==='POST') {
-    const target = edit(run.managed,await ctx.request.formData());
-    if (!target) return new Response('This draft action is unavailable. Go back to continue.',{status:422});
-    return ctx.redirect(base+route+target,303);
+    const form=await ctx.request.clone().formData();
+    const intent=form.get('intent');
+    if (intent==='draft' || intent==='review-memory' || intent==='recover' || intent==='revoke' || intent==='remove') {
+      if (intent==='recover'||intent==='revoke'||intent==='remove') {
+        const record=installedApp(w,run.managed,path.slice(route.length));
+        const grant=record.grants.find(item=>intent==='remove'
+          ? item.address===(run.managed.selected ?? otherUser) : item.id===form.get('grantId'));
+        if (!grant?.address || grant.status==='revoked' || (intent==='recover' && grant.status!=='active')) {
+          return new Response('This app grant is unavailable.',{status:409});
+        }
+        run.managed.selectedRole=grant.role;
+        form.set('address',grant.address);
+        if (intent==='remove') grant.status='revoked';
+      }
+      const target = edit(run.managed,form);
+      if (!target) return new Response('This draft action is unavailable. Go back to continue.',{status:422});
+      return ctx.redirect(base+route+target,303);
+    }
   }
   const url = new URL(origin);
   url.pathname = path;
@@ -64,6 +82,10 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   const authenticated = path.startsWith('/priority-credits/') || path==='/feedback-connect' || path.endsWith('/deploy') || path.startsWith('/dashboard') || path.startsWith('/embed/');
   ctx.locals.gateway = composeWebGateway({ PLATFOLIO_DEPLOY_PROFILE: w.installation.role,PLATFOLIO_INTEGRATION_MARKETPLACE:w.scenario.startsWith('edition-package-')||w.scenario.startsWith('edition-review-')?'on':'off' });
   ctx.locals.browserOrigin = origin;
+  if (ctx.request.method==='GET' && path+query===screen.url && !w.writes.size) {
+    const message=entryOutcome(w);
+    if (message) ctx.locals.workspaceOutcome=message;
+  }
   ctx.locals.identity = authenticated ? { state:'authenticated', access:'fixture', session:w.session } : {state:'anonymous'};
   return context.run({...run,state:w}, async () => {
     if (w.fleet.job && path==='/dashboard/operations/'+w.fleet.job.id) {

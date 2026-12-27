@@ -47,6 +47,7 @@ export interface Catalog {
     route?: string; surface?: string; identity?: string; handoff?: string}>;
   screens: Record<string, Screen>;
   aliases: Record<string, string>;
+  comparisons: { reason: string; states: string[][] }[];
   previews: {file:string; page:string}[];
 }
 // Locate the adjacent contracts from both TypeScript sources and built server chunks.

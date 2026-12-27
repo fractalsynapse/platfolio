@@ -22,15 +22,8 @@ export const storage = 'TreeDX · Product Engineering';
 export const housing = 'Railway · Internal Platfolio';
 export const signIn = 'Team Keycloak';
 
-export type Action = { label: string; target: string; tone?: 'primary' | 'secondary' | 'danger' };
-type Fact = [label: string, value: string, field?: string];
-type Stage = [title: string, description: string, status: 'Done' | 'Checking' | 'Waiting' | 'Pending'];
-export type Body =
-  | { kind: 'facts'; rows: Fact[] }
-  | { kind: 'field'; label: string; value: string; type: 'text' | 'email' | 'password' }
-  | { kind: 'prose'; text: string }
-  | { kind: 'progress'; label: string; stages: Stage[] };
-export type Section = { title: string; children: Body[] };
+import type { Action, Body, Fact, Section, Stage } from '../../../packages/ui/src/views/deployment/model.ts';
+export type { Action, Body, Section } from '../../../packages/ui/src/views/deployment/model.ts';
 export type Screen = {
   id: string;
   aliases?: string[];

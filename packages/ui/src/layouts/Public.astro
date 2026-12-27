@@ -104,7 +104,10 @@ const active = (href: string) => current === href || (href === '/integrations' |
       <section data-capture-preview aria-label="Review redacted screenshot" hidden>
         <h2>Review screenshot</h2>
         <p>Drag over any other details to hide them.</p>
-        <canvas aria-label="Screenshot with redactions"></canvas>
+        <button type="button" class="button secondary compact" data-zoom-capture aria-pressed="false">Actual size</button>
+        <div class="capture-image" tabindex="0" role="region" aria-label="Screenshot preview">
+          <canvas aria-label="Screenshot with redactions"></canvas>
+        </div>
         <div class="feedback-dock-controls">
           <button type="button" class="button secondary compact" data-undo-mask>Undo last mask</button>
           <button type="button" class="button secondary compact" data-discard-capture>Discard</button>
@@ -134,6 +137,8 @@ const active = (href: string) => current === href || (href === '/integrations' |
   [data-feedback-dock]:not([hidden]) { display: flex; flex-direction: column; border-inline-start: 1px solid var(--line); min-inline-size: 0; }
   [data-feedback-dock] iframe { inline-size: 100%; border: 0; min-block-size: 30rem; flex: 1; }
   [data-capture-preview] { padding: .65rem; }
+  .capture-image { overflow: auto; max-block-size: 58dvh; margin-block-start: .5rem; }
+  [data-zoom-capture][aria-pressed=true] + .capture-image canvas { width: auto; max-width: none; touch-action: auto; cursor: auto; }
   [data-capture-preview] canvas { display: block; width: 100%; height: auto; touch-action: none; cursor: crosshair; }
   .feedback-dock-controls { display: flex; flex-wrap: wrap; gap: .4rem; }
   .feedback-dock-controls, [data-feedback-dock] > [role=status]:not(:empty) { padding: .65rem; }

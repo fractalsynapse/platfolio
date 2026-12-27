@@ -1,23 +1,21 @@
 ---
+import { appInvitationPage, canInviteAppUser } from '../../../../../../apps/web/src/features/deployment/app-invitations.ts';
+import { installedApp } from '../../../../../fixtures/managed/access.ts';
+import { productClient } from '../../../../../fixtures/operations/product.ts';
+import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
+import GuidedDeployment from '@platfolio/ui/views/deployment/GuidedDeployment.astro';
+import { materialize } from '../../../../../fixtures/managed/draft.ts';
 import Workspace from '../../../../../../apps/web/src/layouts/Workspace.astro';
-import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
-import ScopeTabs from '@platfolio/ui/regions/ScopeTabs.astro';
-import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
-import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
-import ProgressMilestones from '@platfolio/ui/regions/ProgressMilestones.astro';
 import AppAccessSettings from '../../../../../../apps/web/src/features/deployment/AppAccessSettings.astro';
 import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
 import PlatformFixture from '../../../managed/PlatformFixture.astro';
 import CatalogFixture from '../../../managed/CatalogFixture.astro';
-import { appName, deployTabs, email, id, otherUser, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
-import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
+import { deployTabs, id, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
 import type { components } from '@platfolio/api-contract/product-types';
-import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
 
 import { current } from '../../../../../fixtures/runtime/session.ts';
-import { recipient } from '../../../../../fixtures/managed/draft.ts';
-const {managed} = current();
-const memory = (managed.memory ?? 1536)+' MiB';
+const {managed,state} = current();
+
 const screen = screens.find(screen => screen.id === Astro.params.state);
 if (!screen) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + teamSlug;
@@ -46,98 +44,62 @@ const teamRecord = {
   id: teamSlug, slug: teamSlug, displayName: team, role: 'owner',
   profile: { displayName: team, handle: teamSlug, public: false }
 } as components['schemas']['Team'];
-const statusTone = screen.notice?.tone;
+
 const account = { name: 'Workspace owner' };
-const access = {
-  scope: { installationId: 'review-spoke', teamId: teamSlug, appId: 'research-library', environment: 'production' },
-  mode: 'invite_only', roles: ['Administrator', 'Member'], enrollment: 'verified',
-  issuer: 'https://identity.example.test/realms/workspace',
-  callback: 'https://research.example.test/auth/callback'
-} satisfies components['schemas']['AppAccess'];
-const grant = (address: string, role: string, status: 'active' | 'pending', delivery: 'sent' | 'unknown' = 'unknown') =>
-  ({ id: address, address, role, status, delivery } as components['schemas']['AppAccessGrant']);
-const invitation = grant(managed.invitation?.address ?? 'sam@example.test', managed.invitation?.role ?? 'Member', 'pending', 'sent');
-const invitationProps = {
-  form: { key: 'managed-app-fixture', address: invitation.address ?? '', role: invitation.role, error: undefined },
-  showForm: invite, unavailable: false, invited: invited ? invitation : undefined,
-  reviewError: undefined, recoveryError: undefined, recoveryEditing: false, path: access.scope,
-  recovery: { state:'ready' as const, issuer: access.issuer, revision:1, deploymentId:'review', workerPublicKey:'example' },
-  page: { items: [grant(email, 'Administrator', 'active'), grant(otherUser, 'Member', 'active'), ...(invited || managed.invitation ? [invitation] : [])].filter(item=>item.address!==managed.removed) }
+const installed = screen.accessMode || ['ready','removed','remove-review','dependencies','rotation-review','rotation-verified','rotation-retry'].some(name=>id(name)===screen.id)
+  ? installedApp(state,managed,screen.id) : undefined;
+const address=reviewBase+id('access')+'?view=app-access';
+const url=new URL(Astro.url);
+if (invite) url.searchParams.set('invite','1');
+if (invited && managed.invitedId) url.searchParams.set('invited',managed.invitedId);
+const result=useAccess && installed ? await appInvitationPage(productClient(),installed.scope,Astro.request,url,installed.access) : undefined;
+if (result && 'redirectTo' in result) {
+  const location=new URL(result.redirectTo,url);
+  const grant=location.searchParams.get('invited');
+  if (grant) {
+    managed.invitedId=grant;
+    return Astro.redirect(reviewBase+id('invited'),303);
+  }
+  return Astro.redirect(result.redirectTo,303);
+}
+const invitationProps=result && {
+  ...result,form:{...result.form,role:result.form.role || 'member'},
+  page:result.page && {...result.page,items:result.page.items.filter(item=>item.status!=='revoked')},
 };
-const stageTone = (status: string): ProgressMilestone['tone'] =>
-  status === 'Done' ? 'success' : status === 'Waiting' ? 'attention' : 'neutral';
+const draft = materialize(screen,managed,platform);
+const destination = (target: string) => reviewBase + target;
+const actions = screen.actions.filter(item=>item!==headingAction).map(item=>({
+  ...item, href: destination(item.target),
+  validate: (configure || screen.providerConfig || starter) && reviewTargets.includes(item.target) ? 'draft' :
+    configure && item.target===id('configure-services') ? 'section' : undefined,
+}));
+const trail = configure || review || provider ? [
+  { label: 'Platforms', href: destination(id('catalog')) },
+  { label: provider ? 'TreeDX' : 'TreeSeed', href: destination(id(listing+'-listing')) },
+  { label: provider ? '0.3.0' : '0.1.0', href: destination(id(listing+'-release')) },
+  ...(review ? [{ label:'Configure deployment', href:destination(id('install')) }] : []),
+] : catalog ? [] : [{ label:screen.route==='connection'?'Connections':'Apps', href:navigationPath }];
+const currentLabel = configure || review || provider ? draft.title :
+  configuration ? resize ? 'Hosting settings' : 'App access' : dependencies ? 'Dependencies' : draft.subject;
+const heading = headingAction && installed && canInviteAppUser(installed.access) ? {label:headingAction.label,href:destination(headingAction.target)} :
+  catalog ? {label:'Acquisitions',href:base+'/marketplace/acquisitions',secondary:true} : undefined;
+const related = configuration || dependencies ? {path:environmentPath,active:environmentPath+'/'+screen.route} : undefined;
+const setup = configure ? {navigation,active:destination(id(currentTab?.state ?? 'install'))} : undefined;
+const edits = review ? navigation.map((link,index)=>({...link,name:sectionEdits[index]!})) : [];
 ---
-{screen.productPage ? <PlatformFixture product={screen.productPage} /> : <Workspace title={screen.title} team={teamRecord} teams={[teamRecord]} {account} {navigationPath}>
-  {(configure || review || provider) && <nav class="breadcrumbs deployment-breadcrumbs" aria-label="Breadcrumb">
-    <a href={reviewBase + id('catalog')} data-mockup-target={id('catalog')}>Platforms</a><span>/</span>
-    <a href={reviewBase + id(listing + '-listing')} data-mockup-target={id(listing + '-listing')}>{provider ? 'TreeDX' : 'TreeSeed'}</a><span>/</span>
-    <a href={reviewBase + id(listing + '-release')} data-mockup-target={id(listing + '-release')}>{provider ? '0.3.0' : '0.1.0'}</a><span>/</span>
-    {review && <><a href={reviewBase + id('install')} data-mockup-target={id('install')}>Configure deployment</a><span>/</span></>}
-    <span aria-current="page">{screen.title}</span>
-  </nav>}
-  {!catalog && !configure && !review && !provider && <nav class="breadcrumbs" aria-label="Breadcrumb">
-    <a href={navigationPath}>{screen.route === 'connection' ? 'Connections' : 'Apps'}</a>
-    <span>/</span>
-    <span aria-current="page">{configuration ? resize ? 'Hosting settings' : 'App access' : dependencies ? 'Dependencies' : screen.subject}</span>
-  </nav>}
-  <WorkspaceHeading title={screen.title} description={screen.description ?? (catalog ?
-    'Find platforms to deploy and integrations to use in Platfolio.' : screen.subject)}>
-    {catalog && <a class="button secondary" href={base + '/marketplace/acquisitions'}>Acquisitions</a>}
-    {headingAction && <a class="button primary" href={reviewBase + headingAction.target} data-mockup-target={headingAction.target}>{headingAction.label}</a>}
-  </WorkspaceHeading>
-  {(configuration || dependencies) && <EnvironmentNavigation path={environmentPath} active={environmentPath + '/' + screen.route} lifecycle />}
-  {configuration && !resize && <nav class="tabs" aria-label="Configuration sections">
-    <a href={environmentPath + '/configuration#deployment-definition'}>Deployment definition</a>
-    <a href={environmentPath + '/configuration#environment-variables'}>Variables and secrets</a>
-    <a aria-current="page" href={reviewBase + id('access')}>App access</a>
-  </nav>}
-  {(configure || starter || screen.providerConfig || review) && <ol class="source-steps" aria-label="Deployment steps">
-    {['Source', 'Configure', 'Review', 'Deploy'].map(step => <li aria-current={step === (review ? 'Review' : 'Configure') ? 'step' : undefined}>{step}</li>)}
-  </ol>}
-  {configure && <ScopeTabs label="Deployment configuration" sections={navigation} active={reviewBase + id(currentTab?.state ?? 'install')} />}
-  {screen.notice && <p role="status" class:list={['workspace-notice', statusTone === 'attention' ? 'workspace-error' : undefined]}>
-    <strong>{screen.notice.title}</strong><br />{screen.notice.detail}
-  </p>}
+{screen.productPage ? <PlatformFixture product={screen.productPage} /> : <Workspace title={draft.title} team={teamRecord} teams={[teamRecord]} {account} {navigationPath}>
+  <GuidedDeployment title={draft.title} description={draft.description ?? (catalog ?
+      'Find platforms to deploy and integrations to use in Platfolio.' : draft.subject)}
+    {trail} {currentLabel} {heading} {related} {setup} {edits} {actions} sections={draft.sections}
+    notice={draft.notice} accessHref={configuration && !resize ? destination(id('access')) : undefined}
+    step={review ? 'Review' : (configure || starter || screen.providerConfig) ? 'Configure' : undefined}>
   {catalog && <CatalogFixture />}
   {(configure || screen.providerConfig || starter) &&
     <ConfigurationFixture tab={configure ?? 'target'} provider={screen.providerConfig ?? false}
       starter={starter ?? false} state={screen.id} base={reviewBase} {platform} fields={managed.fields} />}
   {resize && <ServiceMemoryForm services={['keycloak']} deployment="resize-fixture" requestKey="resize-fixture"
     memory={String(managed.memory ?? 1536)} service="keycloak" />}
-  {useAccess && <AppAccessSettings policy={access} scopeName={appName} address={reviewBase + id('access')}
+  {invitationProps && installed && <AppAccessSettings policy={installed.access} scopeName={draft.subject} {address}
     dependencies={reviewBase + id('dependencies')} invitations={invitationProps} />}
-  {screen.sections.length > 0 && <div class:list={[screen.sections.length > 1 ? 'workspace-launch-layout' : 'workspace-full']}>
-    {screen.sections.map((section, index) => <section class="workspace-block workspace-full">
-      <h2>{section.title}</h2>
-      {section.children.map(block => {
-        switch (block.kind) {
-          case 'facts': return <WorkspaceFacts stacked>{block.rows.map(([label, value, field]) =>
-            <div><dt>{label}</dt><dd data-mockup-value={field} data-mockup-label={field ? label : undefined}>{field ? managed.fields[platform+field]?.label ?? value :
-              screen.id===id('resize-verified') ? memory+' per replica' : label==='Recipient' ? recipient(managed,screen.id===id('reset-review')) : value}</dd></div>)}</WorkspaceFacts>;
-          case 'field': return <div class="workspace-form" style="margin-block: .75rem"><label>{block.label}<input type={block.type} value={block.value} /></label></div>;
-          case 'prose': return <p>{screen.id===id('resize-review') ? block.text.replace('1536 MiB',memory) : block.text}</p>;
-          case 'progress': return <ProgressMilestones label={block.label} markers steps={block.stages.map(([title, description, status]) =>
-            ({ title, description, status, tone: stageTone(status), active: status === 'Checking' }))} />;
-        }
-      })}
-      {review && deployTabs[index] && <a href={navigation[index]?.href} data-mockup-target={id(deployTabs[index].state)}>
-        {sectionEdits[index]}
-      </a>}
-    </section>)}
-  </div>}
-  <div class="workspace-actions">
-    {screen.actions.filter(item => item !== headingAction).map(item => <a class:list={['button', item.tone ?? 'primary']}
-      data-mockup-target={item.target}
-      data-mockup-validate={(configure || screen.providerConfig || starter) && reviewTargets.includes(item.target) ? 'draft' :
-        configure && item.label.startsWith('Continue') ? 'section' : undefined}
-      href={reviewBase + item.target}>{item.label}</a>)}
-  </div>
+  </GuidedDeployment>
 </Workspace>}
-
-<style>
-  .deployment-breadcrumbs { flex-wrap: wrap; }
-  .source-steps { display: flex; flex-wrap: wrap; gap: .65rem; list-style: none; margin: .65rem 0 1.5rem;
-    padding: 0; color: var(--muted); font-size: .875rem; }
-  .source-steps li + li::before { content: '›'; margin-inline-end: .65rem; }
-  .source-steps [aria-current] { color: var(--link); font-weight: 650; }
-</style>

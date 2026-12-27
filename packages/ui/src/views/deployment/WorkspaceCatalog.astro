@@ -1,0 +1,21 @@
+---
+import CatalogResults from '../../components/CatalogResults.astro';
+import MarketplaceTabs from '../../regions/MarketplaceTabs.astro';
+import type { Listing, catalogQuery } from '../../components/catalog.ts';
+import '@platfolio/ui/styles/catalog.css';
+
+interface Props {
+  base: string;
+  hub: boolean;
+  query: ReturnType<typeof catalogQuery>;
+  platforms: Listing[];
+  items: Listing[];
+  allFree: boolean;
+}
+const { base, hub, query, items, platforms, allFree } = Astro.props;
+---
+<MarketplaceTabs {base} {hub} view="platforms" />
+<section aria-labelledby="browse-platforms" class="workspace-block workspace-full">
+  <h2 id="browse-platforms">Browse platforms</h2>
+  <CatalogResults {query} data={{items}} {base} available={platforms} {allFree} />
+</section>

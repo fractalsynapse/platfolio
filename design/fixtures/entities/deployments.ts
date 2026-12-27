@@ -95,6 +95,7 @@ export function journal(installation:Model['Installation'],apps:Model['App'][],t
           if (step>=3) add('retry-9c1f4c2',source('9c1f4c2','a'),1700,'build_source');
           if (step===-1 || step>=4) add('786bb67b-d5fd-4cce-ab06-129924ff26dd',source('9c1f4c2','a'),39);
         } else if (app.slug==='api-gateway') add('79e8baf9-894c-407f-afd5-b78389b470d3',release('1.4.2','1'),69);
+        else if (app.slug==='starter-web' && scenario==='domains-starter') add('starter-web-production',source('381f7ac','d'),180);
         else if (app.slug==='studio-workbench') add('bf778a64-e230-4b3e-bca7-38f56d145642',release('0.4.0','4'),1440);
       }
       return environment;

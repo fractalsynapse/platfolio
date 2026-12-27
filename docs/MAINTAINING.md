@@ -1403,9 +1403,17 @@ Use these checks from the repository root with the repository's Chromium install
 | --- | --- |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
-| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments and Activity at all fixed widths. The web gateway uses a local synthetic API. |
+| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains and Activity at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
 | `pnpm run design:replay` | Build the design site, replay browser actions and open every screen in both themes at all three fixed widths. Use `--journey` for a focused development server replay. Read `test-results/design/replay.json` for the matrix or `journey.json` for focused runs. The accompanying `navigation.json` separates direct visits and reloads from link and form navigation. A shared destination lists its candidate screens without claiming acceptance for any of them. |
 | `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
 | `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |
+
+After a full replay, `test-results/design/workflows.md` lists responsive checks, sessions with
+recorded interactions and unambiguous arrivals by workflow. Use `test-results/design/comparisons.md` for grouped links and review notes. The light-theme
+sweep at each fixed width writes `comparison-desktop.json`, `comparison-tablet.json` and
+`comparison-compact.json` in the same directory. These checks use visible text, disclosure
+state and editable controls. They exclude hidden request IDs, password fields and URL prefixes.
+When distinct states match, inspect the fixture and the shared control before changing
+`comparisons` in `design/index.yaml`. A comparison does not approve the design.
 
 Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. The viewer always uses HTML. The archive contains the [original artwork](../design/mockups/README.md) and [standalone composed captures](../design/reference/composed/). Retain the offline comparison tools and slices until the replacements have passed visual review. A successful direct visit to a scenario cannot establish that every transition works.

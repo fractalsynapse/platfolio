@@ -1,4 +1,5 @@
 ---
+import WorkspaceOutcome from '@platfolio/ui/regions/WorkspaceOutcome.astro';
 import Frame from '@platfolio/ui/layouts/WorkspaceFrame.astro';
 import SignInControl from '../features/account/SignInControl.astro';
 import { dock } from '../server/dock.ts';
@@ -53,5 +54,6 @@ const destinations = teamPath && !setup ? teamNavigation({
   {destinations} {runnerOutcome} {runnerDownloadHref} {deploymentSetup}>
   <SignInControl slot="identity" account={profile} {setup} administration={Astro.props.administration} />
   <slot name="scope" slot="scope" />
+  {Astro.locals.workspaceOutcome && <WorkspaceOutcome message={Astro.locals.workspaceOutcome} />}
   <slot />
 </Frame>

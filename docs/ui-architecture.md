@@ -17,6 +17,13 @@ only the selected environment. Keep identity registration separate from invitati
 Use shared review components for proposed changes and show the resulting provider evidence
 after verification. The viewer never loads the historical renderer to fill missing routes.
 
+The managed installation pages compose the [shared deployment views](../packages/ui/src/views/deployment/)
+and use the same hosting connection field as Marketplace setup. The [managed fixtures](../design/fixtures/managed/)
+keep draft selections separate from installed application records. After deployment, use the app
+and environment identifiers for access, recovery and team inventory. Use the optional
+`WorkspaceOutcome` region for an action receipt on a returning page. Its copy lives in the
+UI package. Supply the relevant record from the gateway only while that receipt applies.
+
 ## Visual references
 
 Use this guide to assemble new pages from patterns in the reviewed mockups. Start with the route and workflow in the [design index](../design/index.yaml). Open that page’s wide and compact references in both themes, including its normal outcome and its first actionable blocker. The [product design](../design/README.md) defines the visual rules and the [palette](../design/palette.png) shows the color roles. The [application architecture](architecture.md#astro-and-react) defines the gateway and package boundaries.

@@ -80,7 +80,7 @@ const stateTone = { pending: 'neutral', verified: 'success', ready: 'success', f
           <h3>Use your own hostname</h3><p>Platfolio will show the records to create at your DNS provider.</p>
           <a class="button primary" href={page + '?add=1'}>Add custom domain</a>
         </section>)}
-      {enabled && data && !canAdd && !domains.data.items.length &&
+      {enabled && data && !canAdd && !attached.length &&
         <p>{appEnvironment.applied ? 'An owner can add a hostname to a deployed public service.' : 'Deploy this environment before adding a custom domain.'}</p>}
       {data?.nextCursor && <a href={page + '?cursor=' + encodeURIComponent(data.nextCursor)}>Next page</a>}
     </section>

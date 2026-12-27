@@ -5,6 +5,10 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Keep deployment choices when reviewing a managed installation, exercise app access against the same local team records, and compare related screens in the design replay reports.
+
+- Inspect a redacted Feedback screenshot at actual size before attaching it. Fix the Domains empty state before deployment and the credential status when a service reports no destination.
+
 - Review shared Platfolio pages in a local Astro viewer with linked account, team and deployment records, search and dock tabs. Desktop, tablet and mobile previews fit the window. The viewer remembers theme and width in local cookies. Only the initial gateway opens with the viewer controls expanded.
 
 - Centralize the design contracts, decision records and historical mockups under `design/`.

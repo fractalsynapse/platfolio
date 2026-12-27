@@ -19,7 +19,7 @@ export function services(scenario:string) {
   const bindings:Model['Binding'][]=[];
   function request(service:Model['ServiceContract'],state:Model['Binding']['state']) {
     const row:Model['Binding']={id:'access',consumer,serviceId:service.id,state,contractVersion:service.version,
-      ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set'},environmentUrl:'https://workbench.studio.example',
+      ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'},environmentUrl:'https://workbench.studio.example',
         evidence:[{source:'application',observedAt:time,result:'verified',freshness:'current',reference:'Sign-in and callback verified.'}]}:{})};
     bindings.push(row);
     requests.push({id:'workbench',consumer,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
@@ -114,7 +114,7 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
       else if (binding) {
         binding.state=intent==='bind'||intent==='replace'?'ready':'revoked';
         if (replacement) {binding.serviceId=replacement.serviceId;bindings.splice(bindings.indexOf(replacement),1);}
-        if (binding.state==='ready') binding.credentialPresence={name:'OIDC_CLIENT_SECRET',status:'set'};
+        if (binding.state==='ready') binding.credentialPresence={name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'};
       }
     }});
   return ok(w.change.plan,201);

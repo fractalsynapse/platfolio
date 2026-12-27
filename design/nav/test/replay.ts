@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { observeJourneys,journeyEvidence } from './evidence.ts';
+import { observeJourneys,journeyEvidence,workflowEvidence } from './evidence.ts';
 import { start } from './server.ts';
+import { managedBranches } from './managed.ts';
 import { matrix,selectScreen } from './matrix.ts';
 import { enrollment } from './enrollment.ts';
 import { services } from './services.ts';
@@ -368,6 +369,14 @@ try {
     await expect(product.getByRole('button',{name:'Roll back images'})).toHaveCount(0);
     await expect(product.getByRole('link',{name:'Open Lifecycle'})).toBeVisible();
     runs.push({clicked:'verify a checkpoint, review restore, approve and verify image rollback',direct:'incompatible schema blocks rollback'});
+    for (const mode of ['desktop','tablet','compact']) {
+      if (await controls.isHidden()) await page.getByRole('button',{name:'Expand'}).click();
+      await page.locator('#viewport').selectOption(mode);
+      await managedBranches(page,go);
+      runs.push({clicked:'browse releases, repair missing storage and identity, manage recovery, rotate credentials and edit a starter',mode});
+    }
+    if (await controls.isHidden()) await page.getByRole('button',{name:'Expand'}).click();
+    await page.locator('#viewport').selectOption('auto');
     await go('managed-app-catalog');
     const catalogSearch=product.locator('form.catalog-form');
     await catalogSearch.getByRole('searchbox').fill('No matching listing');
@@ -383,28 +392,50 @@ try {
     await follow('Continue to workspace services');
     await expect(name).toBeFocused();
     await name.fill('Design library');
+    await product.locator('[name=environment]').selectOption('production-staging');
+    await product.locator('[name=hosting]').selectOption('railway-research');
     await follow('Continue to workspace services');
     await product.locator('[name=administrator]').fill('owner@example.test');
     await follow('Review deployment');
     await expect(product.locator('main')).toContainText('Design library');
+    await expect(product.locator('main')).toContainText('Railway · Research Sandbox');
+    await follow('Edit app and target');
+    await expect(name).toHaveValue('Design library');
+    await expect(product.locator('[name=environment]')).toHaveValue('production-staging');
+    await expect(product.locator('[name=hosting]')).toHaveValue('railway-research');
+    await follow('Continue to workspace services');
+    await expect(product.locator('[name=administrator]')).toHaveValue('owner@example.test');
+    await follow('Review deployment');
     await expect(page.locator("#screen")).toHaveValue("managed-app-review");
     await page.reload();
     await expect(product.locator('main')).toContainText('owner@example.test');
     await follow('Approve and deploy');
+    await expect(product.locator('h1')).toHaveText('Deploying Design library');
     await follow('Check deployment status');
+    await expect(product.locator('main')).toContainText('Design library is ready');
     await expect(product.locator('main')).toContainText('owner@example.test');
     await follow('Manage app access');
+    await expect(product.locator('main')).toContainText('owner@example.test');
     await follow('Invite app user');
     await product.locator('[name=address]').fill('reader@example.test');
     await product.getByRole('button',{name:'Send invitation'}).click();
     await expect(product.locator('main')).toContainText('Invitation created');
     await follow('Back to app access');
     await expect(product.locator('main')).toContainText('reader@example.test');
-    await product.getByRole('button',{name:'Review removal'}).last().click();
+    await product.locator('.grant-list li').filter({hasText:'reader@example.test'}).getByRole('button',{name:'Review removal'}).click();
     await expect(product.locator('main')).toContainText('reader@example.test');
     await follow('Remove app access');
     await follow('Back to app access');
     await expect(product.locator('main')).not.toContainText('reader@example.test');
+    await go('managed-app-hosting-blocked');
+    await name.fill('Resumed library');
+    await follow('Repair Railway connection');
+    await follow('Check replacement grant');
+    await expect(product.locator('main')).toContainText('The original workspace was verified');
+    await follow('Resume TreeSeed install');
+    await expect(name).toHaveValue('Resumed library');
+    await expect(product.locator('select[name=hosting]')).toHaveValue('railway-internal');
+    runs.push({clicked:'replace the rejected hosting grant and resume the saved deployment target'});
     await go('managed-app-resize-service');
     await product.locator('[name=memoryMiB]').fill('2048');
     await product.getByRole('button',{name:'Review memory change'}).click();
@@ -546,6 +577,9 @@ try {
     } else {
       await context.close();
       await matrix(browser,origin,output,errors,runs);
+      if (!errors.size && !process.argv.includes('--capture')) {
+        await writeFile(output+'/workflows.md',workflowEvidence(visits,runs));
+      }
     }
     if(errors.size) throw new Error([...errors].join('\n'));
   } catch (error) {

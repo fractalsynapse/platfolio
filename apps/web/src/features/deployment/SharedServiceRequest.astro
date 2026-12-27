@@ -23,6 +23,10 @@ const { page, app, appHref, team, workspace, environment, service, binding, requ
 const target = app + ' · ' + environment;
 const provider = service?.provider?.displayName;
 const serviceName = service?.name ?? 'Shared service';
+const credential = binding?.credentialPresence;
+const placement = credential?.destination ? ' in ' + credential.destination : '';
+const credentialStatus = credential?.status === 'set' ? 'Verified' + placement :
+  credential?.status === 'missing' ? 'Missing' : 'Verification unavailable';
 const waiting = binding?.state === 'requested';
 const identity = service?.capability === 'identity' || service?.capability === 'oidc';
 const connection = identity && (binding?.state === 'approved' || binding?.state === 'ready' || binding?.state === 'verifying');
@@ -76,7 +80,7 @@ const status = binding?.state === 'requested'
       <div><dt>Service</dt><dd>Running shared service</dd></div>
       {provider && <div><dt>Publisher</dt><dd>{provider}</dd></div>}
       {service && <div><dt>Contract</dt><dd>{service.capability} · {service.version}</dd></div>}
-      {binding?.credentialPresence && <div><dt>Client credential</dt><dd>Verified in {binding.credentialPresence.destination}</dd></div>}
+      {binding?.credentialPresence && <div><dt>Client credential</dt><dd>{credentialStatus}</dd></div>}
       {status ? <div><dt>Status</dt><dd><StatusChip tone={status.tone}>{status.chip}</StatusChip></dd></div>
         : <div><dt>Request includes</dt><dd>The selected workspace, team, app, environment, and contract version</dd></div>}
     </WorkspaceFacts>
@@ -87,7 +91,7 @@ const status = binding?.state === 'requested'
     {connection ? <WorkspaceFacts stacked>
       <div><dt>Use</dt><dd>Sign-in for users of the deployed app</dd></div>
       <div><dt>Client registration</dt><dd>One client for this app environment</dd></div>
-      <div><dt>Identity settings</dt><dd>{binding?.credentialPresence ? 'Credential verified in ' + binding.credentialPresence.destination : 'Available after connection verification'}</dd></div>
+      <div><dt>Identity settings</dt><dd>{credential ? (credential.status === 'set' ? 'Credential verified' + placement : credentialStatus) : 'Available after connection verification'}</dd></div>
     </WorkspaceFacts> : <WorkspaceFacts stacked>
       <div><dt>Private workspace</dt><dd>{workspace}</dd></div>
       <div><dt>Team</dt><dd>{team}</dd></div>

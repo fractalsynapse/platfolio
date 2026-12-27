@@ -64,3 +64,32 @@ export async function journeyEvidence(page:Page) {
     uniqueDestinations:[...new Set(interactions.flatMap(e=>e.matchingScreens.length===1?e.matchingScreens:[]))],
     ambiguousVisits:interactions.filter(e=>e.matchingScreens.length>1).length};
 }
+
+// A bookmarked entry and an action reaching the same URL prove different things.
+// Report both, and keep ambiguous destinations out of the arrival count.
+export function workflowEvidence(visits:Awaited<ReturnType<typeof journeyEvidence>>,runs:object[]) {
+  const rows=['# Browser evidence by workflow','',
+    'Every direct visit checks the loaded screen in both themes at 1440, 768 and 360 CSS pixels.',
+    'Starts count screens whose session included a link or submission. Arrivals count unique destinations reached by those controls.',
+    'Screens can belong to multiple workflows. Shared addresses, reloads and direct opens are excluded from arrivals.',
+    'These counts describe local fixture replay. They cannot establish visual approval or live service behavior.','',
+    '| Workflow | Six direct checks | Starts | Arrivals |',
+    '| --- | ---: | ---: | ---: |'];
+  const opened=new Map<string,Set<string>>();
+  for (const run of runs) {
+    if (!('direct' in run && typeof run.direct==='string' && 'width' in run && 'theme' in run)) continue;
+    const variants=opened.get(run.direct) ?? new Set<string>();
+    variants.add(run.width+'-'+run.theme);
+    opened.set(run.direct,variants);
+  }
+  const starts=new Set(visits.entries.filter(r=>r.method==='link'||r.method==='submit').map(r=>r.start));
+  const arrivals=new Set(visits.uniqueDestinations);
+  for (const id of Object.values(catalog.groups).flatMap(group=>group.workflows)) {
+    const w=catalog.workflows[id]!;
+    const count=(ids:Set<string>)=>w.screens.filter(key=>ids.has(key)).length;
+    const matrix=w.screens.filter(key=>opened.get(key)?.size===6).length;
+    rows.push('| ['+id+' '+w.title+'](http://127.0.0.1:4328/viewer#reviewed-workflow/'+w.anchor+') | '+
+      matrix+' / '+w.screens.length+' | '+count(starts)+' | '+count(arrivals)+' |');
+  }
+  return rows.join('\n')+'\n';
+}
