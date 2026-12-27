@@ -2805,6 +2805,8 @@ tools:
       To resize a running Railway container, use redeploy with the service, previous deployment ID
       and requested memoryMiB. Send owners to Dependencies for an individual credential renewal review. Use the browser
       deployment review for first-admin invitations and approval of pending workspace services.
+      For removal, use the reviewed provider inventory or the unused environment review. Show the
+      owner the review link and the scope before they confirm permanent removal.
     audience: product
     operationId: planEnvironmentChange
     installation: spoke

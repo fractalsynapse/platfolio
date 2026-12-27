@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import type { RailwayEnvironmentRemoval, RailwayRetainedPlacement, Store } from '@platfolio/contracts';
+import { hasDeploymentWork } from './app-removal-execution.ts';
 import type { DeploymentAddress, DeploymentReview, ReadConnection } from './deployment-reviews.ts';
 
 type Plan = components['schemas']['Plan'];
@@ -8,7 +9,7 @@ type Intent = components['schemas']['LifecyclePlanInput'];
 type Blocker = Plan['blockers'][number];
 type ReviewResult = { status: 201; body: Plan; location: string } |
   { status: 409 | 422; reason: string };
-type ReviewStore = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findWorkspaceReviewByRequest'>;
+type ReviewStore = Pick<Store, 'latestAppDeployment' | 'readAppDeploymentEvidence' | 'findWorkspaceReviewByRequest' | 'listAppWork' | 'readAppDeployment'>;
 
 export type InspectRetainedLifecycle = (review: DeploymentReview, personId: string) =>
   Promise<{ placement: RailwayRetainedPlacement } | { removal: RailwayEnvironmentRemoval } | { blocker: Blocker }>;
@@ -17,7 +18,7 @@ export const retainedLifecycleAction = (action: string): action is 'stop_keep_da
   action === 'stop_keep_data' || action === 'resume' || action === 'remove';
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string, readConnection: ReadConnection,
+export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string, installationId: string, readConnection: ReadConnection,
   reserve: (review: DeploymentReview, address: DeploymentAddress, key: string, digest: string) => Promise<ReviewResult>,
   inspect?: InspectRetainedLifecycle) {
   return async (address: DeploymentAddress, input: Intent, requestKey: string, mappingRevision: string): Promise<ReviewResult> => {
@@ -37,18 +38,31 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
         : { status: 409, reason: 'Use a new request key to review this change.' };
     }
     const active = await store.latestAppDeployment(address);
+    if (removing && !active && !input.expectedAppliedDigest && !await hasDeploymentWork(store, address)) {
+      const id = randomUUID();
+      const expiresAt = new Date(Date.now() + 30 * 60_000).toISOString();
+      const review: DeploymentReview = {
+        kind: 'deployment', mappingRevision, unusedEnvironmentRemoval: true,
+        plan: { id, action: 'remove', expiresAt, digest: 'sha256:' + hash([id, intentDigest, expiresAt, mappingRevision, 'unused']),
+          scope: { installationId, teamId, appId: address.appId, environment: address.environment },
+          approval: 'human', changes: ['Remove this unused environment from Portfolio.',
+            'Keep the app’s source, build and review history. There is no recorded deployment to remove.'],
+          blockers: [], review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href } },
+      };
+      return reserve(review, address, requestKey, intentDigest);
+    }
     const found = active && await store.readAppDeploymentEvidence({ ...address, id: active.id });
     const saved = found?.review as DeploymentReview | undefined;
     const pin = saved?.plan.proposed;
     const plan = saved?.providerPlan;
-    if (!active?.observed?.length || saved?.kind !== 'deployment' || !pin || !plan || !active.projectId ||
+    if (!active?.observed?.length || saved?.kind !== 'deployment' || !plan || !active.projectId || (!removing && !pin) ||
         active.action === 'remove' || !removing && resuming !== (active.action === 'stop_keep_data') ||
         resuming && !saved.retainedPlacement) {
       return { status: 422, reason: resuming ? 'Resume requires a confirmed stop with retained storage.'
         : removing ? 'Removal requires a verified deployment in the selected environment.'
           : 'Keep data requires a verified deployment that is running.' };
     }
-    if (input.expectedAppliedDigest && input.expectedAppliedDigest !== pin.digest) {
+    if (input.expectedAppliedDigest && input.expectedAppliedDigest !== pin?.digest) {
       return { status: 409, reason: 'The applied release changed. Open the environment again to review its current release.' };
     }
     const id = randomUUID();
@@ -66,7 +80,7 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
       ...(saved.rollbackTargetId ? { rollbackTargetId: saved.rollbackTargetId } : {}),
       ...((resuming || removing) && saved.retainedPlacement ? { retainedPlacement: saved.retainedPlacement } : {}),
       plan: { id, action: input.action, expiresAt, digest: 'sha256:' + '0'.repeat(64), scope: saved.plan.scope,
-        approval: 'human', expected: pin, proposed: pin,
+        approval: 'human', ...(pin ? { expected: pin, proposed: pin } : {}),
         ...(saved.plan.targetConnection ? { targetConnection: saved.plan.targetConnection } : {}),
         review: { rel: 'review', href: new URL('/dashboard/changes/' + id, siteOrigin).href },
         services: saved.plan.services?.map((service) => ({ ...service, change: removing ? 'remove' as const : 'reuse' as const })) ?? [],
@@ -81,7 +95,14 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
     if (connected) {
       const checked = inspect && await inspect(review, personId);
       if (checked && 'placement' in checked) review.retainedPlacement = checked.placement;
-      else if (checked && 'removal' in checked) review.removal = checked.removal;
+      else if (checked && 'removal' in checked) {
+        review.removal = checked.removal;
+        review.plan.services = checked.removal.placement.workloads.map(({ name, image }) => {
+          const prior = saved.plan.services?.find(({ service }) => service === name);
+          return { kind: plan.environments[0]?.databases.some(row => row.name === name) ? 'storage' : 'worker',
+            ...prior, service: name, imageDigest: image.slice(image.lastIndexOf('@') + 1), change: 'remove' };
+        });
+      }
       else review.plan.blockers.push(checked?.blocker ?? { code: 'provider_unavailable', message: 'The private hosting worker is unavailable.' });
     }
     const placement = removing ? review.removal?.placement : review.retainedPlacement;
@@ -102,7 +123,7 @@ export function retainedLifecycleReviews(store: ReviewStore, siteOrigin: string,
         review.plan.changes.push('Remove hostname ' + hostname + '.');
       }
     }
-    review.plan.digest = 'sha256:' + hash([id, intentDigest, expiresAt, mappingRevision, active.id, pin.digest, plan.planHash, review.retainedPlacement, review.removal]);
+    review.plan.digest = 'sha256:' + hash([id, intentDigest, expiresAt, mappingRevision, active.id, pin?.digest, plan.planHash, review.retainedPlacement, review.removal]);
     return reserve(review, address, requestKey, intentDigest);
   };
 }

@@ -9,8 +9,8 @@ const detail = (label: string) => plan.changes.find((line) => line.startsWith(la
 const name = detail('Service') ?? 'Shared service';
 const remaining = detail('Required consumers') ?? '0';
 const consumers = plan.changes.flatMap((line) => {
-  const prefix = /^(Consumer|Revoked consumer) · /.exec(line);
-  return prefix ? [{ name: line.slice(prefix[0].length), revoked: prefix[1] === 'Revoked consumer' }] : [];
+  const prefix = /^(Consumer|Revoked consumer|Removed consumer) · /.exec(line);
+  return prefix ? [{ name: line.slice(prefix[0].length), disposition: prefix[1] }] : [];
 });
 const retired = state === 'retired';
 const pending = state === 'pending';
@@ -28,9 +28,11 @@ const title = retired ? name + ' no longer accepts new connections' : pending ? 
   <section aria-labelledby="retirement-checks">
     <h2 id="retirement-checks">Consumer and client checks</h2>
     <ul class="panel workspace-list">
-      {consumers.map(({ name: consumer, revoked }) => <li><div><strong>{consumer}</strong>
-        <span>{revoked ? 'The previous client was revoked.' : 'This environment still depends on the service.'}</span></div>
-        <StatusChip tone={revoked ? 'success' : 'attention'}>{revoked ? 'Revoked' : 'Blocks retirement'}</StatusChip></li>)}
+      {consumers.map(({ name: consumer, disposition }) => <li><div><strong>{consumer}</strong>
+        <span>{disposition === 'Removed consumer' ? 'Platfolio verified this environment was removed.' : disposition === 'Revoked consumer'
+          ? 'The previous client was revoked.' : 'This environment still depends on the service.'}</span></div>
+        <StatusChip tone={disposition === 'Consumer' ? 'attention' : 'success'}>{disposition === 'Removed consumer' ? 'Removed'
+          : disposition === 'Revoked consumer' ? 'Revoked' : 'Blocks retirement'}</StatusChip></li>)}
       <li><div><strong>Required consumers</strong><span>{remaining === '0' ? 'Every recorded client is accounted for.' : 'Unresolved bindings require review.'}</span></div>
         <StatusChip tone={remaining === '0' ? 'success' : 'attention'}>{remaining} remaining</StatusChip></li>
     </ul>

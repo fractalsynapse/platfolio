@@ -33,6 +33,7 @@ export function postgresAppDeployments(pool: Pool, tables: {
                AND r.document ->> 'kind' = 'deployment' AND r.document ->> 'mappingRevision' = e.revision
                AND r.document #>> '{plan,scope,appId}' = a.id::text AND r.document #>> '{plan,scope,environment}' = e.name
                AND r.document #>> '{plan,action}' = $8 AND r.document ->> 'previousDeploymentId' IS NOT DISTINCT FROM $9
+               AND ($8 <> 'remove' OR $9::text IS NOT NULL OR r.document -> 'unusedEnvironmentRemoval' = 'true'::jsonb)
              FOR UPDATE OF a, e, m`, [id, teamId, appId, environment, actorId, approvalId, mappingRevision, action, previous ?? null]);
         let recorded;
         if (approval.rowCount) {
@@ -41,10 +42,17 @@ export function postgresAppDeployments(pool: Pool, tables: {
           const { rows } = await client.query<{ document: unknown }>(
             `INSERT INTO ${tables.deployments} (id, team_id, app_id, environment, created_at, state, document, action)
                SELECT $1, $2, $3, $4, $5, 'queued', $6, $7
-               WHERE ($7 = 'deploy' AND $8::uuid IS NULL) OR $8::uuid = (
+               WHERE ($7 <> 'deploy' OR NOT EXISTS (
+                 SELECT 1 FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4 AND action = 'remove'
+                   AND (state NOT IN ('failed', 'cancelled') OR (document ->> 'attempts')::int > 0)
+               )) AND ( ($7 = 'deploy' AND $8::uuid IS NULL)
+                 OR ($7 = 'remove' AND $8::uuid IS NULL AND NOT EXISTS (
+                   SELECT 1 FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4
+                     AND (state NOT IN ('failed', 'cancelled') OR (document ->> 'attempts')::int > 0)
+                 )) OR $8::uuid = (
                  SELECT id FROM ${tables.deployments} WHERE app_id = $3 AND environment = $4 AND state = 'succeeded'
                  ORDER BY created_at DESC, id DESC LIMIT 1
-               )
+               ))
                ON CONFLICT DO NOTHING RETURNING document`, [id, teamId, appId, environment, createdAt, record, action, previous ?? null]);
           recorded = rows[0] && AppDeploymentRecordSchema.parse(rows[0].document);
           if (recorded) await recordActivity(client, deploymentTeamActivity(recorded));

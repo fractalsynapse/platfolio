@@ -18,7 +18,7 @@ type Definition = components['schemas']['AppDeploymentDefinition'];
 type Operation = components['schemas']['Operation'];
 export type AppDraftScope = { teamId: string; personId: string };
 type DraftStore = Pick<Store, 'getTeamMember' | 'reserveAppDraft' | 'findAppDraft' | 'listAppDrafts' | 'findAppDraftByOperation' | 'listAppWork' |
-  'withAppDeploymentExecution' |
+  'withAppDeploymentExecution' | 'latestAppDeployment' |
   'findAppDraftByRequest' | 'listAppEnvironments' | 'readSpokeAcquisition' | 'workspaceReviewCompleted' | 'reviseAppDraft' | 'findAppDefinition'>;
 export type ReadCompose = (scope: AppDraftScope & { appId?: string }, source: GithubComposeRead) => Promise<GithubComposeFile | undefined>;
 
@@ -99,15 +99,23 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
     };
   }
 
-  async function present(draft: AppDraft): Promise<App> {
+  async function isArchived(draft: AppDraft, environments: readonly { name: string }[]) {
+    if (!environments.length) return false;
+    const latest = await Promise.all(environments.map(({ name }) =>
+      store.latestAppDeployment({ teamId: draft.teamId, appId: draft.id, environment: name })));
+    return latest.every(record => record?.action === 'remove');
+  }
+
+  async function present(draft: AppDraft, knownArchived?: boolean): Promise<App> {
     const [environments, release, starter] = await Promise.all([
       store.listAppEnvironments(draft.teamId, draft.id), receiptDefinition(draft),
       draft.starterReviewId ? store.workspaceReviewCompleted(draft.teamId, draft.starterReviewId) : undefined,
     ]);
+    const archived = knownArchived ?? await isArchived(draft, environments);
     const pending = draft.starterReviewId && !starter;
     const source = release?.source ?? appSourcePin(draft.compose);
     return { id: draft.id, teamId: draft.teamId, slug: draft.slug, displayName: draft.displayName, kind: draft.kind,
-      state: pending || draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
+      state: archived ? 'archived' : pending || draft.compose && inspectCompose(draft.compose).issues.length ? 'preparing' : 'ready',
       environments: environments.map(({ name }) => name), latestOperationId: draft.operationId, ...(source ? { source } : {}) };
   }
 
@@ -277,8 +285,11 @@ export function appDrafts(store: DraftStore, siteOrigin: string, installationId:
       const q = query.q?.trim().toLowerCase();
       const drafts = (await store.listAppDrafts(scope.teamId)).filter(({ slug, displayName, kind }) =>
         (!query.kind || query.kind === kind) && (!q || slug.includes(q) || displayName.toLowerCase().includes(q)));
-      const page = paginateById(drafts, query.limit ?? 30, query.cursor, [scope.teamId, scope.personId, query.kind, q]);
-      return { ...page, items: await Promise.all(page.items.map(present)) };
+      const visible = await Promise.all(drafts.map(async draft => await isArchived(draft,
+        await store.listAppEnvironments(draft.teamId, draft.id)) ? undefined : draft));
+      const page = paginateById(visible.filter(draft => draft !== undefined), query.limit ?? 30, query.cursor,
+        [scope.teamId, scope.personId, query.kind, q]);
+      return { ...page, items: await Promise.all(page.items.map(draft => present(draft, false))) };
     },
     async read(scope: AppDraftScope, address: { id: string } | { slug: string }) {
       if (!(await store.getTeamMember(scope.teamId, scope.personId)).ok) return;
