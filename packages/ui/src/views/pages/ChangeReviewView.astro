@@ -407,7 +407,9 @@ const {
     {!rollback && !staging && !retiring && !appEnrollment && plan.blockers.length > 0 && <section aria-label="Deployment blockers">
       <h2>{removing ? 'Before you can remove this environment' : stop ? 'Before you can stop' : resume ? 'Before you can resume' : restore ? 'Before you can restore' : binding ? 'Before you can apply this connection change' : 'Before you can deploy'}</h2>
       <ul class="workspace-error workspace-wrap-code">{plan.blockers.map(({ message, next }) => <li>{message}
-        {update && next?.rel === 'reconnect_railway' && <a href={next.href}>Reconnect Railway</a>}</li>)}</ul>
+        {update && next?.rel === 'reconnect_railway' && <a href={next.href}>Reconnect Railway</a>}
+        {team.role === 'owner' && next?.rel === 'verify_vault' && <a href={next.href}>Verify Vault access</a>}
+        {team.role === 'owner' && next?.rel === 'vault_setup' && <a href={next.href}>Open workspace setup</a>}</li>)}</ul>
     </section>}
     {appEnrollment ? <AppEnrollmentDetails changes={plan.changes} scope={appScope} appName={app?.data?.displayName ?? 'this app'} blocker={plan.blockers[0]?.message} />
     : appAccessRevocation ? <AppAccessRevocationDetails changes={plan.changes} scope={appScope} preview />

@@ -54,7 +54,7 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   let githubDisconnects = 0;
   let githubReads = 0;
   const hubTeamId = 'launch-hub-team';
-  let vault: 'uninitialized' | 'sealed' | 'ready' = 'uninitialized';
+  let vault: 'uninitialized' | 'sealed' | 'ready' | 'unreachable' | 'setup-required' = 'uninitialized';
   const workerPublicKey = 'A'.repeat(564);
   const encryptedHandoff = 'v1.Zml4dHVyZQ==.YWJjZA==.' + 'Y'.repeat(48);
   const upstream = registryUpstreamFixture(encryptedHandoff);
@@ -269,6 +269,16 @@ test('the managed spoke journals relay and vault setup with owner-scoped recover
   assert.deepEqual(artifact.data, { encryptedRecovery });
   assert.equal(artifact.response.headers.get('cache-control'), 'no-store');
   assert.equal((await rest.GET('/setup/vault', { headers: strangerHeaders })).data?.recovery, undefined);
+  assert.deepEqual((await rest.GET('/setup/vault', { headers: ownerHeaders })).data, { state: 'sealed', autoUnseal: true });
+  vault = 'unreachable';
+  const starting = await rest.GET('/setup/vault', { headers: ownerHeaders });
+  assert.deepEqual(starting.data, { state: 'degraded', autoUnseal: true,
+    evidence: { source: 'worker', freshness: 'current', result: 'pending', reference: 'vault-unavailable' } });
+  vault = 'setup-required';
+  const needsWorkerAccess = await rest.GET('/setup/vault', { headers: ownerHeaders });
+  assert.equal(needsWorkerAccess.data?.evidence?.reference, 'vault-worker-access');
+  assert.equal(needsWorkerAccess.data?.workerPublicKey, workerPublicKey);
+  assert.ok(needsWorkerAccess.data?.recovery);
   vault = 'ready';
   assert.deepEqual((await rest.GET('/setup/vault', { headers: ownerHeaders })).data, { state: 'ready', autoUnseal: true,
     recovery: { rel: 'download', href: 'https://api.fixture.test/api/v2/setup/vault/recovery/' + init.data.id } });

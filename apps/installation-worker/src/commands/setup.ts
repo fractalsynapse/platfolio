@@ -23,7 +23,9 @@ export async function railwayTokenReview(dependencies: Pick<Dependencies, 'bao' 
 export function registerSetup(on: RegisterCommand, dependencies: Dependencies, passiveConnection = false) {
   const { bao, oauth, project, workspace, team } = dependencies;
   on('setup', async (command, reply) => {
-    const openBao = await bao.status();
+    // Only the private vault-only policy report runs the deployment probe. Public starter setup keeps its existing response.
+    const fleetPostgresPolicy = command.body?.vaultOnly && command.body.identityPolicy ? await bao.fleetPostgresPolicy() : undefined;
+    const openBao = fleetPostgresPolicy === 'stale' ? 'ready' : fleetPostgresPolicy ?? await bao.status();
     const openBaoAutoUnseal = await bao.autoUnseal().catch(() => undefined);
     const grant = !command.body?.vaultOnly && openBao === 'ready'
       ? (await bao.readGrant().catch(() => undefined))?.grant : undefined;
@@ -33,7 +35,7 @@ export function registerSetup(on: RegisterCommand, dependencies: Dependencies, p
       : passiveConnection ? !grant ? 'connect' : 'disconnectedBy' in grant ? 'revoked' : 'connected' : await oauth.connection();
     const railwayTarget = project ?? (grant && 'kind' in grant ? grant.workspaceId : undefined) ??
       workspace;
-    const identityPolicyNeedsRecovery = command.body?.identityPolicy && openBao === 'ready' &&
+    const identityPolicyNeedsRecovery = command.body?.identityPolicy && !command.body.vaultOnly && openBao === 'ready' &&
       await bao.identityPolicyNeedsRecovery().catch(() => false);
     reply(200, { openBao, railway: railway === 'revoked' ? 'connect' : railway, workerKey: bao.publicKey, canWipeData: !project,
       ...(railway === 'revoked' ? { railwayDisconnected: true } : {}),
@@ -42,7 +44,8 @@ export function registerSetup(on: RegisterCommand, dependencies: Dependencies, p
         ? { railwayAccess: { method: 'kind' in grant ? 'workspace_token' : 'oauth' } } : {}),
       ...(access && 'access' in access ? { railwayTokenAccess: access.access } : {}),
       ...(openBaoAutoUnseal ? { openBaoAutoUnseal } : {}),
-      ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}) });
+      ...(identityPolicyNeedsRecovery ? { identityPolicyNeedsRecovery } : {}),
+      ...(fleetPostgresPolicy ? { fleetPostgresPolicy } : {}) });
   });
   on('initialize', async (command, reply) => {
     reply(200, { recovery: await bao.initialize(command.body.publicKey) });

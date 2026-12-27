@@ -222,11 +222,15 @@ test('a Compose app with an existing private image updates the existing staging 
   const accepted = await store.approveWorkspaceReview(reviewed.id, personId, update.body.digest, approval, new Date().toISOString());
   assert.ok(accepted);
   let observedPredecessor: string | undefined;
+  let vaultAccess = false;
   let reportReady = false;
   const unavailable = async () => undefined;
   const execution = deploymentExecution(store, api, teamId, readConnection, {
     checkVolumes: async () => false, apply: unavailable, rollback: unavailable, restore: unavailable,
     stage: unavailable, stageBuild: unavailable, promote: unavailable, observe: unavailable, redeploy: unavailable,
+    async checkFleetVault() {
+      return vaultAccess ? undefined : { code: 'provider_authorization_required', message: 'Verify Vault access first.' };
+    },
     async serverApp(mode, target) {
       if (mode === 'apply') observedPredecessor = target.serverOperation?.previous;
       if (!reportReady) return 'pending';
@@ -240,6 +244,10 @@ test('a Compose app with an existing private image updates the existing staging 
     },
   });
   t.after(() => execution.close());
+  assert.deepEqual(await execution.apply(updateReview, accepted, approval), { status: 412, reason: 'Verify Vault access first.' });
+  assert.equal(await store.readAppDeployment(update.body.id), undefined);
+  assert.equal(observedPredecessor, undefined);
+  vaultAccess = true;
   const resultUpdate = await execution.apply(updateReview, accepted, approval);
   assert.equal(resultUpdate.status, 202);
   for (let attempt = 0; attempt < 50 && !observedPredecessor; attempt++) await delay(10);

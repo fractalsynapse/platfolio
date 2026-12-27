@@ -160,8 +160,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     }
     throw new Error('OpenBao storage is not ready. Wait for an active server and try again');
   }
+  function workerLogin() {
+    return request<{ auth?: { client_token?: string } }>('auth/approle/login', { role_id: policy, secret_id: secretId });
+  }
   async function serviceToken() {
-    const reply = await request<{ auth?: { client_token?: string } }>('auth/approle/login', { role_id: policy, secret_id: secretId });
+    const reply = await workerLogin();
     return reply.ok ? reply.data?.auth?.client_token : undefined;
   }
   async function workerPolicyReady(token: string) {
@@ -190,13 +193,36 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     return true;
   }
 
-  async function status(): Promise<BaoState> {
+  async function workerAccess(): Promise<{ state: BaoState; token?: string }> {
     try {
       const state = await health();
-      if (!state || typeof state.initialized !== 'boolean' || typeof state.sealed !== 'boolean') return 'unreachable';
-      if (!state.initialized) return 'uninitialized';
-      if (state.sealed) return 'sealed';
-      return await serviceToken() ? 'ready' : 'setup-required';
+      if (!state || typeof state.initialized !== 'boolean' || typeof state.sealed !== 'boolean') return { state: 'unreachable' };
+      if (!state.initialized) return { state: 'uninitialized' };
+      if (state.sealed) return { state: 'sealed' };
+      const login = await workerLogin();
+      const token = login.ok && login.data?.auth?.client_token;
+      if (token) return { state: 'ready', token };
+      return { state: [400, 403, 404].includes(login.status) ? 'setup-required' : 'unreachable' };
+    } catch { return { state: 'unreachable' }; }
+  }
+
+  async function status(): Promise<BaoState> {
+    return (await workerAccess()).state;
+  }
+
+  async function fleetPostgresPolicy(): Promise<BaoState | 'stale'> {
+    const { state, token } = await workerAccess();
+    if (!token) return state;
+    try {
+      const probe = dependencyPlacementPath + '_policy_check/' + randomBytes(24).toString('hex');
+      const read = await request(probe, undefined, token);
+      if (read.status === 403) return 'stale';
+      if (read.status !== 404) return 'unreachable';
+      // A fresh reserved path has version zero. OpenBao must reject this CAS before storing any data.
+      const create = await request<{ errors?: string[] }>(probe, { options: { cas: 1 }, data: {} }, token);
+      if (create.status === 403) return 'stale';
+      return create.status === 400 &&
+        create.data?.errors?.includes('check-and-set parameter did not match the current version') ? 'ready' : 'unreachable';
     } catch { return 'unreachable'; }
   }
 
@@ -321,7 +347,7 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff, fleetPostgresPolicy,
     recoveryFile: () => readRecoveryFile()?.recovery,
     async fleetPostgresPassword({ appId, environment, id }: DependencyAddress) {
       const key = dependencyPlacementPath + dependencyKey(['server-postgresql@1', appId, environment, id]);
