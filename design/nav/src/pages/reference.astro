@@ -84,8 +84,7 @@ const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
       {Object.entries(s.references).map(([variant,file])=><a href={'/history/'+file}>Original {variant}</a>)}
       {s.actions?.map(action=><small><a href={'/viewer#reviewed/'+action.destination}>{action.label} → {screens[action.destination]!.title}</a></small>)}
-      {!s.evidence && <small>{page.acceptance}</small>}
-      {s.evidence?.map(line=><small>{line}</small>)}
+      {s.evidence.map(line=><small>{line}</small>)}
     </li>;
   })}</ol>
 </body>

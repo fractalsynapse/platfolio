@@ -6281,6 +6281,8 @@ screens:
     scenario: connect-feedback
     url: /feedback-connect
     state: ready
+    evidence:
+      - "The feedback project, installation and return destination are visible before the reviewer continues."
     actions:
       - label: "Continue to feedback"
         destination: embed-support-platfolio-submit-e8edb3d0
@@ -6294,6 +6296,8 @@ screens:
     scenario: setup-mail
     url: /setup/server-owner
     state: ready
+    evidence:
+      - "Only the invited owner can set the initial workspace password and continue setup."
     actions:
       - label: "Set workspace password"
         destination: dashboard-setup-7a5facda
@@ -6307,6 +6311,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio/targets/studio-node-01
     state: ready
+    evidence:
+      - "Match the target hostname, rollout wave and observed result to the Studio server."
     actions:
       - label: "Server rollout"
         destination: server-runner-rollout-preview
@@ -6320,6 +6326,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio
     state: review
+    evidence:
+      - "Each target belongs to the selected fabric. The rollout status reflects the current wave."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6333,6 +6341,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics/studio
     state: ready
+    evidence:
+      - "Studio shows its private address range and the attached runners."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6346,6 +6356,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics
     state: ready
+    evidence:
+      - "Open Studio from the fabric inventory and return to the same team."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6359,6 +6371,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/tls-settings
     state: ready
+    evidence:
+      - "Review certificate and private key slot names without displaying secret values."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6372,6 +6386,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/updates/update
     state: review
+    evidence:
+      - "Compare the desired package and runner versions before scheduling a fleet update."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6385,6 +6401,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/reviews/delegate
     state: review
+    evidence:
+      - "Check the offered fleet, consuming workspace and delegation limits before accepting."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6398,6 +6416,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/access
     state: review
+    evidence:
+      - "The review names both teams and lists the workloads affected by delegation."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6411,6 +6431,8 @@ screens:
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/certificates
     state: review
+    evidence:
+      - "Identify the expiring host certificate and the responsible renewal authority."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -6465,6 +6487,8 @@ screens:
     scenario: contributors
     url: /contributors
     state: ready
+    evidence:
+      - "Each public contributor links to its public profile without disclosing a spending total."
     actions:
       - label: "Home"
         destination: home-c14cecec
@@ -6482,6 +6506,8 @@ screens:
     scenario: credit-tiers
     url: /contributors
     state: ready
+    evidence:
+      - "Recognition is grouped by public tier. Private contribution amounts remain hidden."
     actions:
       - label: "Home"
         destination: home-c14cecec
@@ -6518,6 +6544,8 @@ screens:
     scenario: hub
     url: /dashboard/account/emails
     state: ready
+    evidence:
+      - "The verified primary address is distinguishable from addresses awaiting verification."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6535,6 +6563,8 @@ screens:
     scenario: hub
     url: /dashboard/account/emails?primary=work
     state: review
+    evidence:
+      - "The old primary address stays active until the person confirms the selected verified address."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6552,6 +6582,8 @@ screens:
     scenario: email-verified
     url: /dashboard/account/emails
     state: ready
+    evidence:
+      - "The verified address appears in the list after the return without another verification request."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6569,6 +6601,8 @@ screens:
     scenario: spoke
     url: /dashboard/account/notifications?add=1
     state: editing
+    evidence:
+      - "Choose the outage event and destination, save, and confirm the rule appears once."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6586,6 +6620,8 @@ screens:
     scenario: spoke
     url: /dashboard/account/notifications
     state: ready
+    evidence:
+      - "The selected notification channels and scope persist when returning to preferences."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6603,6 +6639,8 @@ screens:
     scenario: hub
     url: /dashboard/account/notifications?edit=releases
     state: editing
+    evidence:
+      - "The release digest frequency can change without overwriting unrelated rules."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6620,6 +6658,8 @@ screens:
     scenario: hub
     url: /dashboard/account/notifications
     state: ready
+    evidence:
+      - "Hub rules identify the source and delivery channel of each event."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6637,6 +6677,8 @@ screens:
     scenario: relay-unavailable
     url: /dashboard/account/notifications
     state: blocked
+    evidence:
+      - "An unavailable relay explains why email delivery is blocked and preserves saved preferences."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6654,6 +6696,8 @@ screens:
     scenario: hub
     url: /dashboard/account/password
     state: ready
+    evidence:
+      - "The password page identifies the sign-in authority before offering a reset."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6671,6 +6715,8 @@ screens:
     scenario: unverified
     url: /dashboard/account/password
     state: empty
+    evidence:
+      - "With no verified primary address, a reset cannot be sent. The person can return to email settings."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6688,6 +6734,8 @@ screens:
     scenario: relay-unavailable
     url: /dashboard/account/password?request=1
     state: blocked
+    evidence:
+      - "A missing private relay explains the delivery problem without claiming that a reset was sent."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6705,6 +6753,8 @@ screens:
     scenario: hub
     url: /dashboard/account/password?sent=1
     state: ready
+    evidence:
+      - "The request acknowledgment provides the next inbox step without exposing a reset token."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6722,6 +6772,8 @@ screens:
     scenario: hub
     url: /dashboard/account/sign-in-methods
     state: ready
+    evidence:
+      - "A person can distinguish linked providers from available sign-in methods."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6739,6 +6791,8 @@ screens:
     scenario: hub-linked
     url: /dashboard/account/sign-in-methods?confirm=unlink
     state: review
+    evidence:
+      - "Confirm which hub account will be unlinked and retain a working local sign-in method."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6756,6 +6810,8 @@ screens:
     scenario: hub-disabled
     url: /dashboard/account/sign-in-methods
     state: ready
+    evidence:
+      - "A workspace with federation disabled cannot initiate a hub link."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6773,6 +6829,8 @@ screens:
     scenario: hub-linked
     url: /dashboard/account/sign-in-methods
     state: ready
+    evidence:
+      - "The linked hub identity and the option to review unlinking are visible."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -6790,6 +6848,8 @@ screens:
     scenario: spoke
     url: /dashboard/account/sign-in-methods
     state: review
+    evidence:
+      - "Linking requires a separate confirmation before the private account gains hub sign-in."
     actions:
       - label: "Profile"
         destination: dashboard-account-4d4a04b5
@@ -8902,6 +8962,8 @@ screens:
     scenario: promotion
     url: /dashboard/changes/promote-field-notes-022
     state: review
+    evidence:
+      - "The approval identifies the exact staging digest, production target and current production pin."
     actions:
       - label: "Approve production promotion"
         destination: dashboard-operations-promote-field-notes-022-queued-f16cbd7c
@@ -8919,6 +8981,8 @@ screens:
     scenario: promotion-stale
     url: /dashboard/changes/promote-field-notes-022
     state: review
+    evidence:
+      - "A changed production pin invalidates approval and requires a fresh review."
     actions:
       - label: "Review current production pin"
         destination: dashboard-changes-promote-field-notes-022-db83651d
@@ -9140,6 +9204,8 @@ screens:
     scenario: cold-redeploy
     url: /dashboard/changes/redeploy-studio-web-staging
     state: review
+    evidence:
+      - "Rebuilding the workload preserves the applied image digest and persistent storage."
     actions:
       - label: "Redeploy the retained image"
         destination: dashboard-operations-redeploy-studio-web-staging-0f96e3ad
@@ -9157,6 +9223,8 @@ screens:
     scenario: cold-redeploy-blocked
     url: /dashboard/changes/redeploy-studio-web-staging
     state: blocked
+    evidence:
+      - "A missing retained digest blocks the cold pull and leaves the serving release unchanged."
     actions:
       - label: "Inspect retained source"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
@@ -9404,6 +9472,8 @@ screens:
     scenario: restore
     url: /dashboard/changes/restore-previous-workbench-staging
     state: review
+    evidence:
+      - "The restore review names the backup, release and target volume before any replacement."
     actions:
       - label: "Restore checkpoint"
         destination: dashboard-operations-restore-workbench-staging-766ef2a8
@@ -9509,6 +9579,8 @@ screens:
     scenario: resume-blocked
     url: /dashboard/changes/resume-workbench-staging
     state: blocked
+    evidence:
+      - "The unreachable identity service blocks resume and identifies the dependency to repair."
     actions:
       - label: "Review after reconnecting identity"
         destination: dashboard-changes-resume-workbench-staging-review-retained-e06e5590
@@ -9526,6 +9598,8 @@ screens:
     scenario: resume-workloads
     url: /dashboard/changes/resume-workbench-staging
     state: review
+    evidence:
+      - "The review reuses the retained volume and release when restarting the workload."
     actions:
       - label: "Resume saved deployment"
         destination: dashboard-operations-resume-workbench-staging-96af84af
@@ -9680,6 +9754,8 @@ screens:
     scenario: rollback-blocked
     url: /dashboard/changes/rollback-field-notes-021
     state: blocked
+    evidence:
+      - "An incompatible schema blocks the earlier image before deployment."
     actions:
       - label: "Review checkpoint restore"
         destination: dashboard-changes-restore-previous-workbench-staging-0b6d560e
@@ -9697,6 +9773,8 @@ screens:
     scenario: rollback
     url: /dashboard/changes/rollback-field-notes-021
     state: review
+    evidence:
+      - "The previous verified digest is selected and stored data remains outside the image rollback."
     actions:
       - label: "Roll back images"
         destination: dashboard-operations-rollback-field-notes-021-28bb56e8
@@ -9841,6 +9919,8 @@ screens:
     scenario: stop-workloads
     url: /dashboard/changes/stop-workbench-staging
     state: review
+    evidence:
+      - "The stop review distinguishes services that will stop from data that will remain."
     actions:
       - label: "Stop workloads"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-stopped-d769506b
@@ -10495,6 +10575,8 @@ screens:
     scenario: checkpoint-verifying
     url: /dashboard/operations/checkpoint-workbench-staging
     state: ready
+    evidence:
+      - "A restore point identifies the covered data and retained artifacts needed for recovery."
     actions:
       - label: "Back to Lifecycle"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
@@ -11330,6 +11412,8 @@ screens:
     scenario: promotion-cancelled
     url: /dashboard/operations/promote-field-notes-022
     state: review
+    evidence:
+      - "A cancelled promotion leaves production unchanged and permits a new review."
     actions:
       - label: "Reopen promotion review"
         destination: dashboard-changes-promote-field-notes-022-db83651d
@@ -11347,6 +11431,8 @@ screens:
     scenario: promotion-applying
     url: /dashboard/operations/promote-field-notes-022
     state: ready
+    evidence:
+      - "The production rollout references the approved digest while verification remains outstanding."
     actions:
       - label: "Inspect verification"
         destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
@@ -11364,6 +11450,8 @@ screens:
     scenario: promotion-queued
     url: /dashboard/operations/promote-field-notes-022
     state: review
+    evidence:
+      - "The queued operation links to its approval and does not claim successful deployment."
     actions:
       - label: "Cancel promotion"
         destination: dashboard-operations-promote-field-notes-022-cancelled-e6d978b7
@@ -11381,6 +11469,8 @@ screens:
     scenario: promotion-uncertain
     url: /dashboard/operations/promote-field-notes-022
     state: blocked
+    evidence:
+      - "An unknown provider outcome requires readback before another application attempt."
     actions:
       - label: "Check production promotion"
         destination: dashboard-operations-promote-field-notes-022-verifying-7c1e6c25
@@ -11414,6 +11504,8 @@ screens:
     scenario: promotion-verifying
     url: /dashboard/operations/promote-field-notes-022
     state: ready
+    evidence:
+      - "The observed production digest and health check match the approved staging image."
     actions:
       - label: "View verified promotion"
         destination: promotion-verified
@@ -11791,6 +11883,8 @@ screens:
     scenario: cold-redeploy-verifying
     url: /dashboard/operations/redeploy-studio-web-staging
     state: ready
+    evidence:
+      - "A fresh pull reports the retained digest and confirms workload health."
     actions:
       - label: "Inspect deployment"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
@@ -12008,6 +12102,8 @@ screens:
     scenario: restore-waiting
     url: /dashboard/operations/restore-previous-workbench-staging
     state: ready
+    evidence:
+      - "The operation waits for the provider volume approval and offers a status check."
     actions:
       - label: "Check Railway approval"
         destination: dashboard-operations-restore-workbench-staging-verifying-1f559c29
@@ -12025,6 +12121,8 @@ screens:
     scenario: restore-verified
     url: /dashboard/operations/restore-previous-workbench-staging
     state: review
+    evidence:
+      - "The restored environment identifies the selected backup and links back to Lifecycle."
     actions:
       - label: "Back to Lifecycle"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-checkpoint-saved-745432fb
@@ -12042,6 +12140,8 @@ screens:
     scenario: restore-verifying
     url: /dashboard/operations/restore-previous-workbench-staging
     state: ready
+    evidence:
+      - "Restored data and application health are checked before the restore is complete."
     actions:
       - label: "View verified restore"
         destination: dashboard-operations-restore-workbench-staging-verified-38a27421
@@ -12059,6 +12159,8 @@ screens:
     scenario: resume-verifying
     url: /dashboard/operations/resume-workbench-staging
     state: ready
+    evidence:
+      - "The resume operation checks the saved workload and original volume together."
     actions:
       - label: "Inspect resumed workloads"
         destination: dashboard-operations-resume-workbench-staging-verified-d18d1fca
@@ -12076,6 +12178,8 @@ screens:
     scenario: resume-verified
     url: /dashboard/operations/resume-workbench-staging
     state: verified
+    evidence:
+      - "The resumed service reports the original release and volume with a verified result."
     actions:
       - label: "Back to Lifecycle"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-lifecycle-retained-and-resumed-0d212e7e
@@ -12093,6 +12197,8 @@ screens:
     scenario: resume-sign-in
     url: /dashboard/operations/resume-workbench-staging
     state: working
+    evidence:
+      - "Started workloads remain pending until the sign-in check passes."
     actions:
       - label: "Retry verification"
         destination: dashboard-operations-resume-workbench-staging-96af84af
@@ -12366,6 +12472,8 @@ screens:
     scenario: rollback-verifying
     url: /dashboard/operations/rollback-field-notes-021
     state: ready
+    evidence:
+      - "The rollback result identifies the prior image and the health observation that verified it."
     actions:
       - label: "View rollback evidence"
         destination: rollback-verified
@@ -12956,6 +13064,8 @@ screens:
     scenario: setup-mail
     url: /dashboard/setup
     state: ready
+    evidence:
+      - "The owner can test the mail relay and see whether its settings were saved."
     actions:
       - label: "Verify and save SMTP"
         destination: dashboard-setup-secret-storage-ebe17d61
@@ -12973,6 +13083,8 @@ screens:
     scenario: setup-retry
     url: /dashboard/setup
     state: ready
+    evidence:
+      - "A failed marketplace enrollment can retry without repeating completed setup steps."
     actions:
       - label: "Retry enrollment"
         destination: dashboard-setup-marketplace-connected-779343f2
@@ -12990,6 +13102,8 @@ screens:
     scenario: setup-connected
     url: /dashboard/setup
     state: ready
+    evidence:
+      - "Returning from enrollment retains the completed installation checks and registry selection."
     actions:
       - label: "Return to setup"
         destination: dashboard-setup-ready-57e1db6d
@@ -13007,6 +13121,8 @@ screens:
     scenario: setup-ready
     url: /dashboard/setup
     state: verified
+    evidence:
+      - "The owner can enter the workspace once the required setup checks are satisfied."
     actions:
       - label: "Open workspace"
         destination: dashboard-ee4d911e
@@ -13024,6 +13140,8 @@ screens:
     scenario: setup-recovery
     url: /dashboard/setup
     state: ready
+    evidence:
+      - "Confirm possession of the recovery file before leaving the recovery step."
     actions:
       - label: "Confirm recovery file"
         destination: dashboard-setup-workspace-services-505b9c0a
@@ -13041,6 +13159,8 @@ screens:
     scenario: setup-vault
     url: /dashboard/setup
     state: editing
+    evidence:
+      - "The owner sees the storage readiness result and the next recovery action."
     actions:
       - label: "Prepare secret storage"
         destination: dashboard-setup-recovery-file-c0de875b
@@ -13058,6 +13178,8 @@ screens:
     scenario: setup-services
     url: /dashboard/setup
     state: editing
+    evidence:
+      - "The owner can select marketplace and registry services for this installation."
     actions:
       - label: "Finish setup"
         destination: dashboard-setup-ready-57e1db6d
@@ -13094,6 +13216,8 @@ screens:
     scenario: hub
     url: /dashboard/teams/fractalsynapse/activity
     state: ready
+    evidence:
+      - "Activity records identify the acting person and team and link back to the hub overview."
     actions:
       - label: "Overview"
         destination: dashboard-teams-fractalsynapse-c58a1a61
@@ -13643,6 +13767,8 @@ screens:
     scenario: runner-checking
     url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     state: verified
+    evidence:
+      - "Approval precedes the heartbeat. The runner is unavailable for launch while checking."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -13700,6 +13826,8 @@ screens:
     scenario: runner-inventory
     url: /dashboard/teams/fractalsynapse/connections/server-runners
     state: ready
+    evidence:
+      - "Pending registrations remain separate from registered machines in the team inventory."
     actions:
       - label: "Review registration"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-review-7b70d805
@@ -13717,6 +13845,8 @@ screens:
     scenario: runner-offline
     url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     state: ready
+    evidence:
+      - "The unreachable runner cannot launch a workspace and exposes the relevant recovery guidance."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -13734,6 +13864,8 @@ screens:
     scenario: runner-ready
     url: /dashboard/teams/fractalsynapse/connections/server-runners/studio-node-01
     state: ready
+    evidence:
+      - "A verified heartbeat enables the deployment entry for the selected server."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -13751,6 +13883,8 @@ screens:
     scenario: runner-inventory
     url: /dashboard/teams/fractalsynapse/connections/server-runners/registrations/studio-node-02?reject=1
     state: working
+    evidence:
+      - "Rejection records a reason without registering the machine."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -13768,6 +13902,8 @@ screens:
     scenario: runner-inventory
     url: /dashboard/teams/fractalsynapse/connections/server-runners/registrations/studio-node-02
     state: review
+    evidence:
+      - "The owner can compare the host fingerprint and preflight results before deciding."
     actions:
       - label: "Server runners"
         destination: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
@@ -16449,6 +16585,8 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts
     state: review
+    evidence:
+      - "Owners can open an agent suggestion without publishing private feedback."
     actions:
       - label: "Review draft"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-d7a2f3da
@@ -16466,6 +16604,8 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     state: editing
+    evidence:
+      - "The draft identifies the DNS problem and its source evidence before editing."
     actions:
       - label: "Edit draft"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66
@@ -16502,6 +16642,8 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014?edit=1
     state: editing
+    evidence:
+      - "Changing the private proposal text leaves the public proposal unchanged."
     actions:
       - label: "Save changes"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-saved-6d7c4510
@@ -16519,6 +16661,8 @@ screens:
     scenario: support-revised
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
     state: review
+    evidence:
+      - "Reopening the revised draft shows the saved content and a pending owner review."
     actions:
       - label: "Proposal drafts"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
@@ -16574,6 +16718,8 @@ screens:
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/embed
     state: editing
+    evidence:
+      - "The feedback embed is scoped to the selected project and allowed workspace origin."
     actions:
       - label: "Proposal drafts"
         destination: dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce
@@ -18192,6 +18338,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/activity
     state: ready
+    evidence:
+      - "Private activity identifies the local team and keeps the overview link in that workspace."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -18209,6 +18357,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/activity?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3Dproduct-engineering-studio-web%26environment%3Dstaging%26state%3D&appId=product-engineering-studio-web&environment=staging&type=deployment
     state: review
+    evidence:
+      - "The request and approval share the operation scope. Opening the record preserves the activity filter on return."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -18226,6 +18376,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps
     state: ready
+    evidence:
+      - "The app list links to each application within the active team."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -18243,6 +18395,8 @@ screens:
     state: proposed
     scenario: deployment-work
     url: /dashboard/teams/product-engineering/apps
+    evidence:
+      - "Each environment shows its own latest activity and current serving release."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -18260,6 +18414,8 @@ screens:
     scenario: outage
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/production
     state: ready
+    evidence:
+      - "Production displays the failing observation and identifies the last eligible recovery image."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
@@ -18277,6 +18433,8 @@ screens:
     scenario: outage
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments
     state: ready
+    evidence:
+      - "Deployment history distinguishes the earlier verified release from the current outage."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-degraded-8541f0f8
@@ -18294,6 +18452,8 @@ screens:
     scenario: outage
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments/field-notes-021-production
     state: ready
+    evidence:
+      - "The restored production digest and health evidence agree with the selected earlier release."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
@@ -18311,6 +18471,8 @@ screens:
     scenario: field-release
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/production/deployments/field-notes-022-production
     state: verified
+    evidence:
+      - "Production reports the same verified image digest that passed staging."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-d443def4
@@ -18328,6 +18490,8 @@ screens:
     scenario: field-release
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-022-staging
     state: verified
+    evidence:
+      - "The staging deployment identifies its release, retained image and verification result."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-production-deployments-field-notes-022-b4fb7730
@@ -18364,6 +18528,8 @@ screens:
     scenario: field-source
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging
     state: ready
+    evidence:
+      - "The running Field Notes release links to its applied Git revision."
     actions:
       - label: "Inspect staging deployment"
         destination: dashboard-teams-product-engineering-apps-field-notes-paid-environments-staging-deployments-field-notes-022-370225da
@@ -18801,6 +18967,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging
     state: ready
+    evidence:
+      - "Each staging service action retains the selected app and environment."
     actions:
       - label: "View deployment"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-cold-redeploy-9c1f4c2-b31ada02
@@ -18894,6 +19062,8 @@ screens:
     scenario: source-applied
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/786bb67b-d5fd-4cce-ab06-129924ff26dd
     state: verified
+    evidence:
+      - "Staging now identifies the retried source revision and applied image digest."
     actions:
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
@@ -18911,6 +19081,8 @@ screens:
     scenario: source-built
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-88db17a
     state: ready
+    evidence:
+      - "Trace the first build to its source commit and retained artifact."
     actions:
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
@@ -18928,6 +19100,8 @@ screens:
     scenario: upload-failed
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/build-9c1f4c2
     state: blocked
+    evidence:
+      - "The failed image upload names the blocking step and preserves the previous deployment."
     actions:
       - label: "Retry upload"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-retry-9c1f4c2-c3b8cdf9
@@ -18945,6 +19119,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging
     state: verified
+    evidence:
+      - "The verified cold redeploy retains the original applied digest."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
@@ -18962,6 +19138,8 @@ screens:
     scenario: source-running
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/ee34d84a-5a6e-45aa-bf16-a14e5f587727
     state: working
+    evidence:
+      - "Studio Web reports a healthy staging service and an address for the running app."
     actions:
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
@@ -18979,6 +19157,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/redeploy-studio-web-staging?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3Dproduct-engineering-studio-web%26environment%3Dstaging%26state%3D
     state: ready
+    evidence:
+      - "Deployment evidence links to the operation that applied the displayed digest."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-after-cold-redeploy-ec548012
@@ -18996,6 +19176,8 @@ screens:
     scenario: upload-retried
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments/retry-9c1f4c2
     state: verified
+    evidence:
+      - "A verified upload retry leaves the active release unchanged until deployment."
     actions:
       - label: "Deployment history"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-source-history-ae8ccc9b
@@ -19013,6 +19195,8 @@ screens:
     scenario: source-applied
     url: /dashboard/teams/product-engineering/apps/studio-web/environments/staging/deployments
     state: blocked
+    evidence:
+      - "The failed attempt and its successful retry appear separately in chronological history."
     actions:
       - label: "Inspect applied image"
         destination: dashboard-teams-product-engineering-apps-studio-web-environments-staging-deployments-applied-9c1f4c2-feaba788
@@ -19049,6 +19233,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/studio-workbench
     state: ready
+    evidence:
+      - "Studio Workbench lists its first deployment and links to the staging environment."
     actions:
       - label: "Apps"
         destination: dashboard-teams-product-engineering-apps-510aa6c7
@@ -19066,6 +19252,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/studio-workbench/environments/staging
     state: verified
+    evidence:
+      - "The staging overview shows the deployed Workbench revision and current health."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-studio-workbench-2a9fbf16
@@ -19235,6 +19423,8 @@ screens:
     scenario: endpoint-down
     url: /dashboard/teams/product-engineering/apps/workbench/environments/production
     state: ready
+    evidence:
+      - "An outage preserves the applied release identity while reporting the failed check."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
@@ -19252,6 +19442,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench/environments/production/deployments
     state: ready
+    evidence:
+      - "Production history excludes staging attempts and links each entry to its evidence."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-production-d79c79a9
@@ -19269,6 +19461,8 @@ screens:
     scenario: health-overdue
     url: /dashboard/teams/product-engineering/apps/workbench/environments/production
     state: ready
+    evidence:
+      - "An overdue health observation is distinguishable from a fresh failure and can be checked again."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
@@ -19444,6 +19638,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging
     state: blocked
+    evidence:
+      - "A blocked newer build does not replace the healthy release serving staging."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-apps-workbench-9c521e1f
@@ -19898,6 +20094,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments
     state: ready
+    evidence:
+      - "Staging history lists attempted builds separately from applied releases."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -19915,6 +20113,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build
     state: blocked
+    evidence:
+      - "The first blocked step identifies expired access and the release still serving traffic."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
@@ -19932,6 +20132,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/deployments/example-build?from=%2Fdashboard%2Fteams%2Fproduct-engineering%2Fdeployments%3FappId%3D%26environment%3Dstaging%26state%3Dneeds_attention
     state: ready
+    evidence:
+      - "Following the blocked step opens the affected Workbench staging build and its remediation."
     actions:
       - label: "Deployments"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-deployments-60580d2b
@@ -19968,6 +20170,8 @@ screens:
     scenario: checkpoint-saved
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     state: ready
+    evidence:
+      - "The new checkpoint appears in restore points with its creation time and release."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -19985,6 +20189,8 @@ screens:
     scenario: recovery
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle?checkpoint=1
     state: editing
+    evidence:
+      - "Creating a checkpoint records the source environment and starts verification."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20002,6 +20208,8 @@ screens:
     scenario: recovery
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     state: ready
+    evidence:
+      - "Lifecycle identifies the latest usable backup and any coverage gaps."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20019,6 +20227,8 @@ screens:
     scenario: recovery
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle?handover=1
     state: verified
+    evidence:
+      - "A handover review associates the receiving operator, deployment target and verified backup."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20036,6 +20246,8 @@ screens:
     scenario: resume-verified
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     state: ready
+    evidence:
+      - "The resumed environment exposes the saved release and the next handover action."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20053,6 +20265,8 @@ screens:
     scenario: stop-verified
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     state: ready
+    evidence:
+      - "Stopped services are distinguished from retained storage and available backups."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20070,6 +20284,8 @@ screens:
     scenario: resume-workloads
     url: /dashboard/teams/product-engineering/apps/workbench/environments/staging/lifecycle
     state: ready
+    evidence:
+      - "Resume starts from the selected stopped environment and its retained data."
     actions:
       - label: "Environment overview"
         destination: dashboard-teams-product-engineering-apps-workbench-environments-staging-913ab4e5
@@ -20239,6 +20455,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/deployments
     state: blocked
+    evidence:
+      - "Completed work and blocked attempts can be inspected without switching team scope."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20256,6 +20474,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/deployments
     state: ready
+    evidence:
+      - "The deployment list preserves app, environment and status context when opening a row."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20273,6 +20493,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-workbench&environment=production&state=failed
     state: empty
+    evidence:
+      - "An empty result retains the chosen filters and offers a way to broaden them."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20290,6 +20512,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/deployments?appId=&environment=staging&state=needs_attention
     state: ready
+    evidence:
+      - "Filtered results contain only staging attempts that need attention."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20307,6 +20531,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-studio-web&environment=staging&state=
     state: working
+    evidence:
+      - "The pending redeploy identifies the requesting agent and the human approval still required."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20324,6 +20550,8 @@ screens:
     scenario: redeploy-verified
     url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-studio-web&environment=staging&state=
     state: ready
+    evidence:
+      - "Returning from verification restores the Studio Web deployment filters."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20341,6 +20569,8 @@ screens:
     scenario: spoke
     url: /dashboard/teams/product-engineering/deployments?appId=product-engineering-workbench&environment=&state=
     state: ready
+    evidence:
+      - "Workbench production and staging show independent latest deployment states."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20662,6 +20892,8 @@ screens:
     scenario: private-marketplace
     url: /dashboard/teams/product-engineering/marketplace
     state: ready
+    evidence:
+      - "The team marketplace identifies available listings and retains team context on selection."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -20679,6 +20911,8 @@ screens:
     scenario: browse-releases
     url: /dashboard/teams/product-engineering/marketplace?view=platforms
     state: ready
+    evidence:
+      - "A private workspace can browse versions of the selected listing and inspect a release."
     actions:
       - label: "Overview"
         destination: dashboard-teams-product-engineering-d91ac6c7
@@ -24163,6 +24397,8 @@ screens:
     state: proposed
     scenario: checkout-paused
     url: /marketplace/field-notes/releases/0.2.1
+    evidence:
+      - "Paused checkout prevents purchase and preserves a return to Field Notes."
     actions:
       - label: "Return to Field Notes"
         destination: marketplace-field-notes-9cb3a33f
@@ -24584,6 +24820,8 @@ screens:
     scenario: destination
     url: /marketplace/starter-web/releases/0.1.0/deploy
     state: ready
+    evidence:
+      - "The workspace receives the selected starter version before repository setup."
     actions:
       - label: "Releases"
         destination: marketplace-starter-web-releases-c33766dc
@@ -24620,6 +24858,8 @@ screens:
     scenario: destination
     url: /marketplace/workbench/releases/0.4.0/deploy
     state: editing
+    evidence:
+      - "The chosen release is preserved across workspace selection and the private handoff."
     actions:
       - label: "Choose a workspace"
         destination: marketplace-starter-web-releases-0-1-0-deploy-f6c59171
@@ -25862,6 +26102,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-catalog
+    evidence:
+      - "The Product Engineering catalog distinguishes hosted apps, shared services and starters."
     actions:
       - label: TreeSeed
         destination: managed-app-treeseed-listing
@@ -25884,6 +26126,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-listing
+    evidence:
+      - "TreeSeed identifies the publisher, current release and available installation actions."
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -25912,6 +26156,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-releases
+    evidence:
+      - "The release list links to both the current and earlier TreeSeed versions."
     actions:
       - label: Deploy 0.1.0
         destination: managed-app-install
@@ -25946,6 +26192,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-release
+    evidence:
+      - "The release details pin TreeSeed 0.1.0 and describe its deployment requirements."
     actions:
       - label: Deploy
         destination: managed-app-install
@@ -25980,6 +26228,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-previous-release
+    evidence:
+      - "Opening TreeSeed 0.0.9 preserves that historical version through release inspection."
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -26012,6 +26262,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-release-verification
+    evidence:
+      - "Verification identifies the TreeSeed release and the evidence for its source and package."
     actions:
       - label: Deploy
         destination: managed-app-install
@@ -26048,6 +26300,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-listing
+    evidence:
+      - "TreeDX is presented as a shared service and identifies its consumer capability."
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -26076,6 +26330,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-releases
+    evidence:
+      - "Version history keeps TreeDX release details distinct from the current listing."
     actions:
       - label: Deploy 0.3.0
         destination: managed-app-provider-configure
@@ -26110,6 +26366,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-release
+    evidence:
+      - "The selected TreeDX 0.3.0 release exposes its shared service requirements."
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
@@ -26144,6 +26402,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-previous-release
+    evidence:
+      - "The older TreeDX 0.2.0 remains selectable without changing the current version."
     actions:
       - label: Marketplace
         destination: managed-app-catalog
@@ -26176,6 +26436,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-release-verification
+    evidence:
+      - "Verification identifies the TreeDX package and selected release."
     actions:
       - label: Deploy
         destination: managed-app-provider-configure
@@ -26212,6 +26474,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-starter-configure
+    evidence:
+      - "The starter configuration asks for a repository and shows staging and production targets."
     actions:
       - label: Review starter deployment
         destination: managed-app-starter-review
@@ -26228,6 +26492,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-starter-review
+    evidence:
+      - "The review retains the chosen repository and Starter Web 0.1.0."
     actions:
       - label: Edit starter configuration
         destination: managed-app-starter-configure
@@ -26246,6 +26512,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-install
+    evidence:
+      - "App name and target survive switching configuration tabs."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26272,6 +26540,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-configure-services
+    evidence:
+      - "Workspace service selections remain associated with the acquired TreeSeed release."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26300,6 +26570,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-choice
+    evidence:
+      - "A storage choice requiring approval cannot be used before access is granted."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26328,6 +26600,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-wait
+    evidence:
+      - "The pending request identifies the provider and allows a return to the deployment draft."
     actions:
       - label: Choose another service
         destination: managed-app-configure-services
@@ -26346,6 +26620,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-missing
+    evidence:
+      - "An approved storage selection is available without losing earlier deployment settings."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26374,6 +26650,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-configure
+    evidence:
+      - "TreeDX configuration identifies the hosting connection and service the team will provide."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26398,6 +26676,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-review
+    evidence:
+      - "The review names the TreeDX version, service and production target."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26422,6 +26702,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-ready
+    evidence:
+      - "The production service shows readiness and its available consumer access."
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-configure-services
@@ -26440,6 +26722,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-blocked
+    evidence:
+      - "An expired Railway grant blocks deployment and links to the affected connection."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26468,6 +26752,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-repair
+    evidence:
+      - "Repair keeps the Internal Platfolio connection and intended provider scope visible."
     actions:
       - label: Check replacement grant
         destination: managed-app-hosting-restored
@@ -26486,6 +26772,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-restored
+    evidence:
+      - "A verified Railway grant returns to the same deployment configuration."
     actions:
       - label: Resume TreeSeed install
         destination: managed-app-install
@@ -26502,6 +26790,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-identity-blocked
+    evidence:
+      - "An unavailable sign-in service blocks deployment and identifies the required team setup."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26530,6 +26820,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-identity-setup
+    evidence:
+      - "The owner can inspect the production identity service and return to the requesting app."
     actions:
       - label: Provision application realm
         destination: managed-app-configure-services
@@ -26548,6 +26840,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-review
+    evidence:
+      - "The final review preserves the chosen TreeSeed version, app name, target and service selections."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -26576,6 +26870,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-progress
+    evidence:
+      - "The deployment identifies Research Library and the step currently in progress."
     actions:
       - label: Check deployment status
         destination: managed-app-ready
@@ -26592,6 +26888,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-ready
+    evidence:
+      - "A verified production deployment links to the running Research Library app."
     actions:
       - label: Manage app access
         destination: managed-app-access
@@ -26610,6 +26908,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-access
+    evidence:
+      - "The access list separates application users from team membership."
     actions:
       - label: Invite app user
         destination: managed-app-invite
@@ -26632,6 +26932,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-invite
+    evidence:
+      - "The invitation form identifies the recipient and role for this application."
     actions:
       - label: Send invitation
         destination: managed-app-invited
@@ -26654,6 +26956,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-invited
+    evidence:
+      - "A sent invitation remains pending until the recipient accepts it."
     actions:
       - label: Send reset link
         destination: managed-app-reset-review
@@ -26674,6 +26978,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-reset-review
+    evidence:
+      - "The confirmation identifies the app user before requesting a password reset."
     actions:
       - label: Send reset link
         destination: managed-app-reset-sent
@@ -26692,6 +26998,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-reset-sent
+    evidence:
+      - "The request result confirms submission without revealing any password or recovery token."
     actions:
       - label: Send reset link
         destination: managed-app-reset-review
@@ -26712,6 +27020,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-remove-review
+    evidence:
+      - "Removal requires confirmation of the affected account and application scope."
     actions:
       - label: Remove app access
         destination: managed-app-removed
@@ -26730,6 +27040,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-removed
+    evidence:
+      - "The removed account no longer has application access. Team membership is unchanged."
     actions:
       - label: Back to app access
         destination: managed-app-access
@@ -26746,6 +27058,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-service
+    evidence:
+      - "Memory settings identify the selected service and its current resource limit."
     actions:
       - label: Review memory change
         destination: managed-app-resize-review
@@ -26762,6 +27076,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-review
+    evidence:
+      - "The review compares the current and proposed service memory limits."
     actions:
       - label: Approve memory change
         destination: managed-app-resize-verified
@@ -26780,6 +27096,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-verified
+    evidence:
+      - "The verified workload reports the changed memory limit and retained image."
     actions:
       - label: Back to configuration
         destination: managed-app-resize-service
@@ -26796,6 +27114,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-dependencies
+    evidence:
+      - "Dependencies identify the service supplying each binding without exposing credentials."
     actions:
       - label: Review credential rotation
         destination: managed-app-rotation-review
@@ -26814,6 +27134,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-review
+    evidence:
+      - "Rotation review names the affected binding and consuming application."
     actions:
       - label: Approve rotation
         destination: managed-app-rotation-verified
@@ -26832,6 +27154,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-retry
+    evidence:
+      - "Failed verification identifies the rotation step requiring recovery and keeps secret values hidden."
     actions:
       - label: Retry verification
         destination: managed-app-rotation-verified
@@ -26850,6 +27174,8 @@ screens:
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-verified
+    evidence:
+      - "The consuming app verifies the new credential binding without exposing its value."
     actions:
       - label: Back to Dependencies
         destination: managed-app-dependencies

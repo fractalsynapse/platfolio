@@ -116,7 +116,7 @@ const coverage: Record<string,string[]> = {interactive:[],reference:[]};
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
-  assert.ok(s.state?.trim() && (s.evidence?.some(line=>line.trim()) || pages[s.page]!.acceptance?.trim()),'Missing state or acceptance for '+id);
+  assert.ok(s.state?.trim() && s.evidence?.length && s.evidence.every(line=>line.trim()),'Missing state or acceptance for '+id);
   assert.ok(s.title && ['draft','reviewed','historical'].includes(s.review) && ['interactive','reference'].includes(s.implementation),id);
   assert.ok(s.actions?.length,'Missing workflow transition for '+id);
   coverage[s.implementation]!.push(id);

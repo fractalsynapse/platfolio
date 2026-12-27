@@ -29,8 +29,8 @@ archived originals, including [standalone captures of composed screens](referenc
 A workflow’s ordered screens link to pages, handoffs, expected outcomes and recovery steps.
 The page records the layout family and the paths of applicable Astro views under
 `apps/web/src/pages`. A view path identifies production source, not preview readiness.
-The sitemap owns the access policy and scope. Screen evidence overrides the page acceptance
-criterion for a particular state. Both describe what a reviewer should check. A passing
+The sitemap owns the access policy and scope. Each state has its own required evidence
+in addition to the page acceptance criterion. Both describe what a reviewer should check. A passing
 catalog check establishes these links, not visual acceptance or successful interaction.
 The standalone historic previews also identify their owning page.
 
