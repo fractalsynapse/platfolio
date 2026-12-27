@@ -2346,6 +2346,10 @@ Keep live payments off under this release checklist. The attended first-party sa
 subscriptions and Connect require separate approval and acceptance.
 [Live pilot gate](../design/reference/24-production-commerce-rollout.md#4-one-attended-live-purchase)
 
+## Automatic Fleet staging delivery
+
+- [ ] Observe one signed build advance through native runner verification and the existing rehearsal workspace without an interactive update. The `22e4fa8b` candidate was discovered, but a temporary readiness check permanently paused automatic delivery. The preceding `4cd3d063` candidate completed its runner update before the workspace handoff paused. Retry readiness and handoff within the delivery deadline. Stop on changed placement or a superseded build. Record the signed candidate, fleet rollout and verified workspace operation. [Vault candidate’s automatic delivery](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52157468638-1) · [Preceding automatic delivery](https://preview.platfolio.dev/dashboard/operations/staging-delivery-server-52153894768-1)
+
 ## Shared installation CI
 
 - [x] Exercise immutable reviews and journaled spoke launch, resume and update with local provider fixtures.

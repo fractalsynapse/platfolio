@@ -16,6 +16,8 @@ change; entries describe merged intent, not aspirations.
 
 - Bind acquired Server Fleet workloads to the verified buyer registry images from their exact release receipts.
 
+- Retry automatic staging Fleet delivery when workspace readiness or the handoff is temporarily unavailable. Reuse a verified update of the exact signed build on the reviewed placement.
+
 - Keep the installed staging Fleet package connected while the hub adopts the managed PostgreSQL contract.
 
 - Keep the full signed staging workspace installer inventory within Railway’s variable size limit.
