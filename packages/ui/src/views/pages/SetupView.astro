@@ -50,8 +50,9 @@ const {
 } = Astro.props;
 const migration = !repairVault && vault?.evidence?.reference === 'seal-migration';
 const waitingForVault = vault?.evidence?.reference === 'vault-unavailable' || vault?.state === 'sealed' && vault.autoUnseal;
-const recovering = repairVault || migration || vault?.state === 'sealed' ||
+const recovering = repairVault && vault?.state === 'ready' || migration || vault?.state === 'sealed' ||
   vault?.evidence?.reference === 'vault-worker-access' && Boolean(download);
+const vaultRecovered = !repairVault && vault?.state === 'ready';
 ---
 <Workspace title={title} teams={[]} setup>
   <div class="setup-page">
@@ -59,7 +60,7 @@ const recovering = repairVault || migration || vault?.state === 'sealed' ||
       <span class="workspace-kicker">Private owner setup</span>
       <h1 class="workspace-title">{title}</h1>
       {setup.currentStep === 'verify_mail' && <p>Connect the relay for password recovery, email verification, and app notifications.</p>}
-      {setup.currentStep === 'prepare_vault' && !waitingForVault && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
+      {setup.currentStep === 'prepare_vault' && !waitingForVault && !vaultRecovered && <p>{download ? 'Keep both recovery files before verifying secret storage.' : 'Set up the private vault for your apps and connections.'}</p>}
       {repairVault && !waitingForVault ? <p>Use your saved recovery files to verify that this workspace can store app secrets.</p>
         : !repairVault && setup.currentStep === 'ready' && <p>Owner setup is complete for this private workspace.</p>}
     </header>
@@ -71,13 +72,14 @@ const recovering = repairVault || migration || vault?.state === 'sealed' ||
         {(setup.currentStep === 'prepare_vault' || repairVault) && <section class="setup-vault">
           {error && <p class="workspace-error" role="alert">{error}</p>}
           <h2>{download || repairVault ? 'Recovery material' : 'Vault'}</h2>
-          {vault && !download && !waitingForVault && <WorkspaceFacts>
+          {vault && !download && !waitingForVault && !vaultRecovered && <WorkspaceFacts>
             <div><dt>Vault state</dt><dd>{vaultStates[vault.state]}</dd></div>
             <div><dt>Automatic unlock</dt><dd>{vault.autoUnseal ? 'Configured for this workspace' : 'Manual unlock or migration required'}</dd></div>
             <div><dt>Recovery file</dt><dd>Save it after initializing the vault</dd></div>
           </WorkspaceFacts>}
           {waitingForVault ? <p class="workspace-notice" role="status">Secret storage is temporarily unavailable. <a href="">Check again</a></p>
-            : vault?.workerPublicKey && (recovering || download || vault.state === 'uninitialized')
+            : vaultRecovered ? <p class="workspace-notice" role="status">Vault is ready. <a href="">Continue setup</a></p>
+            : vault?.workerPublicKey && (recovering || vault.state === 'uninitialized' && !vault.recovery)
               ? <VaultRecovery client:load {installationId} workerPublicKey={vault.workerPublicKey}
                 {...(download ? { download } : {})} requestKey={randomUUID()} repair={repairVault} recover={recovering} {migration} />
               : <p class="workspace-error" role="alert">Platfolio couldn’t verify the vault setup state. <a href="">Try again</a></p>}

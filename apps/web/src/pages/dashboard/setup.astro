@@ -95,9 +95,13 @@ if (setup.currentStep === 'prepare_vault' || repairVault) {
 }
 const recoveryId = vault?.recovery && new URL(vault.recovery.href).pathname.split('/').at(-1);
 const waitingForVault = vault?.evidence?.reference === 'vault-unavailable' || vault?.state === 'sealed' && vault.autoUnseal;
-const download = recoveryId && !waitingForVault ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
+const recoveryOffered = !waitingForVault && (repairVault && vault?.state === 'ready' || vault?.state === 'sealed' ||
+  vault?.evidence?.reference === 'vault-worker-access' || vault?.evidence?.reference === 'seal-migration');
+const download = recoveryId && recoveryOffered ? '/dashboard/setup?downloadRecovery=' + encodeURIComponent(recoveryId) : undefined;
 const title = waitingForVault ? 'Check secret storage' : repairVault ? 'Verify Vault access' :
-  download ? 'Save the vault recovery file' : steps[current]?.[1] ?? 'Your workspace is ready';
+  download ? 'Save the vault recovery file' :
+    setup.currentStep === 'prepare_vault' && vault?.state === 'ready' ? 'Secret storage is ready' :
+      steps[current]?.[1] ?? 'Your workspace is ready';
 const vaultStates = { uninitialized: 'Not initialized', sealed: 'Locked', degraded: 'Needs attention', ready: 'Ready' };
 const connected = connection?.state === 'connected';
 const release = setup.currentStep === 'ready' ? recalledMarketplaceSelection(Astro.cookies) : undefined;
