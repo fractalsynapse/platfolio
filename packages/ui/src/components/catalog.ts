@@ -45,12 +45,12 @@ export function catalogQuery(input: URLSearchParams): Query {
   return result;
 }
 
-export function catalogHref(query: Query, changes: { [Key in keyof Query]?: Query[Key] | undefined } = {}): string {
+export function catalogHref(query: Query, changes: { [Key in keyof Query]?: Query[Key] | undefined } = {}, base = '/marketplace'): string {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries({ ...query, ...changes })) {
     if (value !== undefined) params.set(key, String(value));
   }
-  return '/marketplace' + (params.size ? '?' + params.toString() : '');
+  return base + (params.size ? '?' + params.toString() : '');
 }
 
 export function releaseTime(value: string): string {

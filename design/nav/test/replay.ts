@@ -369,6 +369,12 @@ try {
     await expect(product.getByRole('link',{name:'Open Lifecycle'})).toBeVisible();
     runs.push({clicked:'verify a checkpoint, review restore, approve and verify image rollback',direct:'incompatible schema blocks rollback'});
     await go('managed-app-catalog');
+    const catalogSearch=product.locator('form.catalog-form');
+    await catalogSearch.getByRole('searchbox').fill('No matching listing');
+    await catalogSearch.getByRole('button',{name:'Search'}).click();
+    await expect(product.getByText('No platforms match these filters')).toBeVisible();
+    await product.getByRole('link',{name:'Clear filters'}).first().click();
+    await expect(product.locator('.catalog-card')).toHaveCount(2);
     await product.getByRole('link',{name:'TreeSeed',exact:true}).click();
     await product.getByRole('link',{name:'Deploy',exact:true}).first().click();
     const name = product.locator('input[name=app-name]');
