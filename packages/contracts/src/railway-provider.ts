@@ -24,7 +24,7 @@ import { activeIdentityInputs, bindingCallback, successorIdentityInputs, type Id
 import { createRailwayEnvironment, createRailwayProject, listRailwayProjects, railwayPlanMarker as MARKER,
   railwayProjectDescription, readRailwayProjectPlacement, updateRailwayProjectDescription } from './railway-project.ts';
 import { railwayRetainedVolumeIds, requestRailwayVolumeDeletion, stopRailwayDeployments, wipeRailwayProject, type RailwayDeployment } from './railway-removal.ts';
-import { readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
+import { RailwayRetainedPlacementSchema, readRetainedPlacement, requireRetainedState, resumeRailwayWorkloads, type RailwayRetainedPlacement } from './railway-retained-lifecycle.ts';
 import { RailwayEnvironmentRemovalSchema, scopedRemovalEvidence, type RailwayEnvironmentRemoval } from './railway-environment-removal.ts';
 import { ReleaseSwitchBlocked, type ImageSwitchPin, type MarketplaceReleasePin } from './marketplace-release-update.ts';
 import { MarketplaceRecoveryBlocked, MarketplaceRecoveryDeclarationSchema, MarketplaceRecoveryInventorySchema, MarketplaceRecoveryProbeSchema,
@@ -34,7 +34,36 @@ import { AppBackupInventorySchema, AppBackupPlacementSchema, AppCheckpointResult
 import { reconcileRailwayBackupSchedule, railwayBackupSchedules, railwayCheckpointBackup, railwayScheduledBackups,
   railwayVolumeBackups } from './railway-backups.ts';
 
+function reviewRemovalPlacement(projectId: string, environmentId: string, recipe: EnvironmentPlan,
+  idFor: (name: string) => string | undefined, instances: ReadonlyMap<string, InstanceInfo>, volumes: VolumeAttachment[]) {
+  const invalid = () => new Error('The reviewed Railway removal scope changed or could not be verified');
+  const declared = [...recipe.databases, ...recipe.services];
+  if (declared.length !== instances.size || recipe.buckets.length) throw invalid();
+  const workloads = declared.map(({ name }) => {
+    const serviceId = idFor(name);
+    const current = serviceId && instances.get(serviceId);
+    if (!serviceId || !current || current.hasRepository || !current.deploymentId || current.image === 'unknown') throw invalid();
+    const [repository, pinned] = current.image.split('@');
+    const digest = current.latestImageDigest ?? pinned;
+    if (!digest || pinned && pinned !== digest) throw invalid();
+    return { name, serviceId, instanceId: current.instanceId, sourceImage: current.image,
+      image: repository + '@' + digest, deploymentId: current.deploymentId };
+  });
+  const mounts = volumes.map(({ id, volumeId, serviceId, mountPath, isPendingDeletion }) => {
+    if (!id || !serviceId || !mountPath || isPendingDeletion || !workloads.some(row => row.serviceId === serviceId)) throw invalid();
+    return { id, volumeId, serviceId, mountPath };
+  }).sort((a, b) => a.id.localeCompare(b.id));
+  for (const declared of appBackupScopes(recipe)) {
+    const matches = mounts.filter(({ serviceId, mountPath, volumeId }) => serviceId === idFor(declared.service) &&
+      (!('mountPath' in declared) || declared.mountPath === mountPath) &&
+      (!('existingVolumeId' in declared) || declared.existingVolumeId === volumeId));
+    if (matches.length !== 1) throw invalid();
+  }
+  return RailwayRetainedPlacementSchema.parse({ projectId, environmentId, workloads, volumes: mounts });
+}
+
 const railwayProjectNameLimit = 32;
+const terminalRemovalDeployment = new Set(['FAILED', 'CRASHED', 'REMOVED', 'SKIPPED']);
 
 function compactRailwayProjectName(name: string): string {
   if (name.length <= railwayProjectNameLimit) return name;
@@ -205,10 +234,12 @@ interface InstanceInfo {
   instanceId: string;
   deploymentId?: string;
   observedDeployment?: { id: string; digest: string };
+  latestImageDigest?: string;
   hasRepository: boolean;
   rawStatus?: string | undefined;
   status: ServiceStateStatus;
   deploymentsStopped: boolean;
+  removalStopped?: boolean;
   image: string;
   numReplicas: number;
   domainHosts: string[];
@@ -1097,7 +1128,7 @@ export class RailwayInfraProvider implements InfraProvider {
   }
 
   private async inspectRetainedEnvironment(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
-    saved?: RailwayRetainedPlacement) {
+    saved?: RailwayRetainedPlacement, removal?: true) {
     if (recipe.name !== pin.environment) throw new Error('The reviewed Railway environment changed');
     const scope = await this.retainedEnvironmentScope(instanceId, pin);
     const { project, environment, workspace, credential } = scope;
@@ -1107,19 +1138,22 @@ export class RailwayInfraProvider implements InfraProvider {
       this.volumeInstances(project.id, environment.id, credential),
     ]);
     const idFor = (name: string) => inventory.find((entry) => entry.name === physicalServiceName(name, environment.name))?.id;
-    const placement = readRetainedPlacement({ projectId: project.id, environmentId: environment.id,
-      pin, recipe, idFor, instances, volumes, ...(saved ? { saved } : {}) });
+    const placement = removal
+      ? reviewRemovalPlacement(project.id, environment.id, recipe, idFor, instances, volumes)
+      : readRetainedPlacement({ projectId: project.id, environmentId: environment.id,
+        pin, recipe, idFor, instances, volumes, ...(saved ? { saved } : {}) });
     return { ...scope, placement, instances };
   }
 
   async reviewEnvironmentRemoval(instanceId: string, pin: ImageSwitchPin, recipe: InfraPlan['environments'][number],
     stopped?: RailwayRetainedPlacement) {
-    const scope = await this.inspectRetainedEnvironment(instanceId, pin, recipe, stopped);
+    const scope = await this.inspectRetainedEnvironment(instanceId, pin, recipe, stopped, stopped ? undefined : true);
     const { placement, instances } = scope;
     const reviewed = RailwayEnvironmentRemovalSchema.parse({
       placement, hostnames: [...new Set([...instances.values()].flatMap(({ domainHosts }) => domainHosts))].sort(),
     });
-    const inventory = await this.readEnvironmentRemoval(scope);
+    if (!stopped) await this.readRemovableDeployments(placement.projectId, placement.environmentId, scope.credential, placement);
+    const inventory = await this.readEnvironmentRemoval(scope, placement);
     const evidence = scopedRemovalEvidence(reviewed, inventory);
     if (evidence.workloadsRemaining.length !== placement.workloads.length ||
         evidence.volumesRemaining.length !== placement.volumes.length) {
@@ -1191,8 +1225,8 @@ export class RailwayInfraProvider implements InfraProvider {
       })),
     ]);
     for (const { serviceId, image } of reviewed?.workloads ?? []) {
-      const observed = workloads.get(serviceId)?.observedDeployment;
-      if (observed && !image.endsWith('@' + observed.digest)) {
+      const digest = workloads.get(serviceId)?.latestImageDigest;
+      if (digest && !image.endsWith('@' + digest)) {
         throw new Error('The reviewed Railway removal scope changed because the running image changed');
       }
     }
@@ -1211,7 +1245,9 @@ export class RailwayInfraProvider implements InfraProvider {
       if (found?.id === id && found.environmentId === environment.id && found.volumeId === volumeId &&
           found.isPendingDeletion === true) return found;
     }));
-    return { projectId: project.id, environmentId: environment.id, workloads,
+    const removalWorkloads = new Map([...workloads].map(([id, workload]) =>
+      [id, { ...workload, deploymentsStopped: workload.removalStopped === true }]));
+    return { projectId: project.id, environmentId: environment.id, workloads: removalWorkloads,
       volumes: [...volumes, ...detached.filter((volume) => volume !== undefined)], projectVolumes,
       otherWorkloads: new Set(siblings.flatMap(([instances]) => [...instances.keys()])), otherVolumes };
   }
@@ -2711,6 +2747,10 @@ export class RailwayInfraProvider implements InfraProvider {
         // After removal, Railway clears latestDeployment even though the source image remains configured.
         deploymentsStopped: active?.length === 0 &&
           (deployment === null || deployment?.status === 'REMOVED' || deployment?.status === 'SUCCESS'),
+        // Railway can leave a terminal CRASHED deployment in activeDeployments.
+        removalStopped: active?.every(({ status }) => terminalRemovalDeployment.has(status ?? '')) === true &&
+          (deployment === null || terminalRemovalDeployment.has(deployment?.status ?? '') ||
+            active.length === 0 && deployment?.status === 'SUCCESS'),
         // `SUCCESS` is a deployment outcome, not a process state. Measured on our own deployment
         // (2026-11-12): Keycloak exited, and Railway still listed an older SUCCESS deployment as active while
         // the UI called the service "completed". Mapping SUCCESS straight to `live` means a service that has
@@ -2731,6 +2771,7 @@ export class RailwayInfraProvider implements InfraProvider {
         })(),
         image: source?.image ?? 'unknown',
         ...(observedDeployment ? { observedDeployment } : {}),
+        ...(typeof deployedDigest === 'string' && /^sha256:[0-9a-f]{64}$/.test(deployedDigest) ? { latestImageDigest: deployedDigest } : {}),
         numReplicas: typeof node.numReplicas === 'number' ? node.numReplicas : 0,
         ...(() => {
           // Both domain kinds carry real state: service domains a `syncStatus` enum

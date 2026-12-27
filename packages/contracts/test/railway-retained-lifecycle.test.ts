@@ -89,6 +89,44 @@ test('a changed environment, storage mount, or missing binding blocks the review
   assert.equal(mock.deploys, deploys);
 });
 
+test('removal reviews the actual image even when the journal pin is older and the workload crashed', async () => {
+  const { provider, mock, instanceId, pin, recipe, retained } = await applied();
+  const workload = retained.workloads.find(({ name }) => name === pin.services[0]?.name)!;
+  const running = mock.instances.get(retained.environmentId + ':' + workload.serviceId)!;
+  const old = running.image;
+  const digest = 'sha256:' + 'f'.repeat(64);
+  running.image = old.split('@')[0] + '@' + digest;
+  running.deployedDigest = digest;
+  running.status = 'CRASHED';
+  running.deploymentId = 'changed-deployment';
+  const graphql = mock.graphql.bind(mock);
+  mock.graphql = async call => {
+    const result = await graphql(call);
+    if (call.operation === 'environment.serviceInstances') {
+      const inventory = result as { environment: { serviceInstances: { edges: { node: {
+        serviceId: string; activeDeployments: { id: string; status: string }[];
+      } }[] } } };
+      const instance = inventory.environment.serviceInstances.edges.find(({ node }) => node.serviceId === workload.serviceId);
+      if (instance && running.status === 'CRASHED') {
+        instance.node.activeDeployments = [{ id: running.deploymentId!, status: 'CRASHED' }];
+      }
+    }
+    return result as never;
+  };
+  await assert.rejects(provider.reviewRetainedEnvironment(instanceId, pin, recipe), /placement changed/);
+  const removal = await provider.reviewEnvironmentRemoval(instanceId, pin, recipe);
+  assert.equal(removal.placement.workloads.find(({ serviceId }) => serviceId === workload.serviceId)?.image, running.image);
+  assert.equal(removal.placement.workloads.find(({ serviceId }) => serviceId === workload.serviceId)?.deploymentId, running.deploymentId);
+
+  running.deploymentId = 'changed-after-review';
+  await assert.rejects(provider.removeAppEnvironment(instanceId, pin, removal), /removal scope changed/);
+  assert.equal(mock.volumes.some(({ pendingDeletion }) => pendingDeletion), false);
+
+  running.deploymentId = 'changed-deployment';
+  const result = await provider.removeAppEnvironment(instanceId, pin, removal);
+  assert.deepEqual(result.volumesRemaining, []);
+});
+
 test('scoped removal waits for scheduled storage deletion and reconciles an interrupted Railway reply', async () => {
   const { provider, mock, snapshot, instanceId, pin, recipe, retained } = await applied();
   const production = snapshot.services.filter(({ environment }) => environment === 'production');

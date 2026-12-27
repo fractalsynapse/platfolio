@@ -13,23 +13,26 @@ interface Props {
 const { operation, target, scope, waitingOnInventory = false } = Astro.props;
 const workspace = scope === 'workspace';
 const ready = operation.state === 'succeeded';
+const unused = !workspace && operation.evidence.some(({ source, reference }) => source === 'platfolio' && reference?.startsWith('Unused environment'));
 const started = workspace
   ? operation.evidence.some(({ reference }) => reference === 'Remove the hosting project and its storage')
   : waitingOnInventory;
-const notice = workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
+const notice = unused ? 'Platfolio removed the unused environment' : workspace ? 'Railway confirmed the project is absent' : 'Railway confirmed removal';
 const record = workspace ? 'The hub saved the removal record and retired marketplace access for this workspace.'
   : 'The removal record and other environments remain in this workspace.';
 const steps: ProgressMilestone[] = [
   { title: 'Confirm the approved target', description: target, status: 'Confirmed', tone: 'success' },
-  { title: workspace ? 'Submit project removal' : 'Remove reviewed workloads and storage',
+  ...(unused ? [{ title: 'Check for deployments', description: 'Check that no deployment could have reached a provider.',
+    status: ready ? 'Verified' : 'Checking', tone: ready ? 'success' as const : 'neutral' as const }]
+  : [{ title: workspace ? 'Submit project removal' : 'Remove reviewed workloads and storage',
     description: workspace ? 'Check the original Railway project before submitting removal.'
       : 'Stop the selected workloads and queue their reviewed disks for deletion.',
-    status: ready ? 'Complete' : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' : 'neutral' },
+    status: ready ? 'Complete' : started ? 'Awaiting verification' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const },
   { title: workspace ? 'Check original project inventory' : 'Check selected environment inventory',
     description: workspace ? 'Verify the hosting project is gone from the original Railway workspace.'
       : 'Disks queued for deletion stay pending until Railway confirms their absence.',
-    status: ready ? 'Absent' : started ? 'Checking' : 'Pending', tone: ready ? 'success' : 'neutral',
-    active: started && !ready },
+    status: ready ? 'Absent' : started ? 'Checking' : 'Pending', tone: ready ? 'success' as const : 'neutral' as const,
+    active: started && !ready }]),
   { title: 'Record the result', description: workspace ? 'Save the retired workspace and operation history.'
     : 'Save the verified removal in the app’s operation history.',
     status: ready ? 'Recorded' : 'Pending', tone: ready ? 'success' : 'neutral' },

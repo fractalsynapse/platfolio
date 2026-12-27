@@ -250,7 +250,7 @@ export class MemoryStore implements Store {
     const saved = this.appDeployments.get(id);
     if (saved) return copy(saved);
     const current = (await this.listAppEnvironments(teamId, appId)).find(({ name }) => name === environment);
-    const review = approval.document as { kind?: string; mappingRevision?: string; previousDeploymentId?: string;
+    const review = approval.document as { kind?: string; mappingRevision?: string; previousDeploymentId?: string; unusedEnvironmentRemoval?: true;
       plan?: { action: string; scope: { appId?: string; environment?: string } } };
     if (Date.parse(approval.expiresAt) <= Date.parse(this.clock()) || current?.revision !== mappingRevision ||
       review.kind !== 'deployment' || review.mappingRevision !== mappingRevision || review.plan?.action !== action ||
@@ -258,7 +258,11 @@ export class MemoryStore implements Store {
       review.plan?.scope.appId !== appId || review.plan.scope.environment !== environment) return;
     const existing = this.appDeployments.get(id);
     if (existing) return copy(existing);
-    if (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy') return;
+    if (action === 'deploy' && this.appRemovalFence(appId, environment)) return;
+    const used = action === 'remove' && !previous && (review.unusedEnvironmentRemoval !== true ||
+      [...this.appDeployments.values()].some(record => record.appId === appId && record.environment === environment &&
+        (record.state !== 'failed' && record.state !== 'cancelled' || record.attempts > 0)));
+    if (used || (previous ? this.currentAppDeployment(intent)?.id !== previous : action !== 'deploy' && action !== 'remove')) return;
     const record = queuedAppDeployment(intent);
     if (intent.inviteFirstAdministrator) record.firstAdministrator = 'pending';
     if (deploymentConflicts(record, this.appDeployments.values())) return;

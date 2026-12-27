@@ -63,10 +63,10 @@ if (Astro.request.method === 'POST') {
     if (requested && requested.data) return redirect('/dashboard/changes/' + encodeURIComponent(requested.data.id));
     error = requested ? requested.error?.detail ?? requested.error?.title : 'Verify the current app before preparing its handover.';
   } else if (retainedChange) {
-    const response = pin && form?.get('pin') === pin.digest && await client.POST(
+    const response = form && (pin ? form.get('pin') === pin.digest : action === 'remove' && !form.get('pin')) && await client.POST(
       '/teams/{teamId}/apps/{appId}/environments/{environment}/plans', { params: { path, header: {
         'Idempotency-Key': String(form.get('requestKey') ?? ''),
-      } }, body: { action, expectedAppliedDigest: pin.digest } }).catch(() => null);
+      } }, body: { action, ...(pin ? { expectedAppliedDigest: pin.digest } : {}) } }).catch(() => null);
     if (response && response.data) return redirect('/dashboard/changes/' + encodeURIComponent(response.data.id));
     error = response ? response.error?.detail ?? 'Platfolio couldn’t review this change.' : 'The applied release changed. Review the environment again.';
   } else if (pointId) {

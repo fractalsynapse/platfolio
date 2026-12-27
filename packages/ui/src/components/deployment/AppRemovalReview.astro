@@ -7,9 +7,10 @@ import RemovalReviewLayout from './RemovalReviewLayout.astro';
 interface Props { plan: components['schemas']['Plan']; team: string; app: string; environment: string }
 const { plan, team, app, environment } = Astro.props;
 const blocked = plan.blockers.length > 0;
+const unused = !plan.targetConnection;
 const resources = [
-  ...(plan.services ?? []).map(({ service, kind }) => ({ label: service, detail: kind === 'storage' ? 'Database workload' : 'App workload' })),
-  ...plan.changes.slice(2).map((effect) => ({ label: effect, detail: undefined })),
+  ...(plan.services ?? []).map(({ service, kind, imageDigest }) => ({ label: service, detail: kind === 'storage' ? 'Database workload' : 'App workload', imageDigest })),
+  ...plan.changes.slice(2).map((effect) => ({ label: effect, detail: undefined, imageDigest: undefined })),
 ];
 ---
 {blocked ? <>
@@ -20,12 +21,13 @@ const resources = [
     <div><dt>Environment</dt><dd>{environment}</dd></div>
   </WorkspaceFacts>
 </> : <>
-  <RemovalReviewLayout warning={`This removes ${environment.toLowerCase()} and its attached storage`} detail={plan.changes[0]} danger>
+  <RemovalReviewLayout warning={unused ? 'Remove this unused environment from Portfolio' : `This removes ${environment.toLowerCase()} and its attached storage`} detail={plan.changes[0]} danger>
     <section aria-labelledby="remove-resources">
       <h2 id="remove-resources">Remove</h2>
       <ul class="panel workspace-list">
-        {resources.map(({ label, detail }) => <li>
-          <div>{detail ? <><strong>{label}</strong><span>{detail}</span></> : label}</div>
+        {unused && <li><div><strong>{app} · {environment}</strong><span>There are no deployed workloads or disks to delete.</span></div></li>}
+        {resources.map(({ label, detail, imageDigest }) => <li>
+          <div>{detail ? <><strong>{label}</strong><span>{detail}</span>{imageDigest && <small class="workspace-wrap-code"><code>{imageDigest}</code></small>}</> : label}</div>
           <span class="delete-chip"><StatusChip tone="danger">Delete</StatusChip></span>
         </li>)}
       </ul>

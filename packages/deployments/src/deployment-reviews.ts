@@ -36,7 +36,7 @@ export type DeploymentAddress = AppDraftScope & { appId: string; environment: st
 type Address = DeploymentAddress;
 export type ReviewStore = Pick<Store, 'getTeam' | 'getTeamMember' | 'findAppDraft' | 'listAppEnvironments' | 'workspaceReviewCompleted' |
   'readSpokeAcquisition' | 'listSpokeAcquisitions' | 'findVerifiedAppBuild' | 'readAppBuild' | 'findWorkspaceReviewByRequest' | 'reserveWorkspaceReview' |
-  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'appCheckpoints'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
+  'latestAppDeployment' | 'readAppDeploymentEvidence' | 'listAppWork' | 'readAppDeployment' | 'appCheckpoints'> & Partial<Pick<Store, 'serviceRequests' | 'serviceDrafts' | 'hasAppRemovalFence'>>;
 export type ReadConnection = (scope: AppDraftScope & { appId?: string }, connectionId?: string) => Promise<Connection | undefined>;
 
 export type ReviewAppIntegrations = (target: HostingTarget, plan: InfraPlan, receiptId?: string) => Promise<{
@@ -66,6 +66,7 @@ export type DeploymentReview = {
   stagingRecovery?: StagingRecovery;
   retainedPlacement?: RailwayRetainedPlacement;
   removal?: RailwayEnvironmentRemoval;
+  unusedEnvironmentRemoval?: true;
   stagingMappingRevision?: string;
   redeployService?: string;
   renewDependencyId?: string;
@@ -134,7 +135,7 @@ export function deploymentReviews(store: ReviewStore, siteOrigin: string, instal
     const saved = await store.reserveWorkspaceReview({ id, teamId, actorId, requestKey, intentDigest, digest, expiresAt, document: review });
     return saved ? response(saved.document as DeploymentReview) : { status: 409, reason: 'Request a fresh deployment review.' } as const;
   };
-  const retained = retainedLifecycleReviews(store, siteOrigin, readConnection, reserve, inspectRetainedLifecycle);
+  const retained = retainedLifecycleReviews(store, siteOrigin, installationId, readConnection, reserve, inspectRetainedLifecycle);
   async function resizeMemory(address: Address, input: Intent, requestKey: string, settings: AppEnvironmentDraft,
     current: Awaited<ReturnType<Store['latestAppDeployment']>>) {
     const { service, memoryMiB } = input;
