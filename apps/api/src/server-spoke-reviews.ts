@@ -14,7 +14,7 @@ import type { StagingDeliveryTarget } from '../../../packages/integration-market
 import type { runtimeIntegrations } from '../../../packages/kernel/src/runtime-integrations.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
 import { bindRecordTool } from './record-tool.ts';
-import { parseInstallerInventory } from '../../../packages/workspaces/src/spoke-installer-inventory.ts';
+import { parseInstallerInventory } from '../../../packages/manifest/src/server-installer-inventory.ts';
 import type { Operator } from './operator.ts';
 
 export function activeServerAdapter(runtime: ReturnType<typeof runtimeIntegrations>) {
