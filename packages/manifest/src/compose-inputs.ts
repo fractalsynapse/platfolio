@@ -4,6 +4,8 @@ const inputName = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const unresolvedReference = /^(?:\$([A-Za-z_][A-Za-z0-9_]*)|\$\{([A-Za-z_][A-Za-z0-9_]*)(?::?\?[^}]*)?\})$/;
 export type MissingComposeInput = { name: string; reference?: string };
 
+export const optionalSecretReference = (name: string, value: unknown) => looksLikeCredential(name) && value === '${' + name + ':-}';
+
 export function environmentEntries(value: unknown): [string, unknown][] {
   if (value && typeof value === 'object' && !Array.isArray(value)) return Object.entries(value);
   if (!Array.isArray(value)) return [];
@@ -21,7 +23,7 @@ export function missingComposeInputs(entries: readonly [string, unknown][]): Mis
     const reference = typeof value === 'string' ? unresolvedReference.exec(value) : undefined;
     const variable = reference?.[1] ?? reference?.[2];
     if (variable) inputs.push({ name, reference: variable });
-    else if (value == null || value === '' && looksLikeCredential(name)) inputs.push({ name });
+    else if (value == null || value === '' && looksLikeCredential(name) || optionalSecretReference(name, value)) inputs.push({ name });
   }
   return inputs;
 }

@@ -28,7 +28,8 @@ const Service = z.object({
   /** Non-secret literals only. Anything that looks like a credential is rejected in validate(). */
   env: z.record(z.string(), z.string()).default({}),
   /** Secret NAMES only, with where the value is resolved from. */
-  secrets: z.array(z.object({ name: Name, source: z.enum(['preserve', 'shared-variable', 'customer-held']) }).strict()).default([]),
+  secrets: z.array(z.object({ name: Name, source: z.enum(['preserve', 'shared-variable', 'customer-held']),
+    required: z.literal(false).optional() }).strict()).default([]),
   /** Which environments this service exists in (D23). Defaults from `ownership`. */
   environments: z.array(z.enum(['production', 'staging'])).optional(),
 

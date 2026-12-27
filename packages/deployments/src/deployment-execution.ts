@@ -9,7 +9,7 @@ import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
-import { compileAcquiredPlan, credentialProviderUpgrade, matchesApprovedPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
+import { compileAcquiredPlan, credentialProviderUpgrade, matchesApprovedPlan, nameDeploymentDomains, optionalSecretUpgrade, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
 import { applyLocalDependencyReview, approvedDependencyRequest, previewLocalDependencyReview, type LocalIdentityReadiness } from './dependency-request.ts';
@@ -296,7 +296,8 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
           applied.plan.targetConnection !== targetConnection || applied.plan.proposed?.digest !== review.plan.expected?.digest ||
           (provisionerService
             ? !candidate || provisionerService !== credentialProviderUpgrade(former.environments[0], plan.environments[0])
-            : !sameDeploymentRecipe(former.environments[0], plan.environments[0])) ||
+            : !sameDeploymentRecipe(former.environments[0], plan.environments[0]) &&
+              !(candidate && optionalSecretUpgrade(former.environments[0], plan.environments[0]))) ||
           !isDeepStrictEqual(applied.dependencyPlacements, review.dependencyPlacements)) return 'pin_changed';
       const bindingVariables: { [service: string]: string[] } = Object.create(null);
       for (const dependency of review.dependencyPlacements ?? []) {

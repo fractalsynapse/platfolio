@@ -367,8 +367,8 @@ export class RailwayInfraProvider implements InfraProvider {
     if (!existing && this.project && this.appSecret) {
       for (const { name: environment, services } of plan.environments) {
         for (const { name: service, secrets } of services) {
-          for (const { name, source } of secrets) {
-            if (source !== 'customer-held' && source !== 'preserve' ||
+          for (const { name, source, required } of secrets) {
+            if (required === false || source !== 'customer-held' && source !== 'preserve' ||
                 this.secretReferences.some(({ targetService, name: reference }) => targetService === service && reference === name)) continue;
             const address = { environment, service, name };
             if (await this.appSecret(address).catch(() => undefined) || source === 'preserve' && this.initialSecret?.(address)) continue;
@@ -1233,7 +1233,7 @@ export class RailwayInfraProvider implements InfraProvider {
     // The same service rows retain credentials. Check declared names and bindings before starting any workload.
     for (const service of recipe.services) {
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
-        ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable),
+        ...service.secrets.filter(({ required }) => required !== false).map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable),
         ...(bindingVariables[service.name] ?? [])];
       const row = saved.workloads.find(({ name }) => name === service.name)!;
       if (!required.length) continue;
@@ -1331,7 +1331,8 @@ export class RailwayInfraProvider implements InfraProvider {
       if (!recovery && !expected && (strictPrevious && readOnly !== 'verify' || observed.image !== image)) throw changed();
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name]! : [];
       const required = [...service.env.filter(({ literal }) => literal !== undefined).map(({ name }) => name),
-        ...service.secrets.map(({ name }) => name), ...(service.references ?? []).map(({ variable }) => variable), ...bound];
+        ...service.secrets.filter(({ required }) => required !== false).map(({ name }) => name),
+        ...(service.references ?? []).map(({ variable }) => variable), ...bound];
       return { id, image, name: service.name, digest: service.digest, healthPath: service.healthPath, observed, oldDeployment: old.deploymentId, unchanged, registryCredentials, required };
     });
     for (const job of jobs) {
@@ -2591,6 +2592,7 @@ export class RailwayInfraProvider implements InfraProvider {
           }
         }
         const initial = saved ?? (secret.source === 'preserve' ? this.initialSecret?.(address) : undefined);
+        if (!initial && secret.required === false) continue;
         if (initial) {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);

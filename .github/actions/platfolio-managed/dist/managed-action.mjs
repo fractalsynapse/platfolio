@@ -19972,7 +19972,7 @@ async function deployRailwayTemplate({ transport, credential }, input2) {
 }
 
 // packages/contracts/src/generated/contract-version.ts
-var CONTRACT_VERSION = "60.6.0";
+var CONTRACT_VERSION = "60.7.0";
 
 // packages/contracts/src/infra.ts
 var CONTRACT_NAME = "infra.provider";
@@ -20014,7 +20014,8 @@ var SecretRefSchema = external_exports.object({
   /** Secret name only. A value here is a validation error by construction. */
   name: NameSchema,
   /** Where the value is resolved from; never a platfolio-held value. */
-  source: external_exports.enum(["preserve", "shared-variable", "resource", "platform-internal", "customer-held"])
+  source: external_exports.enum(["preserve", "shared-variable", "resource", "platform-internal", "customer-held"]),
+  required: external_exports.literal(false).optional()
 });
 var PostgresIdentifier = external_exports.string().max(63).regex(/^[A-Za-z0-9_][A-Za-z0-9_.-]*$/);
 var BundledPostgresSchema = external_exports.strictObject({
@@ -21996,8 +21997,8 @@ var RailwayInfraProvider = class {
     if (!existing && this.project && this.appSecret) {
       for (const { name: environment2, services: services2 } of plan.environments) {
         for (const { name: service, secrets } of services2) {
-          for (const { name: name2, source } of secrets) {
-            if (source !== "customer-held" && source !== "preserve" || this.secretReferences.some(({ targetService, name: reference }) => targetService === service && reference === name2)) continue;
+          for (const { name: name2, source, required: required3 } of secrets) {
+            if (required3 === false || source !== "customer-held" && source !== "preserve" || this.secretReferences.some(({ targetService, name: reference }) => targetService === service && reference === name2)) continue;
             const address = { environment: environment2, service, name: name2 };
             if (await this.appSecret(address).catch(() => void 0) || source === "preserve" && this.initialSecret?.(address)) continue;
             failures.push({
@@ -22781,7 +22782,7 @@ var RailwayInfraProvider = class {
     for (const service of recipe.services) {
       const required3 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name }) => name),
-        ...service.secrets.map(({ name }) => name),
+        ...service.secrets.filter(({ required: required4 }) => required4 !== false).map(({ name }) => name),
         ...(service.references ?? []).map(({ variable: variable2 }) => variable2),
         ...bindingVariables[service.name] ?? []
       ];
@@ -22866,7 +22867,7 @@ var RailwayInfraProvider = class {
       const bound = Object.hasOwn(bindingVariables, service.name) ? bindingVariables[service.name] : [];
       const required3 = [
         ...service.env.filter(({ literal: literal2 }) => literal2 !== void 0).map(({ name }) => name),
-        ...service.secrets.map(({ name }) => name),
+        ...service.secrets.filter(({ required: required4 }) => required4 !== false).map(({ name }) => name),
         ...(service.references ?? []).map(({ variable: variable2 }) => variable2),
         ...bound
       ];
@@ -23938,6 +23939,7 @@ var RailwayInfraProvider = class {
           }
         }
         const initial = saved ?? (secret.source === "preserve" ? this.initialSecret?.(address) : void 0);
+        if (!initial && secret.required === false) continue;
         if (initial) {
           try {
             await this.upsertVariable(projectId, environmentId, serviceId, secret.name, initial, token, true);
