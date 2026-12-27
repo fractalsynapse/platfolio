@@ -10,6 +10,12 @@ Keep review controls in the viewer. The selected theme and viewport persist in c
 Review sessions keep their records in the design server process. A mirrored Astro page in
 `design/nav/src/pages` takes precedence over the corresponding allowlisted web page. Use this for
 local handoffs and proposed inputs to shared views. Keep production session callbacks outside the design server.
+Every production page must resolve through this adapter registry. For example, the app setup and
+configuration pages reuse the web forms and resolve their SDK calls through the session’s fixture
+transport. Provider and app-user handoffs stay in the design server. Changes to an app role affect
+only the selected environment. Keep identity registration separate from invitation acceptance.
+Use shared review components for proposed changes and show the resulting provider evidence
+after verification. The viewer never loads the historical renderer to fill missing routes.
 
 ## Visual references
 

@@ -15,8 +15,7 @@ Try **Feedback**, switch to the simulated Chat tab, then return to the same draf
 Only the [initial gateway](http://127.0.0.1:4328/viewer) opens with the controls visible.
 Use **Expand** to choose a screen, change theme or set the preview width. Browser width is fluid.
 Desktop, Tablet and Mobile use 1440, 768 and 360 CSS pixels. Narrower windows scale the preview
-to fit while keeping its layout and form edits. Historical screens without tablet artwork
-identify which original capture is displayed. The viewer remembers theme and viewport in host-only cookies scoped to `/viewer` for one year. The mobile preset retains the `compact` bookmark key.
+to fit while keeping its layout and form edits. A tablet preview renders the same document as the other sizes. The viewer remembers theme and viewport in host-only cookies scoped to `/viewer` for one year. The mobile preset retains the `compact` bookmark key.
 Each directly selected fixture gets an independent world. Navigation within that world preserves linked edits.
 Reopening its starting screen restores that world in the same browser tab. Open the viewer in a fresh independent tab for a clean session.
 Sessions expire after an hour of inactivity or a design server restart. Use synthetic input only.
@@ -24,6 +23,9 @@ Sessions expire after an hour of inactivity or a design server restart. Use synt
 ### Catalog coverage
 
 Every screen belongs to a workflow, including studies once listed under Additional references.
+Every workflow entry and route opens an HTML preview or an explicit local handoff.
+The viewer no longer draws screen images. The readable index links directly to the
+archived originals, including [standalone captures of composed screens](reference/composed/).
 A workflow’s ordered screens link to pages, handoffs, expected outcomes and recovery steps.
 The page records the layout family and the paths of applicable Astro views under
 `apps/web/src/pages`. A view path identifies production source, not preview readiness.
@@ -51,8 +53,9 @@ The standalone historic previews also identify their owning page.
 
 ### Migration status and discrepancies
 
-Interactive previews use the current web presentation. Compare them with **Original viewer** from the
-readable index before approving visual changes. The historical invitation review shows more continuation
+The design application mounts the production Astro adapters or renders shared views with local
+inputs. Compare a preview with its **Original** links in the readable index before approving visual changes.
+Use the review and draft labels to distinguish changes in intent from differences still under review. The historical invitation review shows more continuation
 context than the shared form, which uses **Accept invitation** even for a saved app destination.
 The shared contributor view currently displays the application heading, tier lists and team links.
 The project selector and recognition explanation in the historical design remain pending review.
@@ -98,7 +101,15 @@ the local operation, advancing from queued to applying, verifying and succeeded.
 apply or open the uncertain scenario to exercise reconciliation. An ordinary refresh preserves the record.
 Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These draft pages
 reuse the platform controls and local transitions. They do not deploy a service or send email.
-Some shared navigation destinations only have historical coverage. A fixture preview grants no live access.
+In App access, inviting a user records a pending grant for one app environment. A separate
+Workbench invitation scenario lets the reviewer register, verify their example address and
+explicitly accept the role. An existing account without an invitation remains outside the
+app. External sign-in, provider authorization, payment and deployment outcomes are local
+simulations. A fixture preview grants no live access.
+
+The HTTP and MCP cross-references include operations performed by workers and providers.
+They describe which interfaces participate in each workflow. The viewer simulates the
+subset exercised by the UI. An unhandled operation produces a local diagnostic.
 The [old Markdown index](history.md) preserves the historical renderer inputs. Keep reviewed originals,
 sliced references and composed scenes available until replacement journeys and captures have passed review.
 

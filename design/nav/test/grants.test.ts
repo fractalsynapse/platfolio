@@ -1,0 +1,79 @@
+import { strict as assert } from 'node:assert';
+import { test } from 'node:test';
+import { world } from '../../fixtures/entities/world.ts';
+import { dispatch } from '../../fixtures/operations/product.ts';
+import { enroll } from '../../fixtures/operations/enrollment.ts';
+import { startProvider } from '../../fixtures/operations/providers.ts';
+import { tick, transition } from '../../fixtures/operations/lifecycle.ts';
+import { createProductClient } from '../src/server/contracts.ts';
+
+const origin='http://127.0.0.1:4328';
+const path={teamId:'product-engineering',appId:'product-engineering-workbench',environment:'staging'};
+function app(scenario:Parameters<typeof world>[0]) {
+  const state=world(scenario,origin);
+  const client=createProductClient({baseUrl:origin+'/api/v2',fetch:r=>dispatch(state,r)});
+  const read=async (environment:string)=> {
+    const {data,error}=await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access/grants',
+      {params:{path:{...path,environment}}});
+    assert.ok(data,JSON.stringify(error));
+    return data.items;
+  };
+  return {state,read,client};
+}
+
+test('verified app email and explicit acceptance are separate from team membership',async()=>{
+  const {state,read}=app('enroll-invitation');
+  const teams=structuredClone(state.teams);
+  const initial=await read('staging');
+  assert.equal(initial[0]?.status,'pending');
+  assert.equal(enroll(state,'accept'),'entry');
+  assert.equal(enroll(state,'register'),'verify');
+  assert.equal(enroll(state,'verify'),'accept');
+  assert.equal((await read('staging'))[0]?.status,'pending');
+  assert.equal(enroll(state,'accept'),'projects');
+  assert.equal(enroll(state,'accept'),'projects');
+  assert.deepEqual((await read('staging')).map(g=>g.status),['active']);
+  assert.deepEqual(await read('production'),[]);
+  assert.deepEqual(state.teams,teams);
+  assert.equal((await app('enroll-invitation').read('staging'))[0]?.status,'pending');
+});
+
+test('a verified identity cannot bypass invite-only access and public registration is scoped',async()=>{
+  const closed=app('enroll-entry');
+  await closed.read('staging');
+  assert.equal(enroll(closed.state,'login'),'denied');
+  assert.equal(enroll(closed.state,'accept'),'denied');
+  assert.deepEqual(await closed.read('staging'),[]);
+  const open=app('enroll-registration');
+  await open.read('staging');
+  assert.equal(enroll(open.state,'verify'),'entry');
+  assert.deepEqual(await open.read('staging'),[]);
+  assert.equal(enroll(open.state,'register'),'email');
+  assert.equal(enroll(open.state,'verify'),'projects');
+  assert.deepEqual((await open.read('staging')).map(g=>g.role),['member']);
+  assert.deepEqual(await open.read('production'),[]);
+});
+
+test('a mismatched or revoked provider scope blocks approval and a verified deployment updates one environment',async()=>{
+  const {state,client}=app('provider-import-blocked');
+  startProvider(state);
+  const approve=()=>client.POST('/plans/{planId}/approvals',{
+    params:{path:{planId:state.change!.plan.id},header:{'Idempotency-Key':crypto.randomUUID()}},
+    body:{digest:state.change!.plan.digest},
+  });
+  assert.equal((await approve()).response.status,409);
+  startProvider(state,true);
+  const github=state.access.byTeam.get(path.teamId)!.find(c=>c.id==='github')!;
+  github.status='revoked';
+  assert.equal((await approve()).response.status,409);
+  startProvider(state,true);
+  assert.ok((await approve()).data);
+  const change=state.change!;
+  const environments=state.deployments.environments.get(change.plan.scope.appId!)!;
+  const before=environments.find(e=>e.name==='staging')!.evidence.length;
+  transition(change,'queued');
+  for (let i=0;i<5;i++) tick(change,change.plan.id);
+  assert.equal(change.operation?.state,'succeeded');
+  assert.equal(environments.find(e=>e.name==='staging')!.evidence.length,before+1);
+  assert.equal(github.evidence?.result,'verified');
+});

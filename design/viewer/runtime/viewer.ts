@@ -121,7 +121,8 @@ function appearance() {
   localStorage.setItem('starlight-theme',theme.value);
   frame.toggleAttribute('data-fixed',viewport.value !== 'auto');
   fitPreview();
-  if (frame.contentDocument) frame.contentDocument.documentElement.dataset.theme = theme.value;
+  const root=frame.contentDocument?.documentElement;
+  if (root) root.dataset.theme=theme.value;
 }
 let selectedHash = location.hash;
 function navigate(initial = false) {
@@ -187,7 +188,7 @@ function syncLocation() {
     return;
   }
   if (!win.location.pathname.startsWith(base + '/')) return;
-  if (synced===win.document) return;
+  if (!win.document.documentElement || synced===win.document) return;
   synced=win.document;
   win.document.documentElement.dataset.theme = theme.value;
   const url = win.location.pathname + win.location.search;

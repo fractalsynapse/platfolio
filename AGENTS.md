@@ -41,7 +41,10 @@ memberships, transitions, fixture scenarios and acceptance in [the design index]
 Edit shared presentation in `packages/ui`. Keep fixture data and simulated operations in
 `design/fixtures`. Add replay evidence for the happy path, first blocker and recovery.
 Check both themes at 1440, 768 and 360 CSS pixels. Keep the [historical inventory](design/mockups/README.md)
-and its original bookmarks available during migration. Mark drafts and proposed behavior.
+and its original bookmarks available for comparison. Mark drafts and proposed behavior.
+Register an HTML scenario, expected result, and transitions for each new screen. Keep all
+production pages, HTTP operations and MCP tools linked to the workflows they support.
+Use `pnpm run design:check` to detect coverage gaps and `pnpm run design:replay` for browser evidence.
 Run `pnpm run design:verify` and retain `pnpm run mockups:verify` while references remain.
 
 Treat retained backend schemas and callbacks as implementation evidence. Maintain the
