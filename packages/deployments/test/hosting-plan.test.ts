@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
+import { approvedInstallBundle, buildPlan, installRecipeDigest, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
 import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
@@ -26,6 +26,63 @@ const source = [
   'volumes:', '  assets:', '  data:', '',
 ].join('\r\n');
 const definitionDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+
+test('a retained service carries its exact startup and reviewed managed PostgreSQL bindings', async () => {
+  const { app, environment } = fixture();
+  const text = [
+    'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:1.0.0@' + imageDigest,
+    '    entrypoint: [/opt/service/bin/server]', '    command: [start]', '    expose: [8080]',
+    '    environment: { DB_HOST: null, DB_PASSWORD: null }',
+    '  db:', '    image: postgres:17',
+  ].join('\n');
+  const definition = { filename: 'compose.yaml', text };
+  app.compose = { ...definition, digest: hashComposeDefinition(definition) };
+  environment.mappings = { definitionDigest: app.compose.digest, services: [
+    { service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, healthPath: '/readyz', volumes: [], inputs: [
+      { input: 'DB_HOST', source: 'resource', service: 'db', output: 'host' },
+      { input: 'DB_PASSWORD', source: 'resource', service: 'db', output: 'password' },
+    ] },
+    { service: 'db', runtime: 'managed_postgres', exposure: 'private', volumes: [], inputs: [] },
+  ] };
+  const compiled = compileHostingPlan(app, environment);
+  assert.deepEqual(compiled.issues, []);
+  const plan = compiled.plan!.environments[0]!;
+  assert.equal(plan.services[0]!.command, '/opt/service/bin/server start');
+  assert.equal(plan.databases[0]!.name, 'db');
+  const images = [{ service: 'web', repository: 'ghcr.io/platfolio-fixtures/web', digest: imageDigest }];
+  const meta = { name: 'fixture-web', title: 'Fixture', version: '1.0.0', summary: 'Fixture' };
+  const recipe = portableInstallRecipe(text, plan, images, meta);
+  const bundle = approvedInstallBundle(recipe, images);
+  const acquired = marketplaceBundleManifest(bundle, [images[0]!.repository + '@' + imageDigest], 'shared-service', '1.0.0', true);
+  assert.equal(acquired.manifest.spec.services.web!.start, plan.services[0]!.command);
+  assert.equal(acquired.manifest.spec.services.web!.healthPath, '/readyz');
+  assert.deepEqual(acquired.dependencies, [{ id: 'db', capability: 'postgresql@1', modes: ['managed'], inputs: [
+    { service: 'web', input: 'DB_HOST', output: 'host' }, { service: 'web', input: 'DB_PASSWORD', output: 'password' },
+  ] }]);
+  assert.deepEqual(acquired.inventory, []);
+  const release = acquiredDeployment({
+    receipt: { releaseId: 'fixture-release', pin: { kind: 'release', digest: imageDigest, recipeDigest: recipe.digest, images } },
+    acquisition: { variant: 'shared-service', release: { platformId: 'fixture-web', version: meta.version,
+      installer: retainedPublicationInstaller, images: [images[0]!.repository + '@' + imageDigest], bundle } },
+  } as Parameters<typeof acquiredDeployment>[0]);
+  await withHosting({}, async ({ deploymentDependencies }) => {
+    const buyer = compileAcquiredPlan({ ...app, acquisition: {
+      releaseId: 'fixture-release', receiptId: 'fixture-receipt', recipeDigest: recipe.digest,
+    } }, { ...environment, mappings: {
+      definitionDigest: recipe.digest, dependencies: [{ id: 'db', mode: 'managed' }],
+      services: [{ service: 'web', runtime: 'container', exposure: 'https', volumes: [], inputs: [] }],
+    } }, release, 'railway', deploymentDependencies);
+    assert.deepEqual(buyer.issues, []);
+    assert.equal(buyer.plan?.environments[0]?.services[0]?.command, plan.services[0]!.command);
+    assert.deepEqual(buyer.plan?.environments[0]?.services[0]?.references, plan.services[0]!.references);
+  });
+  const modified = structuredClone(plan);
+  modified.services[0]!.command = '/opt/service/bin/server different';
+  assert.throws(() => portableInstallRecipe(text, modified, images, meta), /startup/);
+  const shell = recipe.compose.replace('    command:\n      - start', '    command:\n      - start; echo private');
+  assert.notEqual(shell, recipe.compose);
+  assert.throws(() => approvedInstallBundle({ ...recipe, compose: shell, digest: installRecipeDigest(shell, recipe.inputs) }, images), /startup/);
+});
 
 test('a pinned dependency owns its input and provisions managed PostgreSQL through the Cordis capability', async () => {
   const { app, environment } = fixture();
