@@ -8,6 +8,6 @@ if (argv[0] === 'plugin') {
   await import('../../../scripts/plugins.ts');
 } else {
   const source = (path: string) => readFile(new URL('../../../' + path, import.meta.url), 'utf8');
-  const [contract, manifest] = await Promise.all([source('docs/openapi.yaml'), source('package.json')]);
+  const [contract, manifest] = await Promise.all([source('design/openapi.yaml'), source('package.json')]);
   process.exitCode = await runPlatfolio(argv, (JSON.parse(manifest) as { version: string }).version, loadSpec(contract), [runnerCli()]);
 }

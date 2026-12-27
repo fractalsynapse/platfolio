@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html class="" lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=UTF-8" />
+            <meta name="viewport" content="width=device-width,initial-scale=1"/>
+    <title>Platfolio · Offline identity preview</title>
+        <link rel="icon" href="/identity-assets/img/favicon.ico" />
+            <link href="/identity-assets/css/palette.css" rel="stylesheet" />
+            <link href="/identity-assets/css/tokens.css" rel="stylesheet" />
+            <link href="/identity-assets/css/components.css" rel="stylesheet" />
+            <link href="/identity-assets/css/brand.css" rel="stylesheet" />
+            <link href="/identity-assets/css/auth.css" rel="stylesheet" />
+</head>
+<body class="platfolio-auth" data-page-id="login-login">
+<div class="">
+    <div id="kc-header" class="ui-workspace-header">
+        <div id="kc-header-wrapper"
+             class="ui-workspace-header-inner ui-workspace-wordmark ui-auth-wordmark">Platfolio</div>
+    </div>
+    <div class="ui-workspace-panel ui-auth-card">
+        <header class="">
+                <h1 id="kc-page-title">        Sign in to Platfolio
+</h1>
+      </header>
+      <div id="kc-content">
+        <div id="kc-content-wrapper">
+        <p class="ui-workspace-meta auth-description">Use your hub account to continue.</p>
+        <div id="kc-form">
+          <div id="kc-form-wrapper">
+                <form id="kc-form-login" action="/identity/continue" method="post">
+                        <div class="platfolio-auth-field">
+                            <label for="username" class="ui-workspace-label">Email</label>
+                            <input tabindex="2" id="username" class="ui-workspace-input" name="username" value=""  type="text"
+                                   autofocus autocomplete="username"
+                                   aria-invalid=""
+                                   dir="ltr"
+                            />
+                        </div>
+                    <div class="platfolio-auth-field">
+                        <label for="password" class="ui-workspace-label">Password</label>
+                        <div class="platfolio-auth-password" dir="ltr">
+                            <input tabindex="3" id="password" class="ui-workspace-input" name="password" type="password" autocomplete="current-password"
+                                   aria-invalid=""
+                            />
+                            <button class="ui-workspace-trigger ui-hit-primary" type="button" aria-label="Show password"
+                                    aria-controls="password" data-password-toggle tabindex="4"
+                                    data-icon-show="platfolio-auth-eye" data-icon-hide="platfolio-auth-eye-off"
+                                    data-label-show="Show password" data-label-hide="Hide password">
+                                <i class="platfolio-auth-eye" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
+                    <div id="kc-form-options" class="platfolio-auth-field platfolio-auth-options">
+                        <a tabindex="6" id="kc-forgot-password"
+                           href="/identity/forgot-password">Forgot password?</a>
+                    </div>
+                    <div id="kc-form-buttons" class="platfolio-auth-actions">
+                        <input type="hidden" id="id-hidden-input" name="credentialId" />
+                        <input tabindex="7" class="ui-hit-primary ui-workspace-primary  " name="login" id="kc-login" type="submit" value="Sign in"/>
+                    </div>
+                </form>
+                    <p id="kc-registration-container">
+                        <span>New to Platfolio?</span>
+                        <a tabindex="8" id="kc-register" href="/identity/register">Create an account</a>
+                    </p>
+            </div>
+        </div>
+        </div>
+      </div>
+        <nav class="platfolio-auth-footer" aria-label="Platfolio">
+            <a href="/">Back to Platfolio</a>
+            <a href="/docs">Help and documentation</a>
+        </nav>
+    </div>
+  </div>
+</body>
+</html>

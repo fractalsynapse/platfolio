@@ -1,0 +1,83 @@
+import type { Model } from '../../nav/src/server/contracts.ts';
+import type { World } from '../entities/world.ts';
+import { submittedDecision,recordDecision } from './decisions.ts';
+import { denied,missing,ok,problem } from './response.ts';
+const teamId='fractalsynapse';
+const time='2026-12-26T15:24:00Z';
+const base='/dashboard/teams/'+teamId+'/spokes/';
+const installers:Model['SpokePackage'][]=['0.1.3','0.1.2'].map((version,index)=>({
+  id:index?'studio-release':'studio-next',version,summary:'Site, identity, secret storage and registry.',
+  pin:{kind:'source',digest:'sha256:'+(index?'2':'3').repeat(64),sourceCommit:(index?'a':'b').repeat(40),composeDigest:'sha256:'+'f'.repeat(64),sourceTag:version}}));
+const expired=problem(409,'Open a new handoff from the workspace record.');
+function evidence(origin:string,rel:string,result:NonNullable<Model['Observation']['result']>,reference:string):Model['Observation'] {
+  return {observedAt:time,source:'platfolio',reference,result,freshness:'current',
+    link:{rel,href:origin+base+'studio-sandbox'}};
+}
+export function startLaunch(w:World) {
+  if (!w.scenario.startsWith('launch-')) return;
+  const step=w.scenario.slice(7);
+  w.access.byTeam.get(teamId)!.find(row=>row.id==='railway')!.allowedResources=['internal-platfolio'];
+  const workspace=w.spokes.find(s=>s.id==='studio-sandbox')!;
+  if (['configure','review','placement','connect','host','grant'].includes(step)) w.spokes.splice(w.spokes.indexOf(workspace),1);
+  if (['connect','grant'].includes(step)) {
+    w.access.byTeam.get(teamId)!.find(row=>row.id==='railway')!.status='expired';
+  }
+  if (step==='host') w.fleet.runners.forEach(r=>r.canLaunch=false);
+  if (step!=='blocked') {
+    workspace.state='succeeded';
+    workspace.site='https://sandbox.studio.example';
+    workspace.marketplaceState='connected';
+  }
+  if (step==='current') workspace.packageReleaseId='studio-next';
+  if (['signed-in','current','access'].includes(step)) workspace.evidence=[evidence(w.installation.origin,'site','verified','first-sign-in-password-retired')];
+  if (step==='removing'||step==='retired') {
+    workspace.evidence=[evidence(w.installation.origin,'workspace-removal',step==='retired'?'verified':'pending','Remove workspace')];
+    if (step==='retired') delete workspace.site;
+  }
+  const update=['update','update-review','updated'].includes(step);
+  if (update||['review','placement','launched','verified','resume'].includes(step)) {
+    if (!update && w.spokes.includes(workspace)) w.spokes.splice(w.spokes.indexOf(workspace),1);
+    launchOperation(w,'planSpokeChange',{teamId},{name:workspace.id,action:update?'update':'launch',spokeId:workspace.id,
+      packageReleaseId:'studio-next',expectedReleaseId:'studio-release',hostingConnectionId:'railway',providerWorkspace:'internal-platfolio'});
+    if (['launched','verified','updated','resume'].includes(step)) {
+      const change=w.change!;
+      recordDecision(change,change.decision!,step==='resume'?'uncertain':'succeeded',step==='resume'?'The project is confirmed. Resume the saved verification.':'');
+    }
+  }
+}
+export function launchOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>) {
+  if (!['getSpokePackage','listSpokePackages','planSpokeChange','revealSpokeBootstrap','revealSpokeIdentityAdmin'].includes(op)) return;
+  if (op==='listSpokePackages') return ok({items:w.installation.role==='hub'?installers:[]});
+  if (op==='getSpokePackage') return ok(installers.find(row=>row.id===path.releaseId));
+  if (w.installation.role!=='hub'||path.teamId!==teamId||!w.teams.some(t=>t.id===teamId&&t.role==='owner')) return denied;
+  const id=body.action==='launch'?body.name!:(body.spokeId??path.spokeId)!;
+  const current=w.spokes.find(item=>item.id===id);
+  if (op!=='planSpokeChange') {
+    if (!current?.site || current.state!=='succeeded') return missing;
+    if (w.scenario==='launch-waiting' || current.evidence?.some(e=>e.reference==='first-sign-in-password-retired') && op==='revealSpokeBootstrap') return expired;
+    const data={temporaryPassword:'example-only-owner',expiresAt:'2026-12-26T15:39:00Z'};
+    return ok(op==='revealSpokeBootstrap'?{...data,username:'owner@studio.example'}:{...data,username:'admin',consoleUrl:current.site+'/admin/master/console/'});
+  }
+  const launch=body.action==='launch';
+  const remove=body.action==='remove';
+  if (launch && current) return problem(409,'This workspace already exists.');
+  if (!launch && !current) return missing;
+  const target=installers.find(row=>row.id===body.packageReleaseId);
+  if (!remove&&!target) return missing;
+  const connection=w.access.byTeam.get(teamId)?.find(row=>row.id===body.hostingConnectionId && row.status==='verified');
+  if (launch && (!connection||!connection.allowedResources?.includes(body.providerWorkspace!))) return denied;
+  if (body.action==='update' && current?.packageReleaseId!==body.expectedReleaseId) return expired;
+  const label=remove?'Remove workspace':launch?'Launch workspace':'Update workspace';
+  const back=base+(launch?'new':id);
+  const origin=w.installation.origin;
+  w.change=submittedDecision(w.installation,time,{id:body.action+'-'+id,scope:{installationId:w.installation.id,teamId,spokeId:id},
+    action:body.action+'_private_workspace',back,record:{target:id,submit:label,proof:remove?'Workspace removed.':'Site and identity verified.',
+      changes:remove?['Remove the managed project.','Keep the workspace record and its history.']:
+        ['Install Platfolio '+target!.version+' in '+(body.providerWorkspace??'the original Railway project')+'.',launch?'Create the site and local owner.':'Preserve application pins and persistent volumes.']},
+    complete:()=>{
+      if (current && remove) {current.evidence=[evidence(origin,'workspace-removal','verified','Removed')];delete current.site;}
+      else if (current) current.packageReleaseId=target!.id;
+      else if (!w.spokes.some(s=>s.id===id)) w.spokes.push({id,name:id,state:'succeeded',site:'https://'+id+'.studio.example',packageReleaseId:target!.id});
+    }});
+  return ok(w.change.plan,201);
+}

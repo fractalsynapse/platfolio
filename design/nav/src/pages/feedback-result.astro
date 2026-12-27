@@ -1,0 +1,10 @@
+---
+import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
+import FeedbackCredits from '@platfolio/ui/views/FeedbackCredits.astro';
+import { current } from '../../../fixtures/runtime/session.ts';
+const intent=current().state.intents.get(Astro.url.searchParams.get('id')??'');
+if (!intent?.confirmed) return new Response(null,{status:404});
+---
+<Workspace title="Review feedback credits">
+  <FeedbackCredits confirmed />
+</Workspace>

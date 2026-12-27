@@ -1,10 +1,9 @@
 import type { APIContext } from 'astro';
-import { webGateway } from './gateway.ts';
 import { readTeamPage } from './team.ts';
 
 export async function readAppPage(context: Pick<APIContext, 'locals' | 'request' | 'params'>, timeout?: number) {
   const { appSlug } = context.params;
-  if (!webGateway().has('app-hosting') || !appSlug) return { state: 'hidden' as const };
+  if (!context.locals.gateway.has('app-hosting') || !appSlug) return { state: 'hidden' as const };
   const scope = await readTeamPage(context, timeout);
   if (scope.state !== 'ready') return scope;
   const result = await scope.client.GET('/teams/{teamId}/app-addresses/{appSlug}', {

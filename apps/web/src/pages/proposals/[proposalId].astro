@@ -1,8 +1,6 @@
 ---
 import Public from '../../layouts/Public.astro';
-import Editions from '../../features/proposals/Editions.astro';
-import Detail from '../../features/proposals/Detail.astro';
-import { trackerHref, trackerQuery } from '../../features/proposals/tracker.ts';
+import Proposal from '@platfolio/ui/views/Proposal.astro';
 import { productClient } from '../../server/product.ts';
 
 if (Astro.locals.gateway.role !== 'hub' || !Astro.params.proposalId) return Astro.rewrite('/404');
@@ -27,11 +25,5 @@ const updateLink = (values: Record<string, string | undefined>) => {
 if (!proposal) Astro.response.status = result?.response.status === 400 ? 400 : 503;
 ---
 <Public title={proposal?.title ?? 'Proposal'}>
-  <div class="wrap section-band">
-    <a href={trackerHref('/proposals', trackerQuery(Astro.url.searchParams))}>Back to proposals</a>
-    <h1 class="public-title">{proposal?.title ?? 'Proposal'}</h1>
-    {proposal ? <Detail {proposal} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
-    {proposal && revisions?.data && <Editions page={revisions.data} active={proposal.edition?.id}
-      editionHref={(id) => updateLink({ revisionId: id })} nextHref={(next) => updateLink({ editionCursor: next })} />}
-  </div>
+  <Proposal {proposal} editions={revisions?.data} params={Astro.url.searchParams} {updateLink} />
 </Public>

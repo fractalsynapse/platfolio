@@ -1,6 +1,6 @@
 ---
 import Public from '../../layouts/Public.astro';
-import '../../features/public/marketing.css';
+import '@platfolio/ui/styles/marketing.css';
 import { articles, helpGroups } from '@platfolio/catalog/help';
 
 const query = Astro.url.searchParams.get('q')?.slice(0, 140).trim() ?? '';
@@ -44,10 +44,10 @@ const filtered = Object.entries(articles).filter(([, article]) =>
   </section>
 </Public>
 <style>
-  .docs-hero { grid-template-columns: 1.5fr 1fr; }
-  .docs-hero h1 { font-size: clamp(2.55rem, 6vw, 5rem); }
+  .docs-hero { padding-block: 2.5rem; grid-template-columns: 1.5fr 1fr; }
+  .docs-hero h1 { font-size: clamp(2rem, 4vw, 3.5rem); }
   .docs-hero article a { color: var(--link); }
   form { display: flex; gap: .5rem; }
   .search-field { flex: 1; }
-  @container (width < 42rem) { .docs-hero { grid-template-columns: 1fr; } }
+  @container (width < 42rem) { .docs-hero { padding-block: 2.5rem; grid-template-columns: 1fr; } }
 </style>

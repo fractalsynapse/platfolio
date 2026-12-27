@@ -1,17 +1,56 @@
 export interface HelpArticle {
   title: string;
   summary: string;
-  sections: { title: string; body: string }[];
+  sections: {
+    title: string;
+    body: string;
+    steps?: string[];
+    note?: { title: string; text: string };
+    links?: { label: string; href: string }[];
+  }[];
 }
 
 export const articles: Record<string, HelpArticle> = {
   'launch-private': {
     title: 'Launch private Platfolio',
-    summary: 'Review a launch before connecting Railway and complete your first sign-in.',
+    summary: 'Create a workspace in your Railway account and open it as the local owner.',
     sections: [
-      { title: 'Choose the team and hosting account', body: 'Start from the hub team that should own the workspace. The launch shows the pinned Platfolio release, the one production environment and the Railway account that will host it.' },
-      { title: 'Follow the launch and DNS checks', body: 'After Railway returns, continue from the same team. If you are connecting a domain, copy its required DNS records and verify DNS and HTTPS before opening the workspace.' },
-      { title: 'Finish the owner setup', body: 'Use the one-time first sign-in password from the hub launch. Choose a new password, configure the workspace SMTP relay, and finish local secret storage setup. Connect the marketplace when the workspace is ready to use it.' },
+      {
+        title: 'Before you start',
+        body: 'You need a Platfolio account, a team you own, and permission to create projects in the target Railway workspace. Have your SMTP relay settings ready for setup.',
+      },
+      {
+        title: 'Review the launch',
+        body: 'Open Run private Platfolio and select Deploy private Platfolio.',
+        steps: [
+          'Choose the team that will own the workspace and give the workspace a name.',
+          'Review the pinned release, services and storage for the single Production environment.',
+        ],
+        links: [{ label: 'Run private Platfolio', href: '/run-private' }],
+      },
+      {
+        title: 'Connect Railway',
+        body: 'Check the Railway account, workspace and requested permissions before authorizing access. Return to the same team to follow the launch.',
+        note: { title: 'Hosting charges', text: 'Railway bills the connected account for the resources this workspace uses.' },
+        links: [{ label: 'Hosting and privacy', href: '/docs/hosting-and-privacy' }],
+      },
+      {
+        title: 'Open your private workspace',
+        body: 'If you use a custom domain, copy the required DNS records and wait for DNS and HTTPS verification.',
+        steps: [
+          'Open the workspace from the launch and sign in with the one-time owner password.',
+          'Choose a new password, configure the SMTP relay and finish local secret storage setup.',
+          'Store the owner key and recovery file securely. Connect the marketplace when you are ready to use it.',
+        ],
+      },
+      {
+        title: 'Next steps',
+        body: 'Choose an app to run in your workspace.',
+        links: [
+          { label: 'Deploy from the marketplace', href: '/docs/marketplace-deploy' },
+          { label: 'Bring a Docker Compose project', href: '/docs/docker-compose' },
+        ],
+      },
     ],
   },
   'docker-compose': {

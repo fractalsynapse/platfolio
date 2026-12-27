@@ -140,7 +140,7 @@ if (server && Astro.request.method === 'POST') {
       {eligible.length ? <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <p>Fields marked with an asterisk (*) are required.</p>
-        <label><span>Workspace name <span class="required-mark" aria-hidden="true">*</span></span><input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern="[a-z][a-z0-9\-]{1,62}" value={name} />
+        <label><span>Workspace name <span class="required-mark" aria-hidden="true">*</span></span><input name="name" placeholder="studio-sandbox" required minlength="2" maxlength="63" pattern={String.raw`[a-z][a-z0-9\-]{1,62}`} value={name} />
           <small>This name is also used for your Railway project.</small></label>
         <label><span>Railway workspace <span class="required-mark" aria-hidden="true">*</span></span><select name="connection" required>
           {eligible.map(({ id, label }) => <option value={id}>{label}</option>)}

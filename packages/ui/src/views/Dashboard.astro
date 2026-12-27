@@ -1,0 +1,133 @@
+---
+import SpokeList from '@platfolio/ui/regions/SpokeList.astro';
+import RecentEnvironments from '@platfolio/ui/regions/RecentEnvironments.astro';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
+import NotificationRows from '@platfolio/ui/regions/NotificationRows.astro';
+import BackupAttention from '@platfolio/ui/regions/BackupAttention.astro';
+import { inboxHref } from '@platfolio/ui/regions/options.ts';
+import type { backupAttention } from '@platfolio/ui/regions/backup-attention.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+type Model = components['schemas'];
+interface Props {
+  teams: Model['Team'][]; loaded: boolean; email: string | undefined; pending: Model['Invitation'][];
+  notificationCount: number | undefined; notifications: boolean; critical: Model['Notification'][] | undefined;
+  recent: { name: string; team: string; environment: string; href: string }[];
+  deploymentTeam: Model['Team'] | undefined; release: boolean;
+  workspaces: { team: Model['Team']; spoke: Model['Spoke'] }[]; incomplete: boolean; moreWorkspaces: boolean;
+  dashboard: { empty: string; teamHint: string | undefined; teamAction: string; description: string;
+    listWorkspaces: boolean; showLocalInstallation: boolean; explore: {href: string} | undefined };
+  installationName: string | undefined; gatewayName: string; pairingTeams: Model['Team'][] | undefined; pairingId: string | null;
+  setup: { currentStep: string; marketplace?: string } | undefined;
+  recoveryNotice: ReturnType<typeof backupAttention>;
+}
+const { teams, loaded, email, pending, notificationCount, notifications, critical, recent, deploymentTeam, release, workspaces, incomplete, moreWorkspaces, dashboard, installationName, gatewayName, pairingTeams, pairingId, setup, recoveryNotice } = Astro.props;
+const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
+---
+  <slot />
+  {!dashboard.showLocalInstallation ? <span class="workspace-kicker">{gatewayName}</span>
+    : <p class="dashboard-scope">{installationName && <><strong>{installationName}</strong><span aria-hidden="true">·</span></>}Private workspace</p>}
+  <header data-region="context" class="workspace-heading workspace-heading-actions dashboard-heading">
+    <div><h1 class="workspace-title">Your workspaces</h1>
+      {loaded && <p>{teams.length ? dashboard.description : 'Join a team or create one to get started.'}</p>}</div>
+    {notifications && <a class="button primary inbox-heading-button" href={inboxHref}><LineIcon name="bell" />Inbox
+      {notificationCount !== undefined && <span class="dashboard-unread">{notificationCount} unread</span>}
+    </a>}
+  </header>
+  {pairingTeams && <section class="workspace-block panel workspace-highlight">
+    <h2>Connect a private workspace to the marketplace</h2>
+    {pairingTeams.length ? <><p>Choose the hub team that should grant marketplace access.</p>
+      <div class="workspace-actions">{pairingTeams.map((team) =>
+        <a class="button secondary" href={teamPath(team.slug) + '/marketplace-pairings/' + pairingId}>{team.displayName}</a>)}</div>
+    </> : <p>Use a hub account that owns the team you want to connect.</p>}
+  </section>}
+  {critical && critical.length > 0 && <section class="panel dashboard-critical" aria-labelledby="dashboard-critical">
+    <header data-region="context" class="workspace-heading-actions"><div><h2 id="dashboard-critical">Critical notifications</h2><p>Alerts stay here until resolved.</p></div>
+      <strong>{critical.length} open</strong></header>
+    <NotificationRows items={critical} {teams} dashboard />
+  </section>}
+  {notifications && !critical && setup?.currentStep !== 'verify_mail' &&
+    <p class="workspace-error" role="status">Platfolio couldn’t check critical alerts. <a href={inboxHref}>Open inbox</a></p>}
+  {recoveryNotice && <BackupAttention notice={recoveryNotice} />}
+  {setup && setup.currentStep !== 'ready' && <section class="workspace-block panel workspace-highlight">
+    <h2>Private workspace setup</h2><a href="/dashboard/setup" class="button primary">Continue setup</a>
+  </section>}
+  {setup?.currentStep === 'ready' && setup.marketplace !== 'connected' &&
+    <p><a href="/dashboard/setup">Marketplace setup</a></p>}
+  {deploymentTeam && !release && (!setup || setup.currentStep === 'ready') && <section class="workspace-block panel workspace-highlight">
+    <h2>Deploy an app</h2>
+    <p>Choose a marketplace release or bring a Docker Compose project to {deploymentTeam.displayName}.</p>
+    <a class="button primary" href={teamPath(deploymentTeam.slug) + '/apps/new'}>Add app</a>
+  </section>}
+  {!loaded ? (
+    <p class="workspace-error" role="status">Platfolio couldn’t load your teams. <a href="/dashboard">Refresh workspace</a></p>
+  ) : teams.length ? (
+    <div class="dashboard-sections">
+    <section>
+      <header data-region="context" class="workspace-heading-actions"><div><h2>Your teams</h2>
+        {dashboard.teamHint && <p>{dashboard.teamHint}</p>}</div>
+        <a href="/dashboard/create-team" class="button secondary compact">Create team</a>
+      </header>
+      <ul class="panel workspace-list">
+        {teams.map((team) => (
+          <li>
+            <span class="workspace-glyph" aria-hidden="true">{team.displayName.slice(0, 2).toUpperCase()}</span>
+            <div class="destination-copy">
+              {dashboard.teamAction === 'button' ? <strong>{team.displayName}</strong> : <a href={teamPath(team.slug)}>{team.displayName}</a>}
+              <span class="role">{team.role}</span>
+            </div>
+            {dashboard.teamAction === 'button' && <a class="button secondary compact destination-action" href={teamPath(team.slug)} aria-label={`Open team ${team.displayName}`}>Open team</a>}
+          </li>
+        ))}
+      </ul>
+    </section>
+    {recent.length > 0 && <RecentEnvironments entries={recent} />}
+    {dashboard.listWorkspaces && <section>
+      <header data-region="context" class="workspace-heading-actions"><h2>Private workspaces</h2></header>
+      {workspaces.length > 0 && <SpokeList entries={workspaces} showTeam />}
+      {!workspaces.length && <p class="panel dashboard-workspace-hint">Open a team to manage or launch its private workspaces.</p>}
+      {(incomplete || moreWorkspaces) && <p class="muted">{incomplete ? 'Some workspaces could not load. Open a team to view its workspaces.' : 'Open a team to see its full workspace list.'}</p>}
+    </section>}
+    </div>
+  ) : (
+    <>
+      <section class="workspace-block panel workspace-highlight">
+        <h2>Create your first team</h2>
+        <p>{dashboard.empty}</p>
+        <a href="/dashboard/create-team" class="button primary">Create team</a>
+      </section>
+      <section class="workspace-block">
+        <h2>Joining an existing team?</h2>
+        <p>Ask a team owner to send an invitation to your account email.</p>
+        {email && <strong>{email}</strong>}
+      </section>
+      {dashboard.explore && <a href={dashboard.explore.href}>Explore marketplace <span aria-hidden="true">↗</span></a>}
+    </>
+  )}
+  {pending.length > 0 && (
+    <section class="workspace-block">
+      <h2>Invitations</h2>
+      <ul class="panel workspace-list">
+        {pending.map((item) => (
+          <li><div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role}</span></div>
+            <a href={'/dashboard/invitations?invitationId=' + encodeURIComponent(item.id)}>Review invitation</a></li>
+        ))}
+      </ul>
+    </section>
+  )}
+<style>
+  .dashboard-heading { margin-top: 1.2rem; }
+  .dashboard-scope { display: flex; flex-wrap: wrap; align-items: baseline; gap: .4rem; margin: 0; color: var(--muted); font-size: .875rem; }
+  .dashboard-scope strong { color: var(--ink); }
+  .dashboard-heading .workspace-title { font-size: clamp(1.7rem, 4cqi, 2.25rem); }
+  .dashboard-heading { align-items: end; }
+  .dashboard-unread { border-radius: .25rem; background: #ffffff29; padding: .16rem .35rem; font-size: .75rem; }
+  .dashboard-sections { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 25rem), 1fr)); gap: 1.3rem; align-items: start; }
+  .dashboard-sections :global(section > header) { min-block-size: 2.75rem; margin-block-end: .65rem; align-items: start; }
+  .dashboard-sections :global(section > header > div) { flex: 1; min-inline-size: min(12ch, 100%); }
+  .dashboard-sections :global(section > header h2) { margin: 0; }
+  .dashboard-sections :global(section > header p) { margin: .25rem 0 0; color: var(--muted); }
+  .dashboard-sections :global(.workspace-list > li) { flex-wrap: wrap; }
+  .dashboard-sections :global(.destination-copy) { flex: 1; min-inline-size: min(7ch, 100%); overflow-wrap: anywhere; }
+  .dashboard-sections :global(.destination-action) { margin-inline-start: auto; padding-inline: .65rem; }
+  .dashboard-workspace-hint { padding: .8rem; }
+</style>

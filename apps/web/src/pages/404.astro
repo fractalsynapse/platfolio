@@ -1,6 +1,6 @@
 ---
 import Public from '../layouts/Public.astro';
-import '../features/public/marketing.css';
+import '@platfolio/ui/styles/marketing.css';
 
 const outage = Astro.locals.catalogUnavailable === true;
 Astro.response.status = outage ? 503 : 404;

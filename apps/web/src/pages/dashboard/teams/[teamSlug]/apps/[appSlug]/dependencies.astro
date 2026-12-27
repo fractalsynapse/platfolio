@@ -1,9 +1,9 @@
 ---
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
-import StatusChip from '../../../../../../features/account/StatusChip.astro';
-import AppNavigation from '../../../../../../features/deployment/AppNavigation.astro';
-import { appRoutes, environmentName, environmentRemovalEvidence } from '../../../../../../features/deployment/app-overview.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import AppNavigation from '@platfolio/ui/regions/AppNavigation.astro';
+import { appRoutes, environmentName, environmentRemovalEvidence } from '@platfolio/ui/regions/app-overview.ts';
 import { readAppWithEnvironments } from '../../../../../../server/app.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 

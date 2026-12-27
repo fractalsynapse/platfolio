@@ -138,7 +138,7 @@ try {
       if (provider === 'server') {
         await writeFile(join(root, 'owner'), passwords.owner, { mode: 0o600 });
         await writeFile(join(root, 'identity_admin'), JSON.stringify({ ...admin, password: passwords.admin }), { mode: 0o600 });
-        const docs = (name: string) => readFile(new URL('../../../../docs/' + name, import.meta.url), 'utf8');
+        const docs = (name: string) => readFile(new URL('../../../../design/' + name, import.meta.url), 'utf8');
         const [openapi, sitemap, mcp] = await Promise.all(['openapi.yaml', 'sitemap.yaml', 'mcp.yaml'].map(docs));
         const contract = readProductContract({ openapi: openapi!, sitemap: sitemap!, mcp: mcp! });
         const [exchange, , reveal, observe] = bindLocalServerOwnerSetup(contract, new MemoryStore().serverRunners, {

@@ -1,8 +1,8 @@
 ---
 import ListingLayout from '../../../../features/public/ListingLayout.astro';
-import ReleaseEntry from '../../../../features/public/ReleaseEntry.astro';
+import ReleaseEntry from '@platfolio/ui/components/ReleaseEntry.astro';
 import { productClient } from '../../../../server/product.ts';
-import { kindLabel, listingHref, releaseHref } from '../../../../features/public/catalog.ts';
+import { kindLabel, listingHref, releaseHref } from '@platfolio/ui/components/catalog.ts';
 
 const listingId = Astro.params.listingId!;
 const sdk = productClient(Astro.request);

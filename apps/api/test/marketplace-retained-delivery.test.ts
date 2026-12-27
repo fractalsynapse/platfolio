@@ -130,7 +130,7 @@ test('reviewed OCI moves from the publisher registry to a receipt-scoped hub and
     const store = kernel.store;
     t.after(async () => { await disposeKernel(kernel); await store.close(); });
     const [openapi, mcp, sitemap] = await Promise.all(['openapi', 'mcp', 'sitemap'].map((file) =>
-      readFile(new URL('../../../docs/' + file + '.yaml', import.meta.url), 'utf8')));
+      readFile(new URL('../../../design/' + file + '.yaml', import.meta.url), 'utf8')));
     const contract = readProductContract({ openapi: openapi!, mcp: mcp!, sitemap: sitemap! });
     const hub = 'https://marketplace.example.test';
     const secret = randomBytes(32).toString('base64url');

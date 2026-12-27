@@ -1,8 +1,6 @@
 ---
-import { randomUUID } from 'node:crypto';
+import Seller from '@platfolio/ui/views/Seller.astro';
 import Workspace from '../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
-import { orderPrice } from '../../../../features/commerce/order-labels.ts';
 import { readTeamPage } from '../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
 
@@ -69,85 +67,7 @@ const [seller, settlements, offers] = await Promise.all([
 ]);
 const firstParty = seller?.response.status === 404 && Boolean(offers?.data);
 if (!error && seller?.response.status === 404 && !firstParty) return Astro.rewrite('/404');
-const state = seller?.data?.status;
-const statuses = { not_connected: 'Ready to connect', requirements_due: 'Onboarding required', ready: 'Ready',
-  restricted: 'Restricted', disconnected: 'Disconnected' };
-const kinds = { sale: 'Sale', fee: 'Fee', payout: 'Payout', refund: 'Refund', dispute: 'Dispute' };
-const settlementStates = { pending: 'Pending', paid: 'Paid', reversed: 'Reversed', failed: 'Failed', open: 'Open' };
 ---
 <Workspace title="Seller and offers" {team} {teams}>
-  <WorkspaceHeading title="Seller and offers" />
-  {error && <p role="alert">{error}</p>}
-  {!firstParty && <section class="workspace-block panel">
-    <h2>Stripe account</h2>
-    {state ? <>
-      <p>{statuses[state]} · Sandbox</p>
-      {seller?.data?.requirements?.length ? <ul>{seller.data.requirements.map(requirement => <li>{requirement}</li>)}</ul> : null}
-      {['not_connected', 'requirements_due', 'disconnected'].includes(state) && <form method="post" class="workspace-form">
-        <input type="hidden" name="key" value={randomUUID()} />
-        <button class="button primary" name="intent" value="onboard" type="submit">Continue to Stripe</button>
-      </form>}
-      {state === 'ready' && <form method="post" class="workspace-form">
-        <input type="hidden" name="key" value={randomUUID()} />
-        <button class="button secondary" name="intent" value="disconnect" type="submit">Review disconnection</button>
-      </form>}
-    </> : <p role="status">Seller status is unavailable.</p>}
-  </section>}
-  <section class="workspace-block panel">
-    <h2>Offers</h2>
-    {offers?.data ? <>
-      {offers.data.items.length ? <ul class="workspace-list">{offers.data.items.map(offer => <li id={'offer-' + offer.id}>
-        <div><strong>{offer.terms}</strong><span>{orderPrice(offer.price)} · {offer.state} · Revision {offer.revision}</span></div>
-        {(firstParty || state === 'ready' || offer.state === 'active') && <form method="post">
-          <input type="hidden" name="key" value={randomUUID()} />
-          <input type="hidden" name="offerId" value={offer.id} />
-          <input type="hidden" name="revision" value={offer.revision} />
-          <button class="button secondary" name="intent" value={offer.state === 'active' ? 'deactivate' : 'activate'} type="submit">
-            {offer.state === 'active' ? 'Review withdrawal' : 'Review activation'}
-          </button>
-        </form>}
-      </li>)}</ul> : <p>No offers yet.</p>}
-      {offers.data.nextCursor && <a href={'?offers=' + encodeURIComponent(offers.data.nextCursor)}>More offers</a>}
-    </> : <p role="status">Offers are unavailable.</p>}
-    {(firstParty || state === 'ready') && <details open={!!inputListing}>
-      <summary>Draft an offer</summary>
-      <form method="post" class="workspace-form">
-        <input type="hidden" name="key" value={randomUUID()} />
-        <label for="listingId">Published listing ID</label><input id="listingId" name="listingId" value={inputListing} required />
-        <label for="benefit">Benefit</label><select id="benefit" name="benefit">
-          <option value="release_access">Exact release access</option><option value="maintenance_coverage">Maintenance coverage</option>
-          {!firstParty && <option value="service_delivery">Service delivery</option>}
-        </select>
-        {firstParty && <label for="interval">Coverage interval<select id="interval" name="interval">
-          <option value="once">One time</option><option value="month">Monthly</option>
-        </select></label>}
-        <label for="price">Price in USD</label><input id="price" name="price" required type="number" min="0.50" max="999999.99" step="0.01" />
-        <label for="terms">Public terms</label><textarea id="terms" name="terms" required maxlength="8000"></textarea>
-        <label for="releaseId">Release ID for exact access</label><input id="releaseId" name="releaseId" />
-        <label for="coverageDays">Days for maintenance coverage</label><input id="coverageDays" name="coverageDays" type="number" min="1" max="3650" />
-        {!firstParty && <label>Private HTTPS link for service delivery<input name="deliveryUrl" type="url" /></label>}
-        <button class="button primary" name="intent" value="draft" type="submit">Save draft</button>
-      </form>
-    </details>}
-  </section>
-  {!firstParty && <section class="workspace-block panel">
-    <h2>Settlements</h2>
-    {settlements?.data ? <>
-      {settlements.data.items.length ? <ul>{settlements.data.items.map(entry => <li>
-        {kinds[entry.kind]} · {settlementStates[entry.state]} · {orderPrice(entry.amount)}
-        {entry.kind === 'sale' && entry.state === 'paid' && entry.orderId && <details>
-          <summary>Prepare a refund</summary>
-          <form class="workspace-form" method="post">
-            <input type="hidden" name="key" value={randomUUID()} />
-            <input type="hidden" name="orderId" value={entry.orderId} />
-            <label>Amount in cents (leave blank for the remaining balance)<input name="amountMinor" type="number" min="1" max={entry.amount.amountMinor} /></label>
-            <label>Reason<select name="reason"><option value="requested_by_customer">Requested by customer</option>
-              <option value="duplicate">Duplicate</option><option value="seller_decision">Seller decision</option></select></label>
-            <button class="button secondary" name="intent" value="refund" type="submit">Review refund</button>
-          </form>
-        </details>}
-      </li>)}</ul> : <p>No settlements yet.</p>}
-      {settlements.data.nextCursor && <a href={'?cursor=' + encodeURIComponent(settlements.data.nextCursor)}>Next page</a>}
-    </> : <p role="status">Settlements are unavailable.</p>}
-  </section>}
+  <Seller {inputListing} seller={seller?.data} settlements={settlements?.data} offers={offers?.data} {firstParty} {error} />
 </Workspace>

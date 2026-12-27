@@ -1,3 +1,4 @@
+import { documentation } from './docs.mjs';
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import react from '@astrojs/react';
@@ -8,7 +9,7 @@ export default defineConfig({
   security: { checkOrigin: false },
   devToolbar: { enabled: false },
   adapter: node({ mode: 'standalone' }),
-  integrations: [react()],
+  integrations: [react(), ...documentation()],
   vite: {
     plugins: [{
       name: 'platfolio:standalone-server',

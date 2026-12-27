@@ -25,6 +25,8 @@ runs:
       shell: bash
       run: |
         pnpm run mockups:verify
+        pnpm run design:check
+        pnpm run design:test
         pnpm run check
         pnpm run product:check
         pnpm run contracts:check
@@ -75,12 +77,14 @@ runs:
         pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
         pnpm run test:browser
 
-    - name: Retain mockup comparison reports
+    - name: Retain design review evidence
       if: always()
       uses: actions/upload-artifact@v7
       with:
         name: mockup-visual-${{ inputs.suite }}
-        path: test-results/mockup-viewer/*.html
+        path: |
+          test-results/design/*.json
+          test-results/design/*.md
         if-no-files-found: ignore
 
     - name: Remove the catalog rehearsal stack

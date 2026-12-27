@@ -1,0 +1,35 @@
+---
+import Workspace from '../../../../apps/web/src/layouts/Workspace.astro';
+import AccessReview from '@platfolio/ui/views/AccessReview.astro';
+import { current } from '../../../fixtures/runtime/session.ts';
+import { providerPath, providerTask, startProvider } from '../../../fixtures/operations/providers.ts';
+const {state}=current();
+const task=providerTask(state);
+const team=state.teams.find(row=>row.id==='product-engineering'&&row.role==='owner');
+if (!task || !team || Astro.url.searchParams.get('grant')!==task.task) return Astro.rewrite('/404');
+const wrong=task.phase==='blocked' && !state.change?.approval;
+let error=wrong;
+if (Astro.request.method==='POST') {
+  const form=await Astro.request.formData();
+  if (form.get('resource')===task.resource) {
+    startProvider(state,true);
+    return Astro.redirect('/dashboard/changes/provider-'+task.task,303);
+  }
+  error=true;
+}
+const title=task.subject;
+const guidance=task.phase==='needed' ? 'Access to '+task.resource+' is required before this task can continue.' : task.changes[1];
+---
+<Workspace {title} {team} teams={state.teams}>
+  <AccessReview {title} description={task.changes[0]} {error}
+    evidence={error?'The selected resource does not match this task. Select '+task.resource+'.':guidance}
+    next="review" label="Verify access and continue" back={providerPath} backLabel="Back to configuration">
+    <label>Authorized resource
+      <select name="resource" required>
+        <option value="">Choose a resource</option>
+        <option selected={error} value="other">Another project</option>
+        <option value={task.resource}>{task.resource}</option>
+      </select>
+    </label>
+  </AccessReview>
+</Workspace>

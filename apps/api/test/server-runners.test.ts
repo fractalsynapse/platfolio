@@ -34,9 +34,9 @@ async function serverAdapter(publisher: string, launcher?: string, artifactDiges
     const name = '@platfolio/server';
     const version = '1.0.0';
     const productContribution = launcher ? approvedProductContribution(readProductContract({
-      sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
-      openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
-      mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+      sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+      openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+      mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
     }), name) : undefined;
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
       format: 1, sdk: '1.0.0', entry: './index.mjs', ...(productContribution ? { productContribution } : {}), nativeDistribution: {
@@ -440,7 +440,7 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal(managedJob.operationId, placement.data!.id);
   assert.equal(managedJob.id, assignment.placementId);
   assert.equal(managedJob.reviewed.installer.packageReleaseId, releaseId);
-  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId: binding.targetId,
     installProfileDigest: binding.installProfileDigest,
     privateKey: discoveryKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
@@ -1028,9 +1028,9 @@ test('a spoke owner approves one exact batch and observes both signed certificat
 
 test('installer inventory retains attested workspace provenance for the exact immutable release', async () => {
   const contract = readProductContract({
-    sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
-    openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
-    mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+    sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
   });
   const digest = runnerDigest('workspace-fixture');
   const entry = { packageReleaseId: 'spoke-' + 'a'.repeat(40) + '-' + 'b'.repeat(64),

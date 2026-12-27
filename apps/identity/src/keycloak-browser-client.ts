@@ -76,7 +76,7 @@ export function normalizeUiOrigins(raw: readonly string[]): string[] {
  *
  * Redirect URIs are EXACT -- `<origin>${CALLBACK_PATH}`, never `<origin>/*`. Keycloak's pattern match honours a
  * trailing wildcard, which is why it must not be used here: a wildcard turns the client into an
- * authorization-code delivery oracle for any path on that host, and `docs/design/05-identity.md` already lists
+ * authorization-code delivery oracle for any path on that host, and `design/reference/05-identity.md` already lists
  * "no wildcard redirect URIs" among the controls to implement.
  */
 export function browserClientShape(uiOrigins: readonly string[]): BrowserClientShape {

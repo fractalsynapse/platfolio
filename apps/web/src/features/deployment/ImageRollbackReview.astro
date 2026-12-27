@@ -1,9 +1,9 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 import ReleaseReviewLayout from './ReleaseReviewLayout.astro';
-import { environmentName } from './app-overview.ts';
+import { environmentName } from '@platfolio/ui/regions/app-overview.ts';
 interface Props { plan: components['schemas']['Plan']; app: string }
 const { plan, app } = Astro.props;
 const from = plan.evidence?.find(({ link }) => link?.rel === 'current-deployment');

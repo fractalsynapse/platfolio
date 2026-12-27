@@ -1,8 +1,8 @@
 # Maintaining Platfolio
 
-Use the [product design](design.md), [workflow guide](workflows.md), and
-[route-based mockups](design/mockups/README.md) for the interface rebuild.
-The [backend architecture](design/02-architecture.md) describes the retained services.
+Use the [product design](../design/README.md), [workflow guide](../design/workflows.md), and
+[route-based mockups](../design/mockups/README.md) for the interface rebuild.
+The [backend architecture](../design/reference/02-architecture.md) describes the retained services.
 
 ## Local Docker Compose
 
@@ -550,7 +550,7 @@ with an existing local account. [Keycloak container memory](https://www.keycloak
 Each installation uses one SMTP relay for Keycloak account mail and Platfolio
 notifications. Port 465 uses implicit TLS. Other ports require STARTTLS.
 Keep relay credentials in the installation and verify actual delivery before
-accepting the mail workflow. [Mail setup design](workflows.md#complete-first-sign-in-mail-and-vault-readiness)
+accepting the mail workflow. [Mail setup design](../design/workflows.md#complete-first-sign-in-mail-and-vault-readiness)
 
 Hub CI creates the source secret before writing its Railway service reference.
 It refreshes the reference on a new deployment without rotating the source key.
@@ -565,7 +565,7 @@ a notification. The owner configures SMTP once in **Administration → Mail**.
 Operators choose events and recipients in **Account → Notification preferences**.
 For acceptance, confirm that the expected notification arrives at the selected
 address. Relay status only confirms that the bridge accepts the key and the realm
-has an SMTP host configured. [Notification rules](workflows.md#follow-health-notifications-and-activity)
+has an SMTP host configured. [Notification rules](../design/workflows.md#follow-health-notifications-and-activity)
 
 ## Official hub and private spoke release
 
@@ -616,7 +616,7 @@ trailer to the reviewed PR head and merge it with a merge commit whose subject
 includes `[skip ci]`. Verify that the staging merge tree exactly matches the
 reviewed head. Push a reserved rehearsal tag on the reviewed head, which is now
 an ancestor of staging. The tag run checks, builds, and
-[signs the rehearsal package](design/29-locked-plugin-profiles.md#sign-a-staging-rehearsal-package).
+[signs the rehearsal package](../design/reference/29-locked-plugin-profiles.md#sign-a-staging-rehearsal-package).
 Admit it to the rehearsal team and update the named spoke through the hub.
 The rehearsal tag leaves hub deployment and Server candidate delivery to their
 existing staging push workflow.
@@ -749,7 +749,7 @@ The listener forwards signed events to the local control plane on port 8082.
 For staging, use the destination secret from the staging sandbox. The
 signed webhook operations remain in machine ingress. Test retries against
 the saved event ID and verify payment and fulfillment separately.
-[Commerce rollout](design/24-production-commerce-rollout.md)
+[Commerce rollout](../design/reference/24-production-commerce-rollout.md)
 
 ## Change workflow
 
@@ -758,7 +758,7 @@ the saved event ID and verify payment and fulfillment separately.
 - Work on an issue-linked branch fetched from `origin/staging`. Preserve existing edits. Never commit
   directly to `staging` or `main`.
 - Record changed intent **before** changing behavior, in the canonical place for that kind of decision:
-  accepted decisions go in [design/01 § Decision register](design/01-product-and-decisions.md);
+  accepted decisions go in [design/01 § Decision register](../design/reference/01-product-and-decisions.md);
   verified provider constraints go in
   [platfolio-feasibility.md](platfolio-feasibility.md). Link rather than duplicate.
 - Commit coherent changes with a type, description and issue reference. Add a human-readable entry
@@ -855,7 +855,7 @@ Compare the terminal fingerprint with the pending record. Approval can happen
 after the download expires. Choose the DNS connection in **Runner TLS settings**.
 Hub DNS-01 requests consent on the approved target. A spoke uses its local Vault.
 The signed applied profile and successful host and TLS readback gate placement.
-[Discovery-first workflow](design/31-server-runner-fabric.md#discovery-first-setup)
+[Discovery-first workflow](../design/reference/31-server-runner-fabric.md#discovery-first-setup)
 
 The issuing API needs its own `PLATFOLIO_SERVER_RUNNER_SIGNING_KEY`. Both its API
 and web process need the matching public job key and native publisher configuration
@@ -992,7 +992,7 @@ approves its fingerprint, use **Authorize DNS for this server** on the target.
 The staging API keeps temporary access in memory. Restarting the API requires
 fresh consent. Use the target's cleanup action for recorded residual TXT
 records and fresh consent for renewal. Existing-certificate policies continue
-to work independently. [Server fabric design](design/31-server-runner-fabric.md)
+to work independently. [Server fabric design](../design/reference/31-server-runner-fabric.md)
 
 Run `pnpm exec tsx scripts/sign-server-runner-distribution.ts NATIVE_DIRECTORY PRIVATE_PEM NEW_OUTPUT_DIRECTORY HTTPS_BASE/`
 to sign the four native packages and their launcher. It verifies the signatures
@@ -1062,8 +1062,8 @@ checks that each worker rejects the other’s credential and shuts down cleanly.
 
 For design work, review linked routes, anchors, mockup assets and claims. Install Chromium
 with `pnpm exec playwright install --with-deps chromium` before running the repository gate.
-`pnpm run mockups:verify` runs the mockup gate on its own and writes comparison reports
-to `test-results/mockup-viewer/`. CI retains these reports. [Mockup viewer audit](design/mockups/assets/mockup-viewer/audit.md)
+`pnpm run mockups:verify` checks the historical image hashes, standalone preview links and
+migration review records. CI retains `test-results/design/archive.json` alongside the replay reports. [Mockup viewer audit](../design/mockups/assets/mockup-viewer/audit.md)
 For backend work, verify normal runtime construction and preserve scope,
 credential custody, database readiness and provider read-back. Exercise fresh
 startup and restart against the [rebuild database baseline](../db/migrations/README.md). Use the
@@ -1136,7 +1136,7 @@ gateway profile. The installer passes the same `hub` or `spoke` value to the API
 Site, and Identity. `hub` loads the central marketplace and workspace launch.
 `spoke` loads local app management and setup. Staging and production run the
 same selected profile and have separate resources.
-[Gateway profiles](design/28-installation-ci-role-audit.md#runtime-role-audit)
+[Gateway profiles](../design/reference/28-installation-ci-role-audit.md#runtime-role-audit)
 
 Leave marketplace origins empty for isolated hosting. To offer marketplace
 pairing, set `PLATFOLIO_SPOKE_HUB_SITE`, `PLATFOLIO_SPOKE_HUB_API`, and
@@ -1280,7 +1280,7 @@ permitted team and native-trusted fleet. Set `spokeId` and `workspaceSite` to th
 verified Server rehearsal workspace and its HTTPS origin. This policy reconciles
 the exact successful `staging` workflow run, and its status is available in
 **Marketplace → Installed** and **Integration reviews**. SHA, runner and workspace
-readbacks are required before it reports success. [Staging rehearsal workflow](workflows.md#rehearse-a-staging-integration-candidate)
+readbacks are required before it reports success. [Staging rehearsal workflow](../design/workflows.md#rehearse-a-staging-integration-candidate)
 
 Runners fetch the assigned native package and detached signature from the owning
 installation using the enrolled runner key. Keep storage credentials in the
@@ -1392,3 +1392,31 @@ exact dictionary of the declared names and nonempty strings). The worker verifie
 retains it in Vault, and supplies only the approved mappings. Reapplying a currently approved
 binding uses the Vault receipt until the credential is close to expiry. Provider-side access
 can be revoked where the grant was issued.
+
+## Review an interface change
+
+Run `pnpm run design` and open [the workspace](http://127.0.0.1:4328/viewer).
+Use [the design guide](../design/README.md#interactive-review) to select a state.
+Use these checks from the repository root with the repository's Chromium installation.
+
+| Command | Evidence |
+| --- | --- |
+| `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
+| `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
+| `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
+| `pnpm run design:replay` | Build the design site, replay browser actions and open every screen in both themes at all three fixed widths. Use `--journey` for a focused development server replay. Read `test-results/design/replay.json` for the matrix or `journey.json` for focused runs. The accompanying `navigation.json` separates direct visits and reloads from link and form navigation. A shared destination lists its candidate screens without claiming acceptance for any of them. |
+| `pnpm run design:capture --screen=dashboard-ee4d911e` | Capture a full screen. Add `--region=header` for a named region. Omit the screen argument to capture all interactive states. |
+| `pnpm run design:verify` | Run catalog, fixture, Astro and browser checks. The repository gate also runs the historical mockup checks. |
+
+After a full replay, `test-results/design/workflows.md` lists responsive checks, sessions with
+recorded interactions and unambiguous arrivals by workflow. Each workflow needs a session
+started on one of its screens and a link or form that reaches another unique address in that
+workflow. A shared journey can exercise more than one workflow. Inspect the examples and
+the full sequence in `navigation.json` before assessing a specific path. Use `test-results/design/comparisons.md` for grouped links and review notes. The light-theme
+sweep at each fixed width writes `comparison-desktop.json`, `comparison-tablet.json` and
+`comparison-compact.json` in the same directory. These checks use visible text, disclosure
+state and editable controls. They exclude hidden request IDs, password fields and URL prefixes.
+When distinct states match, inspect the fixture and the shared control before changing
+`comparisons` in `design/index.yaml`. A comparison does not approve the design.
+
+Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. The viewer always uses HTML. The archive contains the [original artwork](../design/mockups/README.md) and [standalone composed captures](../design/reference/composed/). Record the basis and finding in the screen’s `visualReview` entry. Preserve the archive and its original checksums. A successful direct visit to a scenario cannot establish that every transition works.

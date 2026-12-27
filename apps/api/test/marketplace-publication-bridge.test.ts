@@ -25,7 +25,7 @@ const secret = randomBytes(32).toString('base64url');
 const repository = 'docker.io/platfolio-fixtures/web';
 const image = 'sha256:' + 'e30a'.repeat(16);
 const version = '1.1.0-rc.1';
-const read = (file: string) => readFileSync(new URL('../../../docs/' + file, import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL('../../../design/' + file, import.meta.url), 'utf8');
 const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });
 const compose = `services:
   web:

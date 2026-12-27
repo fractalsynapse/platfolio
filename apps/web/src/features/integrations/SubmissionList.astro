@@ -1,6 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 interface Props { items: components['schemas']['IntegrationSubmission'][]; base: string; review?: boolean }
 const { items, base, review } = Astro.props;
 const label = { verification_pending: 'Verification pending', in_review: 'In review', changes_requested: 'Changes requested',

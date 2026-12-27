@@ -1,8 +1,8 @@
 ---
 import Workspace from '../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../features/account/WorkspaceHeading.astro';
-import NotificationRows from '../../features/notifications/NotificationRows.astro';
-import { eventLabels, settingsHref } from '../../features/notifications/options.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import NotificationRows from '@platfolio/ui/regions/NotificationRows.astro';
+import { eventLabels, settingsHref } from '@platfolio/ui/regions/options.ts';
 import { productClient } from '../../server/product.ts';
 import { filteredInbox, inboxFilters, readCriticalNotifications, submitInboxAction } from '../../server/notification-inbox.ts';
 import { siteOrigin } from '../../server/oidc.ts';

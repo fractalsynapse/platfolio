@@ -1,5 +1,5 @@
 name: App handover
-workflow: ../../../docs/workflows.md#export-or-move-an-app-to-another-operator-or-provider
+workflow: ../../../design/workflows.md#export-or-move-an-app-to-another-operator-or-provider
 interfaces:
   prepare: planAppHandover opens the exact review on Lifecycle.
   approval: Only the current initiating owner can approve and prepare the reviewed handover in the first-party browser.

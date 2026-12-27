@@ -1,0 +1,32 @@
+---
+interface Props { hostname:string; mode:string; provider:string }
+const { hostname, mode, provider }=Astro.props;
+const manual=mode==='manual';
+const switching=mode==='switch';
+const review=['review','provider-review','return'].includes(mode);
+const failed=['wrong-zone','failed'].includes(mode);
+const needsGrant=['authorize','missing','needed'].includes(mode) || failed;
+const verified=['managed','changed','verified'].includes(mode);
+const zone=hostname.split('.').slice(1).join('.');
+---
+<section class="panel panel-body" aria-labelledby="provider-heading">
+  <h2 id="provider-heading">{needsGrant?'Authorize the DNS zone':review?'Review DNS changes':switching?'Change DNS provider':'DNS provider'}</h2>
+  <p>{hostname} · {zone}</p>
+  {failed && <p role="alert">{mode==='wrong-zone'?'The selected zone does not contain this hostname.':'The provider could not verify these records.'}</p>}
+  {needsGrant && <p>Connect the matching zone before managing records for this domain. Manual entry is still available.</p>}
+  {mode==='delegation' && <p role="status">Candidate records are ready. The current provider remains active until delegation is verified.</p>}
+  {review && <p>{mode==='return'?'Leave existing records in place. Future changes will require manual entry.':'Create the Railway routing and ownership records in '+provider+'. Check HTTPS before activating the address.'}</p>}
+  {verified && <p role="status">{provider} · DNS records, certificate and application endpoint verified.</p>}
+  {manual && <p>Create the records below at your DNS provider, then check DNS again.</p>}
+  <form method="post" class="workspace-actions">
+    {needsGrant && <button name="dns" value="review" class="button primary">Authorize {zone}</button>}
+    {review && <button name="dns" value={mode==='return'?'manual':'delegation'} class="button primary">Confirm changes</button>}
+    {mode==='delegation' && <button name="dns" value="verified" class="button primary">Verify delegation</button>}
+    {(mode==='choose' || switching || manual) && <>
+      <label>Provider <select name="provider"><option>Cloudflare</option><option selected={switching}>Secondary DNS</option></select></label>
+      <button name="dns" value="review" class="button primary">Review managed DNS</button>
+    </>}
+    {verified && <button name="dns" value="switch" class="button secondary">Change provider</button>}
+    {!manual && <button name="dns" value={verified?'return':'manual'} class="button secondary">Use manual DNS</button>}
+  </form>
+</section>

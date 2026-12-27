@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { readProductContract } from '../packages/api-contract/src/product.ts';
 
 function read(name: string): string {
-  return readFileSync(new URL(`../docs/${name}.yaml`, import.meta.url), 'utf8');
+  return readFileSync(new URL(`../design/${name}.yaml`, import.meta.url), 'utf8');
 }
 
 const result = readProductContract({ openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') });

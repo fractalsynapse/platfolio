@@ -4,7 +4,7 @@ import FollowControl from '../../../features/notifications/FollowControl.astro';
 import PaidOffers from '../../../features/commerce/PaidOffers.astro';
 import { readWorkspaceTeams } from '../../../server/team.ts';
 import ListingLayout from '../../../features/public/ListingLayout.astro';
-import { labelFor, listingHref, releaseHref, releaseTime } from '../../../features/public/catalog.ts';
+import { labelFor, listingHref, releaseHref, releaseTime } from '@platfolio/ui/components/catalog.ts';
 import { productClient } from '../../../server/product.ts';
 import { applyPlatformFollow, readPlatformFollows } from '../../../server/notification-settings.ts';
 import { redirect } from '../../../server/session.ts';

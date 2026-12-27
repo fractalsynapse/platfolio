@@ -27,21 +27,21 @@ const installationPresentation = {
     accountScope: 'Private workspace account', teamScope: 'Private workspace team' },
 } as const;
 
-function composeWebGateway() {
-  const runtime = configuredInstallationRole(process.env);
+export function composeWebGateway(env: NodeJS.ProcessEnv = process.env) {
+  const runtime = configuredInstallationRole(env);
   if (!runtime) throw new Error('Set PLATFOLIO_DEPLOY_PROFILE for the Platfolio Site');
   const { role, has } = gatewayProfile(runtime);
   const publicMarketplace = has('marketplace-hub');
   const launchWorkspaces = has('workspace-launch');
   const hostApps = has('app-hosting');
   const requireSetup = has('workspace-setup');
-  const runtimeIntegrations = process.env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on';
+  const runtimeIntegrations = env.PLATFOLIO_INTEGRATION_MARKETPLACE === 'on';
   const integrationEntry = new RegExp('^' + team + '/(?:publishing|marketplace)$');
   return {
     role,
     runtimeIntegrations,
-    stagingIntegrationCandidates: role === 'hub' && runtimeIntegrations && Boolean(process.env.PLATFOLIO_STAGING_INTEGRATION_POLICY),
-    stagingCatalogCandidates: role === 'hub' && runtimeIntegrations && Boolean(process.env.PLATFOLIO_STAGING_CATALOG_POLICY),
+    stagingIntegrationCandidates: role === 'hub' && runtimeIntegrations && Boolean(env.PLATFOLIO_STAGING_INTEGRATION_POLICY),
+    stagingCatalogCandidates: role === 'hub' && runtimeIntegrations && Boolean(env.PLATFOLIO_STAGING_CATALOG_POLICY),
     has,
     allows(path: string) {
       if (runtimeIntegrations && role === 'hub' && integrationEntry.test(path)) return true;

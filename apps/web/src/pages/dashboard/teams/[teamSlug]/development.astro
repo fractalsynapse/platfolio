@@ -1,9 +1,7 @@
 ---
-import { randomUUID } from 'node:crypto';
+import Development from '@platfolio/ui/views/Development.astro';
 import type { components } from '@platfolio/api-contract/product-types';
 import Workspace from '../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../features/account/WorkspaceHeading.astro';
-import { orderPrice } from '../../../../features/commerce/order-labels.ts';
 import { feedbackProject } from '../../../../server/feedback.ts';
 import { readTeamPage } from '../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../server/session.ts';
@@ -79,93 +77,8 @@ const [budget, subscriptions, quote, contributor] = await Promise.all([
   }).catch(() => undefined) : undefined,
   client.GET('/teams/{teamId}/projects/{projectId}/contributor', { params: { path: { ...path, projectId } } }).catch(() => undefined),
 ]);
-const subscription = subscriptions?.data?.items[0];
-const terms = quote?.data?.developmentCredits;
-const canStart = Boolean(budget?.data && subscriptions?.data && (!subscription || subscription.status === 'ended' || (subscription.status === 'pending' && subscription.revision === undefined)));
-const labels = { pending: 'Pending', active: 'Active', past_due: 'Payment due', ending: 'Renewal stopped', ended: 'Ended' };
 const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
 ---
 <Workspace title="Development subscriptions" {team} {teams}>
-  <WorkspaceHeading title="Development subscriptions" />
-  {error && <p role="alert">{error}</p>}
-  {budget?.data && <section class="workspace-block panel">
-    <h2>Current team credits</h2>
-    <dl>
-      <dt>Free monthly allowance</dt><dd>{budget.data.freeCredits}</dd>
-      <dt>Invoice-funded credits</dt><dd>{budget.data.paidCredits}</dd>
-      <dt>Credits available</dt><dd>{budget.data.usable}</dd>
-    </dl>
-    <a class="button secondary" href={priorityHref}>Proposal priorities</a>
-  </section>}
-  {subscription && <section class="workspace-block panel">
-    <h2>Monthly subscription</h2>
-    <p>{labels[subscription.status]}</p>
-    <dl>
-      <dt>Funded paid credits this month</dt><dd>{subscription.capacity}</dd>
-      <dt>Next paid quantity</dt><dd>{subscription.nextCapacity}</dd>
-    </dl>
-    {subscription.outstandingInvoice && <p>Payment due · {orderPrice(subscription.outstandingInvoice.amount)}
-      {subscription.outstandingInvoice.paymentRecovery && <a class="button secondary" href={subscription.outstandingInvoice.paymentRecovery.href} rel="noreferrer">Pay invoice on Stripe</a>}
-    </p>}
-    {subscription.nextCreditTerms && <p>{orderPrice(subscription.nextCreditTerms.monthlyPrice)} per month</p>}
-    {subscription.renewsAt && subscription.revision !== undefined && <form method="post" class="workspace-form">
-      <input type="hidden" name="subscriptionId" value={subscription.id} />
-      <input type="hidden" name="revision" value={subscription.revision} />
-      <input type="hidden" name="effectiveAt" value={subscription.renewsAt} />
-      <input type="hidden" name="key" value={randomUUID()} />
-      <input type="hidden" name="action" value={subscription.status === 'ending' ? 'resume_renewal' : 'change_next_quantity'} />
-      <label for="next-quantity">Paid credits next month</label>
-      <input id="next-quantity" name="paidCreditQuantity" type="number" min={subscription.status === 'ending' ? 1 : 0}
-        max="1000" step="1" required value={subscription.nextCapacity || 50} />
-      {subscription.status !== 'ending' && <p>Enter 0 to stop renewal at the end of this period.</p>}
-      <button class="button secondary" type="submit">Review renewal</button>
-    </form>}
-  </section>}
-  {canStart && <section class="workspace-block panel">
-    <h2>Add monthly paid credits</h2>
-    <p>$0.50 per credit per month.</p>
-    <form method="get" class="workspace-form">
-      <label for="quantity">Monthly paid credits</label>
-      <input id="quantity" name="quantity" type="number" min="1" max="1000" step="1" required value={valid ? quantity : (subscription?.nextCapacity || 50)} />
-      <button class="button secondary" type="submit">Review purchase</button>
-    </form>
-    {valid && (terms && quote?.data ? <>
-      <p>{terms.paidCreditQuantity} credits · {orderPrice(terms.monthlyPrice)} per month</p>
-      <p>Effective {terms.effectiveAt.slice(0, 10)} UTC</p>
-      {quote.data.eligibility === 'eligible' && <form method="post" class="workspace-form">
-        <input type="hidden" name="action" value="purchase" />
-        <input type="hidden" name="key" value={randomUUID()} />
-        <input type="hidden" name="revision" value={quote.data.offerRevision} />
-        <input type="hidden" name="effectiveAt" value={terms.effectiveAt} />
-        <input type="hidden" name="amount" value={terms.monthlyPrice.amountMinor} />
-        <input type="hidden" name="currency" value={terms.monthlyPrice.currency} />
-        <button class="button primary" type="submit">Continue to Stripe</button>
-      </form>}
-    </> : <p role="status">This quote is unavailable.</p>)}
-  </section>}
-  {contributor?.data && <section id="contributor" class="workspace-block panel">
-    <h2>Contributor profile</h2>
-    <p>{contributor.data.listed ? 'Public recognition enabled' : 'Private'}</p>
-    <p>Publish a team profile when its paid credits qualify for a public tier.</p>
-    <form method="post" class="workspace-form">
-      <input type="hidden" name="action" value="publish_contributor" />
-      <input type="hidden" name="key" value={randomUUID()} />
-      <label for="display-name">Public name</label>
-      <input id="display-name" name="displayName" required maxlength="120" value={contributor.data.profile?.displayName ?? team.displayName} />
-      <label for="profile-bio">Description</label>
-      <textarea id="profile-bio" name="bio" maxlength="1200">{contributor.data.profile?.bio ?? ''}</textarea>
-      <label for="profile-site">Website</label>
-      <input id="profile-site" name="website" type="url" value={contributor.data.profile?.website ?? ''} />
-      <label for="profile-avatar">Image URL</label>
-      <input id="profile-avatar" name="avatarUrl" type="url" value={contributor.data.profile?.avatarUrl ?? ''} />
-      <button class="button secondary" type="submit">{contributor.data.listed ? 'Save public profile' : 'Publish contributor profile'}</button>
-    </form>
-    {contributor.data.listed && <form method="post" class="workspace-form">
-      <input type="hidden" name="action" value="withdraw_contributor" />
-      <input type="hidden" name="key" value={randomUUID()} />
-      <button class="button secondary" type="submit">Withdraw public profile</button>
-    </form>}
-    <a href={'/contributors?projectId=' + encodeURIComponent(projectId)}>View contributors</a>
-  </section>}
-  {!subscription && !canStart && <p role="status">Development checkout is unavailable for this team.</p>}
+  <Development {team} {projectId} {priorityHref} {quantity} {valid} budget={budget?.data} subscriptions={subscriptions?.data} quote={quote?.data} contributor={contributor?.data} {error} />
 </Workspace>

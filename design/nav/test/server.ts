@@ -1,0 +1,33 @@
+import { strict as assert } from 'node:assert';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createServer, type Server } from 'node:http';
+import { expect } from '@playwright/test';
+
+const host = '127.0.0.1';
+export async function listen(server: Server) {
+  server.listen(0,host);
+  await once(server,'listening');
+  const address = server.address();
+  assert.ok(address && typeof address==='object');
+  return 'http://' + host + ':' + address.port;
+}
+
+export async function start(entry: string, api: string | undefined, ready: string) {
+  const probe = createServer();
+  const origin = await listen(probe);
+  await new Promise<void>(resolve=>probe.close(()=>resolve()));
+  const child = spawn(process.execPath,[entry],{stdio:'inherit',env:{
+    NODE_ENV:'production', HOST:host, PORT:new URL(origin).port,
+    ...(api && {PLATFOLIO_DEPLOY_PROFILE:'spoke', PLATFOLIO_SITE_ORIGIN:origin,
+    PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
+    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:api+'/realms/platfolio'}),
+  }});
+  try {
+    await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);
+    return {origin,stop:()=>child.kill()};
+  } catch (error) {
+    child.kill();
+    throw error;
+  }
+}

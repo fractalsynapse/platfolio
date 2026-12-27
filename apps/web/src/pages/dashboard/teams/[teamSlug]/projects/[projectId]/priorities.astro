@@ -2,9 +2,9 @@
 import { randomUUID } from 'node:crypto';
 import type { components, operations } from '@platfolio/api-contract/product-types';
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
-import Detail from '../../../../../../features/proposals/Detail.astro';
-import { sorts, states, trackerQuery } from '../../../../../../features/proposals/tracker.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import Detail from '@platfolio/ui/views/proposals/Detail.astro';
+import { sorts, states, trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 
@@ -144,7 +144,7 @@ const budget = ballot.budget;
   </div>
 </Workspace>
 <script>
-  import { mountPriorityBallot } from '../../../../../../features/proposals/priority-ballot.ts';
+  import { mountPriorityBallot } from '@platfolio/ui/views/proposals/priority-ballot.ts';
   for (const view of document.querySelectorAll<HTMLElement>('[data-priority-workspace]')) mountPriorityBallot(view);
 </script>
 <style>

@@ -1,0 +1,105 @@
+---
+import { appInvitationPage, canInviteAppUser } from '../../../../../../apps/web/src/features/deployment/app-invitations.ts';
+import { installedApp } from '../../../../../fixtures/managed/access.ts';
+import { productClient } from '../../../../../fixtures/operations/product.ts';
+import ServiceMemoryForm from '@platfolio/ui/components/ServiceMemoryForm.astro';
+import GuidedDeployment from '@platfolio/ui/views/deployment/GuidedDeployment.astro';
+import { materialize } from '../../../../../fixtures/managed/draft.ts';
+import Workspace from '../../../../../../apps/web/src/layouts/Workspace.astro';
+import AppAccessSettings from '../../../../../../apps/web/src/features/deployment/AppAccessSettings.astro';
+import ConfigurationFixture from '../../../managed/ConfigurationFixture.astro';
+import PlatformFixture from '../../../managed/PlatformFixture.astro';
+import CatalogFixture from '../../../managed/CatalogFixture.astro';
+import { deployTabs, id, screens, team, teamSlug } from '../../../../../fixtures/managed/states.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+
+import { current } from '../../../../../fixtures/runtime/session.ts';
+const {managed,state} = current();
+
+const screen = screens.find(screen => screen.id === Astro.params.state);
+if (!screen) return Astro.rewrite('/404');
+const base = '/dashboard/teams/' + teamSlug;
+const reviewBase = '/dashboard/mockup-managed-app/';
+const resize = screen.id === id('resize-service');
+const environmentPath = base + '/apps/' + (resize ? 'shared-identity-smoke' : 'research-library') + '/environments/production';
+const catalog = screen.id === id('catalog');
+const review = screen.id === id('review');
+const provider = screen.providerConfig || screen.id === id('provider-review');
+const configure = screen.configureTab;
+const starter = screen.starterConfig;
+const platform = screen.id.startsWith(id('provider-')) ? 'provider' : screen.id.startsWith(id('starter-')) ? 'starter' : 'app';
+const listing = provider ? 'treedx' : 'treeseed';
+const navigation = deployTabs.map(tab => ({ name: tab.title, href: reviewBase + id(tab.state) }));
+const currentTab = configure && deployTabs.find(tab => tab.key === configure);
+const sectionEdits = ['Edit app and target', 'Edit workspace services'];
+const reviewTargets = [id('review'), id('provider-review'), id('starter-review')];
+const configuration = screen.route === 'configuration' && !configure;
+const dependencies = screen.route === 'dependencies';
+const navigationPath = base + (catalog ? '/marketplace' : screen.route === 'connection' ? '/connections' : '/apps');
+const invite = screen.accessMode === 'invite';
+const invited = screen.accessMode === 'invited';
+const useAccess = screen.accessMode && screen.accessMode !== 'reset';
+const headingAction = screen.actions.find(item => item.target === id('invite'));
+const teamRecord = {
+  id: teamSlug, slug: teamSlug, displayName: team, role: 'owner',
+  profile: { displayName: team, handle: teamSlug, public: false }
+} as components['schemas']['Team'];
+
+const account = { name: 'Workspace owner' };
+const installed = screen.accessMode || ['ready','removed','remove-review','dependencies','rotation-review','rotation-verified','rotation-retry'].some(name=>id(name)===screen.id)
+  ? installedApp(state,managed,screen.id) : undefined;
+const address=reviewBase+id('access')+'?view=app-access';
+const url=new URL(Astro.url);
+if (invite) url.searchParams.set('invite','1');
+if (invited && managed.invitedId) url.searchParams.set('invited',managed.invitedId);
+const result=useAccess && installed ? await appInvitationPage(productClient(),installed.scope,Astro.request,url,installed.access) : undefined;
+if (result && 'redirectTo' in result) {
+  const location=new URL(result.redirectTo,url);
+  const grant=location.searchParams.get('invited');
+  if (grant) {
+    managed.invitedId=grant;
+    return Astro.redirect(reviewBase+id('invited'),303);
+  }
+  return Astro.redirect(result.redirectTo,303);
+}
+const invitationProps=result && {
+  ...result,form:{...result.form,role:result.form.role || 'member'},
+  page:result.page && {...result.page,items:result.page.items.filter(item=>item.status!=='revoked')},
+};
+const draft = materialize(screen,managed,platform);
+const destination = (target: string) => reviewBase + target;
+const actions = screen.actions.filter(item=>item!==headingAction).map(item=>({
+  ...item, href: destination(item.target),
+  validate: (configure || screen.providerConfig || starter) && reviewTargets.includes(item.target) ? 'draft' :
+    configure && item.target===id('configure-services') ? 'section' : undefined,
+}));
+const trail = configure || review || provider ? [
+  { label: 'Platforms', href: destination(id('catalog')) },
+  { label: provider ? 'TreeDX' : 'TreeSeed', href: destination(id(listing+'-listing')) },
+  { label: provider ? '0.3.0' : '0.1.0', href: destination(id(listing+'-release')) },
+  ...(review ? [{ label:'Configure deployment', href:destination(id('install')) }] : []),
+] : catalog ? [] : [{ label:screen.route==='connection'?'Connections':'Apps', href:navigationPath }];
+const currentLabel = configure || review || provider ? draft.title :
+  configuration ? resize ? 'Hosting settings' : 'App access' : dependencies ? 'Dependencies' : draft.subject;
+const heading = headingAction && installed && canInviteAppUser(installed.access) ? {label:headingAction.label,href:destination(headingAction.target)} :
+  catalog ? {label:'Acquisitions',href:base+'/marketplace/acquisitions',secondary:true} : undefined;
+const related = configuration || dependencies ? {path:environmentPath,active:environmentPath+'/'+screen.route} : undefined;
+const setup = configure ? {navigation,active:destination(id(currentTab?.state ?? 'install'))} : undefined;
+const edits = review ? navigation.map((link,index)=>({...link,name:sectionEdits[index]!})) : [];
+---
+{screen.productPage ? <PlatformFixture product={screen.productPage} /> : <Workspace title={draft.title} team={teamRecord} teams={[teamRecord]} {account} {navigationPath}>
+  <GuidedDeployment title={draft.title} description={draft.description ?? (catalog ?
+      'Find platforms to deploy and integrations to use in Platfolio.' : draft.subject)}
+    {trail} {currentLabel} {heading} {related} {setup} {edits} {actions} sections={draft.sections}
+    notice={draft.notice} accessHref={configuration && !resize ? destination(id('access')) : undefined}
+    step={review ? 'Review' : (configure || starter || screen.providerConfig) ? 'Configure' : undefined}>
+  {catalog && <CatalogFixture />}
+  {(configure || screen.providerConfig || starter) &&
+    <ConfigurationFixture tab={configure ?? 'target'} provider={screen.providerConfig ?? false}
+      starter={starter ?? false} state={screen.id} base={reviewBase} {platform} fields={managed.fields} />}
+  {resize && <ServiceMemoryForm services={['keycloak']} deployment="resize-fixture" requestKey="resize-fixture"
+    memory={String(managed.memory ?? 1536)} service="keycloak" />}
+  {invitationProps && installed && <AppAccessSettings policy={installed.access} scopeName={draft.subject} {address}
+    dependencies={reviewBase + id('dependencies')} invitations={invitationProps} />}
+  </GuidedDeployment>
+</Workspace>}

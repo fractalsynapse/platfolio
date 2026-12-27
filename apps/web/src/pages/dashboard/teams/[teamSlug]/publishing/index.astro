@@ -3,8 +3,8 @@ import PublishingIntegrations from '../../../../../features/integrations/Publish
 import { integrationSubmissions } from '../../../../../server/integration-submissions.ts';
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../../../../../features/account/StatusChip.astro';
-import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import ListingFields from '../../../../../features/publishing/ListingFields.astro';
 import Workspace from '../../../../../layouts/Workspace.astro';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';

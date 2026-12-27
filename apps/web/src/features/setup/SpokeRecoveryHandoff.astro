@@ -1,8 +1,8 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
-import StatusChip from '../account/StatusChip.astro';
-import ObservationTime from '../deployment/ObservationTime.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
 
 interface Props { plan?: components['schemas']['Plan'] | undefined; error?: string | undefined; back: string }
 const { plan, error, back } = Astro.props;

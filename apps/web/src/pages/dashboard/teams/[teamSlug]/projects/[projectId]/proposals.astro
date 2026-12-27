@@ -1,9 +1,9 @@
 ---
 import Workspace from '../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
-import Tracker from '../../../../../../features/proposals/Tracker.astro';
-import Detail from '../../../../../../features/proposals/Detail.astro';
-import { trackerHref, trackerQuery } from '../../../../../../features/proposals/tracker.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import Tracker from '@platfolio/ui/views/proposals/Tracker.astro';
+import Detail from '@platfolio/ui/views/proposals/Detail.astro';
+import { trackerHref, trackerQuery } from '@platfolio/ui/views/proposals/tracker.ts';
 import { sessionUnavailable } from '../../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 

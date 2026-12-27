@@ -1,12 +1,12 @@
 ---
 import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
-import WorkspaceHeading from '../account/WorkspaceHeading.astro';
-import StatusChip from '../account/StatusChip.astro';
-import OperationProgress from '../deployment/OperationProgress.astro';
-import ProgressMilestones from '../deployment/ProgressMilestones.astro';
-import type { ProgressMilestone } from '../deployment/progress-milestones.ts';
-import VerificationList from '../deployment/VerificationList.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import OperationProgress from '@platfolio/ui/regions/OperationProgress.astro';
+import ProgressMilestones from '@platfolio/ui/regions/ProgressMilestones.astro';
+import type { ProgressMilestone } from '@platfolio/ui/regions/progress-milestones.ts';
+import VerificationList from '@platfolio/ui/regions/VerificationList.astro';
 
 type Schemas = components['schemas'];
 interface Props { operation: Schemas['Operation']; plan: Schemas['Plan'] | undefined; hub: boolean; revision: string; error?: string | undefined }

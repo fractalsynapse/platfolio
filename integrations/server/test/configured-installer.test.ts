@@ -10,7 +10,7 @@ import { runnerDigest, runnerFingerprint, runnerRawKey, signRunnerInstallProfile
 import { renderConfiguredRunnerInstaller } from '../src/runner/installer.ts';
 
 test('configured installer is assembled only from the matching signed profile and pinned launcher', async () => {
-  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const launcher = (await Promise.all(['package-family.sh', 'configured-installer.sh'].map(file =>
     readFile(new URL('../runner/packaging/' + file, import.meta.url), 'utf8')))).join('\n');
   const issuer = generateKeyPairSync('ed25519').privateKey;

@@ -1,13 +1,13 @@
 ---
 import Workspace from '../../../../../layouts/Workspace.astro';
-import CatalogCover from '../../../../../features/public/CatalogCover.astro';
-import { kindLabel, listingHref, releaseHref } from '../../../../../features/public/catalog.ts';
+import CatalogCover from '@platfolio/ui/components/CatalogCover.astro';
+import { kindLabel, listingHref, releaseHref } from '@platfolio/ui/components/catalog.ts';
 import { readProductCollection } from '../../../../../server/collection.ts';
 import { marketplaceWorkspaceHref, marketplaceSelection, readMarketplaceRelease } from '../../../../../server/marketplace-deployment.ts';
 import { productClient } from '../../../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 import { readWorkspaceTeams } from '../../../../../server/team.ts';
-import '../../../../../features/public/catalog.css';
+import '@platfolio/ui/styles/catalog.css';
 
 const { listingId, releaseId } = Astro.params;
 const selection = marketplaceSelection(new URLSearchParams({ listing: listingId ?? '', release: releaseId ?? '' }));

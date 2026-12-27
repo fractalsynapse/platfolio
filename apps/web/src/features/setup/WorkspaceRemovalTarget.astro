@@ -1,6 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import WorkspaceFacts from '../account/WorkspaceFacts.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
 interface Props { plan: components['schemas']['Plan']; name: string; heading: string }
 const { plan, name, heading } = Astro.props;
 const [projectId, workspace] = (plan.evidence ?? []).filter(({ source, result }) =>

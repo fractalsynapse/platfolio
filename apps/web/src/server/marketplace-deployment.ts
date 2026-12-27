@@ -1,5 +1,5 @@
 import type { AstroCookies } from 'astro';
-import { releaseHref } from '../features/public/catalog.ts';
+import { releaseHref } from '@platfolio/ui/components/catalog.ts';
 import type { productClient } from './product.ts';
 
 interface Selection { listing: string; release: string }

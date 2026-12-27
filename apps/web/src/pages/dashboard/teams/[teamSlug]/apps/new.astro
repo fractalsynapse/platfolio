@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { components } from '@platfolio/api-contract/product-types';
 import { receiptLabel } from '../../../../../features/deployment/receipt-label.ts';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
 import GithubTagSelect from '../../../../../features/deployment/GithubTagSelect.astro';
 import ComposeFilePicker from '../../../../../features/deployment/ComposeFilePicker.astro';
 import { readGithubTags } from '../../../../../server/github-tags.ts';
@@ -290,7 +290,7 @@ const choices = [
       <form class="workspace-form" method="post">
         <input type="hidden" name="requestKey" value={randomUUID()} />
         <label>Environment name <input name="environment" value={app.environments.length ? '' : 'production'}
-          pattern="[a-z0-9][a-z0-9\-]{0,62}" maxlength="63" required /></label>
+          pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`} maxlength="63" required /></label>
         <button type="submit" class="button primary">Configure environment</button>
       </form>
     </>}
@@ -322,14 +322,14 @@ const choices = [
         <label>App name <input name="displayName" value={displayName} maxlength="120" required /></label>
         </>}
         {!editing && (!githubSource || !composeImport) && !createStarterRepository && <>
-        <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}"
+        <label>App URL name <input name="slug" value={slug} maxlength="63" pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`}
           aria-describedby="app-path-help" /></label>
         <p id="app-path-help" class="muted">Optional. This is the final part of the app’s address in Platfolio. Leave it blank to use a URL-friendly version of the app name.</p>
         </>}
         {createStarterRepository && starterOrganization ? <>
           <p>GitHub organization <strong>{starterOrganization.login}</strong></p>
           <label>Repository name <input name="repositoryName" value={repositoryName} maxlength="100"
-            pattern="[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,99}" aria-describedby="starter-repository-name-help" /></label>
+            pattern={String.raw`[a-zA-Z0-9][a-zA-Z0-9_.\-]{0,99}`} aria-describedby="starter-repository-name-help" /></label>
           <p id="starter-repository-name-help" class="muted">Leave blank to use the app name as a GitHub repository name.</p>
           <label>Visibility <select name="repositoryVisibility">
             <option value="private" selected={repositoryVisibility === 'private'}>Private</option>
@@ -337,7 +337,7 @@ const choices = [
           </select></label>
           <details>
             <summary>App URL options</summary>
-            <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" />
+            <label>App URL name <input name="slug" value={slug} maxlength="63" pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`} />
               <small>Optional. Defaults to a URL-friendly version of the app name.</small></label>
           </details>
           {repos.length > 0 && <a href={starterDestination('existing')}>Use an existing repository</a>}
@@ -358,7 +358,7 @@ const choices = [
             <label>Hosting file path <input name="hostingDefaultsPath" maxlength="300" value={hostingDefaultsPath}
               placeholder=".platfolio/hosting.yaml" /><small>Optional. Enter a repository-relative path to use a different file.</small></label>
             <label><input name="skipHostingDefaults" type="checkbox" checked={skipHostingDefaults} /> Continue without hosting defaults</label>
-            {!editing && <label>App URL name <input name="slug" value={slug} maxlength="63" pattern="[a-z0-9][a-z0-9\-]{0,62}" />
+            {!editing && <label>App URL name <input name="slug" value={slug} maxlength="63" pattern={String.raw`[a-z0-9][a-z0-9\-]{0,62}`} />
               <small>Optional. Defaults to a URL-friendly version of the app name.</small></label>}
           </details>
         </> : <><label>Compose file <input name="compose" type="file" accept=".yaml,.yml" required /></label>

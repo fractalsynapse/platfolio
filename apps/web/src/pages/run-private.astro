@@ -2,7 +2,7 @@
 import '@platfolio/ui/styles/demo.css';
 import Public from '../layouts/Public.astro';
 import { marketplaceDeploymentHref, marketplaceSelection } from '../server/marketplace-deployment.ts';
-import '../features/public/marketing.css';
+import '@platfolio/ui/styles/marketing.css';
 
 const release = marketplaceSelection(Astro.url.searchParams);
 const deployPrivate = release

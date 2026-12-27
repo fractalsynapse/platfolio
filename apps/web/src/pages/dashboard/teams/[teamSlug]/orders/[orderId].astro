@@ -1,8 +1,7 @@
 ---
+import Order from '@platfolio/ui/views/Order.astro';
 import { randomUUID } from 'node:crypto';
 import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../features/account/WorkspaceHeading.astro';
-import { orderPrice, orderStates } from '../../../../../features/commerce/order-labels.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../server/session.ts';
 
@@ -44,30 +43,5 @@ const invoices = await client.GET('/teams/{teamId}/orders/{orderId}/invoices', {
 }).catch(() => undefined);
 ---
 <Workspace title="Order and access" {team} {teams}>
-  <a href={base}>Back to orders</a>
-  <WorkspaceHeading title="Order and access" />
-  {error && <p role="alert">{error}</p>}
-  <dl>
-    <dt>Order</dt><dd>{view.id}</dd>
-    <dt>Status</dt><dd>{orderStates[view.state]}</dd>
-    <dt>Price</dt><dd>{orderPrice(view.price)}</dd>
-    {view.serviceDelivery && <><dt>Service</dt><dd><a href={view.serviceDelivery.href} rel="noreferrer">Open purchased service</a></dd></>}
-    {view.receiptId && <><dt>Receipt</dt><dd>{view.receiptId}</dd></>}
-    {view.renewal && <><dt>Renewal</dt><dd>{view.renewal.state.replaceAll('_', ' ')}
-      {view.renewal.nextChargeAt && view.renewal.nextCharge && ' · ' + orderPrice(view.renewal.nextCharge) + ' on ' + view.renewal.nextChargeAt.slice(0, 10) + ' UTC'}
-    </dd></>}
-    {view.coverage && <><dt>Coverage</dt><dd>{view.coverage.state}{view.coverage.endsAt && ' · Through ' + view.coverage.endsAt.slice(0, 10) + ' UTC'}</dd></>}
-  </dl>
-  {invoices?.data?.items.length ? <section class="workspace-block panel">
-    <h2>Invoices</h2>
-    <ul>{invoices.data.items.map(invoice => <li>{invoice.periodStartsAt?.slice(0, 10)} · {orderPrice(invoice.amount)} · {invoice.state}
-      {invoice.paymentRecovery && <a href={invoice.paymentRecovery.href} rel="noreferrer">Pay on Stripe</a>}
-    </li>)}</ul>
-    {invoices.data.nextCursor && <a href={'?invoices=' + encodeURIComponent(invoices.data.nextCursor)}>More invoices</a>}
-  </section> : null}
-  {view.renewal && ['renewing', 'pending', 'past_due'].includes(view.renewal.state) && <form method="post" class="workspace-form">
-    <input type="hidden" name="key" value={randomUUID()} />
-    <button class="button secondary" type="submit" name="intent" value="stop-renewal">Review stopping renewal</button>
-  </form>}
-  <form method="post"><button class="button secondary" type="submit">Check payment status</button></form>
+  <Order {base} {view} invoices={invoices?.data} {error} />
 </Workspace>

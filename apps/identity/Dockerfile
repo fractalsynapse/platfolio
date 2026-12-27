@@ -40,7 +40,7 @@ COPY --chown=1000:0 apps/identity/keycloak.conf /opt/keycloak/conf/keycloak.conf
 
 COPY --chown=1000:0 apps/identity/themes/ /opt/keycloak/themes/
 COPY --chown=1000:0 packages/ui/src/styles/palette.css /opt/keycloak/themes/platfolio/login/resources/css/palette.css
-COPY --chown=1000:0 docs/design/mockups/assets/home-hero.webp /opt/keycloak/themes/platfolio/login/resources/img/workspace-auth.webp
+COPY --chown=1000:0 packages/ui/src/assets/home-hero.webp /opt/keycloak/themes/platfolio/login/resources/img/workspace-auth.webp
 RUN cd /opt/keycloak/themes/platfolio/login \
     && fingerprint() { digest=$(sha256sum "$1") && printf '%.16s' "$digest"; } \
     && wordmark="platfolio-wordmark-$(fingerprint resources/img/platfolio-wordmark.png).png" \

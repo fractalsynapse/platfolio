@@ -1,6 +1,6 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-import StatusChip from '../account/StatusChip.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
 
 interface Props { operation: components['schemas']['Operation']; cutover?: boolean; restoring?: boolean; restored?: boolean; }
 const { operation, cutover, restoring, restored } = Astro.props;

@@ -1,0 +1,77 @@
+import { createHash } from 'node:crypto';
+import type { Model } from '../../nav/src/server/contracts.ts';
+import { decisions, decisionScenarios } from '../scenarios/decisions.ts';
+import type { Change } from './lifecycle.ts';
+
+export type DecisionSeed = SubmittedDecision | typeof decisionScenarios[keyof typeof decisionScenarios];
+const apps = {web:'studio-web',field:'field-notes',studio:'studio-workbench',wb:'workbench',identity:'shared-identity'};
+const statuses = ['waiting','applying','verifying','succeeded','failed','uncertain'] as const;
+export function decisionFor(key:string, installation:Model['Installation'], time:string): Change | undefined {
+  if (!Object.hasOwn(decisionScenarios,key)) return;
+  const seed = decisionScenarios[key as keyof typeof decisionScenarios];
+  const {id,phase,note} = seed;
+  const {action,changes,place,target} = decisions[id];
+  const teamId = installation.role==='hub'?'fractalsynapse':'product-engineering';
+  const scope:Model['Scope'] = {installationId:installation.id,teamId};
+  if (place!=='hub' && place!=='spoke') {
+    scope.appId = teamId+'-'+apps[place];
+    scope.environment = target.includes('Staging') || place==='web' ? 'staging' : 'production';
+  }
+  if (place==='hub' && target.startsWith('Studio Sandbox')) scope.spokeId='studio-sandbox';
+  const digest = 'sha256:'+createHash('sha256').update(JSON.stringify([id,scope,changes])).digest('hex');
+  const plan:Model['Plan'] = { id,digest,scope,action,changes:[...changes],approval:'human',expiresAt:'2099-01-01T00:00:00Z',
+    blockers:phase==='blocked'?[{code:'precondition_failed',message:note}]:[] };
+  const change:Change = {plan,time,origin:installation.origin,decision:seed,
+    environment:{name:scope.environment ?? 'production',state:'healthy',evidence:[]}};
+  const state = statuses.find(status=>status===phase);
+  if (state || phase==='approved') change.approval={id:'approval-'+id,digest,planId:id,expiresAt:plan.expiresAt};
+  if (state) recordDecision(change,seed,state,note);
+  return change;
+}
+
+export function recordDecision(change:Change, seed:DecisionSeed, state:Model['OperationState'], note='') {
+  const {plan,time,origin} = change;
+  const {id,action,scope} = plan;
+  const {target,changes,proof} = "record" in seed ? seed.record : decisions[seed.id];
+  const succeeded = state==='succeeded';
+  const failed = state==='failed' || state==='uncertain';
+  const received = state!=='queued' && state!=='cancelled';
+  const evidence:Model['Observation'][] = [];
+  function observe(source:Model['Observation']['source'], reference:string, result:Model['Observation']['result']) {
+    evidence.push({source,reference,result:result!,observedAt:time,freshness:'current'});
+  }
+  observe('platfolio',(change.summary ?? target)+' · '+(id.startsWith('mcp-')?'Deployment assistant · GR-061':'Recorded scope'),'verified');
+  if (received) {
+    observe('provider',plan.changes[0] ?? changes[0],state==='applying'?'pending':'verified');
+    observe('platfolio',plan.changes[1] ?? changes[1],succeeded || state==='verifying'?'verified':'pending');
+    observe('application',!failed && note || (change.summary && !('record' in seed) ? 'Confirmed · '+change.summary : proof),succeeded?'verified':state==='failed'?'failed':state==='uncertain'?'unknown':'pending');
+  }
+  const operation:Model['Operation'] = {id,scope,state,planId:id,action,createdAt:time,evidence,
+    blockers:failed ? [{code:'precondition_failed',message:note}] : [],
+    retryable:failed || state==='waiting',cancellable:state==='queued',
+    link:{rel:'operation',href:origin+'/dashboard/operations/'+id}};
+  if (succeeded && change.operation?.state!=="succeeded" && "record" in seed) seed.complete();
+  change.operation=operation;
+  return operation;
+}
+
+// A form submission carries its own review details and continuation. Apply the
+// linked record update once, only when the simulated operation verifies.
+export interface SubmittedDecision {
+  id:string;
+  phase:'review';
+  note:'';
+  record:{target:string;submit:string;proof:string;changes:[string,string]};
+  back:string;
+  current?:()=>boolean;
+  complete:()=>void;
+}
+export function submittedDecision(installation:Model['Installation'],time:string,
+  options:Pick<SubmittedDecision,'id'|'record'|'back'|'current'|'complete'> & {scope:Model['Scope']; action:string; blocker?:string}):Change {
+  const {id,scope,record,action,blocker}=options;
+  const digest='sha256:'+createHash('sha256').update(JSON.stringify([id,scope,action,record])).digest('hex');
+  return {plan:{id,scope,action,digest,changes:record.changes,approval:'human',expiresAt:'2099-01-01T00:00:00Z',
+    blockers:blocker?[{code:'precondition_failed',message:blocker}]:[]},
+    decision:{...options,phase:'review',note:''},summary:record.target,time,origin:installation.origin,
+    environment:{name:scope.environment??'production',state:'healthy',evidence:[]}};
+}

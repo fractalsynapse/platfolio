@@ -1,8 +1,8 @@
 ---
 import Workspace from './Workspace.astro';
 import { productClient } from '../server/product.ts';
-import ScopeHeader from '../features/account/ScopeHeader.astro';
-import '../features/account/account.css';
+import ScopeHeader from '@platfolio/ui/regions/ScopeHeader.astro';
+import '@platfolio/ui/styles/account.css';
 interface Props { title: string; name?: string; avatar?: string }
 const { title } = Astro.props;
 const identity = Astro.locals.identity;

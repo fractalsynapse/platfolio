@@ -1,0 +1,26 @@
+---
+import Public from '@platfolio/ui/layouts/Public.astro';
+import { dock } from '../../../../apps/web/src/server/dock.ts';
+import { current } from '../../../fixtures/runtime/session.ts';
+import DomainRecords from '@platfolio/ui/views/domains/DomainRecords.astro';
+const domain = current().state.domains.items[0]!;
+const {dockSource}=await dock(Astro.request,Astro.locals.browserOrigin,true);
+---
+<Public gateway={Astro.locals.gateway} title="Starter Web" {dockSource}>
+  <header class="wrap" slot="host">
+    <strong>Starter Web</strong>
+    <button type="button" class="button secondary" data-feedback-toggle aria-label="Feedback" aria-expanded="false" aria-controls="feedback-dock">Feedback</button>
+  </header>
+  <section class="wrap section-band">
+    <p>Starter Web / Settings</p>
+    <h1 class="section-title">Domains</h1>
+    <article class="panel panel-body">
+      <h2>{domain.hostname}</h2>
+      <details open>
+        <summary>DNS record details</summary>
+        <DomainRecords records={domain.records} hostname={domain.hostname} prefix={domain.id} />
+      </details>
+    </article>
+  </section>
+</Public>
+<style>header { display:flex; justify-content:space-between; align-items:center; padding-block:1rem; }</style>

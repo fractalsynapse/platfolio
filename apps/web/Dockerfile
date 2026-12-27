@@ -30,8 +30,7 @@ COPY packages/catalog/src/help.ts ./packages/catalog/src/
 COPY integrations/server/src/fleet/server-runner-wire.ts integrations/server/src/fleet/installer-filename.ts ./integrations/server/src/fleet/
 COPY integrations/server/src/runner/installer.ts ./integrations/server/src/runner/
 COPY integrations/server/web ./integrations/server/web
-COPY docs/openapi.yaml ./docs/
-COPY docs/design/mockups/assets ./docs/design/mockups/assets
+COPY design/openapi.yaml ./design/
 RUN pnpm --filter @platfolio/web build
 
 FROM node:22-bookworm-slim

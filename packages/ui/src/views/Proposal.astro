@@ -1,0 +1,22 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import Editions from './proposals/Editions.astro';
+import Detail from './proposals/Detail.astro';
+import { trackerHref, trackerQuery } from './proposals/tracker.ts';
+type Model = components['schemas'];
+interface Props {
+  proposal: Model['Proposal'] | undefined;
+  editions: Model['PublicProposalEditionPage'] | undefined;
+  params: URLSearchParams;
+  updateLink: (values:Record<string,string|undefined>)=>string;
+}
+const { proposal, editions, params, updateLink }=Astro.props;
+---
+  <div class="wrap section-band">
+    <a href={trackerHref('/proposals', trackerQuery(params))}>Back to proposals</a>
+    <h1 class="section-title">{proposal?.title ?? 'Proposal'}</h1>
+    {proposal ? <Detail {proposal} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
+    {proposal && editions && <Editions page={editions} active={proposal.edition?.id}
+      editionHref={(id) => updateLink({ revisionId: id })} nextHref={(next) => updateLink({ editionCursor: next })} />}
+    <slot />
+  </div>

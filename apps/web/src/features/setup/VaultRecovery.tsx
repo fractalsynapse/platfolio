@@ -1,5 +1,5 @@
 import { useState, type SubmitEvent } from 'react';
-import { decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey, verifyVaultOwnerKeyPair } from '@platfolio/workspaces/recovery-crypto';
+import { openProgress, decryptVaultRecovery, encryptVaultHandoff, makeVaultOwnerKey, verifyVaultOwnerKeyPair } from './vault-client.ts';
 
 type Credentials = Awaited<ReturnType<typeof makeVaultOwnerKey>>;
 interface OwnerKey extends Credentials { installationId: string }
@@ -84,7 +84,7 @@ export function VaultRecovery({ installationId, workerPublicKey, download, reque
       });
       const reply = await response.json() as { progress?: string; error?: string };
       if (response.status === 202 && reply.progress?.startsWith('/dashboard/operations/')) {
-        window.location.assign(reply.progress);
+        openProgress(reply.progress);
         return;
       }
       if (reply.error) {

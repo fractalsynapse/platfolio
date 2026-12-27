@@ -1,0 +1,58 @@
+---
+import MenuLinks from './MenuLinks.astro';
+interface Props {
+  state: 'authenticated' | 'anonymous' | 'unavailable';
+  signInHref:string;
+  account?: { name:string; avatar?:string | undefined } | undefined;
+  setup?:boolean | undefined;
+  notifications:boolean;
+  recovery:boolean;
+  admin:boolean;
+  canRelay:boolean;
+  integrationReviewer:boolean;
+  federation:boolean;
+}
+const {state,signInHref,account,setup,notifications,recovery,admin,canRelay,integrationReviewer,federation}=Astro.props;
+const name=account?.name ?? 'Your account';
+const avatar=account?.avatar;
+const settings = [
+  { name: 'Profile', href: '/dashboard/account' },
+  { name: 'Emails', href: '/dashboard/account/emails' },
+  { name: 'Password', href: '/dashboard/account/password' },
+  { name: 'Sign-in methods', href: '/dashboard/account/sign-in-methods' },
+  ...(notifications ? [{ name: 'Notification preferences', href: '/dashboard/account/notifications' }] : []),
+];
+const administration = '/dashboard/administration';
+const adminLinks = [
+  { name: 'Administration', href: administration },
+  ...(canRelay ? [{ name: 'Mail relay', href: administration + '#mail' }] : []),
+  ...(integrationReviewer ? [{ name: 'Integration reviews', href: administration + '/integration-reviews' }] : []),
+  ...(federation ? [{ name: 'Hub sign-in', href: administration + '?view=sign-in' }] : []),
+  ...(recovery ? [{ name: 'Backup and recovery', href: administration + '/recovery' }] : []),
+];
+---
+{state === 'authenticated' && (
+  <details class="account-menu" data-dismiss-menu>
+    <summary aria-label="Account menu" title="Account menu">
+      {avatar ? <img src={avatar} alt="" width="30" height="30" referrerpolicy="no-referrer" />
+        : <span aria-hidden="true">{account?.name.slice(0, 2).toUpperCase() ?? 'A'}</span>}
+    </summary>
+    <div class="menu-panel">
+      <strong>{name}</strong>
+      {!setup && <MenuLinks label="Account settings" links={settings} />}
+      {admin && <MenuLinks label="Installation" links={adminLinks} />}
+      <form method="post" action="/sign-out"><button type="submit">Sign out</button></form>
+    </div>
+  </details>
+)}
+{state === 'anonymous' && <a class="button secondary compact" href={signInHref}>Sign in</a>}
+
+<style>
+  .account-menu { position: relative; }
+  .account-menu summary { display: grid; place-content: center; min-inline-size: 2.75rem; min-block-size: 2.75rem; list-style: none; }
+  .account-menu summary::-webkit-details-marker { display: none; }
+  .account-menu summary :is(img, span) { border-radius: 50%; inline-size: 1.875rem; block-size: 1.875rem; object-fit: cover; }
+  .account-menu summary span { display: grid; place-items: center; background: var(--selected); color: var(--link); font-size: .75rem; font-weight: 650; }
+  .account-menu .menu-panel { inset-inline: auto 0; }
+  .account-menu strong { display: block; padding: .5rem .75rem; overflow-wrap: anywhere; }
+</style>

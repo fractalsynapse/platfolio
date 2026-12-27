@@ -21,7 +21,7 @@ import { deploymentReviews, type DeploymentReview } from '../../../packages/depl
 import { fleetRecipeFor, reviewFleetAppCandidates } from '../../../integrations/server/src/fleet/app-deployments.ts';
 import { bindDelegatedFleetInputs } from '../src/delegated-fleet-inputs.ts';
 
-const document = (name: string) => readFileSync(new URL('../../../docs/' + name + '.yaml', import.meta.url), 'utf8');
+const document = (name: string) => readFileSync(new URL('../../../design/' + name + '.yaml', import.meta.url), 'utf8');
 const contract = readProductContract({ openapi: document('openapi'), sitemap: document('sitemap'), mcp: document('mcp') });
 const origin = 'https://registry.spoke.example.test';
 const api = 'https://api.spoke.example.test';
