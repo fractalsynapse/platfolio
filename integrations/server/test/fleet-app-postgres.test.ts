@@ -105,10 +105,18 @@ test('the native runner starts Shared Identity with PostgreSQL and recovers data
     // The engine restarts the retained containers without resolving another offer or pull grant.
     docker(['stop', appId, databaseId]);
     docker(['start', databaseId, appId]);
-    assert.deepEqual(await ready(applied.ports.keycloak!), keys);
-    assert.deepEqual(await readActiveFleetApps(root), [{ recipe, ports: applied.ports }]);
+    // Docker can assign a different host port on restart. Recover the route from read-back.
+    let retained = await readActiveFleetApps(root);
+    for (let attempt = 0; !retained.length && attempt < 30; attempt++) {
+      await delay(1000, undefined, { signal });
+      retained = await readActiveFleetApps(root);
+    }
+    assert.equal(retained.length, 1);
+    assert.deepEqual(retained[0]!.recipe, recipe);
+    assert.deepEqual(await ready(retained[0]!.ports.keycloak!), keys);
     const recovered = await reconcileFleetApp(root, { ...lease, mode: 'reconcile' }, signal);
     assert.equal(recovered?.servicePlanDigest, servicePlanDigest);
+    assert.deepEqual(recovered.ports, retained[0]!.ports);
     assert.equal(sql('SELECT id FROM retained_record'), '7');
     assert.equal(docker(['inspect', '--format', '{{range .Mounts}}{{println .Name}}{{end}}', databaseId]), volume);
   } finally {
