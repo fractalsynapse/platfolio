@@ -903,8 +903,12 @@ The read-back requests cache revalidation at the same URL and retries temporary
 GitHub errors with bounded backoff. A permanent HTTP failure reports the status
 and GitHub request ID when available. Different bytes stop publication.
 Compatible Server runners verify the attestation offline before applying Compose.
-Existing signed inventory entries can still be supplied through
-`PLATFOLIO_SERVER_RUNNER_INSTALLERS`. Native packages retain their signed release
+Supply existing signed inventory entries as JSON in
+`PLATFOLIO_SERVER_RUNNER_INSTALLERS`. The staging publisher automatically
+writes an oversized inventory to `PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP`.
+Current hubs read the compressed value first and verify the same release IDs,
+artifact addresses and digests. The last plain JSON inventory stays available
+when rolling back to an older hub. Native packages retain their signed release
 path and publisher checks.
 
 In Server runners → Fleet access, review the private workspace DNS suffix. Add
