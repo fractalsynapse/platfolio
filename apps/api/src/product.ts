@@ -609,7 +609,8 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
             const result = await worker.call('hosting-fleet-sealed-inputs', { teamId: recipe.scope.teamId, appId: recipe.appId,
               environment: recipe.environment, assignmentId: lease.id, placementId: lease.placementId, operationId: lease.operationId,
               servicePlanDigest: lease.servicePlanDigest, expiresAt: lease.expiresAt, ephemeralPublicKey: input.ephemeralPublicKey,
-              inputs: recipe.inputs, ...(r2 ? { r2 } : {}) }, recipe.appId);
+              inputs: recipe.inputs, ...(r2 ? { r2 } : {}),
+              ...(recipe.managedPostgres ? { managedPostgres: recipe.managedPostgres.service } : {}) }, recipe.appId);
             if (result.ok) return result.body;
           } : undefined;
           const broker = customer && delegatedApps && seal

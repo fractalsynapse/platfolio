@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Deploy retained Server Fleet applications with a private managed PostgreSQL service, placement-local storage, and database credentials sealed by the owning spoke.
+
 - Preserve verified startup arguments and named managed PostgreSQL bindings in portable releases such as Shared Identity.
 
 - Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.

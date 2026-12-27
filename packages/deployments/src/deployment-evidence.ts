@@ -81,10 +81,10 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
-function managedDatabaseEvidence(environment: InfraPlan['environments'][number], snapshot: StateSnapshot) {
+function managedDatabaseEvidence(environment: InfraPlan['environments'][number], snapshot: StateSnapshot, provider: string) {
   const services = snapshot.services.filter((service) => service.environment === environment.name);
   return environment.databases.flatMap(({ name, kind }) => {
-    const physical = physicalServiceName(name, environment.name);
+    const physical = provider === 'server' ? name : physicalServiceName(name, environment.name);
     const matches = services.filter((service) => service.name === physical);
     const service = matches[0];
     if (matches.length !== 1 || service?.status !== 'live' || service.numReplicas < 1 ||
@@ -119,7 +119,9 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   const providerIssuesCredentials = Boolean(issuedHostname && plan.provider === 'railway' &&
     placement?.services.find(entry => entry.name === service)?.secrets.some(
       secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held'));
-  const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
+  const managedDatabases = placement && (plan.provider === 'railway' || plan.provider === 'server')
+    ? managedDatabaseEvidence(placement, snapshot, plan.provider) : [];
+  if (plan.provider === 'server' && placement && managedDatabases.length !== placement.databases.length) return;
   return {
     observed, projectId: snapshot.projectExternalId,
     ...(issuedHostname && plan.provider === 'server' ? { serverHostname: issuedHostname } : {}),
