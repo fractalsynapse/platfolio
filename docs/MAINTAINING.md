@@ -1407,7 +1407,7 @@ Use these checks from the repository root with the repository's Chromium install
 | --- | --- |
 | `pnpm run ui:check` | Compare the Astro presentation trees and transitive imports. Show existing debt and reject new errors or obsolete baseline entries. Use `--watch` for repeat checks, `--changed` for affected dependencies or `--strict` to fail on existing errors. |
 | `pnpm run ui:test` | Test source rules, route priority, comparison logic, baseline and evidence handling. |
-| `pnpm run ui:parity` | Build both sites, compare indexed screens and supplemental routes in Chromium, and write a report. Use `--no-build` only when both outputs match the current checkout. |
+| `pnpm run ui:parity` | Build the design site, ordinary web gateway and isolated web gateway with simulated inputs. Compare indexed screens and supplemental routes in Chromium and write a report. Use `--no-build` only with current outputs. |
 | `pnpm run ui:report` | Rebuild the report from the last matching browser run without changing either application. |
 | `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate and the full browser comparison. |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
@@ -1489,4 +1489,4 @@ test requires zero structural errors independently of the baseline. Review items
 such as shared breakpoint values remain visible. Run `pnpm run ui:check --strict`
 to check the whole source inventory, including any recorded errors. The full
 browser comparison exits nonzero for remaining differences, missing evidence,
-unverified screens and routing discrepancies. `ui:report` is for inspecting results.
+unverified screens and routing discrepancies. `ui:report` checks the recorded results and returns the same failure status.
