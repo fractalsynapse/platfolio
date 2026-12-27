@@ -237,6 +237,10 @@ package, team, fleet, and existing rehearsal spoke. Each attempt records one
 operation. Missing or stale readiness evidence and a temporarily unavailable
 workspace handoff retry within the rollout deadline. A changed target,
 superseded build or failed runner stops the attempt and shows the first blocker.
+A staging merge with CI skipped still advances the branch. If it supersedes a
+signed build before discovery, that build has no delivery operation. Use the
+next successful staging push whose signed build matches the current branch
+when recording automatic acceptance.
 
 The enrolled updater verifies the native and proxy pins for each runner. For
 mixed builds, advance the configured rehearsal spoke only after the fleet
