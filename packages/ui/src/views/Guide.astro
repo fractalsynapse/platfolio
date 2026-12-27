@@ -1,13 +1,19 @@
 ---
+import type { HelpArticle } from '@platfolio/catalog/help';
 interface Props {
-  article: {summary: string; sections: {title: string; body: string}[]};
+  article: HelpArticle;
 }
 const { article } = Astro.props;
 ---
 <p class="article-summary">{article.summary}</p>
-{article.sections.map(({title,body},i)=><section><h2 id={'section-'+i}>{title}</h2><p>{body}</p></section>)}
+{article.sections.map(({title,body,steps,note,links},i)=><section>
+  <h2 id={'section-'+i}>{title}</h2>
+  <p>{body}</p>
+  {steps && <ol>{steps.map(step=><li>{step}</li>)}</ol>}
+  {note && <aside><strong>{note.title}</strong><p>{note.text}</p></aside>}
+  {links && <ul>{links.map(({label,href})=><li><a href={href}>{label}</a></li>)}</ul>}
+</section>)}
 <style>
-  :global(.help-article) h2 { font-size: 1.4rem; margin-block: 1.6rem .55rem; }
-  :global(.help-article) p { color: var(--muted); }
-  :global(.help-article) .article-summary { font-size: 1.12rem; margin-top: .75rem; }
+  .article-summary { font-size: 1.125rem; }
+  aside { padding: 1rem; border-inline-start: .25rem solid var(--sl-color-accent); background: var(--sl-color-accent-low); }
 </style>

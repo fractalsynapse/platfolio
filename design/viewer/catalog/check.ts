@@ -16,7 +16,7 @@ const web = resolve(root,'apps/web/src/pages');
 const ui = resolve(root,'packages/ui/src');
 const archive = resolve(root,'design/mockups');
 const output = resolve(root,'test-results/design');
-const historical = JSON.parse(readDesign('mockups/assets/mockup-viewer/reviewed-index.js').split(' = ')[1]!.trim().slice(0,-1));
+const historical = JSON.parse(readDesign('reference/archive.json'));
 const identities = parse(readDesign('sitemap.yaml')).identityProvider.views;
 const guide = new Set([...readDesign('workflows.md').matchAll(/^#+ (.+)$/gm)].map(([,title])=>
   'workflows.md#'+title!.toLowerCase().replace(/[^\w -]/g,'').replaceAll(' ','-')));
@@ -89,7 +89,7 @@ for (const [id,w] of Object.entries(workflows)) {
   for (const group of Object.values(w.groups ?? {})) for (const key of Object.keys(group)) assert.ok(w.screens.includes(key),id+' '+key);
   for (const handoff of w.handoffs ?? []) assert.ok(w.screens.includes(handoff),handoff);
   const prior = historical.journeys[w.anchor];
-  if (prior) assert.deepEqual(w.screens.filter(s=>prior[1].includes(s)),prior[1],id+' historical order');
+  if (prior) assert.deepEqual(w.screens.filter(s=>prior.includes(s)),prior,id+' historical order');
 }
 function owners(field:'operations'|'tools',ids:Iterable<string>) {
   return Object.fromEntries(Array.from(ids,id=>{
@@ -102,12 +102,13 @@ const byOperation=owners('operations',contract.operations.keys());
 const byTool=owners('tools',Object.keys(contract.tools));
 for (const a of Object.keys(historical.journeys)) assert.ok(order.some(k=>workflows[k]!.anchor===a),a);
 for (const id of Object.keys(historical.screens)) has(screens,id);
-for (const {file,page} of catalog.previews) {
+for (const {file,page,screen} of catalog.previews) {
+  assert.equal(screens[screen]?.page,page,file);
   asset(file);
   has(pages,page);
 }
 for (const to of Object.values(aliases)) has(screens,to);
-for (const [key,id] of Object.entries({...historical.aliases,...historical.bookmarks})) assert.equal(aliases[key],id,key);
+for (const [key,id] of Object.entries(historical.aliases)) assert.equal(aliases[key],id,key);
 
 const anchors = Object.values(workflows).map(w=>w.anchor);
 assert.equal(new Set(anchors).size, anchors.length,'Workflow links must be unique');
@@ -139,6 +140,8 @@ function dependencies(file:string, seen = new Set<string>()) {
 }
 const impact: Record<string,string[]> = {};
 const coverage: Record<string,string[]> = {interactive:[],reference:[]};
+assert.equal(new Set(historical.reviewed).size,185);
+for (const id of historical.reviewed) assert.equal(screens[id]?.review,'reviewed',id);
 let variants = 0;
 for (const [id,s] of Object.entries(screens)) {
   has(pages,s.page);
@@ -157,8 +160,13 @@ for (const [id,s] of Object.entries(screens)) {
     variants++;
   }
   const original = historical.screens[id];
-  if (original) for (const [key,value] of Object.entries(original[3])) {
-    assert.equal(s.references[key],(value as string[])[0] || 'composed/'+id+'-'+key+'.webp',id);
+  if (original) for (const [key,value] of Object.entries(original)) assert.equal(s.references[key],value,id);
+  if (s.review==='reviewed') {
+    assert.ok(s.visualReview?.finding.trim(),id);
+    const basis = s.visualReview!.basis;
+    const reference = s.references['desktop-light'];
+    if (reference) assert.equal(basis,reference.startsWith('composed/')?'composed':'original',id);
+    else assert.ok(['template','prototype','workflow'].includes(basis),id);
   }
   assert.equal(s.implementation,'interactive','Missing HTML preview for '+id);
   assert.ok(s.scenario && s.url?.startsWith('/') && !s.url.startsWith('//'),id);

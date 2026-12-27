@@ -12,7 +12,7 @@ export function commerce(scenario:string,origin:string) {
   const context = commerceScenarios[scenario as keyof typeof commerceScenarios];
   const teamId:string = scenario==='priorities-northstar'?'northstar-studio':
     scenario.startsWith('priorities-')?'harbor-studio':context?.team ?? 'fractalsynapse';
-  const mode = context ? scenario.slice('commerce-'.length) : '';
+  const mode = scenario==='checkout-paused' ? scenario : context ? scenario.slice('commerce-'.length) : '';
   const due = mode.endsWith('payment-due');
   const ending = mode.endsWith('-ending');
   const canceled = mode.endsWith('canceled');

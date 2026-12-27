@@ -8,7 +8,9 @@ import { resumeTeamTask } from '../../server/team.ts';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
-const description = Astro.locals.gateway.teamCreation;
+const description = Astro.url.searchParams.get('next') === '/proposals/guided-custom-domains'
+  ? 'Create a team to allocate priority credits. After setup, return to the proposal to review your ballot.'
+  : Astro.locals.gateway.teamCreation;
 let displayName = '';
 let slug = '';
 let key: string = randomUUID();

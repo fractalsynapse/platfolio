@@ -33,7 +33,7 @@ if (Astro.request.method === 'POST') {
 }
 ---
 <Public title="Connect feedback">
-  <section class="section">
+  <section class="wrap section-band"><div class="panel panel-body connect">
     <h1>Connect feedback</h1>
     {code ? <p data-feedback-code={code} data-feedback-target={project.intakeOrigin} data-feedback-nonce={nonce}>
       Feedback is connected. You can close this window.
@@ -48,7 +48,7 @@ if (Astro.request.method === 'POST') {
         <button type="submit" class="button primary">Connect feedback</button>
       </form>
     </>}
-  </section>
+  </div></section>
 </Public>
 <script>
   const relay = document.querySelector<HTMLElement>('[data-feedback-code]');
@@ -59,3 +59,4 @@ if (Astro.request.method === 'POST') {
     window.close();
   }
 </script>
+<style> .connect { max-width: 36rem; margin-inline: auto; overflow-wrap: anywhere; } </style>

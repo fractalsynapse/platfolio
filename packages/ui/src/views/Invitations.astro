@@ -4,9 +4,11 @@ import type { components } from '@platfolio/api-contract/product-types';
 type Model = components['schemas'];
 interface Props {
   incoming: Model['Invitation'][]; loaded: boolean; selected: string | null;
-  verified: boolean; error: string | undefined;
+  next: string | null; verified: boolean; error: string | undefined;
 }
-const { incoming, loaded, selected, verified, error } = Astro.props;
+const { incoming, loaded, selected, verified, error, next } = Astro.props;
+const target = selected && next?.match(/^\/dashboard\/teams\/[a-z0-9-]+\/apps\/([a-z0-9-]+)\/environments\/(production|staging)$/);
+const application = target ? target[1]!.split('-').map(word => word.charAt(0).toUpperCase() + word.slice(1)).join(' ') : undefined;
 ---
   <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">Your workspaces</a> / <span aria-current="page">Invitations</span></nav>
   <header data-region="context" class="workspace-heading"><h1 class="workspace-title">Invitations</h1></header>
@@ -16,11 +18,13 @@ const { incoming, loaded, selected, verified, error } = Astro.props;
       <ul class="panel workspace-list">
         {incoming.map((item) => (
           <li>
-            <div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role} · {item.address}</span></div>
+            <div><strong>{item.teamDisplayName ?? 'Team invitation'}</strong><span>Join as {item.role} · {item.address}</span>
+              {target && item.status === 'pending' && <p>Continue to {application} · {target[2]} after joining, if your role allows access.</p>}
+            </div>
             {item.status === 'pending' ? <form method="post">
               <input type="hidden" name="invitation" value={item.id} />
               <input type="hidden" name="idempotency" value={randomUUID()} />
-              <button class="button primary compact" type="submit">Accept invitation</button>
+              <button class="button primary compact" type="submit">{application ? 'Accept invitation and open ' + application : 'Accept invitation'}</button>
             </form> : <p class="role">Invitation {item.status}</p>}
           </li>
         ))}

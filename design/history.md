@@ -1382,7 +1382,7 @@ These are the cross-workflow scenarios from the service design guide. Run them a
 The [reusable viewer](mockups/viewer.html) opens the [existing mockup library](mockups/library.md).
 The viewer follows the workflow’s **Pages and handoffs** below and the captured states linked from
 those pages. Shared review and operation screens are scoped to the workflow’s task. The links below
-open each reviewed theme and viewport. [Capture links can isolate a region for drift checks](mockups/regions/README.md).
+open each reviewed theme and viewport. [Capture shared regions in the interactive viewer](README.md#interactive-review).
 
 ### Reusable mockup viewer
 
@@ -1390,7 +1390,7 @@ The landing buttons open the existing reviewed [Public home](mockups/viewer.html
 and [Workspace home](mockups/viewer.html#workspace-home). Their workflow selections map to
 [Understand the product and choose a path](#11-understand-the-product-and-choose-a-path) and
 [Create, join, and switch teams](#14-create-join-and-switch-teams). The [team priority credits review](#proposed-team-priority-credits-and-support)
-uses the same workflow picker and independently editable regions as the existing designs. [Mockup authoring](mockups/regions/README.md) · [Viewer verification](mockups/assets/mockup-viewer/audit.md)
+uses the same workflow picker and shared components as the other designs. [Mockup authoring](README.md#how-to-change-a-screen) · [Viewer verification](mockups/assets/mockup-viewer/audit.md)
 
 [Public pages](#public-pages) · [Sign-in and Keycloak](#sign-in-and-keycloak) · [Dashboard and account](#dashboard-and-account) · [Setup and administration](#setup-and-administration) · [Teams, integrations, and approvals](#teams-integrations-and-approvals) · [Hub workspaces and commerce](#hub-workspaces-and-commerce) · [Spoke apps and environments](#spoke-apps-and-environments) · [Spoke acquisitions and publishing](#spoke-acquisitions-and-publishing) · [Support and feedback](#support-and-feedback) · [Shared screens and app-owned identity](#shared-screens-and-app-owned-identity)
 

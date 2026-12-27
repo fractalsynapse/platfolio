@@ -14,7 +14,7 @@ const { proposal, editions, params, updateLink }=Astro.props;
 ---
   <div class="wrap section-band">
     <a href={trackerHref('/proposals', trackerQuery(params))}>Back to proposals</a>
-    <h1 class="public-title">{proposal?.title ?? 'Proposal'}</h1>
+    <h1 class="section-title">{proposal?.title ?? 'Proposal'}</h1>
     {proposal ? <Detail {proposal} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
     {proposal && editions && <Editions page={editions} active={proposal.edition?.id}
       editionHref={(id) => updateLink({ revisionId: id })} nextHref={(next) => updateLink({ editionCursor: next })} />}

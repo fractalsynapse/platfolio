@@ -34,7 +34,10 @@ if (Astro.request.method === 'POST') {
 const result = confirmed ? undefined : await client.GET('/priority-credits/feedback/{intentId}', { params: { path: { intentId } } }).catch(() => undefined);
 if (!confirmed && result?.response.status === 404) return Astro.rewrite('/404');
 const review = result?.data;
-if (!review && !confirmed && !error) Astro.response.status = result?.response.status ?? 503;
+if (!review && !confirmed && !error) {
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title;
+}
 ---
 <Workspace title="Review feedback credits">
   <FeedbackCredits {confirmed} {review} {error} />

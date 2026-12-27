@@ -40,7 +40,8 @@ const notices: Record<string, string> = {
   add: 'Check the inbox for your verification link.', verify: 'Check this address for a verification link.',
   primary: 'Primary email updated.', remove: 'Email removed.', existing: 'This address is already verified.',
 };
-const notice = notices[Astro.url.searchParams.get('updated') ?? ''];
+const verifiedAddress = entries.find(entry => !entry.primary && entry.verified && entry.id === Astro.url.searchParams.get('verified'));
+const notice = verifiedAddress ? verifiedAddress.address + ' is verified.' : notices[Astro.url.searchParams.get('updated') ?? ''];
 ---
 <Account title="Emails">
   <Emails {entries} {selected} {destination} {canAdd} available={Boolean(loaded?.data)} {notice} {error} />

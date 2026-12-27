@@ -40,9 +40,9 @@ export function priorities(scenario:string, budget:Model['Credits']) {
   const prior=proposal(duplicate,'Keep DNS verification status','Keep the last verification result visible during a DNS change.',merged?'merged':'voting',4);
   if (merged) {prior.canonicalProposalId=guided;prior.totalCredits=prior.feedbackCredits=prior.voteCredits=0;}
   const proposals=[
-    primary,proposal(alerts,'Warn when DNS records change','Notify the team when a connected domain loses its verified records.','voting',2),
+    primary,proposal(alerts,'Notify owners when a custom domain expires','Notify owners about upcoming domain expiry while DNS records are still active.','voting',2),
     proposal('restore-preview','Preview restore impact','Compare the current volume and selected checkpoint before approval.','accepted',3,'recovery'),
-    prior,proposal('restore-diff','Compare restore points','Review the changes between two verified restore points.','delivered',5,'recovery'),
+    prior,proposal('restore-diff','Compare backups before restoring','Review the changes between two verified restore points.','delivered',5,'recovery'),
   ];
   const personal=mode==='personal-saved'?1:0;
   if (personal) primary.totalCredits!++;

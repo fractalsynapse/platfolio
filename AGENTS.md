@@ -45,7 +45,9 @@ and its original bookmarks available for comparison. Mark drafts and proposed be
 Register an HTML scenario, expected result, and transitions for each new screen. Keep all
 production pages, HTTP operations and MCP tools linked to the workflows they support.
 Use `pnpm run design:check` to detect coverage gaps and `pnpm run design:replay` for browser evidence.
-Run `pnpm run design:verify` and retain `pnpm run mockups:verify` while references remain.
+Run `pnpm run design:verify` for the shared UI and `pnpm run mockups:verify` for archive integrity.
+For visual acceptance, record the comparison basis and finding under `visualReview` in the index.
+Keep proposed capability labels independent of visual review. Never regenerate the archive from current pages.
 
 Treat retained backend schemas and callbacks as implementation evidence. Maintain the
 sitemap, OpenAPI, and MCP specifications as one matched contract. Resolve discrepancies

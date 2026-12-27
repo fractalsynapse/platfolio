@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Retire the image-based mockup viewer. Inspect visual review findings and archived originals from the design index. Use the same launch guide, recognition cards, invitation context and feedback states in both Astro sites.
+
 - Keep deployment choices when reviewing a managed installation, exercise app access against the same local team records, and compare related screens in the design replay reports.
 
 - Inspect a redacted Feedback screenshot at actual size before attaching it. Fix the Domains empty state before deployment and the credential status when a service reports no destination.

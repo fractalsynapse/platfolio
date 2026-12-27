@@ -7,6 +7,7 @@ export interface Screen {
   page: string;
   title: string;
   review: string;
+  visualReview?: {basis:'original'|'composed'|'template'|'prototype'|'workflow'; finding:string};
   references: Record<string, string>;
   implementation: 'reference' | 'interactive';
   url?: string;
@@ -48,7 +49,7 @@ export interface Catalog {
   screens: Record<string, Screen>;
   aliases: Record<string, string>;
   comparisons: { reason: string; states: string[][] }[];
-  previews: {file:string; page:string}[];
+  previews: {file:string; page:string; screen:string}[];
 }
 // Locate the adjacent contracts from both TypeScript sources and built server chunks.
 function workspace() {

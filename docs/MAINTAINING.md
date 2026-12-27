@@ -1062,8 +1062,8 @@ checks that each worker rejects the other’s credential and shuts down cleanly.
 
 For design work, review linked routes, anchors, mockup assets and claims. Install Chromium
 with `pnpm exec playwright install --with-deps chromium` before running the repository gate.
-`pnpm run mockups:verify` runs the mockup gate on its own and writes comparison reports
-to `test-results/mockup-viewer/`. CI retains these reports. [Mockup viewer audit](../design/mockups/assets/mockup-viewer/audit.md)
+`pnpm run mockups:verify` checks the historical image hashes, standalone preview links and
+migration review records. CI retains `test-results/design/archive.json` alongside the replay reports. [Mockup viewer audit](../design/mockups/assets/mockup-viewer/audit.md)
 For backend work, verify normal runtime construction and preserve scope,
 credential custody, database readiness and provider read-back. Exercise fresh
 startup and restart against the [rebuild database baseline](../db/migrations/README.md). Use the
@@ -1419,4 +1419,4 @@ state and editable controls. They exclude hidden request IDs, password fields an
 When distinct states match, inspect the fixture and the shared control before changing
 `comparisons` in `design/index.yaml`. A comparison does not approve the design.
 
-Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. The viewer always uses HTML. The archive contains the [original artwork](../design/mockups/README.md) and [standalone composed captures](../design/reference/composed/). Retain the offline comparison tools and slices until the replacements have passed visual review. A successful direct visit to a scenario cannot establish that every transition works.
+Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. The viewer always uses HTML. The archive contains the [original artwork](../design/mockups/README.md) and [standalone composed captures](../design/reference/composed/). Record the basis and finding in the screen’s `visualReview` entry. Preserve the archive and its original checksums. A successful direct visit to a scenario cannot establish that every transition works.

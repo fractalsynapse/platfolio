@@ -10,9 +10,9 @@ const types: Record<string,string> = { '.js':'text/javascript', '.css':'text/css
 export const GET: APIRoute = async ({params,redirect}) => {
   // Browsers retain the old fragment across this redirect.
   if (params.file==='viewer.html') return redirect('/viewer',302);
-  const composed=params.file?.startsWith('composed/');
-  const root=fileURLToPath(new URL(composed?'reference/composed/':'mockups/', designRoot));
-  const path = await realpath(resolve(root, composed ? params.file!.slice(9) : params.file ?? '')).catch(() => '');
+  const namespace = params.file?.match(/^(composed|standalone)\//)?.[0];
+  const root=fileURLToPath(new URL(namespace ? 'reference/'+namespace : 'mockups/', designRoot));
+  const path = await realpath(resolve(root, params.file?.slice(namespace?.length ?? 0) ?? '')).catch(() => '');
   const mime = types[extname(path)];
   if (!mime || !path.startsWith(resolve(root) + sep)) return new Response(null,{status:404});
   return new Response(await readFile(path),{headers:{'Content-Type':mime, 'Cache-Control':'no-cache'}});

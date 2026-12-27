@@ -6304,7 +6304,10 @@ screens:
   feedback-connect-preview:
     page: feedback-connect
     title: Connect feedback
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Feedback handoff · Keep the caller address, recipient and consent together in a bounded panel."
     implementation: interactive
     scenario: connect-feedback
     url: /feedback-connect
@@ -6319,7 +6322,10 @@ screens:
   server-spoke-owner-setup-preview:
     page: server-spoke-owner-setup
     title: Set your workspace password
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Owner setup · Stack the password and confirmation fields with the minimum length visible."
     implementation: interactive
     scenario: setup-mail
     url: /setup/server-owner
@@ -6334,7 +6340,10 @@ screens:
   server-runner-rollout-target-preview:
     page: server-runner-rollout-target
     title: Inspect the Studio rollout target
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Rollout · Keep the individual target, status and return to the fleet in the same owner scope."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio/targets/studio-node-01
@@ -6349,7 +6358,10 @@ screens:
   server-runner-rollout-preview:
     page: server-runner-rollout
     title: Review the Studio rollout
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Rollout · Keep the individual target, status and return to the fleet in the same owner scope."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/rollouts/studio
@@ -6364,7 +6376,10 @@ screens:
   server-runner-fabric-preview:
     page: server-runner-fabric
     title: Inspect the Studio network
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Fabrics · Use the actual discovery list and selected network instead of drawing a topology when there are no peers."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics/studio
@@ -6379,7 +6394,10 @@ screens:
   server-runner-fabrics-preview:
     page: server-runner-fabrics
     title: Browse server fabrics
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Fabrics · Use the actual discovery list and selected network instead of drawing a topology when there are no peers."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/fabrics
@@ -6394,7 +6412,10 @@ screens:
   server-runner-tls-policy-preview:
     page: server-runner-tls-policy
     title: Set the default certificate slots
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Certificates · Keep expiring certificate inventory separate from default TLS policy inputs."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/tls-settings
@@ -6409,7 +6430,10 @@ screens:
   server-fleet-update-preview:
     page: server-fleet-update
     title: Review the fleet update
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Fleet access · Show the selected update, offer or delegation in its respective owner form with scoped actions."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/updates/update
@@ -6424,7 +6448,10 @@ screens:
   server-fleet-review-preview:
     page: server-fleet-review
     title: Review a fleet access offer
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Fleet access · Show the selected update, offer or delegation in its respective owner form with scoped actions."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/reviews/delegate
@@ -6439,7 +6466,10 @@ screens:
   server-fleet-access-preview:
     page: server-fleet-access
     title: Review fleet delegation
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Fleet access · Show the selected update, offer or delegation in its respective owner form with scoped actions."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/access
@@ -6454,7 +6484,10 @@ screens:
   server-fleet-certificates-preview:
     page: server-fleet-certificates
     title: Review expiring certificates
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: prototype
+      finding: "Certificates · Keep expiring certificate inventory separate from default TLS policy inputs."
     implementation: interactive
     scenario: fleet
     url: /dashboard/teams/fractalsynapse/connections/server-runners/certificates
@@ -6510,7 +6543,10 @@ screens:
   contributors-5725bafd:
     page: contributors
     title: Contributors /contributors
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Recognition · Restore project context, tier hierarchy, team links and opt-in explanation. Use initials for teams without a public image."
     implementation: interactive
     scenario: contributors
     url: /contributors
@@ -6529,7 +6565,10 @@ screens:
   contributors-team-credits-draft-cf3782fc:
     page: contributors
     title: Public contributor tiers
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Recognition · Restore project context, tier hierarchy, team links and opt-in explanation. Use initials for teams without a public image."
     implementation: interactive
     scenario: credit-tiers
     url: /contributors
@@ -6608,7 +6647,7 @@ screens:
     review: historical
     implementation: interactive
     scenario: email-verified
-    url: /dashboard/account/emails
+    url: /dashboard/account/emails?verified=alerts
     state: ready
     evidence:
       - "The verified address appears in the list after the return without another verification request."
@@ -8985,7 +9024,10 @@ screens:
   dashboard-changes-promote-field-notes-022-db83651d:
     page: review-plan
     title: Review exact-image production promotion
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Promotion · Show the exact production pin and approval scope. A changed pin requires fresh review."
     implementation: interactive
     scenario: promotion
     url: /dashboard/changes/promote-field-notes-022
@@ -9004,7 +9046,10 @@ screens:
   dashboard-changes-promote-field-notes-022-pin-changed-81a11581:
     page: review-plan
     title: Production pin changed during review
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Promotion · Show the exact production pin and approval scope. A changed pin requires fresh review."
     implementation: interactive
     scenario: promotion-stale
     url: /dashboard/changes/promote-field-notes-022
@@ -9046,7 +9091,11 @@ screens:
   dashboard-changes-publish-environment-proposal-team-credits-draft-3a8fc281:
     page: review-plan
     title: Approve the public proposal
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Publication · Distinguish approval of the proposed text from evidence of publication and linked reports."
     implementation: interactive
     scenario: review-publish-environment-proposal-credits
     url: /dashboard/changes/publish-environment-proposal-credits
@@ -9227,7 +9276,10 @@ screens:
   dashboard-changes-redeploy-studio-web-staging-83e1b0d9:
     page: review-plan
     title: Review a cold redeploy on the applied pin
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Cold redeploy · Keep the applied pin in review, surface a missing digest before approval and show health read-back with the operation."
     implementation: interactive
     scenario: cold-redeploy
     url: /dashboard/changes/redeploy-studio-web-staging
@@ -9246,7 +9298,10 @@ screens:
   dashboard-changes-redeploy-studio-web-staging-missing-image-c7de1489:
     page: review-plan
     title: Cold redeploy blocked by missing retained digest
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Cold redeploy · Keep the applied pin in review, surface a missing digest before approval and show health read-back with the operation."
     implementation: interactive
     scenario: cold-redeploy-blocked
     url: /dashboard/changes/redeploy-studio-web-staging
@@ -9602,7 +9657,10 @@ screens:
   dashboard-changes-resume-workbench-staging-dependency-blocked-ce816746:
     page: review-plan
     title: Resume blocked by an unreachable identity dependency
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Lifecycle · Keep dependencies, retained data and the effect of stopping or resuming next to the actual confirmation."
     implementation: interactive
     scenario: resume-blocked
     url: /dashboard/changes/resume-workbench-staging
@@ -9621,7 +9679,10 @@ screens:
   dashboard-changes-resume-workbench-staging-review-retained-e06e5590:
     page: review-plan
     title: Review resume with the existing volume and release
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Lifecycle · Keep dependencies, retained data and the effect of stopping or resuming next to the actual confirmation."
     implementation: interactive
     scenario: resume-workloads
     url: /dashboard/changes/resume-workbench-staging
@@ -9942,7 +10003,10 @@ screens:
   dashboard-changes-stop-workbench-staging-e107c0e8:
     page: review-plan
     title: Review stopping with data retained
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Lifecycle · Keep dependencies, retained data and the effect of stopping or resuming next to the actual confirmation."
     implementation: interactive
     scenario: stop-workloads
     url: /dashboard/changes/stop-workbench-staging
@@ -9961,7 +10025,11 @@ screens:
   dashboard-changes-team-development-credits-team-credits-draft-5e077b55:
     page: review-plan
     title: Review monthly credit terms
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Renewal · Keep the monthly terms and resulting renewal status with the approved change. Use current credit quantities."
     implementation: interactive
     scenario: review-team-development-credits-credits
     url: /dashboard/changes/team-development-credits-credits
@@ -10190,7 +10258,10 @@ screens:
   dashboard-create-team-team-credits-draft-06a700bf:
     page: new-team
     title: Create a team to continue
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot entry · Explain why a team is required and where the existing continuation returns."
     implementation: interactive
     scenario: newcomer
     url: "/dashboard/create-team?next=/proposals/guided-custom-domains"
@@ -11435,7 +11506,10 @@ screens:
   dashboard-operations-promote-field-notes-022-cancelled-e6d978b7:
     page: operation
     title: Promotion cancelled before apply
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-cancelled
     url: /dashboard/operations/promote-field-notes-022
@@ -11454,7 +11528,10 @@ screens:
   dashboard-operations-promote-field-notes-022-d183e239:
     page: operation
     title: Apply the approved image in production
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-applying
     url: /dashboard/operations/promote-field-notes-022
@@ -11473,7 +11550,10 @@ screens:
   dashboard-operations-promote-field-notes-022-queued-f16cbd7c:
     page: operation
     title: Approval recorded and promotion queued
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-queued
     url: /dashboard/operations/promote-field-notes-022
@@ -11492,7 +11572,10 @@ screens:
   dashboard-operations-promote-field-notes-022-uncertain-c23ab7db:
     page: operation
     title: Reconcile after a missing Railway response
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-uncertain
     url: /dashboard/operations/promote-field-notes-022
@@ -11511,7 +11594,10 @@ screens:
   promotion-verified:
     page: operation
     title: "Production promotion verified"
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-verified
     url: /dashboard/operations/promote-field-notes-022
@@ -11527,7 +11613,10 @@ screens:
   dashboard-operations-promote-field-notes-022-verifying-7c1e6c25:
     page: operation
     title: Verify the production image and health
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Production operation · Use the live progress and recovery controls. Distinguish queued, applying, verification, success, cancellation and an uncertain response."
     implementation: interactive
     scenario: promotion-verifying
     url: /dashboard/operations/promote-field-notes-022
@@ -11586,7 +11675,11 @@ screens:
   dashboard-operations-publish-environment-proposal-team-credits-draft-verified-e7b7e2d2:
     page: operation
     title: Verify publication and report linking
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Publication · Distinguish approval of the proposed text from evidence of publication and linked reports."
     implementation: interactive
     scenario: job-publish-environment-proposal-credits-verified
     url: /dashboard/operations/publish-environment-proposal-credits
@@ -11906,7 +11999,10 @@ screens:
   dashboard-operations-redeploy-studio-web-staging-0f96e3ad:
     page: operation
     title: Read back the cold pull and verify health
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Cold redeploy · Keep the applied pin in review, surface a missing digest before approval and show health read-back with the operation."
     implementation: interactive
     scenario: cold-redeploy-verifying
     url: /dashboard/operations/redeploy-studio-web-staging
@@ -12182,7 +12278,10 @@ screens:
   dashboard-operations-resume-workbench-staging-96af84af:
     page: operation
     title: Resume the saved workloads and verify storage
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Resume · Keep workload start separate from verified sign-in and storage readiness."
     implementation: interactive
     scenario: resume-verifying
     url: /dashboard/operations/resume-workbench-staging
@@ -12201,7 +12300,10 @@ screens:
   dashboard-operations-resume-workbench-staging-verified-d18d1fca:
     page: operation
     title: Resume verified on the same release and volume
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Resume · Keep workload start separate from verified sign-in and storage readiness."
     implementation: interactive
     scenario: resume-verified
     url: /dashboard/operations/resume-workbench-staging
@@ -12220,7 +12322,10 @@ screens:
   dashboard-operations-resume-workbench-staging-verify-sign-in-5aa4fd3a:
     page: operation
     title: Workloads started, sign-in verification pending
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Resume · Keep workload start separate from verified sign-in and storage readiness."
     implementation: interactive
     scenario: resume-sign-in
     url: /dashboard/operations/resume-workbench-staging
@@ -12479,7 +12584,10 @@ screens:
   rollback-verified:
     page: operation
     title: "Image rollback verified"
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Rollback · Confirm the restored image on the operation page using the same evidence layout as promotion."
     implementation: interactive
     scenario: rollback-verified
     url: /dashboard/operations/rollback-field-notes-021
@@ -12574,7 +12682,11 @@ screens:
   dashboard-operations-team-development-credits-team-credits-draft-28314d2a:
     page: operation
     title: Renewal change verified
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Renewal · Keep the monthly terms and resulting renewal status with the approved change. Use current credit quantities."
     implementation: interactive
     scenario: job-team-development-credits-credits
     url: /dashboard/operations/team-development-credits-credits
@@ -13448,7 +13560,10 @@ screens:
   dashboard-teams-fractalsynapse-apps-workbench-environments-staging-domains-feedback-draft-79fffe72:
     page: app-domains
     title: Platfolio Domains before opening Feedback
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Host context · Show the current DNS records inline so the dock can open without a modal focus trap."
     implementation: interactive
     scenario: domains-before
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -14882,7 +14997,11 @@ screens:
   dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-finished-b58cba59:
     page: team-marketplace
     title: Verified fleet and spoke
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Staged integration · Preserve the installed inventory above the verification result or first runner blocker."
     implementation: interactive
     scenario: store-hub-server-verified
     url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
@@ -14901,7 +15020,11 @@ screens:
   dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-paused-8d54ed87:
     page: team-marketplace
     title: First blocker
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Staged integration · Preserve the installed inventory above the verification result or first runner blocker."
     implementation: interactive
     scenario: store-hub-server-paused
     url: "/dashboard/teams/fractalsynapse/marketplace?view=installed"
@@ -15433,7 +15556,10 @@ screens:
   dashboard-teams-fractalsynapse-seller-draft-saved-4eb7af27:
     page: seller
     title: Saved offer draft
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Seller · Retain the saved offer and its draft status separately from checkout activation."
     implementation: interactive
     scenario: commerce-seller-draft-saved
     url: "/dashboard/teams/fractalsynapse/seller"
@@ -16551,7 +16677,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-agent-team-credits-draft-bea689dc:
     page: support-agent
     title: Support agent and run evidence
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Triage · Separate run evidence and owner review queue. Keep agent recommendations distinct from publication."
     implementation: interactive
     scenario: triage-running
     url: "/dashboard/teams/fractalsynapse/support/platfolio/agent"
@@ -16608,7 +16737,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-616a82ce:
     page: proposal-drafts
     title: Agent drafts awaiting owner review
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Triage · Separate run evidence and owner review queue. Keep agent recommendations distinct from publication."
     implementation: interactive
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts
@@ -16627,7 +16759,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-d7a2f3da:
     page: proposal-draft
     title: Open the agent’s DNS proposal draft
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
@@ -16646,7 +16781,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-compare-f482a0c3:
     page: proposal-draft
     title: Compare draft with the existing proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: triage-compare
     url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
@@ -16665,7 +16803,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-edit-0c6edf66:
     page: proposal-draft
     title: Edit the private proposal draft
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: support-owner
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014?edit=1
@@ -16684,7 +16825,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-saved-6d7c4510:
     page: proposal-draft
     title: Revised draft saved for review
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: support-revised
     url: /dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014
@@ -16703,7 +16847,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-014-team-credits-draft-71d33c05:
     page: proposal-draft
     title: Review a private proposal draft
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: triage-draft
     url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
@@ -16722,7 +16869,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-drafts-dp-015-074b94c1:
     page: proposal-draft
     title: Review a distinct proposal draft
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "DNS draft · Reuse the private editor across comparison, merge, revision and review. Keep the selected proposal, editable text and saved state in context."
     implementation: interactive
     scenario: triage-distinct
     url: "/dashboard/teams/fractalsynapse/support/platfolio/drafts/dp-014"
@@ -16817,7 +16967,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-feedback-pf-1047-team-credits-draft-87f31fe6:
     page: support-report
     title: Review and answer a boosted case
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Technical review · Use the scoped queue, case and release decision forms. Keep release evidence separate from the priority recommendation."
     implementation: interactive
     scenario: triage-boosted
     url: "/dashboard/teams/fractalsynapse/support/platfolio/feedback/0e256f54-b389-47fe-8920-9ceff2171001"
@@ -17121,7 +17274,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-candidate-e21f9cd1:
     page: proposal-review
     title: Review the exact release candidate
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Technical review · Use the scoped queue, case and release decision forms. Keep release evidence separate from the priority recommendation."
     implementation: interactive
     scenario: triage-candidate
     url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
@@ -17140,7 +17296,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-695a7b19:
     page: proposal-review
     title: Record the priority decision
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Technical review · Use the scoped queue, case and release decision forms. Keep release evidence separate from the priority recommendation."
     implementation: interactive
     scenario: triage-ranked
     url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
@@ -17159,7 +17318,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-reviews-guided-custom-domains-team-credits-draft-delivered-d830aa40:
     page: proposal-review
     title: Read verified release evidence
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Technical review · Use the scoped queue, case and release decision forms. Keep release evidence separate from the priority recommendation."
     implementation: interactive
     scenario: triage-delivery
     url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews/review-dns"
@@ -17178,7 +17340,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-reviews-team-credits-draft-c4498137:
     page: review-queue
     title: Ranked technical review queue
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Technical review · Use the scoped queue, case and release decision forms. Keep release evidence separate from the priority recommendation."
     implementation: interactive
     scenario: triage-priority
     url: "/dashboard/teams/fractalsynapse/support/platfolio/reviews"
@@ -17197,7 +17362,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-900070de:
     page: support
     title: Support queue
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Support · Keep queue order and priority metadata visible. The offline case shows an unavailable credit check instead of a zero balance."
     implementation: interactive
     scenario: triage-queue
     url: "/dashboard/teams/fractalsynapse/support/platfolio"
@@ -17216,7 +17384,10 @@ screens:
   dashboard-teams-fractalsynapse-support-platfolio-team-credits-draft-priority-unavailable-3a7b65b7:
     page: support
     title: Support queue without hub priority
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Support · Keep queue order and priority metadata visible. The offline case shows an unavailable credit check instead of a zero balance."
     implementation: interactive
     scenario: triage-offline
     url: "/dashboard/teams/fractalsynapse/support/platfolio"
@@ -17254,7 +17425,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-d75c5de5:
     page: subscriptions
     title: Development and current balance
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Development credits · Use current subscription terms and monthly quantity. Pending payment and an ending renewal are separate from funded credits."
     implementation: interactive
     scenario: commerce-development-credits
     url: "/dashboard/teams/harbor-studio/development"
@@ -17273,7 +17447,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-ending-8a1ca25c:
     page: subscriptions
     title: Renewal stopped through period end
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Development credits · Use current subscription terms and monthly quantity. Pending payment and an ending renewal are separate from funded credits."
     implementation: interactive
     scenario: commerce-development-credits-ending
     url: "/dashboard/teams/harbor-studio/development"
@@ -17292,7 +17469,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-invoice-refunded-47c3514d:
     page: subscriptions
     title: Invoice refunded and balance adjusted
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Invoices · Use current $25 grants of 50 credits. Put the current balance alongside the receipt when space allows. Keep payment recovery and refunded periods distinct."
     implementation: interactive
     scenario: commerce-development-credits-invoice-refunded
     url: "/dashboard/teams/harbor-studio/development"
@@ -17311,7 +17491,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-payment-due-f2b7d544:
     page: subscriptions
     title: Renewal payment failed
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Invoices · Use current $25 grants of 50 credits. Put the current balance alongside the receipt when space allows. Keep payment recovery and refunded periods distinct."
     implementation: interactive
     scenario: commerce-development-credits-payment-due
     url: "/dashboard/teams/harbor-studio/development"
@@ -17330,7 +17513,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-payment-recovered-2bc8db0a:
     page: subscriptions
     title: Invoice recovered and credits granted
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Invoices · Use current $25 grants of 50 credits. Put the current balance alongside the receipt when space allows. Keep payment recovery and refunded periods distinct."
     implementation: interactive
     scenario: commerce-development-credits-payment-recovered
     url: "/dashboard/teams/harbor-studio/development"
@@ -17349,7 +17535,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-purchase-9d7899cb:
     page: subscriptions
     title: Review first credit purchase
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Development credits · Use current subscription terms and monthly quantity. Pending payment and an ending renewal are separate from funded credits."
     implementation: interactive
     scenario: commerce-development-credits-purchase
     url: "/dashboard/teams/harbor-studio/development?quantity=50"
@@ -17368,7 +17557,10 @@ screens:
   dashboard-teams-harbor-studio-development-team-credits-draft-quantity-6ffcc8b9:
     page: subscriptions
     title: Choose monthly paid credits
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Development credits · Use current subscription terms and monthly quantity. Pending payment and an ending renewal are separate from funded credits."
     implementation: interactive
     scenario: commerce-development-credits-quantity
     url: "/dashboard/teams/harbor-studio/development?quantity=25"
@@ -17425,7 +17617,10 @@ screens:
   dashboard-teams-harbor-studio-orders-development-inv-1042-team-credits-draft-pending-abe526fb:
     page: order
     title: Checkout returned and payment is pending
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Development credits · Use current subscription terms and monthly quantity. Pending payment and an ending renewal are separate from funded credits."
     implementation: interactive
     scenario: commerce-orders-development-inv-1042-credits-pending
     url: "/dashboard/teams/harbor-studio/orders/development-inv-1042"
@@ -17826,7 +18021,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-archive-20f0e598:
     page: team-proposal-priorities
     title: Browse delivered proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-complete
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?state=delivered"
@@ -17845,7 +18043,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8:
     page: team-proposal-priorities
     title: Team priorities and shortlist
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-compare
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -17864,7 +18065,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-earlier-revision-dfc06812:
     page: team-proposal-priorities
     title: Read an earlier proposal revision
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-earlier
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains&revisionId=original"
@@ -17883,7 +18087,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-find-caf1c232:
     page: team-proposal-priorities
     title: Find proposals in a mature project
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-search
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?q=DNS"
@@ -17902,7 +18109,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-first-use-77d6ddfa:
     page: team-proposal-priorities
     title: New team with an empty shortlist
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-empty
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -17921,7 +18131,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-history-d53266c7:
     page: team-proposal-priorities
     title: View public proposal revisions
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-revisions
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains&revisionId=current"
@@ -17940,7 +18153,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-no-results-41ae102f:
     page: team-proposal-priorities
     title: No matching proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-no-match
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?q=zebra"
@@ -17959,7 +18175,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-proposal-90187d3b:
     page: team-proposal-priorities
     title: Compare a proposal and its current priority
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Priorities · Keep the shortlist with the active filter, selected revision and ledger. Distinguish no matches from no allocations."
     implementation: interactive
     scenario: priorities-detail
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?proposalId=guided-custom-domains"
@@ -17978,7 +18197,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-remove-361407b9:
     page: team-proposal-priorities
     title: Review removing a funded proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot · Use the live editable allocation controls for removal and redistribution. Keep confirmation, collapsed shortlist and stale review distinct."
     implementation: interactive
     scenario: priorities-remove
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -17997,7 +18219,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-review-4988097f:
     page: team-proposal-priorities
     title: Review reallocated team credits
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot · Use the live editable allocation controls for removal and redistribution. Keep confirmation, collapsed shortlist and stale review distinct."
     implementation: interactive
     scenario: priorities-redistribute
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -18016,7 +18241,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-saved-557d50fc:
     page: team-proposal-priorities
     title: Team priorities saved
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot · Use the live editable allocation controls for removal and redistribution. Keep confirmation, collapsed shortlist and stale review distinct."
     implementation: interactive
     scenario: priorities-ballot-saved
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities?saved=1"
@@ -18035,7 +18263,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-shortlist-collapsed-eaba0dab:
     page: team-proposal-priorities
     title: Team priorities with the shortlist collapsed
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot · Use the live editable allocation controls for removal and redistribution. Keep confirmation, collapsed shortlist and stale review distinct."
     implementation: interactive
     scenario: priorities-collapsed
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -18054,7 +18285,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-stale-ece064ca:
     page: team-proposal-priorities
     title: Team ballot changed elsewhere
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Ballot · Use the live editable allocation controls for removal and redistribution. Keep confirmation, collapsed shortlist and stale review distinct."
     implementation: interactive
     scenario: priorities-changed
     url: "/dashboard/teams/harbor-studio/projects/platfolio/priorities"
@@ -18073,7 +18307,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-active-proposal-f12b5cc1:
     page: team-proposals
     title: Read an active proposal inside the team
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team-detail
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?proposalId=dns-alert"
@@ -18092,7 +18329,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-93048aca:
     page: team-proposals
     title: Team Proposals · Active
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals"
@@ -18114,7 +18354,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-proposal-698e65c7:
     page: team-proposals
     title: Read a delivered proposal inside the team
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team-finished
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?delivery=delivered&proposalId=restore-diff"
@@ -18133,7 +18376,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-delivered-d8da4a0b:
     page: team-proposals
     title: Team Proposals · Delivered
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team-delivered
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?delivery=delivered"
@@ -18152,7 +18398,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-filtered-1bb1857c:
     page: team-proposals
     title: Filter active proposals in a team
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team-active
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?state=accepted"
@@ -18171,7 +18420,10 @@ screens:
   dashboard-teams-harbor-studio-projects-platfolio-proposals-team-credits-draft-no-results-e1243aa1:
     page: team-proposals
     title: No matching team proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team proposals · Keep the team scope during filters, empty results and delivery review. Use the same priority facts as the public detail."
     implementation: interactive
     scenario: priorities-team-empty
     url: "/dashboard/teams/harbor-studio/projects/platfolio/proposals?q=zebra"
@@ -18209,7 +18461,11 @@ screens:
   dashboard-teams-northline-apps-northline-identity-environments-production-dependencies-draft-contract-0767bab1:
     page: dependencies
     title: Draft the scoped service contract
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Service contract · Keep the chosen provider, scoped inputs and private draft distinct from published access."
     implementation: interactive
     scenario: service-draft
     url: "/dashboard/teams/northline/apps/northline-identity/environments/production/dependencies?provide=1"
@@ -18342,7 +18598,10 @@ screens:
   dashboard-teams-northstar-studio-projects-platfolio-priorities-team-credits-draft-334bf3aa:
     page: team-proposal-priorities
     title: Compare a different team’s budget
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Team budget · Keep the selected team and its own usable balance together. Do not carry allocations across teams."
     implementation: interactive
     scenario: priorities-northstar
     url: "/dashboard/teams/northstar-studio/projects/platfolio/priorities"
@@ -18570,7 +18829,10 @@ screens:
   field-notes-optional-vault-input:
     page: configuration
     title: Set an optional Vault input after an acquired update
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Acquired release · Preserve the applied version and show secret presence only. Distinguish editing, saved changes, restart review, completion and evidence."
     implementation: interactive
     scenario: app-applied
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?secret=EXCHANGE_SECRET
@@ -18588,7 +18850,10 @@ screens:
   field-notes-optional-vault-saved:
     page: configuration
     title: Verify the saved input before restarting the acquired release
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Acquired release · Preserve the applied version and show secret presence only. Distinguish editing, saved changes, restart review, completion and evidence."
     implementation: interactive
     scenario: app-optional-vault-saved
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/configuration?secretSaved=EXCHANGE_SECRET
@@ -18603,7 +18868,10 @@ screens:
   field-notes-optional-vault-review:
     page: review-plan
     title: Review the restart on the verified release
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Acquired release · Preserve the applied version and show secret presence only. Distinguish editing, saved changes, restart review, completion and evidence."
     implementation: interactive
     scenario: app-optional-vault-review
     url: /dashboard/changes/field-notes-optional-vault
@@ -18618,7 +18886,10 @@ screens:
   field-notes-optional-vault-verified:
     page: operation
     title: Confirm the acquired release restarted on its existing pin
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Acquired release · Preserve the applied version and show secret presence only. Distinguish editing, saved changes, restart review, completion and evidence."
     implementation: interactive
     scenario: app-optional-vault-verified
     url: /dashboard/operations/field-notes-optional-vault
@@ -18636,7 +18907,10 @@ screens:
   field-notes-optional-vault-evidence:
     page: deployment
     title: Inspect the retained pin after applying the optional Vault input
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: workflow
+      finding: "Acquired release · Preserve the applied version and show secret presence only. Distinguish editing, saved changes, restart review, completion and evidence."
     implementation: interactive
     scenario: app-optional-vault-verified
     url: /dashboard/teams/product-engineering/apps/field-notes/environments/staging/deployments/field-notes-optional-vault
@@ -21567,7 +21841,10 @@ screens:
   dashboard-teams-product-engineering-publishing-field-notes-release-draft-2c34ac15:
     page: listing-editor
     title: Draft the version and public release notes
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Publishing · Keep the draft version and public notes separate from the starter source pin and repository settings."
     implementation: interactive
     scenario: edition-release
     url: "/dashboard/teams/product-engineering/publishing/field-notes?deployment=verified-release&pinned=1"
@@ -21719,7 +21996,10 @@ screens:
   dashboard-teams-product-engineering-publishing-starter-web-source-draft-619e6e69:
     page: listing-editor
     title: Draft the pinned Starter Web source project
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Publishing · Keep the draft version and public notes separate from the starter source pin and repository settings."
     implementation: interactive
     scenario: edition-source
     url: "/dashboard/teams/product-engineering/publishing/starter-web"
@@ -22878,7 +23158,11 @@ screens:
   dashboard-teams-workspace-connections-railway-token-discovery-confirm-122a879a:
     page: connection
     title: Confirm the Railway workspace name
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Railway · Use the shared connection page to check workspace name, scope and credential storage. Keep replacement failure separate from verified access."
     implementation: interactive
     scenario: access-confirm
     url: "/dashboard/teams/product-engineering/connections/railway"
@@ -22897,7 +23181,11 @@ screens:
   dashboard-teams-workspace-connections-railway-token-discovery-connected-eed969d3:
     page: connection
     title: Verified connection
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Railway · Use the shared connection page to check workspace name, scope and credential storage. Keep replacement failure separate from verified access."
     implementation: interactive
     scenario: access-saved
     url: "/dashboard/teams/product-engineering/connections/railway?railway=token-saved"
@@ -22916,7 +23204,11 @@ screens:
   dashboard-teams-workspace-connections-railway-token-discovery-entry-961d7a74:
     page: connection
     title: Paste a workspace token
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Railway · Use the shared connection page to check workspace name, scope and credential storage. Keep replacement failure separate from verified access."
     implementation: interactive
     scenario: access-token
     url: "/dashboard/teams/product-engineering/connections/railway"
@@ -22935,7 +23227,11 @@ screens:
   dashboard-teams-workspace-connections-railway-token-discovery-replace-90b61fb5:
     page: connection
     title: Replace the workspace token
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Railway · Use the shared connection page to check workspace name, scope and credential storage. Keep replacement failure separate from verified access."
     implementation: interactive
     scenario: access-replace
     url: "/dashboard/teams/product-engineering/connections/railway?replace=1"
@@ -22954,7 +23250,11 @@ screens:
   dashboard-teams-workspace-connections-railway-token-discovery-wrong-workspace-2d14502b:
     page: connection
     title: Replacement belongs to another workspace
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "Railway · Use the shared connection page to check workspace name, scope and credential storage. Keep replacement failure separate from verified access."
     implementation: interactive
     scenario: access-mismatch
     url: "/dashboard/teams/product-engineering/connections/railway?replace=1"
@@ -23778,7 +24078,10 @@ screens:
   docs-launch-private-platfolio-15509668:
     page: help-article
     title: Launch private Platfolio guide /docs/launch-private-platfolio
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Launch guide · Restore prerequisites, review steps, hosting charges, owner handoff and next links. Keep Starlight search, topic and section navigation."
     implementation: interactive
     scenario: public
     url: /docs/launch-private
@@ -24046,7 +24349,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-attachments-201f29e8:
     page: feedback-thread
     title: Private report with screenshot and files
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-attachments
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24065,7 +24371,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-672ba6fb:
     page: feedback-thread
     title: Choose a support allocation
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-allocate
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24084,7 +24393,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-converted-0379ff85:
     page: feedback-thread
     title: Credits counted on a proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-counted
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24103,7 +24415,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-expired-5c095263:
     page: feedback-thread
     title: Reservation expired
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-expired-end
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24122,7 +24437,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-funding-reversed-ac80ba59:
     page: feedback-thread
     title: Paid funding reversed
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-reversed
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24141,7 +24459,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-reserved-ededf775:
     page: feedback-thread
     title: Credits reserved
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-reserve
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24160,7 +24481,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-returned-63928f61:
     page: feedback-thread
     title: Unused credits returned
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-returned
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24179,7 +24503,10 @@ screens:
   embed-support-platfolio-feedback-pf-1047-team-credits-draft-support-used-59f90c66:
     page: feedback-thread
     title: Credits used for support
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-used
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24198,7 +24525,10 @@ screens:
   embed-support-platfolio-feedback-team-credits-draft-8dbed454:
     page: feedback-list
     title: Track my feedback
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Reporter · Retain attachments and the support credit lifecycle inside the independent dock. Keep the underlying DNS records inline."
     implementation: interactive
     scenario: report-mine
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24236,7 +24566,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-attachments-16d86ea2:
     page: feedback-submit
     title: Files ready to send
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-files
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24255,7 +24588,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-capture-unavailable-5a078aed:
     page: feedback-submit
     title: Screenshot unavailable with upload fallback
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-unavailable
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24274,7 +24610,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-a9159a18:
     page: feedback-submit
     title: Open Feedback in the Platfolio workspace
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-dock
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24293,7 +24632,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-origin-blocked-39a4ae58:
     page: feedback-submit
     title: Embed origin rejected
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Origin refusal · Hide submission and report controls. Explain how to return through an approved address without offering an untrusted link."
     implementation: interactive
     scenario: report-rejected
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24312,7 +24654,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-screenshot-attached-3b813588:
     page: feedback-submit
     title: Redacted screenshot ready to send
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-redacted
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24331,7 +24676,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-screenshot-full-size-fdc66907:
     page: feedback-submit
     title: Inspect redactions at full size
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-expand
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24350,7 +24698,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-screenshot-review-9bf9c182:
     page: feedback-submit
     title: Review a redacted screenshot in the dock
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-preview
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24369,7 +24720,10 @@ screens:
   embed-support-platfolio-submit-team-credits-draft-upload-interrupted-7f880350:
     page: feedback-submit
     title: Retry an interrupted file upload
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Attachment review · Keep the dock beside the host or below it on narrow screens. Preserve file selection, capture approval, zoom and retry as separate controls."
     implementation: interactive
     scenario: report-upload-retry
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -24388,7 +24742,11 @@ screens:
   embed-support-starter-web-submit-team-credits-draft-9bb12fc2:
     page: feedback-submit
     title: Feedback widget in hosted Starter Web
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: original
+      finding: "External host · Show Starter Web and its DNS details without operator navigation. Keep the feedback form in its own document."
     implementation: interactive
     scenario: report-external
     url: "/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains"
@@ -25020,7 +25378,10 @@ screens:
   priority-credits-feedback-pf-1047-credit-review-team-credits-draft-d4a44b50:
     page: feedback-credit-review
     title: Review support priority on the hub
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Funding · Group the team budget and reservation action. Keep confirmation, no eligible team and a stale review distinct."
     implementation: interactive
     scenario: report-review
     url: "/priority-credits/feedback/review-dns"
@@ -25039,7 +25400,10 @@ screens:
   priority-credits-feedback-pf-1047-credit-review-team-credits-draft-confirmed-7d001fe5:
     page: feedback-credit-review
     title: Support allocation confirmed
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Funding · Group the team budget and reservation action. Keep confirmation, no eligible team and a stale review distinct."
     implementation: interactive
     scenario: report-confirmed
     url: "/priority-credits/feedback/review-dns"
@@ -25058,7 +25422,10 @@ screens:
   priority-credits-feedback-pf-1047-credit-review-team-credits-draft-no-team-3f02f1f0:
     page: feedback-credit-review
     title: Create a team for this support allocation
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Funding · Group the team budget and reservation action. Keep confirmation, no eligible team and a stale review distinct."
     implementation: interactive
     scenario: report-no-team
     url: "/priority-credits/feedback/review-dns"
@@ -25077,7 +25444,10 @@ screens:
   priority-credits-feedback-pf-1047-credit-review-team-credits-draft-stale-9f3dceeb:
     page: feedback-credit-review
     title: Support review needs refresh
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Funding · Group the team budget and reservation action. Keep confirmation, no eligible team and a stale review distinct."
     implementation: interactive
     scenario: report-stale
     url: "/priority-credits/feedback/review-dns"
@@ -25115,7 +25485,10 @@ screens:
   proposals-dns-alert-team-credits-draft-fb79d261:
     page: proposal
     title: Read an active proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-alert
     url: "/proposals/dns-alert"
@@ -25350,7 +25723,10 @@ screens:
   proposals-guided-custom-domains-team-credits-draft-ballot-df19d67d:
     page: proposal
     title: Edit ballot
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public ballot · Retain the selected team, saved allocation and stale ballot recovery without publishing a new access path."
     implementation: interactive
     proposed: true
     scenario: priorities-edit
@@ -25370,7 +25746,10 @@ screens:
   proposals-guided-custom-domains-team-credits-draft-3cc8784e:
     page: proposal
     title: Guide custom domain setup
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-current
     url: "/proposals/guided-custom-domains"
@@ -25389,7 +25768,10 @@ screens:
   proposals-guided-custom-domains-team-credits-draft-merged-4af67d64:
     page: proposal
     title: Open a merged proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-merged
     url: "/proposals/keep-dns-verification-status"
@@ -25408,7 +25790,10 @@ screens:
   proposals-guided-custom-domains-team-credits-draft-saved-c239beda:
     page: proposal
     title: Saved ballot
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public ballot · Retain the selected team, saved allocation and stale ballot recovery without publishing a new access path."
     implementation: interactive
     proposed: true
     scenario: priorities-saved
@@ -25428,7 +25813,10 @@ screens:
   proposals-guided-custom-domains-team-credits-draft-stale-1f7d0dc5:
     page: proposal
     title: Stale ballot
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public ballot · Retain the selected team, saved allocation and stale ballot recovery without publishing a new access path."
     implementation: interactive
     proposed: true
     scenario: priorities-outdated
@@ -25528,7 +25916,10 @@ screens:
   proposals-restore-diff-team-credits-draft-c5dbd1c3:
     page: proposal
     title: Read a delivered proposal
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-delivered
     url: "/proposals/restore-diff"
@@ -25547,7 +25938,10 @@ screens:
   proposals-team-credits-draft-8eec0ae3:
     page: proposals
     title: Public proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-directory
     url: "/proposals"
@@ -25566,7 +25960,10 @@ screens:
   proposals-team-credits-draft-delivered-1523d549:
     page: proposals
     title: Find delivered public proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-archive
     url: "/proposals?delivery=delivered"
@@ -25585,7 +25982,10 @@ screens:
   proposals-team-credits-draft-filtered-06bb06e7:
     page: proposals
     title: Filter active public proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-active
     url: "/proposals?state=accepted"
@@ -25604,7 +26004,10 @@ screens:
   proposals-team-credits-draft-no-results-9b169da3:
     page: proposals
     title: No matching public proposals
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: original
+      finding: "Public proposals · Restore domain expiry and backup titles. Keep merged destinations, filters and delivery evidence with the current proposal hierarchy."
     implementation: interactive
     scenario: priorities-none
     url: "/proposals?q=zebra"
@@ -26127,7 +26530,11 @@ screens:
   starter-organization-repository:
     page: app-new
     title: Choose a repository name in the team organization
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Organization starter · Preserve the pinned source and repository choice. Distinguish the name conflict, owner approval and verified repository."
     implementation: interactive
     scenario: app-organization
     url: "/dashboard/teams/product-engineering/apps/new?receipt=starter-010"
@@ -26146,7 +26553,11 @@ screens:
   starter-organization-repository-taken:
     page: app-new
     title: Choose another repository name
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Organization starter · Preserve the pinned source and repository choice. Distinguish the name conflict, owner approval and verified repository."
     implementation: interactive
     scenario: app-taken
     url: "/dashboard/teams/product-engineering/apps/new?receipt=starter-010"
@@ -26165,7 +26576,11 @@ screens:
   starter-organization-review:
     page: review-plan
     title: Review new organization repository
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Organization starter · Preserve the pinned source and repository choice. Distinguish the name conflict, owner approval and verified repository."
     implementation: interactive
     scenario: review-starter-organization-review
     url: /dashboard/changes/starter-organization-review
@@ -26188,7 +26603,11 @@ screens:
   starter-organization-created:
     page: operation
     title: Verify the new starter repository
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Organization starter · Preserve the pinned source and repository choice. Distinguish the name conflict, owner approval and verified repository."
     implementation: interactive
     scenario: job-starter-organization-created
     url: /dashboard/operations/starter-organization-review
@@ -26208,7 +26627,11 @@ screens:
   managed-app-catalog:
     page: team-marketplace
     title: Product Engineering · Marketplace
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-catalog
@@ -26232,7 +26655,11 @@ screens:
   managed-app-treeseed-listing:
     page: marketplace-listing
     title: TreeSeed · Overview
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-listing
@@ -26262,7 +26689,11 @@ screens:
   managed-app-treeseed-releases:
     page: marketplace-releases
     title: TreeSeed · Releases
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-releases
@@ -26298,7 +26729,11 @@ screens:
   managed-app-treeseed-release:
     page: marketplace-release
     title: TreeSeed · Release 0.1.0
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-release
@@ -26334,7 +26769,11 @@ screens:
   managed-app-treeseed-previous-release:
     page: marketplace-release
     title: TreeSeed · Release 0.0.9
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-previous-release
@@ -26368,7 +26807,11 @@ screens:
   managed-app-treeseed-release-verification:
     page: marketplace-release
     title: TreeSeed · Release verification
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treeseed-release-verification
@@ -26406,7 +26849,11 @@ screens:
   managed-app-treedx-listing:
     page: marketplace-listing
     title: TreeDX · Overview
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-listing
@@ -26436,7 +26883,11 @@ screens:
   managed-app-treedx-releases:
     page: marketplace-releases
     title: TreeDX · Releases
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-releases
@@ -26472,7 +26923,11 @@ screens:
   managed-app-treedx-release:
     page: marketplace-release
     title: TreeDX · Release 0.3.0
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-release
@@ -26508,7 +26963,11 @@ screens:
   managed-app-treedx-previous-release:
     page: marketplace-release
     title: TreeDX · Release 0.2.0
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-previous-release
@@ -26542,7 +27001,11 @@ screens:
   managed-app-treedx-release-verification:
     page: marketplace-release
     title: TreeDX · Release verification
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-treedx-release-verification
@@ -26580,7 +27043,11 @@ screens:
   managed-app-starter-configure:
     page: app-new
     title: Starter Web 0.1.0 · Configure starter deployment
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Starter deployment · Preserve source and environment selections in the two-column review."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-starter-configure
@@ -26598,7 +27065,11 @@ screens:
   managed-app-starter-review:
     page: review-plan
     title: Starter Web 0.1.0 · Review starter deployment
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Starter deployment · Preserve source and environment selections in the two-column review."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-starter-review
@@ -26618,7 +27089,11 @@ screens:
   managed-app-install:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · App and target
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-install
@@ -26646,7 +27121,11 @@ screens:
   managed-app-configure-services:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Workspace services
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-configure-services
@@ -26676,7 +27155,11 @@ screens:
   managed-app-storage-choice:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Workspace services · Storage approval required
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-choice
@@ -26706,7 +27189,11 @@ screens:
   managed-app-storage-wait:
     page: app-new
     title: Product Engineering · Waiting for service approval
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-wait
@@ -26726,7 +27213,11 @@ screens:
   managed-app-storage-missing:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Storage service missing
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-storage-missing
@@ -26756,7 +27247,11 @@ screens:
   managed-app-provider-configure:
     page: app-new
     title: TreeDX 0.3.0 · Acquired release · Configure shared-service deployment
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-configure
@@ -26782,7 +27277,11 @@ screens:
   managed-app-provider-review:
     page: review-plan
     title: TreeDX 0.3.0 · Review shared-service deployment
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-review
@@ -26808,7 +27307,11 @@ screens:
   managed-app-provider-ready:
     page: operation
     title: TreeDX · Production · Shared service ready
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-provider-ready
@@ -26828,7 +27331,11 @@ screens:
   managed-app-hosting-blocked:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Railway grant rejected
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-blocked
@@ -26858,7 +27365,11 @@ screens:
   managed-app-hosting-repair:
     page: connection
     title: Railway · Internal Platfolio · Repair Railway connection
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Connection repair · Preserve the selected Railway workspace and return path after repair."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-repair
@@ -26878,7 +27389,11 @@ screens:
   managed-app-hosting-restored:
     page: connection
     title: Railway · Internal Platfolio · Railway connection verified
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Connection repair · Preserve the selected Railway workspace and return path after repair."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-hosting-restored
@@ -26896,7 +27411,11 @@ screens:
   managed-app-identity-blocked:
     page: app-new
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Team sign-in setup required
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-identity-blocked
@@ -26926,7 +27445,11 @@ screens:
   managed-app-identity-setup:
     page: dependencies
     title: Team Keycloak · Production · Shared Identity setup
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-identity-setup
@@ -26946,7 +27469,11 @@ screens:
   managed-app-review:
     page: review-plan
     title: TreeSeed 0.1.0 · Acquired release · Review deployment
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-review
@@ -26976,7 +27503,11 @@ screens:
   managed-app-progress:
     page: operation
     title: Research Library · Production · Deploying Research Library
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Installation · Keep the checklist and result summary visible. Separate deploying from verified completion."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-progress
@@ -26994,7 +27525,11 @@ screens:
   managed-app-ready:
     page: operation
     title: Research Library · Production · Deployment complete
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Installation · Keep the checklist and result summary visible. Separate deploying from verified completion."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-ready
@@ -27014,7 +27549,11 @@ screens:
   managed-app-access:
     page: configuration
     title: Research Library · Production · Configuration · App access
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-access
@@ -27038,7 +27577,11 @@ screens:
   managed-app-invite:
     page: configuration
     title: Research Library · Production · Configuration · Invite an app user
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-invite
@@ -27062,7 +27605,11 @@ screens:
   managed-app-invited:
     page: configuration
     title: Research Library · Production · Configuration · Invitation sent
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-invited
@@ -27084,7 +27631,11 @@ screens:
   managed-app-reset-review:
     page: configuration
     title: Research Library · Production · Configuration · Review password-reset link
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-reset-review
@@ -27104,7 +27655,11 @@ screens:
   managed-app-reset-sent:
     page: configuration
     title: Research Library · Production · Configuration · Password-reset request accepted
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-reset-sent
@@ -27126,7 +27681,11 @@ screens:
   managed-app-remove-review:
     page: review-plan
     title: Research Library · Production · Review removal of app access
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-remove-review
@@ -27146,7 +27705,11 @@ screens:
   managed-app-removed:
     page: operation
     title: Research Library · Production · App access removed
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-removed
@@ -27164,7 +27727,11 @@ screens:
   managed-app-resize-service:
     page: configuration
     title: Shared Identity Smoke · Production · Configure service memory
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-service
@@ -27182,7 +27749,11 @@ screens:
   managed-app-resize-review:
     page: review-plan
     title: Shared Identity Smoke · Production · Review memory change
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-review
@@ -27202,7 +27773,11 @@ screens:
   managed-app-resize-verified:
     page: operation
     title: Shared Identity Smoke · Production · Cold redeploy verified
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-resize-verified
@@ -27220,7 +27795,11 @@ screens:
   managed-app-dependencies:
     page: dependencies
     title: Research Library · Production · Dependencies
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-dependencies
@@ -27240,7 +27819,11 @@ screens:
   managed-app-rotation-review:
     page: review-plan
     title: Research Library · Production · Review credential rotation
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-review
@@ -27260,7 +27843,11 @@ screens:
   managed-app-rotation-retry:
     page: operation
     title: Research Library · Production · Credential rotation needs attention
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-retry
@@ -27280,7 +27867,11 @@ screens:
   managed-app-rotation-verified:
     page: operation
     title: Research Library · Production · Credential rotation verified
-    review: draft
+    review: reviewed
+    proposed: true
+    visualReview:
+      basis: composed
+      finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
     url: /dashboard/mockup-managed-app/managed-app-rotation-verified
@@ -27298,7 +27889,10 @@ screens:
   keycloak-sign-in:
     page: keycloak-sign-in
     title: Sign in
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /sign-in
@@ -27316,7 +27910,10 @@ screens:
   keycloak-register:
     page: keycloak-register
     title: Create an account
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/register
@@ -27331,7 +27928,10 @@ screens:
   keycloak-verify-email:
     page: keycloak-verify-email
     title: Verify your email
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/verify-email
@@ -27346,7 +27946,10 @@ screens:
   keycloak-forgot-password:
     page: keycloak-forgot-password
     title: Forgot password
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/forgot-password
@@ -27361,7 +27964,10 @@ screens:
   keycloak-update-password:
     page: keycloak-update-password
     title: Choose a new password
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/update-password
@@ -27376,7 +27982,10 @@ screens:
   keycloak-action-result:
     page: keycloak-action-result
     title: Account action result
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/action-result
@@ -27391,7 +28000,10 @@ screens:
   keycloak-session-expired:
     page: keycloak-session-expired
     title: Sign-in session expired
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/session-expired
@@ -27406,7 +28018,10 @@ screens:
   keycloak-auth-error:
     page: keycloak-auth-error
     title: Sign-in or email action could not finish
-    review: draft
+    review: reviewed
+    visualReview:
+      basis: template
+      finding: "Identity · Use the pinned Platfolio Keycloak template and message resources for this step. Keep submissions local and example fields read-only."
     implementation: interactive
     scenario: identity
     url: /identity/auth-error
@@ -27421,24 +28036,34 @@ screens:
 previews:
   - file: team-priority-credits-review.html
     page: team-proposal-priorities
+    screen: dashboard-teams-harbor-studio-projects-platfolio-priorities-team-credits-draft-3749e2d8
   - file: marketplace/integrations/preview.html
-    page: marketplace-listing
+    page: integrations
+    screen: marketplace-integrations-storefront-public-27cbe4af
   - file: dashboard/administration/integration-reviews/staging-candidate/preview.html
     page: integration-reviews
+    screen: dashboard-administration-integration-reviews-store-pending-2462571f
   - file: dashboard/teams/fractalsynapse/apps/new/hosting-defaults/preview.html
     page: app-new
+    screen: dashboard-teams-fractalsynapse-apps-new-hosting-defaults-71483fb8
   - file: dashboard/teams/fractalsynapse/connections/server-runners/certificates/preview.html
     page: server-fleet-certificates
+    screen: server-fleet-certificates-preview
   - file: dashboard/teams/fractalsynapse/connections/server-runners/fabrics/discovery.html
     page: server-runner-fabrics
+    screen: server-runner-fabrics-preview
   - file: dashboard/teams/fractalsynapse/connections/server-runners/shared-fleet/preview.html
     page: server-runners
+    screen: dashboard-teams-fractalsynapse-connections-server-runners-inventory-9b149ccc
   - file: dashboard/teams/fractalsynapse/marketplace/integrations/staging-candidate/preview.html
     page: team-marketplace
+    screen: dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-finished-b58cba59
   - file: dashboard/teams/fractalsynapse/spokes/studio-sandbox/access/preview.html
     page: spoke
+    screen: dashboard-teams-fractalsynapse-spokes-studio-sandbox-access-ready-addc4fe6
   - file: dashboard/teams/workspace/apps/shared-identity-phase-6-acceptance/environments/production/configuration/hosting/preview.html
     page: configuration
+    screen: dashboard-teams-workspace-apps-shared-identity-phase-6-acceptance-environments-production-configuration-hosting-d174eb8a
 aliases:
   managed-app-configure-database-inputs: managed-app-configure-services
   managed-app-configure-runtime: managed-app-configure-services

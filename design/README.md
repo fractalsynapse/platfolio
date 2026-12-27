@@ -39,8 +39,8 @@ the two seller orders share a page, but their receipts must identify different o
 The original and surviving proposal links intentionally reach the same proposal. Keep such
 bookmarks in one state list. Put states that need to look different in separate lists.
 Run `pnpm run design:check` for a linked review list in `test-results/design/comparisons.md`.
-The comparison checks cover visible content and controls. Layout and wording still need review
-against the originals before retiring their comparison tools.
+The comparison checks cover visible content and controls. Compare layout, copy and states against
+the linked evidence before marking a design reviewed.
 
 ### How to change a screen
 
@@ -61,20 +61,29 @@ against the originals before retiring their comparison tools.
 
 ### Migration status and discrepancies
 
-The design application mounts the production Astro adapters or renders shared views with local
-inputs. Compare a preview with its **Original** links in the readable index before approving visual changes.
-Use the review and draft labels to distinguish changes in intent from differences still under review. The historical invitation review shows more continuation
-context than the shared form, which uses **Accept invitation** even for a saved app destination.
-The archived development invoices show $2 for 20 credits. The proposed billing history
-keeps the reviewed invoice IDs and periods, using the current contract’s $25 grant of 50 credits.
-It reads simulated order invoices and does not expose a production billing route.
-The shared contributor view currently displays the application heading, tier lists and team links.
-The project selector and recognition explanation in the historical design remain pending review.
+The migration review covers 185 former draft states. Each `visualReview` in [index.yaml](index.yaml)
+identifies its evidence and the design choice. The [readable index](http://127.0.0.1:4328/reference)
+shows those findings next to the original links. The comparison used desktop light renders for
+visual inspection. Browser replay checks responsive behavior separately. Of the 185 states, 112
+had standalone originals and 47 had preserved composite captures. The remaining 26 had no
+dedicated image. Those reviews used workflow requirements, related fleet prototypes or the
+pinned identity templates. No new baseline was substituted for a missing original.
+
+Mark a new state `draft` until reviewed. Set `proposed: true` for proposed behavior even after
+visual review. Keep archive status, local interaction evidence and live acceptance separate.
+Use `pnpm run mockups:verify` to check the [archive](mockups/assets/mockup-viewer/audit.md).
+
+The shared invitation form names a saved app and environment when available. The existing
+acceptance and authorization checks still decide the destination. The contributor directory
+shows the selected project, tiered teams, profile links and recognition rules. Project choices
+are limited to known projects. Invoices use current $25 grants of 50 credits instead of the
+archived $2 for 20. On wide screens the current balance appears beside the receipt.
+Invoice history remains a proposed local preview.
+
 In [workflow 4.6](workflows.md#manage-people-and-account-settings), change the primary address in **Emails**.
 Use the account menu to check **Password** and **Notification preferences** in the same session.
-The offline sign-in handoff uses example values. No mail is sent. The notification relay outage currently
-shows the shared load error instead of specific relay guidance. The verified email state shows the
-updated address without an extra confirmation banner.
+The offline sign-in handoff uses example values. No mail is sent. A relay outage shows delivery guidance. A verified address can show confirmation when the
+returned address record matches the verification link.
 In [workflow 4.2](workflows.md#inspect-or-retry-a-build-or-deployment), open
 [staging work needing attention](http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-product-engineering-deployments-staging-needs-attention-3ca4b383).
 Open the Workbench blocker and use **Deployments** in the breadcrumb to return with both filters.
@@ -85,10 +94,10 @@ presence only. Choose **Review apply** and confirm that the restart keeps releas
 The fixture discards the entered value and records only whether the input is set.
 The **Team Apps shows the latest work per environment** and **Checkout paused** previews test proposed
 presentation. Production keeps its current list and release actions. Choose a private workspace from the
-Workbench or Starter Web release and the selection follows you to the local team chooser. The shared
-marketplace currently opens releases from each listing, unlike the historical inline release selector.
-The shared Apps list shows environment counts where the historical version showed individual
-health badges. The shared deployment list includes older revisions and uses abbreviated release
+Workbench or Starter Web release and the selection follows you to the local team chooser. Release details include a release selector.
+Paused checkout shows the simulated offer terms without purchase or deployment controls.
+The proposed Apps table uses real deployment states for each environment. The ordinary list
+keeps environment counts when deployment data is absent. The shared deployment list includes older revisions and uses abbreviated release
 digests. A failed Studio Web upload and its retry are separate selectable scenarios. A successful
 retry leaves the running image unchanged until the deployment is applied.
 In owner setup, use the prefilled example relay password. Start at **Prepare secret storage** to
@@ -103,17 +112,16 @@ Expand **Deployment options** and choose **Review image rollback**. The schema m
 blocks approval. Under Workbench staging, create a checkpoint from **Lifecycle** and inspect its
 verification before reviewing a restore. The local progress states simulate provider checks.
 The [Starlight article](http://127.0.0.1:4328/viewer#reviewed/docs-launch-private-platfolio-15509668)
-keeps topic and on-page navigation. Its header and three shorter sections differ from the original
-launch guide, which shows prerequisites, Railway permissions and the handoff to the owner.
-Production still serves the existing article layout. The documentation landing uses an explicit
-Search button and a taller hero than the original.
+uses the same permissions guidance, owner handoff, navigation and hosting charge notice in both
+applications. Keep the explicit Search button on the documentation landing for keyboard users.
 
-The proposed invoice puts the credit summary below the receipt. The original places it beside
-the invoice. The proposed Apps table groups records with their current environment and applied
-revision. Checkout paused uses the shared single-release view. The original included a release
-picker, update plans and a price. These differences remain visible for design review.
-The Starter Web production bookmark opens its own verified domain, DNS records and active
-address. The installed-integration card in the original is absent from the shared view.
+The Starter Web production bookmark shows the verified domain, DNS records and active address.
+Provider verification alone cannot establish an installed integration. Show the actual evidence
+and keep installed connections in the team inventory. Feedback uses the current inline DNS records
+in place of a blocking modal so keyboard users can move between the host and the dock.
+The Starter Web example uses a local host with no operator navigation. An unapproved origin
+shows recovery guidance and hides the form.
+
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
 Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
@@ -127,7 +135,7 @@ user approves it in the web form. Unsupported actions return a local diagnostic.
 For a queued change, try **Review exact-image production promotion**. The production page polls
 the local operation, advancing from queued to applying, verifying and succeeded. Cancel before
 apply or open the uncertain scenario to exercise reconciliation. An ordinary refresh preserves the record.
-Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These draft pages
+Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These proposed pages
 use the shared catalog, release, deployment and access views. The review and completion screens
 retain the two-column summary and the deployment checklist. The shell uses the current product
 navigation and spacing. Edit the app name, environment and services, then return from review to
@@ -334,7 +342,7 @@ Update affected contracts with implementation and verification through the [stag
 
 ## Mockup and implementation acceptance
 
-The [page mockup index](mockups/README.md) records the approved baselines and groups the images by web and identity path. The design index links the current contracts and page states. The mockup handoff checklist records remaining visual review items.
+The [page mockup index](mockups/README.md) records the approved baselines and groups the images by web and identity path. The design index links the current contracts and page states. Each reviewed state in the migration has its comparison finding in the index.
 
 1. **Design review.** Review the palette and typography, wide and narrow shell, account and team profile anatomy, and the five hosting journeys. Build component studies after accepting the language. Include light and dark, 360 px and wide layouts, error and stale states, and a keyboard-only walkthrough. Use the same sample app, environment labels, and profile data across the studies. In the walkthrough, ask a new operator to find a failed staging deploy from the app, confirm which version production is running, and find the primary email setting from the avatar menu. Record navigation steps and points of confusion during review.
 2. **Interface contract review.** Complete the role-aware sitemap, Keycloak screens, screen and component inventory, OpenAPI operation map, and product MCP tool catalog. For each operation, list actor, scope, input, response, errors, and confirmation rules. Test that a user can explain which environment will be affected before clicking apply, and that another team's URLs and tool calls reveal no private data.

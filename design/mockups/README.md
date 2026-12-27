@@ -13,9 +13,10 @@ opens that screen with the controls collapsed. Use the arrow buttons beside **Ex
 to step through the current workflow in screen-list order. The collapsed header stays
 at the top while you scroll. **Expand** brings the full picker into view. **Collapse**
 returns to your place in the current mockup.
-Desktop and compact links below open the corresponding variant in that viewer. The compact
-preview has a frame around the page. Reviewed images remain on disk as visual baselines. The viewer assembles independently editable artwork from
-`regions/<region>/<route-id or all>/`. [Edit or compose a region](regions/README.md)
+Historical links open the corresponding screen and theme in the local [interactive viewer](../README.md#interactive-review).
+Run `pnpm run design` first. Use the [readable index](http://127.0.0.1:4328/reference) to
+compare the current screen with its archived images. The notes below describe the original work.
+Draft labels in those notes preserve the status at capture time. See [index.yaml](../index.yaml) for current status.
 
 ## Draft organization starter repositories
 

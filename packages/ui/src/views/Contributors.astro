@@ -1,21 +1,41 @@
 ---
 import type { components } from '@platfolio/api-contract/product-types';
-interface Props { projectId:string; data:components['schemas']['ContributorPage']|undefined }
-const { projectId, data } = Astro.props;
+interface Props { projectId:string; home:{id:string;title:string}; data:components['schemas']['ContributorPage']|undefined }
+const { projectId, home, data } = Astro.props;
+const name = projectId === home.id ? home.title : projectId;
 const tiers = [1, 2, 3, 4].map(tier => ({ tier, items: data?.items.filter(row => row.tier === tier) ?? [] }))
   .filter(group => group.items.length);
 const pageLink = (key: string) => '/contributors?' + new URLSearchParams({ projectId, cursor: key });
 ---
   <div class="wrap section-band">
-    <h1 class="public-title">Contributors</h1>
-    <p>Teams that publicly support development through paid priority credits.</p>
+    <h1 class="section-title">Contributors</h1>
+    <p>Thank you to the teams that support the projects they use.</p>
+    <nav aria-label="Community">
+      <a href={'/proposals?projectId='+encodeURIComponent(projectId)}>Proposals</a>
+      <span aria-current="page">Contributors</span>
+    </nav>
+    <div class="project">
+      <div>
+        <h2>Teams supporting {name}</h2>
+        {data && !data.nextCursor && !Astro.url.searchParams.has('cursor') && <p>{data.items.length} {data.items.length === 1 ? 'team' : 'teams'}</p>}
+      </div>
+    <form method="get">
+      <label>Project <select name="projectId">
+        <option value={home.id} selected={projectId === home.id}>{home.title}</option>
+        {projectId !== home.id && <option value={projectId} selected>{name}</option>}
+      </select></label>
+      {projectId !== home.id && <button class="button secondary" type="submit">View contributors</button>}
+    </form>
+    </div>
     {tiers.map(({ tier, items }) => <section class="supporter-tier" aria-labelledby={'tier-' + tier} data-tier={tier}>
       <h2 id={'tier-' + tier}>Tier {tier}</h2>
       <ul>{items.map(({ profile }) => <li class="panel">
-        {profile.avatarUrl && <img src={profile.avatarUrl} alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" />}
+        {profile.avatarUrl ? <img src={profile.avatarUrl} alt="" width="48" height="48" loading="lazy" referrerpolicy="no-referrer" /> :
+          <span class="initial" aria-hidden="true">{profile.displayName.slice(0,1)}</span>}
         <div>
-          <h3>{profile.website ? <a href={profile.website} rel="noreferrer">{profile.displayName}</a> : profile.displayName}</h3>
+          <h3>{profile.displayName}</h3>
           {profile.bio && <p>{profile.bio}</p>}
+          {profile.website && <a href={profile.website} rel="noreferrer">{URL.parse(profile.website)?.hostname || 'Website'} ↗</a>}
         </div>
       </li>)}</ul>
     </section>)}
@@ -23,15 +43,27 @@ const pageLink = (key: string) => '/contributors?' + new URLSearchParams({ proje
       {tiers.length === 0 && <p>No teams are publicly listed yet.</p>}
       {data.nextCursor && <a class="button secondary" href={pageLink(data.nextCursor)}>More contributors</a>}
     </> : <p role="status">Contributors could not load. <a href={'/contributors?projectId=' + encodeURIComponent(projectId)}>Refresh the list</a></p>}
+    <details class="panel panel-body">
+      <summary>How contributor recognition works</summary>
+      <p>Teams choose whether to appear here. The four tiers reflect paid priority credit units over the last 12 months, after refunds. Free credits and how teams spend their credits do not count. Individual totals stay private.</p>
+    </details>
   </div>
 
 <style>
+  .section-band { padding-block: 2rem; }
+  .project { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; }
+  nav { margin-top: 1.5rem; border-bottom: 1px solid var(--line); }
+  nav span { border-bottom: .2rem solid var(--primary); padding-block: .6rem; }
+  nav, form { display: flex; gap: 1rem; flex-wrap: wrap; align-items: center; margin-bottom: 1.5rem; }
+  select { max-width: 100%; background: var(--subtle); border: 1px solid var(--line); border-radius: var(--radius); color: inherit; font: inherit; padding: .5rem 1rem; }
+  .initial { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: .5rem; background: var(--selected); color: var(--primary); font-weight: bold; }
   .supporter-tier { margin-block: 2.5rem; text-align: center; }
   .supporter-tier ul { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; padding: 0; }
-  .supporter-tier li { display: flex; align-items: start; gap: .75rem; padding: 1rem; width: min(var(--supporter-card, 16rem), 100%); text-align: start; overflow-wrap: anywhere; }
+  .supporter-tier li { display: flex; flex-direction: column; align-items: start; gap: .75rem; padding: 1rem; width: min(var(--supporter-card, 16rem), 100%); text-align: start; overflow-wrap: anywhere; }
   [data-tier="1"] { --supporter-card: 26rem; }
   [data-tier="2"] { --supporter-card: 22rem; }
   [data-tier="3"] { --supporter-card: 19rem; }
+  .supporter-tier p { margin-block: .5rem; }
   .supporter-tier h3 { margin: 0; }
   .supporter-tier img { object-fit: contain; border-radius: .5rem; }
 </style>

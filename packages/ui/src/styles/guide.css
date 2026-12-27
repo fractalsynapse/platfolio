@@ -1,0 +1,17 @@
+@import './tokens.css';
+
+:root, :root[data-theme] {
+  --sl-font: var(--sans);
+  --sl-font-mono: var(--mono);
+  --sl-color-accent: var(--primary);
+  --sl-color-accent-high: var(--link);
+  --sl-color-accent-low: var(--selected);
+  --sl-color-white: var(--ink);
+  --sl-color-text: var(--ink);
+  --sl-color-bg: var(--surface);
+  --sl-color-bg-nav: var(--surface);
+  --sl-color-bg-sidebar: var(--surface);
+  --sl-content-width: 48rem;
+  --sl-text-h1: clamp(2rem, 4vw, 3.5rem);
+  --sl-text-h2: 1.5rem;
+}

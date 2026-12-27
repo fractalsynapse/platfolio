@@ -1,7 +1,7 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
-import starlight from '@astrojs/starlight';
+import { documentation } from '../../apps/web/docs.mjs';
 import react from '@astrojs/react';
 import { fileURLToPath } from 'node:url';
 import { resolve, dirname } from 'node:path';
@@ -17,12 +17,7 @@ export default defineConfig({
   adapter: node({ mode: 'standalone' }),
   // The live page graph is shared. Keep the design build separate from production.
   devToolbar: { enabled: false },
-  integrations: [react(), starlight({
-    title: 'Platfolio', pagefind: false, prerender: false, disable404Route: true,
-    // ComposeCode uses Astro's Code component outside the documentation renderer.
-    expressiveCode: { removeUnusedThemes: false },
-    components: { Search: path('../../packages/ui/src/components/GuideSearch.astro') },
-  }), {
+  integrations: [react(), ...documentation(), {
     name: 'platfolio:review',
     hooks: {
       'astro:config:setup'({ injectRoute, addWatchFile }) {

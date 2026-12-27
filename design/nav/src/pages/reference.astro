@@ -73,13 +73,14 @@ const results = ids.filter(id=>(!mode || screens[id]!.implementation===mode)
       <ol>{ids.filter(id=>screens[id]!.page===key || id===p.handoff).map(id=><li><a href={'/viewer#reviewed/'+id}>{screens[id]!.title}</a></li>)}</ol>
     </details>;
   })}
-  <h2>Independent previews</h2>
-  <ul>{catalog.previews.map(({file,page})=><li>{page} · <a href={'/history/'+file}>{file}</a></li>)}</ul>
+  <h2>Archived previews</h2>
+  <ul>{catalog.previews.map(({file,page,screen})=><li><a href={'/viewer#reviewed/'+screen}>{page}</a> · <a href={'/history/'+file}>{file}</a></li>)}</ul>
   <h2>Screens ({results.length})</h2>
   <ol>{results.map(id=>{
     const s=screens[id]!;
     const page=pages[s.page]!;
-    return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.implementation === 'interactive' ? 'Interactive' : 'Historical reference'} · {s.review}
+    return <li id={id}><a href={'/viewer#reviewed/'+id}>{s.title}</a> · {s.implementation === 'interactive' ? 'Interactive' : 'Historical reference'} · {s.review}{(s.proposed || s.state==='proposed') && ' · Proposed'}
+      {s.visualReview && <small>Visual review ({s.visualReview.basis}) · {s.visualReview.finding}</small>}
       <small>{page.route ?? page.surface ?? page.identity} · {s.state} · {id}</small>
       {order.filter(k=>workflows[k]!.screens.includes(id)).map(k=><a href={'#'+workflows[k]!.anchor}>{k} </a>)}
       {Object.entries(s.references).map(([variant,file])=><a href={'/history/'+file}>Original {variant}</a>)}

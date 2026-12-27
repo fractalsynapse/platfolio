@@ -1,48 +1,19 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Integrations · Platfolio mockup</title>
-  <link rel="stylesheet" href="../../../../../packages/ui/src/styles/palette.css">
-  <link rel="stylesheet" href="../../../../../apps/identity/themes/platfolio/login/resources/css/brand.css">
-  <link rel="stylesheet" href="preview.css">
-  <script defer src="packages.js"></script>
-  <script defer src="views.js"></script>
-  <script defer src="publishing.js"></script>
-  <script defer src="workflows.js"></script>
-  <script defer src="journeys.js"></script>
-  <script defer src="store.js"></script>
-  <script defer src="refinements.js"></script>
-  <script defer src="runners.js"></script>
-  <script defer src="preview.js"></script>
-</head>
-<body>
-  <a class="skip" href="#main">Skip to content</a>
-  <aside id="railway-token-review" class="context" aria-label="Railway token design review" hidden>
-    <div class="wrap stack">
-      <div class="actions">
-        <a class="button secondary" href="#review-railway-token/public/catalog">Public home</a>
-        <a class="button secondary" href="#review-railway-token/spoke/catalog">Workspace home</a>
-        <a class="button primary" href="#review-railway-token/spoke/railway-token?event=token">Railway workspace token</a>
-      </div>
-      <details>
-        <summary>Screen index and sample tokens</summary>
-        <nav class="actions" aria-label="Review screens">
-          <a href="#review-railway-token/spoke/railway-token?event=token">Token entry</a>
-          <a href="#review-railway-token/spoke/railway-token?event=confirm">Confirm workspace</a>
-          <a href="#review-railway-token/spoke/railway-token?event=wrong-type">Wrong token type</a>
-          <a href="#review-railway-token/spoke/railway-token?event=connected">Verified connection</a>
-          <a href="#review-railway-token/spoke/railway-token?event=replace">Replace token</a>
-          <a href="#review-railway-token/spoke/railway-token?event=wrong-workspace">Wrong workspace</a>
-          <a href="#review-railway-token/spoke/railway-token?event=confirm-replacement">Confirm replacement</a>
-          <a href="#review-railway-token/spoke/journey/railway-hosting?event=authorize">From app setup</a>
-        </nav>
-        <p>Use <code>workspace-demo</code> to check a sample workspace token. Use <code>wrong-workspace-demo</code> to test rejection during replacement. Use these sample values only.</p>
-      </details>
-    </div>
-  </aside>
-  <div id="app"></div>
-  <noscript>Enable JavaScript to use the interactive mockup.</noscript>
-</body>
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/marketplace-integrations-storefront-public-27cbe4af">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "hub": "integrations-hub.png",
+  "public": "integrations-public.png",
+  "spoke": "integrations-spoke.png",
+  "review-railway-token": "integrations-hub.png",
+  "reviewer": "integrations-reviewer.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
 </html>

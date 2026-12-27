@@ -57,5 +57,9 @@ const deployRelease = selectedRelease ? selectedRelease.status === 'published' &
   <div class="wrap listing-content">
     {listing.status === 'retired' && <ListingRetiredNotice />}
     {listing.status === 'unlisted' && <div class="panel panel-body listing-notice"><strong>Unlisted platform</strong><p>This listing is available by direct link.</p></div>}
+    {Astro.props.checkoutPaused && <section class="panel panel-body listing-notice">
+      <h2>Purchases are temporarily unavailable</h2>
+      <p>You can compare releases and pricing. Return to <a href={overview}>{listing.title}</a> to check availability later.</p>
+    </section>}
     <slot />
   </div>

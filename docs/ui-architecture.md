@@ -6,6 +6,10 @@ The web gateway and the local design application render the same Astro page view
 
 Compose the signed-in shell from a global header, scope, contextual sidebar, page context, content, optional aside, footer and independent application dock. Use the same ordered destinations for wide and compact navigation. Let regions wrap or collapse as their container narrows. Preserve the site document and each mounted application when selecting another dock tab. Only the design fixture registers Chat. Never give fixture code a production import path.
 
+Documentation articles use the same Starlight custom page, catalog, search form, tokens and navigation
+in both builds. Register the integration through `apps/web/docs.mjs`. Keep article content and section
+links in `packages/catalog`. The design adapter mounts the production route.
+
 Keep review controls in the viewer. The selected theme and viewport persist in cookies scoped to `/viewer`.
 Review sessions keep their records in the design server process. A mirrored Astro page in
 `design/nav/src/pages` takes precedence over the corresponding allowlisted web page. Use this for

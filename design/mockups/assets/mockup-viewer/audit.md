@@ -1,52 +1,22 @@
-# Reusable mockup viewer
+# Mockup archive
 
-**Workflow** lists the workflows in the design index. **Screen** lists the associated captured
-states. The home buttons open the reviewed public and workspace landings. **Theme** and
-**Viewport** work across the library and store their selections in the browser.
-[Viewer](../../viewer.html) · [Route catalog](../../library.md) · [Design index](../../../history.md#reusable-mockup-viewer)
+Use the [interactive design workspace](../../../README.md#interactive-review) for new work.
+The [workflow index](../../../index.yaml) owns screen order, fixture selection and review findings.
+The [historical inventory](../../library.md) records original bookmark targets.
 
-## Sources
+The archive preserves the 3,983 files pinned in [the original checksums](reviewed-baselines.json),
+including 13 supporting assets. Of 4,158 indexed variants, 3,970 have those original images
+and 188 are [standalone compositions](../../../reference/composed/) of the 47 states that
+used region artwork. The [old comparison results](reviewed-visual-diffs.json) document
+historical differences in the former renderer. The original tools and authoring notes are
+available in Git at `0eee7621`.
 
-- The viewer loads separate artwork files under `regions/` and assembles them at their native size.
-  Each route recipe lists the asset and where it goes. Repeated artwork points to one shared file.
-  Capture links can isolate a region for drift checks using `?capture=1&region=page` or the
-  desired region kind. [Mockup authoring](../../regions/README.md)
-- The design index’s **Pages and handoffs** links determine workflow order.
-  `workflow-handoffs.json` scopes the shared Review change and Operation examples.
-  `workflow-context.json` scopes captures where a route serves multiple tasks.
-- The team credits review table provides the draft states, route IDs, and screen bookmarks.
-  The generator checks that each bookmark has a capture and belongs to a displayed workflow.
-  The draft and previously reviewed screens use the same renderer. New composed states can
-  register in `regions/states.json` and enter the same workflows.
-- Image hashes and dimensions are pinned in `reviewed-baselines.json`. Review status stays with
-  the original review round. The two historical pilot reference archives are retained as evidence.
-- The compact source set uses high-quality 4:4:4 AVIF for large panels where the encoding passes
-  the color and alpha checks. Chrome consolidation compares equal-sized artwork within the same
-  theme and viewport. The team proposals and priorities rails isolate the menu from variable padding.
-- Compaction reduced region artwork from 832 MiB to 239 MiB. It consolidated 1,130 header files
-  and 3,187 footer files. The original capture inventory still contains all 3,983 baselines.
-- `composite-layouts.mjs` records measured boundaries for Feedback captures with a host page,
-  workspace access screens, Workbench app pages, and the registry-handover capture. Verification
-  checks those placements. This split 96 additional variants and left 108 single-surface variants.
-  All 77 previous visual fingerprints were preserved, and 14 comparisons were added. Region
-  artwork decreased by a further 324 KiB through reuse of host and chrome assets.
+The independent prototypes have [archived desktop views](../../../reference/standalone/).
+Their 92 documented destinations map to 62 unique captures. Identical captures share a file.
+The HTML files preserve the links. Open **Archived previews** in the readable index for
+the corresponding interactive pages.
 
-## Verify
-
-Run `pnpm run mockups:verify` with Playwright Chromium installed. It checks original digests,
-region dimensions and coverage, generated navigation metadata, and the exact pixels of sampled
-frames. `reviewed-visual-diffs.json` records the original and optimized pixel hashes where the
-compaction changes pixels. The report counts and highlights those differences against the original.
-A browser test serves a one-pixel modification of one header, footer, and rail source and compares
-dependent screens with control screens. CI retains both reports from `test-results/mockup-viewer/`.
-Product
-acceptance is tracked in the [checklist](../../../../docs/checklist.md#team-priority-credits-acceptance).
-
-Run `node design/mockups/assets/mockup-viewer/migrate.mjs` to update the catalog after a route
-or state mapping changes. This leaves hand-edited region artwork and placement recipes intact.
-`--record` is for an explicitly reviewed update to the original-image digest inventory.
-
-`compact-regions.mjs --apply` optimizes eligible regions and rewrites their references. After reviewing
-a compaction, `verify-reviewed.mjs --record-compaction` can record its bounded pixel differences.
-Use `verify-reviewed.mjs --record-additional-frames` when adding comparison cases while retaining
-the existing fingerprints. These commands preserve the original capture files.
+Run `pnpm run mockups:verify` to check image integrity, links and the 185 review records.
+The [archive manifest](../../../reference/archive.json) also pins the original workflow
+memberships, screen identifiers and aliases checked by `pnpm run design:check`.
+Browser replay records interactions separately. Neither check grants production access.

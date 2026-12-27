@@ -38,7 +38,7 @@ const collections = await Promise.all(needed.map(({ id }) => readProductCollecti
 const apps = collections.flatMap((list) => list ?? []);
 const addresses = emails ?? [];
 const revision = preference?.response.headers.get('ETag');
-if ((!preference?.data || !rules) && !message) message = 'Platfolio couldn’t load your notification settings.';
+if ((!preference?.data || !rules) && !message) message = preference?.error?.title ?? 'Platfolio couldn’t load your notification settings.';
 if (edit && !selected?.data && !message) message = 'This rule is unavailable. Reload your notification rules.';
 ---
 <Account title="Notification preferences">

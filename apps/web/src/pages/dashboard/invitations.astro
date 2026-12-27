@@ -26,5 +26,5 @@ const incoming = invitations?.data?.items.filter((item) => selected ? item.id ==
 if (selected && invitations?.data && incoming.length === 0) Astro.response.status = 404;
 ---
 <Workspace title="Invitations">
-  <View {incoming} loaded={Boolean(invitations?.data)} {selected} verified={Boolean(identity.session.verifiedPrimaryEmail)} {error} />
+  <View next={Astro.url.searchParams.get('next')} {incoming} loaded={Boolean(invitations?.data)} {selected} verified={Boolean(identity.session.verifiedPrimaryEmail)} {error} />
 </Workspace>

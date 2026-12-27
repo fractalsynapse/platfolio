@@ -18,7 +18,7 @@ export function prepareReport(mode:string) {
     };
     if (['form','dock','files','upload-retry','failed','capture','redacted','expand','preview','unavailable',
       'unsupported','dock-attachment','metadata','dock-preview','sent','external'].includes(mode)) {
-      if (mode!=='form' && mode!=='dock') get<HTMLTextAreaElement>('textarea').value='DNS verification status disappears after I reopen Domains';
+      if (mode!=='form' && mode!=='dock') get<HTMLTextAreaElement>('textarea').value=mode==='external'?'The DNS record remains valid, but reopening Domains returns a verified result to Pending.':'DNS verification status disappears after I reopen Domains';
       if (['files','upload-retry','dock-attachment'].includes(mode)) {
         const files=new DataTransfer();
         files.items.add(new File(['CNAME preview.studio.example'],'domain-details.txt',{type:'text/plain'}));

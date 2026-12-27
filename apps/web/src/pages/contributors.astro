@@ -5,7 +5,8 @@ import { feedbackProject } from '../server/feedback.ts';
 import { productClient } from '../server/product.ts';
 
 if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
-const projectId = Astro.url.searchParams.get('projectId') ?? (await feedbackProject(Astro.request))?.id ?? 'platfolio';
+const project = await feedbackProject(Astro.request);
+const projectId = Astro.url.searchParams.get('projectId') ?? project?.id ?? 'platfolio';
 const cursor = Astro.url.searchParams.get('cursor');
 const result = await productClient(Astro.request).GET('/projects/{projectId}/contributors', {
   params: { path: { projectId }, ...(cursor ? { query: { cursor } } : {}) },
@@ -13,4 +14,4 @@ const result = await productClient(Astro.request).GET('/projects/{projectId}/con
 if (result?.response.status === 404) return Astro.rewrite('/404');
 if (!result?.data) Astro.response.status = result?.response.status ?? 503;
 ---
-<Public title="Contributors"><Contributors {projectId} data={result?.data} /></Public>
+<Public title="Contributors"><Contributors {projectId} home={{id:project?.id ?? 'platfolio',title:project?.title ?? 'Platfolio'}} data={result?.data} /></Public>

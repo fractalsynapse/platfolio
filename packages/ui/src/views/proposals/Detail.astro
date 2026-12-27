@@ -6,6 +6,7 @@ import { states } from './tracker.ts';
 interface Props { proposal: components['schemas']['Proposal'] }
 const { proposal } = Astro.props;
 ---
+<div class="proposal-details">
 <div class="panel panel-body">
   <p>{states[proposal.state]}</p>
   <p>{proposal.summary}</p>
@@ -22,8 +23,13 @@ const { proposal } = Astro.props;
     <div><dt>Included from feedback</dt><dd>{proposal.feedbackCredits ?? 0}</dd></div>
   </dl>
 </section>}
+</div>
 <style>
-  section { margin-top: 1rem; }
+  .proposal-details { display:grid; gap:1rem; align-items:start; margin-block:1rem; overflow-wrap:anywhere; }
+  @container (width >= 55rem) {
+    .proposal-details:has(section[aria-label="Priority credits"]) { grid-template-columns: minmax(0, 1fr) 18rem; }
+    .proposal-details dl { display:grid; gap:.875rem; }
+  }
   dl { display: flex; flex-wrap: wrap; gap: 1.5rem; }
   dd { margin: 0; font-weight: 700; }
 </style>

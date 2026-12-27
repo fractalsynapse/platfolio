@@ -1,6 +1,6 @@
 # Existing mockup library
 
-The viewer assembles independent region assets into workflow states. Route groups link to the associated workflows when the design index provides them. Original captures remain at their existing paths as comparison baselines. [Viewer](viewer.html) · [Viewer audit](assets/mockup-viewer/audit.md)
+The viewer renders workflow states using shared HTML views. Route groups link to the associated workflows when the design index provides them. Original captures remain at their existing paths as comparison baselines. [Viewer](viewer.html) · [Viewer audit](assets/mockup-viewer/audit.md)
 
 | Route or shared surface | Workflows | Viewer |
 | --- | --- | --- |

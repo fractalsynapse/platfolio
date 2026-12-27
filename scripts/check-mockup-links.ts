@@ -5,8 +5,7 @@ const directory = 'design/mockups/';
 const documents = ['design/history.md', directory + 'README.md'];
 
 export async function checkMockupLinks(root: string, tracked: readonly string[], linkPattern: RegExp) {
-  // Region artwork is checked against its placement recipes by mockups:verify.
-  const assets = tracked.filter((file) => file.startsWith(directory) && !file.startsWith(directory + 'regions/')
+  const assets = tracked.filter((file) => file.startsWith(directory)
     && /\.(?:avif|gif|jpe?g|png|svg|webp)$/i.test(file));
   if (!assets.length) return { count: 0, problems: [] };
   const results = await Promise.all(documents.map(async (document) => {

@@ -52,6 +52,15 @@ function mountWidget(root: HTMLElement) {
     pending = true;
     try {
       const response = await request(code, { action: 'session', origin: parentOrigin, issuer, frameNonce });
+      if (response.status === 403) {
+        form.hidden = true;
+        list.hidden = true;
+        root.querySelector('nav')!.hidden = true;
+        connectButton?.setAttribute('hidden', '');
+        status.setAttribute('role','alert');
+        status.textContent = 'Feedback is unavailable on this site. Open the project from an approved address to try again.';
+        return;
+      }
       if (!response.ok) throw new Error('handoff');
       const body: unknown = await response.json();
       if (!body || typeof body !== 'object' || !('sessionCredential' in body) ||
