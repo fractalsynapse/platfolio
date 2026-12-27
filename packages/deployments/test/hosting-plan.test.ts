@@ -6,7 +6,9 @@ import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment
 import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { acquiredDeployment } from '../src/acquired-release.ts';
+import { retainedPublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
 import { isNewerPlatformVersion } from '../src/stage-release-review.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
@@ -607,4 +609,42 @@ test('an acquired stable update can replace a retained prerelease through the no
   assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0'), false);
   assert.equal(isNewerPlatformVersion('0.1.0+rebuilt', '0.1.0'), false);
   assert.equal(isNewerPlatformVersion('0.1.0', 'custom-version'), false);
+});
+
+test('a retained portable release adds only the managed credential to an already deployed service', () => {
+  const { app, environment } = fixture();
+  const compile = (version: string, digest: string, managed: boolean, publicService = true) => {
+    const compose = `services:\n  web:\n    image: ghcr.io/example/provider:${version}@${digest}\n    expose: [9090]\n    x-platfolio: { public: true, healthPath: /readyz }\n`;
+    const definition = { filename: 'compose.yaml', text: compose };
+    const composeApp = { ...app, compose: { ...definition, digest: hashComposeDefinition(definition) } };
+    const mapping = { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 9090,
+      volumes: [], inputs: [{ input: 'APP_SECRET', name: 'APP_SECRET', source: 'secret' as const },
+        ...(managed ? [{ input: sharedCredentialProvisionerInput, name: sharedCredentialProvisionerInput, source: 'secret' as const }] : [])] };
+    const raw = compileHostingPlan(composeApp, { ...environment,
+      mappings: { definitionDigest: composeApp.compose.digest, services: [mapping] } }, undefined, false, 'railway');
+    assert.deepEqual(raw.issues, []);
+    const repository = 'registry.example.com/approved/provider/web';
+    const images = [{ service: 'web', repository, digest }];
+    const recipe = portableInstallRecipe(compose, raw.plan!.environments[0]!, images,
+      { name: 'provider', title: 'Provider', version, summary: 'Sample provider' });
+    const releaseId = 'fixture-' + version;
+    const receiptId = 'receipt-' + version;
+    const release = acquiredDeployment({
+      receipt: { id: receiptId, releaseId, pin: { kind: 'release', digest, recipeDigest: recipe.digest, images } },
+      acquisition: { variant: 'shared-service', release: { platformId: 'provider', version, installer: retainedPublicationInstaller,
+        images: [repository + '@' + digest], bundle: approvedInstallBundle(recipe, images) } },
+    } as Parameters<typeof acquiredDeployment>[0]);
+    return compileAcquiredPlan({ ...app, acquisition: { releaseId, receiptId, recipeDigest: recipe.digest } }, { ...environment,
+      mappings: { definitionDigest: recipe.digest, services: [{ ...mapping, inputs: [], exposure: publicService ? 'https' : 'private' }] } }, release, 'railway');
+  };
+  const previous = compile('0.1.0', imageDigest, false);
+  const nextDigest = 'sha256:' + 'ad'.repeat(32);
+  const next = compile('0.2.0', nextDigest, true);
+  assert.deepEqual(previous.issues, []);
+  assert.deepEqual(next.issues, []);
+  assert.deepEqual(next.plan?.environments[0]?.services[0]?.secrets, [
+    { name: sharedCredentialProvisionerInput, source: 'customer-held' }, { name: 'APP_SECRET', source: 'preserve' },
+  ]);
+  assert.equal(credentialProviderUpgrade(previous.plan?.environments[0], next.plan?.environments[0]), 'web');
+  assert.equal(compile('0.2.0', nextDigest, true, false).plan, undefined);
 });

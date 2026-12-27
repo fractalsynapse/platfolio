@@ -178,6 +178,16 @@ export function compileAcquiredPlan(app: AppDraft, environment: AppEnvironmentDr
   const issues: Issue[] = [];
   const identityIssue = sharedIdentityMappingIssue(environment.mappings.services, release.definition.services, true);
   if (identityIssue) return { issues: [identityIssue] };
+  for (const input of release.inventory) {
+    if (input.name !== sharedCredentialProvisionerInput || input.environments && !input.environments.includes(name)) continue;
+    if (input.kind !== 'secret' || !input.service || !Object.hasOwn(manifest.spec.services, input.service)) {
+      return { issues: [issue('Declare a service-scoped secret for the provisioner credential.', 'services', 'unsupported_capability')] };
+    }
+    // The portable inventory declares the slot. The worker generates this reserved input in the spoke Vault.
+    const service = manifest.spec.services[input.service]!;
+    service.secrets = service.secrets.filter(secret => secret.name !== sharedCredentialProvisionerInput);
+    service.secrets.push({ name: sharedCredentialProvisionerInput, source: 'customer-held' });
+  }
   const selected = new Map(environment.mappings.services.map((mapping) => [mapping.service, mapping]));
   for (const mapping of selected.values()) {
     const problem = placementMappingIssue(mapping, selected, true);
