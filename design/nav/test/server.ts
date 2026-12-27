@@ -13,15 +13,15 @@ export async function listen(server: Server) {
   return 'http://' + host + ':' + address.port;
 }
 
-export async function start(entry: string, api: string | undefined, ready: string) {
+export async function start(entry: string, api: string | undefined, ready: string, profile: 'spoke'|'hub' = 'spoke', marketplace = false, localIssuer = false) {
   const probe = createServer();
   const origin = await listen(probe);
   await new Promise<void>(resolve=>probe.close(()=>resolve()));
   const child = spawn(process.execPath,[entry],{stdio:'inherit',env:{
     NODE_ENV:'production', HOST:host, PORT:new URL(origin).port,
-    ...(api && {PLATFOLIO_DEPLOY_PROFILE:'spoke', PLATFOLIO_SITE_ORIGIN:origin,
+    ...(api && {PLATFOLIO_DEPLOY_PROFILE:profile, PLATFOLIO_INTEGRATION_MARKETPLACE:marketplace?'on':'off', PLATFOLIO_SITE_ORIGIN:origin,
     PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
-    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:api+'/realms/platfolio'}),
+    PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:localIssuer?origin:api+'/realms/platfolio'}),
   }});
   try {
     await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);

@@ -1401,6 +1401,11 @@ Use these checks from the repository root with the repository's Chromium install
 
 | Command | Evidence |
 | --- | --- |
+| `pnpm run ui:check` | Compare the Astro presentation trees and transitive imports. Show existing debt and reject new errors or obsolete baseline entries. Use `--watch` for repeat checks, `--changed` for affected dependencies or `--strict` to fail on existing errors. |
+| `pnpm run ui:test` | Test source rules, route priority, comparison logic, baseline and evidence handling. |
+| `pnpm run ui:parity` | Build both sites, compare indexed screens and supplemental routes in Chromium, and write a report. Use `--no-build` only when both outputs match the current checkout. |
+| `pnpm run ui:report` | Rebuild the report from the last matching browser run without changing either application. |
+| `pnpm run ui:verify` | Run design contract checks, validator tests, the baseline gate and the full browser comparison. |
 | `pnpm run design:check` | Require a workflow for each screen, HTTP operation and MCP tool. Check every page adapter, scenario, transition, historical reference and handoff. Generate `test-results/design/coverage.json` and `impact.json`. |
 | `pnpm run design:test` | Exercise the typed fixture transport, linked data and permission failures. |
 | `pnpm run design:parity` | Build both sites, open every workflow and route link, and compare text, controls and computed styles on account notifications, Apps, Deployments, Domains, Activity and the acquired release Vault input and restart pages at all fixed widths. Exercise the undeployed domain empty state. The web gateway uses a local synthetic API. |
@@ -1420,3 +1425,48 @@ When distinct states match, inspect the fixture and the shared control before ch
 `comparisons` in `design/index.yaml`. A comparison does not approve the design.
 
 Use the impact report to select affected previews and comparison screens. It follows static imports and can include conditional dependencies. Inspect intermediate widths, keyboard focus, zoom, reduced motion, text overflow and dock state. Keep captures in the ignored results directory. Record the tested actions, direct visits and outstanding discrepancies separately. The viewer always uses HTML. The archive contains the [original artwork](../design/mockups/README.md) and [standalone composed captures](../design/reference/composed/). Record the basis and finding in the screen’s `visualReview` entry. Preserve the archive and its original checksums. A successful direct visit to a scenario cannot establish that every transition works.
+
+### Investigate UI parity
+
+Start with `pnpm run ui:check` and open `test-results/ui-check/report.html`. Use
+`pnpm run ui:parity --workflow 1.4` or `pnpm run ui:parity --component ScopeHeader` to
+compare selected pages. The commands also accept `--screen`, `--page` and `--changed`.
+Combine filters to take their intersection. The default change base is the merge base
+with local `origin/staging` when available, otherwise HEAD. Use `--base ref` to override
+it. Changes to global routing or fixture infrastructure select the whole catalog.
+
+The full browser run writes `test-results/ui-parity/report.html`. Filtered commands
+use a separate directory ending in `-focused`. Repeat the same filters with
+`ui:report`. The report checks the input digest, screen selection, six matrix cells
+and referenced evidence. The JSON, CSVs, node differences and screenshots are local
+review artifacts. Keep the directory together. Do not commit the captured pages.
+The viewer links assume the standard local viewer port.
+
+1. Start with unverified and routing outcomes. Compare HTTP statuses and destination
+   paths, then inspect the fixture or gateway handling. A missing body, failed script
+   or unimplemented operation cannot demonstrate a successful comparison.
+2. Inspect **different** screens first for product drift. These differ even in a
+   second comparison without the preview initializer. **Initializer** indicates
+   that the second run matched. Review the original prefill, focus, disclosures or
+   simulated interactions. **Seeded** identifies a decision or post-action outcome
+   supplied by the preview. Check the actual transition using `design:replay`.
+3. Consider proposals, managed prototypes and external identity documents separately.
+   Screens without a production counterpart have no pixel comparison. Check identity
+   examples using the design catalog and theme tests. Direct route probes borrow the
+   parent fixture and do not add new catalog screens.
+4. Use Handlers to compare resolved dependencies and slots. Source findings identify
+   individual occurrences, including existing issues shared by both applications.
+   Review numeric CSS dimensions, breakpoint rules, script changes and missing
+   region markers in their actual layout before deciding whether to change them.
+5. Keep repairs in the shared source. Rerun the affected workflows and inspect
+   controls outside the changed graph. The existing browser journeys remain the
+   acceptance evidence for real interactions and successful recovery.
+
+The regression gate in `pnpm run verify` runs the static check and validator tests.
+[The baseline](../design/ui-baseline.json) records existing errors by file and rule.
+Each identifier includes a hash of the rule, path and normalized observation plus an occurrence number.
+Line movements preserve identity. Resolve new violations. After debt is removed,
+run `pnpm run ui:check --record-baseline` and review the diff for deletions and
+any unexpected additions. Ordinary checks leave the baseline untouched. The full
+browser comparison exits nonzero for remaining differences, missing evidence,
+unverified screens and routing discrepancies. `ui:report` is for inspecting results.

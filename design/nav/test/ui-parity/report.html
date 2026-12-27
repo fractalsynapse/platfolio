@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Platfolio · UI parity</title>
+<style>
+:root{font:15px/1.48 system-ui,sans-serif;color:#192e39;background:#f6f8f9;--edge:#ccd9dd;--ink:#114859}
+*{box-sizing:border-box}
+body{margin:0}
+header{background:#103341;color:#fff;padding:22px 4vw}
+h1{font-size:24px;margin:0 0 6px}
+h2{font-size:18px}
+small{display:block;color:#475f69;margin-top:3px}
+header small{color:#c4dadf}
+main{margin:auto;width:92%;max-width:1580px}
+a{color:#096174}
+nav,form,.row{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0}
+button,select,input{border:1px solid #9bb1ba;border-radius:6px;padding:8px;background:white;color:var(--ink);font:inherit;max-width:100%}
+button,summary,select{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:var(--ink);color:white}
+#query{flex:1;min-width:min(230px,100%)}
+details{background:white;border:1px solid var(--edge);border-radius:6px;margin:6px 0;padding:12px;overflow-wrap:anywhere}
+summary{font-weight:600}
+code,pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,monospace;overflow-wrap:anywhere}
+mark{border-radius:4px;padding:3px 6px;margin-right:7px;background:#fff1d4;color:#753400;font-size:13px}
+.good{background:#d8f4e9;color:#25493d}
+table{width:100%;text-align:left;table-layout:fixed;border-collapse:collapse;background:white}
+td,th{vertical-align:top;padding:7px;border-bottom:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere}
+#compare{width:96vw;max-width:none;border:1px solid var(--edge);border-radius:10px;color:inherit}
+#compare::backdrop{background:#102d3db0}
+.images{display:flex;gap:8px}
+.pane{width:50%;overflow:auto;max-height:70vh;border:1px solid var(--edge);position:relative}
+.pane img{display:block}
+#overlay{position:absolute;top:0;left:0}
+#compare.fit img{width:100%}
+#compare.fit #overlay{width:100%}
+#more{margin:18px 0}
+@media(max-width:700px){.images{display:block}.pane{width:100%;max-height:32vh}}
+</style>
+<header><h1>Platfolio · UI parity</h1><div id="overview"></div><small id="revision"></small></header>
+<main>
+<nav id="tabs"></nav>
+<form id="filters">
+<select aria-label="Workflow" id="flow"><option value="">All workflows</option></select>
+<select aria-label="Page" id="page"><option value="">All pages</option></select>
+<select aria-label="Component" id="component"><option value="">All components</option></select>
+<select aria-label="Status or rule" id="rule"></select>
+<input id="query" type="search" aria-label="Search" placeholder="Search screen, filename, property or text">
+<button type="reset">Clear filters</button>
+</form>
+<p id="note"></p>
+<div class="row"><strong id="count" aria-live="polite"></strong> ·
+<a href="screens.csv">Screens CSV</a> · <a href="comparisons.csv">Comparisons CSV</a> · <a href="source.csv">Source CSV</a> · <a href="report.json">JSON</a></div>
+<div id="rows"></div><button id="more">Show more</button>
+</main>
+<dialog id="compare" aria-labelledby="caption" class="fit">
+<div class="row"><button id="close">Close</button><strong id="caption"></strong> · Web on left, design on right
+<label><input type="checkbox" id="fit" checked> Fit</label><label>Difference overlay <input type="range" id="opacity" min="0" max="100" value="55"></label></div>
+<div class="images"><div class="pane" id="left"><img alt="Web"></div><div class="pane" id="right"><img alt="Design"><img id="overlay" alt="Changed pixels"></div></div>
+</dialog>
+<script>
+const data=/*DATA*/;
+const el=id=>document.getElementById(id);
+const esc=value=>String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const mark=(value,good)=>'<mark class="'+(good?'good':'')+'">'+esc(value)+'</mark>';
+const {screens,pairs,findings,summary}=data;
+const added=new Set(data.debt.added);
+const byId=new Map(screens.map(s=>[s.id,s]));
+const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[])].map(v=>[v.label,v])));
+const options=(id,values)=>values.forEach(v=>el(id).add(new Option(v,v)));
+const distinct=values=>[...new Set(values)].sort();
+for(const [key,value] of Object.entries(data.workflows))el('flow').add(new Option(key+' · '+value,key));
+options('page',distinct(screens.map(s=>s.page)));
+for(const p of pairs){
+  p.deps=distinct([...p.from.files,...p.to.files]);
+  for(const id of p.screens)if(byId.has(id))byId.get(id).deps=p.deps;
+}
+options('component',distinct(pairs.flatMap(p=>p.deps).filter(f=>/\.(astro|tsx|css)$/.test(f))).map(f=>f));
+el('revision').textContent=summary.revision;
+el('overview').textContent=summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' screens with differences · '+summary.newErrors+' new source errors';
+const tabs=['Screens','Handlers','Source','Assets'];
+const hints=[
+  'The web build uses the local fixture API. Initializer rows matched without the preview setup script. Different rows still differed in that second run. Seeded screens include simulated decisions or a notification on arrival. Differences include fixture effects. Open a screen for all six comparisons and any additional interaction.',
+  'Shared handlers mount the same file. Delegates wrap a production page with fixture inputs. Equivalent adapters have matching presentation trees. Alternate routes appear separately.',
+  'Existing debt remains visible. Review items are candidates for inspection. A source location shared by both builds can violate ownership without changing any pixels.',
+  'Product assets and SHA-256 fingerprints. References to artwork owned elsewhere appear under Source.'
+];
+let tab,limit;
+function choose(name){
+  tab=name;
+  el('tabs').innerHTML=tabs.map(t=>'<button aria-pressed="'+(t===name)+'" data-tab="'+t+'">'+t+'</button>').join('');
+  el('note').textContent=hints[tabs.indexOf(tab)];
+  el('rule').innerHTML='<option value="">All outcomes</option>';
+  options('rule',tab==='Screens'?['Has differences','Pixel difference',...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
+    tab==='Handlers'?distinct(pairs.map(p=>p.mode)):tab==='Source'?['New','error','review',...distinct(findings.map(f=>f.rule))]:[]);
+  render();
+}
+function expand(title,body){return '<details><summary>'+title+'</summary>'+body+'</details>'}
+function screen(s){
+  const route=s.probe?'Parent fixture':'Viewer';
+  const example=s.example?'<p><code>'+esc(s.example.path)+' · '+esc(s.example.field)+'</code><br>'+esc(s.example.web)+' → '+esc(s.example.design)+'</p>':'';
+  return expand(mark(s.status,s.status==='match')+(s.proposed?mark('proposal'):'')+esc(s.title)+'<small>'+esc(s.workflows.join(', ')+' · '+s.id+' · '+s.changed+'/'+s.variants.length+' changed')+'</small>',
+    '<p><a href="http://127.0.0.1:4328/viewer#'+esc(s.hash)+'">'+route+'</a> · '+esc(s.url)+' · '+esc(s.scenario)+'</p><code>'+esc(s.web)+'<br>'+esc(s.design)+'</code><p>'+esc([...s.notes,...s.errors].join(' · '))+'</p>'+example+[...s.variants,...(s.control?.results??[])].map(v=>
+    '<details><summary>'+esc((v.label.startsWith(s.id+'-control-')?'Control · ':'')+v.width+' · '+v.theme+' · '+v.state+' · '+v.changed+' changed pixels · '+v.examples.length+' example fields')+'</summary>'+
+    (v.changed?'<button data-compare="'+esc(v.label)+'">Compare images</button> ':'')+
+    (v.examples.length?'<a href="details/'+esc(v.label)+'.json">All node differences</a><p>'+esc(JSON.stringify(v.counts))+'</p><table><tr><th>Path and field</th><th>Web</th><th>Design</th></tr>'+
+    v.examples.map(x=>'<tr><td>'+esc(x.path+' · '+x.field)+'</td><td>'+esc(x.web)+'</td><td>'+esc(x.design)+'</td></tr>').join('')+'</table>':'')+'</details>').join(''));
+}
+function handler(p){
+  const table=['regions','slots','components','files'].map(key=>'<tr><td>'+key+'</td><td>'+esc(p.from[key].join('\n'))+'</td><td>'+esc(p.to[key].join('\n'))+'</td></tr>').join('');
+  const changes=findings.filter(f=>f.file===p.design&&f.peer?.file===p.web).map(f=>[f.peer.line,f.line,f.rule,f.detail.split(' · ').filter((_,i)=>i!==1).join(' · ')]);
+  const diff=changes.length?'<details><summary>'+changes.length+' presentation differences</summary><table><tr><th>Web line</th><th>Design line</th><th>Rule</th><th>Detail</th></tr>'+changes.map(row=>'<tr>'+row.map(cell=>'<td>'+esc(cell)+'</td>').join('')+'</tr>').join('')+'</table></details>':'';
+  return expand(mark(p.mode,p.mode!=='diverges')+esc(p.web||p.design)+'<small>'+esc(p.design+' · '+p.screens.length+' entries')+'</small>',
+    diff+'<table><tr><th>Dependency</th><th>Web</th><th>Design</th></tr>'+table+'</table><pre>'+esc(p.screens.join('\n'))+'</pre>');
+}
+function source(f){
+  const impacted=pairs.filter(p=>p.deps.includes(f.file)&&(!f.peer||f.peer.file===p.web)).flatMap(p=>p.screens);
+  return expand(mark(added.has(f.id)?'New':f.severity)+esc(f.rule+' · '+f.file+':'+f.line)+'<small>'+esc(f.detail.slice(0,170))+'</small>',
+    '<pre>'+esc(f.detail)+'</pre>'+(f.peer?'<p>Paired web line · '+esc(f.peer.file+':'+f.peer.line)+'</p>':'')+esc(f.id+' · '+impacted.length+' potentially affected entries')+'<pre>'+esc(impacted.join('\n'))+'</pre>');
+}
+function render(more=false){
+  limit=more?limit+40:40;
+  const [flow,page,component,rule,q]=['flow','page','component','rule','query'].map(name=>el(name).value);
+  const match=text=>text.toLowerCase().includes(q.trim().toLowerCase());
+  const subset=screens.filter(s=>(!flow||s.workflows.includes(flow))&&(!page||page===s.page)&&(!component||s.deps?.includes(component)));
+  const ids=new Set(subset.map(s=>s.id));
+  const handlers=pairs.filter(p=>(!page&&!flow||p.screens.some(id=>ids.has(id)))&&(!component||p.deps.includes(component)));
+  const files=new Set(handlers.flatMap(p=>p.deps));
+  const relevant=file=>!page&&!flow&&!component||files.has(file);
+  let list,format;
+  if(tab==='Screens'){
+    list=subset.filter(s=>(!rule||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
+      match([s.id,s.title,s.url,s.scenario,s.web,s.design,...s.fields,...s.notes,...s.errors].join(' ')));
+    format=screen;
+  }else if(tab==='Handlers'){
+    list=handlers.filter(p=>(!rule||p.mode===rule)&&match(p.deps.join(' ')));format=handler;
+  }else if(tab==='Source'){
+    list=findings.filter(f=>relevant(f.file)&&(!rule||rule===f.rule||rule===f.severity||rule==='New'&&added.has(f.id))&&match(f.rule+' '+f.file+' '+f.detail+' '+f.id));format=source;
+  }else{
+    list=Object.entries(data.assets).filter(([file])=>relevant(file)&&match(file));format=([file,hash])=>'<p>'+esc(file)+'<br><code>'+esc(hash)+'</code></p>';
+  }
+  el('rows').innerHTML=list.slice(0,limit).map(format).join('');
+  el('count').textContent=list.length+' results';
+  el('more').hidden=list.length<=limit;
+}
+el('tabs').onclick=e=>{if(e.target.dataset.tab)choose(e.target.dataset.tab)};
+el('filters').oninput=()=>render();
+el('filters').onreset=()=>setTimeout(()=>render(),0);
+el('filters').onsubmit=e=>e.preventDefault();
+el('more').onclick=()=>render(true);
+el('close').onclick=()=>el('compare').close();
+el('fit').onchange=()=>el('compare').classList.toggle('fit',el('fit').checked);
+el('opacity').oninput=()=>el('overlay').style.opacity=el('opacity').value/100;
+el('opacity').oninput();
+el('rows').onclick=e=>{
+  const label=e.target.dataset.compare;
+  if(!variants.has(label))return;
+  el('caption').textContent=label;
+  for(const [i,name] of ['web','design','diff'].entries())el('compare').querySelectorAll('img')[i].src='images/'+label+'-'+name+'.png';
+  el('compare').showModal();
+  for(const side of ['left','right'])el(side).scrollTo(0,0);
+};
+for(const [from,to] of [['left','right'],['right','left']]){
+  el(from).onscroll=()=>{if(el(from).matches(':hover, :focus-within'))el(to).scrollTo(el(from).scrollLeft,el(from).scrollTop)};
+}
+choose(summary.comparisons?'Screens':'Source');
+</script>
+</html>

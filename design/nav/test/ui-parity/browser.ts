@@ -1,0 +1,310 @@
+import { entries, sessionScreen } from './probes.ts';
+import { identityTarget } from '../../../viewer/catalog/targets.ts';
+import { chromium, type Page, type Browser } from '@playwright/test';
+import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import sharp, { type OutputInfo } from 'sharp';
+import { catalog } from '../../../viewer/catalog/index.ts';
+import { timestamp } from '../../../fixtures/entities/world.ts';
+import { start } from '../server.ts';
+import { compare, inspect, type Difference } from './inspect.ts';
+import { lane, handle } from './host.ts';
+
+const output = process.argv[2]!;
+const options = process.argv.slice(3);
+const control = options[0] === '--controls';
+const selected = new Set(options.slice(control ? 1 : 0));
+const screens = Object.entries(entries).filter(([id]) => !selected.size || selected.has(id));
+if (!screens.length || (selected.size && screens.length !== selected.size))
+  throw Error('Unknown screen selection');
+function needsControl(id: string) {
+  const file = join(output, 'screens', id + '.json');
+  return existsSync(file) && JSON.parse(readFileSync(file, 'utf8')).status === 'different';
+}
+const widths = [1440, 768, 360];
+const themes = ['light', 'dark'] as const;
+const absolute = (label: string, source: string) => join(output, 'images', label + '-' + source + '.png');
+
+async function pixels(a: Buffer, b: Buffer, label: string) {
+  if (a.equals(b)) return 0;
+  const [web, nav] = (await Promise.all(
+    [a, b].map(async (buf) => sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true })),
+  )) as [{ data: Buffer; info: OutputInfo }, { data: Buffer; info: OutputInfo }];
+  const width = Math.max(web.info.width, nav.info.width),
+    height = Math.max(web.info.height, nav.info.height);
+  if (width * height > 50_000_000) throw new Error('Screenshot exceeds review size limit');
+  const overlay = Buffer.alloc(width * height * 4);
+  let changed = 0;
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (
+        x < web.info.width &&
+        x < nav.info.width &&
+        y < web.info.height &&
+        y < nav.info.height &&
+        web.data.readUInt32LE((y * web.info.width + x) * 4) === nav.data.readUInt32LE((y * nav.info.width + x) * 4)
+      )
+        continue;
+      overlay.writeUInt32LE(0xce5615ef, (y * width + x) * 4);
+      changed++;
+    }
+  if (changed) {
+    writeFileSync(absolute(label, 'web'), a);
+    writeFileSync(absolute(label, 'design'), b);
+    await sharp(overlay, { raw: { width, height, channels: 4 } })
+      .png()
+      .toFile(absolute(label, 'diff'));
+  }
+  return changed;
+}
+
+const paused = new WeakSet<Page>();
+async function settle(p: Page) {
+  if (paused.has(p)) {
+    await p.evaluate(async () => {
+      await document.fonts.ready;
+    });
+    return p.clock.runFor(32);
+  }
+  await p.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+}
+
+async function sample(
+  web: Page,
+  nav: Page,
+  prefix: string,
+  id: string,
+  width: number,
+  theme: 'light' | 'dark',
+  state = 'entry',
+) {
+  const pages = [web, nav];
+  await Promise.all(
+    pages.map(async (page) => {
+      if (page.viewportSize()?.width !== width) await page.setViewportSize({ width, height: 950 });
+      await page.emulateMedia({ colorScheme: theme });
+      await page.evaluate((theme) => {
+        document.documentElement.dataset.theme = theme;
+      }, theme);
+      await settle(page);
+    }),
+  );
+  const [a, b] = await Promise.all([inspect(web, ''), inspect(nav, prefix)]);
+  const diffs = compare(a, b);
+  const label = [control ? id + '-control' : id, width, theme, state].join('-');
+  const [left, right] = await Promise.all(
+    [web, nav].map((p) => p.screenshot({ animations: 'disabled', caret: 'hide', fullPage: true, timeout: 10000 })),
+  );
+  const changed = await pixels(left!, right!, label);
+  const counts: Record<string, number> = {};
+  const examples: Difference[] = [];
+  for (const diff of diffs) {
+    const key = diff.field;
+    if (!counts[key] && examples.length < 12) examples.push(diff);
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  if (diffs.length) writeFileSync(join(output, 'details', label + '.json'), JSON.stringify(diffs, null, 2));
+  return { label, width, theme, state, changed, counts, examples };
+}
+
+async function runCase(
+  browser: Browser,
+  service: Awaited<ReturnType<typeof lane>>,
+  design: string,
+  [id, s]: (typeof screens)[number],
+) {
+  const results: Awaited<ReturnType<typeof sample>>[] = [];
+  const proposed = !!s.proposed || s.state === 'proposed';
+  const observations = new Set<string>();
+  const record = { id, proposed, results, notes: [] as string[], errors: [] as string[], status: 'unverified' };
+  const path = s.url!.split('?')[0]!;
+  if (catalog.pages[s.page]?.identity || s.scenario === 'managed' || identityTarget(s)) {
+    record.status = s.scenario === 'managed' ? 'proposed' : 'external';
+    record.notes.push(
+      s.scenario === 'managed'
+        ? 'Managed prototype has no matching production URL.'
+        : 'Identity or provider document is outside the Astro gateway.',
+    );
+    return record;
+  }
+  const { origin, signedIn, role, notes, run } = await service.prepare(sessionScreen(id), s.scenario!, path);
+  record.notes.push(...notes);
+  const prefix = '/preview/' + run.id + '/' + sessionScreen(id);
+  // Cookies are scoped to a host, not a port. Keep the web session cookie
+  // out of the design middleware even though both origins use 127.0.0.1.
+  const createContext = () =>
+    browser.newContext({
+      viewport: { width: 1440, height: 950 },
+      locale: 'en-US',
+      timezoneId: 'UTC',
+      reducedMotion: 'reduce',
+      serviceWorkers: 'block',
+      colorScheme: 'light',
+    });
+  const [live, preview] = await Promise.all([createContext(), createContext()]);
+  try {
+    let removed = 0;
+    const operation = path.startsWith('/dashboard/operations/');
+    if (operation) record.notes.push('Operation polling held at entry for both documents.');
+    await Promise.all(
+      [live, preview].map(async (ctx) => {
+        await ctx.addInitScript('window.__name = fn => fn'); // tsx names nested functions in serialized evaluators.
+        // Six frames advance 192 ms, before the first poll or automatic continuation.
+        if (operation) {
+          await ctx.clock.install({ time: new Date(Date.parse(timestamp) - 60000) });
+          await ctx.clock.pauseAt(new Date(timestamp));
+        } else await ctx.clock.setFixedTime(new Date(timestamp));
+        if (signedIn && ctx === live)
+          await ctx.addCookies([{ name: 'platfolio-session', value: handle, url: origin }]);
+        await ctx.route('**/*', async (route) => {
+          const url = new URL(route.request().url());
+          // A second, separate run isolates fixture-driven focus, prefill and auto-open
+          // from product differences. Never alter the web response or the primary capture.
+          if (
+            control &&
+            ctx === preview &&
+            url.origin === design &&
+            url.pathname.startsWith(prefix + '/') &&
+            route.request().isNavigationRequest() &&
+            route.request().frame() === route.request().frame().page().mainFrame()
+          ) {
+            const response = await route.fetch({ maxRedirects: 0 });
+            if (response.status() !== 200 || !response.headers()['content-type']?.includes('text/html'))
+              return route.fulfill({ response });
+            const body = (await response.text()).replace(/<script>[^]*?<\/script>/g, (script) => {
+              if (script.includes('preview-ready') && script.includes('preview-location')) {
+                removed++;
+                return '';
+              }
+              if (script.startsWith('<script>document.documentElement.dataset.report=')) return '';
+              return script;
+            });
+            return route.fulfill({ response, body });
+          }
+          if ((ctx === live ? origin : design) === url.origin) return route.continue();
+          observations.add('Blocked external ' + route.request().resourceType() + ': ' + url.origin);
+          return route.abort();
+        });
+      }),
+    );
+    const pages = await Promise.all([live.newPage(), preview.newPage()]);
+    const [web, nav] = pages;
+    // The design middleware supplies these synthetic handoff parameters itself.
+    const query =
+      s.scenario === 'connect-feedback'
+        ? '?' +
+          new URLSearchParams({
+            project: 'platfolio',
+            origin: 'https://studio.example',
+            nonce: '11111111-1111-4111-8111-111111111111',
+            frameNonce: '22222222-2222-4222-8222-222222222222',
+          })
+        : '';
+    const addresses = [origin + s.url + query, design + prefix + s.url];
+    const statuses = await Promise.all(
+      pages.map(async (p, i) => {
+        p.setDefaultTimeout(7000);
+        p.on('pageerror', (e) => observations.add((i ? 'design' : 'web') + ' script: ' + e.message.slice(0, 200)));
+        if (path.startsWith('/dashboard/operations/')) paused.add(p);
+        const response = await p.goto(addresses[i]!, { timeout: 15000 });
+        return response?.status();
+      }),
+    );
+    if (statuses[0] !== statuses[1] || statuses.some((n) => !n || n >= 400))
+      record.notes.push('HTTP web/design ' + statuses.join('/'));
+    const redirect = pages.some((p, i) => p.url() !== addresses[i]);
+    if (redirect)
+      record.notes.push(
+        'Navigation ended at ' +
+          pages.map((p, i) => new URL(p.url()).pathname.replace(i ? prefix : '\0', '')).join(' / '),
+      );
+    if (await nav.locator('[data-preview-error]').count()) observations.add('Design reported a missing fixture');
+    const missing = run.state.traces.filter((t) => t.issue).map((t) => t.operation);
+    if (missing.length) observations.add('Unimplemented web fixture: ' + [...new Set(missing)].join(', '));
+    const hasMain = await Promise.all(pages.map((p) => p.locator('main').count()));
+    if (!hasMain[0] || !hasMain[1])
+      observations.add('Missing main landmark on ' + (!hasMain[0] ? 'web' : 'design'));
+    await Promise.all(
+      pages.map((p) => p.locator('astro-island[client="load"][ssr]').first().waitFor({ state: 'detached' })),
+    );
+    if (s.scenario!.startsWith('report-') || s.scenario!.startsWith('access-')) await nav.waitForTimeout(400);
+    for (const theme of themes)
+      for (const width of widths) {
+        results.push(await sample(web, nav, prefix, id, width, theme));
+        // Exercise interactive parity without submitting forms or leaving the local site.
+        if (
+          width === 1440 &&
+          theme === 'light' &&
+          ['home', 'dashboard', 'workspace-overview', 'invitations', 'team-overview'].includes(s.page)
+        ) {
+          const controls = pages.map((p) => p.locator('details.theme-control summary').first());
+          if ((await Promise.all(controls.map((c) => c.isVisible()))).every(Boolean)) {
+            await Promise.all(controls.map((c) => c.click()));
+            results.push(await sample(web, nav, prefix, id, width, theme, 'theme-menu'));
+            await Promise.all(controls.map((c) => c.click()));
+          }
+        }
+      }
+    if (statuses[0] === statuses[1] && statuses[0] && statuses[0] >= 400 && statuses[0] < 500)
+      record.notes.push('Both builds returned the same blocker status.');
+    if (control && removed !== 1) observations.add('Could not isolate exactly one preview initializer');
+    const drift = results.some((row) => row.changed || row.examples.length);
+    record.status = proposed
+      ? 'proposed'
+      : observations.size
+        ? 'unverified'
+        : statuses.some((n) => !n || n >= 500) || statuses[0] !== statuses[1] || redirect
+          ? 'routing'
+          : notes.some((note) => !note.startsWith('Operation polling'))
+            ? 'seeded'
+            : drift
+              ? 'different'
+              : 'match';
+    return { ...record, role, statuses };
+  } catch (error) {
+    observations.add(String(error).replaceAll(prefix, '').split('\n')[0]!.slice(0, 250));
+    return record;
+  } finally {
+    record.errors.push(...observations);
+    await Promise.all([live.close(), preview.close()]);
+    await fetch(design + prefix + '/reset', { method: 'POST', headers: { origin: design } }).catch(() => {});
+  }
+}
+
+const jobs = control ? screens.filter(([id]) => needsControl(id)) : screens;
+if (!jobs.length) process.exit(0);
+const total = jobs.length;
+for (const dir of ['images', 'details', 'screens', 'controls']) mkdirSync(join(output, dir), { recursive: true });
+const design = await start('design/nav/dist/server/entry.mjs', undefined, '/viewer');
+const browser = await chromium.launch().catch((e) => {
+  design.stop();
+  throw e;
+});
+let count = 0;
+
+try {
+  await Promise.all(
+    Array.from({ length: Math.min(6, total) }, async () => {
+      const service = await lane();
+      try {
+        for (let item = jobs.shift(); item; item = jobs.shift()) {
+          const result = await runCase(browser, service, design.origin, item);
+          writeFileSync(
+            join(output, control ? 'controls' : 'screens', result.id + '.json'),
+            JSON.stringify(result, null, 2),
+          );
+          if (++count % 25 === 0 || count === total)
+            console.log(control ? 'UI control' : 'UI parity', count, '/', total);
+        }
+      } finally {
+        service.stop();
+      }
+    }),
+  );
+} finally {
+  await browser.close();
+  design.stop();
+}
