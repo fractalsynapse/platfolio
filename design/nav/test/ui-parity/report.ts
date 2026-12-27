@@ -1,0 +1,273 @@
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Audit } from './audit.ts';
+import type { Result, compareBaseline } from './evidence.ts';
+
+function counts(values: string[]) {
+  const result: Record<string, number> = {};
+  for (const value of values) result[value] = (result[value] ?? 0) + 1;
+  return Object.fromEntries(Object.entries(result).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
+}
+function csv(rows: (string | number)[][]) {
+  return (
+    rows
+      .map((row) =>
+        row
+          .map((v) => {
+            const text = String(v);
+            return '"' + (/^[=+@-]/.test(text) ? "'" : '') + text.replaceAll('"', '""') + '"';
+          })
+          .join(','),
+      )
+      .join('\r\n') + '\r\n'
+  );
+}
+const changed = (v: Result['results'][number]) => !!v.changed || !!Object.keys(v.counts).length;
+export function report(
+  output: string,
+  a: Audit,
+  results: Result[],
+  debt: ReturnType<typeof compareBaseline>,
+  revision: string,
+) {
+  const records = new Map(results.map((r) => [r.id, r]));
+  const screens = a.screens.map((s) => {
+    const row = records.get(s.id);
+    const variants = row?.results ?? [];
+    const changedVariants = variants.filter(changed);
+    const fields = [
+      ...new Set(changedVariants.flatMap((v) => [...Object.keys(v.counts), ...(v.changed ? ['pixels'] : [])])),
+    ].sort();
+    const example =
+      changedVariants.flatMap((v) => v.examples).find((d) => ['title', 'text', 'controls'].includes(d.field)) ??
+      changedVariants[0]?.examples[0];
+    return {
+      ...s,
+      status: row?.status ?? 'static',
+      errors: row?.errors ?? [],
+      notes: row?.notes ?? [],
+      variants,
+      fields,
+      example,
+      statuses: row?.statuses,
+      control: row?.control,
+      changed: changedVariants.length,
+    };
+  });
+  const total = screens.filter((s) => !s.probe);
+  const variants = total.flatMap((s) => s.variants);
+  const controls = total.flatMap((s) => s.control?.results ?? []);
+  const entries = variants.filter((v) => v.state === 'entry');
+  const summary = {
+    revision,
+    workflows: Object.keys(a.workflows).length,
+    pages: a.pages,
+    files: a.files,
+    screens: total.length,
+    probes: screens.length - total.length,
+    modes: counts(a.pairs.map((p) => p.mode)),
+    rules: counts(a.findings.map((f) => f.rule)),
+    severity: counts(a.findings.map((f) => f.severity)),
+    newErrors: debt.added.length,
+    stale: debt.stale.length,
+    statuses: counts(total.map((s) => s.status)),
+    comparisons: entries.length,
+    controlComparisons: controls.length,
+    interactions: variants.length - entries.length,
+    matrix: counts(entries.map((v) => v.width + ' ' + v.theme + (changed(v) ? ' different' : ' equal'))),
+    changedScreens: total.filter((s) => s.changed).length,
+    changedVariants: entries.filter(changed).length,
+    fields: counts(total.flatMap((s) => s.fields)),
+    changedPixels: entries.filter((v) => v.changed).length,
+  };
+  const report = { ...a, screens, summary, debt };
+  const save = (name: string, text: string) => writeFileSync(join(output, name), text);
+  const data = JSON.stringify(report);
+  save('report.json', data);
+  save(
+    'report.html',
+    readFileSync(new URL('report.html', import.meta.url), 'utf8').replace('/*DATA*/', () =>
+      data.replaceAll('<', '\\u003c'),
+    ),
+  );
+  const added = new Set(debt.added);
+  save(
+    'source.csv',
+    csv([
+      ['Issue ID', 'Severity', 'Rule', 'Source', 'Line', 'Paired web line', 'Detail', 'Disposition'],
+      ...a.findings.map((f) => [
+        f.id,
+        f.severity,
+        f.rule,
+        f.file,
+        f.line,
+        f.peer ? f.peer.file + ':' + f.peer.line : '',
+        f.detail,
+        f.severity === 'review' ? 'review' : added.has(f.id) ? 'new' : 'existing',
+      ]),
+    ]),
+  );
+  save(
+    'screens.csv',
+    csv([
+      [
+        'Screen',
+        'Workflow',
+        'Page',
+        'Scenario',
+        'Address',
+        'Web',
+        'Design',
+        'Classification',
+        'Proposed',
+        'Status',
+        'Comparisons',
+        'Different',
+        'Fields',
+        'Notes',
+        'Errors',
+        'Example path',
+        'Web value',
+        'Design value',
+      ],
+      ...screens.map((s) => [
+        s.id,
+        s.workflows.join(' '),
+        s.page,
+        s.scenario ?? '',
+        s.url,
+        s.web,
+        s.design,
+        s.probe ? 'probe' : 'catalog',
+        String(s.proposed),
+        s.status,
+        s.variants.length,
+        s.changed,
+        s.fields.join(' '),
+        s.notes.join(' / '),
+        s.errors.join(' / '),
+        s.example?.path ?? '',
+        s.example?.web ?? '',
+        s.example?.design ?? '',
+      ]),
+    ]),
+  );
+  save(
+    'comparisons.csv',
+    csv([
+      [
+        'Screen',
+        'State',
+        'Width',
+        'Theme',
+        'Changed pixels',
+        'Changed properties',
+        'All differences',
+        'Web image',
+        'Design image',
+        'Overlay',
+      ],
+      ...screens.flatMap((s) =>
+        [...s.variants, ...(s.control?.results ?? [])].map((v) => [
+          s.id,
+          v.label.startsWith(s.id + '-control-') ? 'control ' + v.state : v.state,
+          v.width,
+          v.theme,
+          v.changed,
+          JSON.stringify(v.counts),
+          v.examples.length ? 'details/' + v.label + '.json' : '',
+          ...['web', 'design', 'diff'].map((name) => (v.changed ? 'images/' + v.label + '-' + name + '.png' : '')),
+        ]),
+      ),
+    ]),
+  );
+  const list = (rows: Record<string, number>) =>
+    Object.entries(rows)
+      .map(([k, v]) => '| ' + k + ' | ' + v + ' |')
+      .join('\n');
+  save(
+    'summary.md',
+    [
+      '# UI parity review',
+      '',
+      revision,
+      '',
+      'Open the [interactive report](report.html) to inspect each handler, source finding and screen. The [screen inventory](screens.csv), [comparison inventory](comparisons.csv) and [source inventory](source.csv) contain individual observations.',
+      '',
+      '## Coverage',
+      '',
+      summary.screens +
+        ' catalog screens and ' +
+        summary.probes +
+        ' supplemental routes in this selection. The repository contains ' +
+        summary.pages +
+        ' web pages. The audit inspected ' +
+        summary.files +
+        ' source files.',
+      '',
+      summary.comparisons +
+        ' entry comparisons and ' +
+        summary.interactions +
+        ' additional menu comparisons and ' +
+        summary.controlComparisons +
+        ' comparisons without the preview initializer. ' +
+        summary.changedVariants +
+        ' entries had at least one difference. ' +
+        summary.changedPixels +
+        ' had a pixel difference.',
+      '',
+      '| Catalog outcome | Screens |',
+      '|---|---:|',
+      list(summary.statuses),
+      '',
+      'Direct entries use loopback fixtures in both builds. A difference can reflect a prefilled control, a proposed view, a gateway restriction or a presentation change. Initializer rows matched in a second run without the preview setup script. Different rows still diverged in the second run. Seeded views include decisions and outcomes supplied only in the preview. Routing and unverified rows need investigation before visual approval. External documents and unpaired prototypes have no comparable product capture. A match covers only sampled states.',
+      '',
+      '| Viewport and theme | Entries |',
+      '|---|---:|',
+      list(summary.matrix),
+      '',
+      '## Source rules',
+      '',
+      'Counts represent observations. Many nodes can belong to one handler or CSS block. Review items include numeric spacing, breakpoint and script usage that may be intentional. Existing findings stay visible even when the regression gate passes.',
+      '',
+      '| Rule | Observations |',
+      '|---|---:|',
+      list(summary.rules),
+      '',
+      '## Handler pairs with differences',
+      '',
+      ...a.pairs
+        .filter((p) => p.mode === 'diverges')
+        .map((p) => '- `' + p.web + '` → `' + p.design + '` (' + p.screens.length + ' entries)'),
+      '',
+      '## Workflow coverage',
+      '',
+      '| Workflow | Screens | Exact matches | Differences including fixture states | Unverified or routing |',
+      '|---|---:|---:|---:|---:|',
+      ...Object.entries(a.workflows).flatMap(([id, title]) => {
+        const rows = total.filter((s) => s.workflows.includes(id));
+        return rows.length
+          ? [
+              '| ' +
+                id +
+                ' ' +
+                title +
+                ' | ' +
+                rows.length +
+                ' | ' +
+                rows.filter((s) => s.status === 'match').length +
+                ' | ' +
+                rows.filter((s) => s.changed).length +
+                ' | ' +
+                rows.filter((s) => ['unverified', 'routing', 'missing'].includes(s.status)).length +
+                ' |',
+            ]
+          : [];
+      }),
+      '',
+      'Workflow memberships may overlap. Difference counts can include routing and unverified rows.',
+      '',
+    ].join('\n'),
+  );
+  return summary;
+}

@@ -1,3 +1,4 @@
+import { alternatePage,routePattern,specificity } from './targets.ts';
 import { screens as managed } from '../../fixtures/managed/states.ts';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
@@ -113,11 +114,10 @@ for (const [key,id] of Object.entries(historical.aliases)) assert.equal(aliases[
 const anchors = Object.values(workflows).map(w=>w.anchor);
 assert.equal(new Set(anchors).size, anchors.length,'Workflow links must be unique');
 for (const group of Object.values(catalog.groups)) assert.ok(group.title && group.workflows.length);
-const routes = ['index',...adapters].map(page => {
+const routes = ['index',...adapters].sort(specificity).map(page => {
   const file = resolve(web,page+'.astro');
   assert.ok(existsSync(file),file);
-  const pattern = ('/'+page).replace(/\/index$/, '') || '/';
-  return {file, pattern:new RegExp('^'+pattern.replace(/\[\w+\]/g,'[^/]+').replace('/[...thread]','(?:/feedback/[^/]+)?')+'$')};
+  return {file,pattern:routePattern(page)};
 });
 const imports = new Map<string,string[]>();
 function dependencies(file:string, seen = new Set<string>()) {
@@ -200,21 +200,9 @@ for (const [id,s] of Object.entries(screens)) {
     assert.equal(s.state,seed.phase,id);
     assert.equal(s.url,(s.page==='operation'?'/dashboard/operations/':'/dashboard/changes/')+seed.id,id);
     assert.ok(s.actions?.length && s.evidence?.length,id);
-    for (const dep of dependencies(resolve(root,'design/nav/src/pages/decision.astro'))) {
-      if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
-    }
-    continue;
   }
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
-  const url=new URL(s.url!,'http://localhost');
-  const query=url.searchParams;
-  const adapter=s.scenario.startsWith('enroll-')?'enroll'
-    :s.scenario.startsWith('provider-') && query.has('grant')?'grant'
-    :s.scenario.startsWith('provider-')?'decision'
-    :query.has('invoice') && (s.scenario.startsWith('commerce-development-invoice') || s.scenario==='commerce-development-payment-due')?'billing'
-    :query.has('agent')?'agents':query.has('inspect')?'inspection'
-    :query.has('choose') && s.scenario.startsWith('store-')?'integration-destination'
-    :query.has('step') && url.pathname.endsWith('/connections/server')?'provider':undefined;
+  const adapter = alternatePage(s);
   const source = adapter ? resolve(root,'design/nav/src/pages/'+adapter+'.astro') : existsSync(local) ? local : route.file;
   for (const dep of dependencies(source)) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }

@@ -11,6 +11,8 @@ change; entries describe merged intent, not aspirations.
 
 - Report Railway readiness path rejections and allow a safe restart of an unconfirmed first source deployment before any app image is attached.
 
+- Compare the web and design applications by workflow, page and component. Review source ownership, controls, layout differences and side-by-side captures from both themes at three widths.
+
 - Retire the image-based mockup viewer. Inspect visual review findings and archived originals from the design index. Use the same launch guide, recognition cards, invitation context and feedback states in both Astro sites.
 
 - Keep deployment choices when reviewing a managed installation, exercise app access against the same local team records, and compare related screens in the design replay reports.

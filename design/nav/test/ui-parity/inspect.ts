@@ -1,0 +1,181 @@
+import type { Page } from '@playwright/test';
+
+// Capture semantic and visual information separately. Never collect submitted values,
+// hidden inputs, script bodies, session keys, generated classes or Astro's serialized props.
+export async function inspect(page: Page, prefix: string) {
+  const regions = await page.evaluate(
+    ({ prefix }) => {
+      const normalize = (value: string) =>
+        value
+          .replaceAll(location.origin, '')
+          .replaceAll(prefix || '\u0000', '')
+          .replace(/\s+/g, ' ')
+          .trim();
+      const nodes: Record<
+        string,
+        { structure: string; text: string; controls: string; style: string; box: string; assets: string }
+      > = {};
+      const structural = [
+        'role',
+        'slot',
+        'type',
+        'name',
+        'disabled',
+        'readonly',
+        'required',
+        'open',
+        'hidden',
+        'tabindex',
+        'client',
+        'aria-hidden',
+        'aria-pressed',
+        'aria-expanded',
+        'aria-current',
+        'aria-selected',
+        'aria-disabled',
+        'aria-checked',
+        'aria-label',
+        'placeholder',
+        'title',
+        'alt',
+        'action',
+        'method',
+        'href',
+      ];
+      const css = [
+        'display',
+        'visibility',
+        'position',
+        'overflow',
+        'flex-direction',
+        'align-items',
+        'justify-content',
+        'grid-template-columns',
+        'font-family',
+        'font-size',
+        'font-weight',
+        'line-height',
+        'letter-spacing',
+        'text-align',
+        'color',
+        'background-color',
+        'gap',
+        'margin',
+        'padding',
+        'border',
+        'border-radius',
+        'box-shadow',
+        'opacity',
+        'transform',
+        'outline',
+      ];
+      function visit(node: Element, parent: string, level: number) {
+        const tag = node.localName;
+        if (
+          ['script', 'style', 'link', 'meta', 'template', 'noscript'].includes(tag) ||
+          node.matches('input[type=hidden]')
+        )
+          return;
+        const region = node.getAttribute('data-region');
+        const key = region ? '@' + region : parent + '/' + tag + ':' + level;
+        let path = key;
+        for (let i = 2; Object.hasOwn(nodes, path); i++) path = key + '#' + i;
+        if (
+          region === null &&
+          parent === '@dock' &&
+          node.matches('nav[aria-label="Dock applications"]') &&
+          node.children.length === 2 &&
+          node.querySelector('[data-dock-tab="chat"]') &&
+          node.querySelector('[data-dock-tab="feedback"]')
+        )
+          return;
+        if (node.matches('[data-dock-tab="chat"],[data-dock-app="chat"]')) return; // Registered only in the fixture dock.
+        const rect = node.getBoundingClientRect();
+        const style = getComputedStyle(node);
+        const visible = !!node.getClientRects().length && style.visibility !== 'hidden';
+        const attrs = structural
+          .filter((k) => node.hasAttribute(k))
+          .map((k) => k + '=' + normalize(node.getAttribute(k)!));
+        if (node instanceof HTMLSelectElement) attrs.push('selected=' + node.selectedIndex);
+        if (node instanceof HTMLInputElement && ['radio', 'checkbox'].includes(node.type))
+          attrs.push('checked=' + node.checked);
+        const text = [...node.childNodes]
+          .filter((n) => n.nodeType === Node.TEXT_NODE)
+          .map((n) => n.textContent)
+          .join(' ');
+        const assets = [
+          node instanceof HTMLImageElement ? node.currentSrc : node.getAttribute('src'),
+          node.getAttribute('poster'),
+          style.backgroundImage,
+          node.getAttribute('component-export'),
+        ]
+          .filter(Boolean)
+          .map((s) => normalize(s!).replace(/data:[^\s"]{150,}/g, '[inline asset]'));
+        nodes[path] = {
+          structure: tag + (region ? ' in ' + parent : '') + (visible ? ' visible' : ' hidden'),
+          text: normalize(text),
+          controls: attrs.join(' '),
+          style: visible ? css.map((k) => style.getPropertyValue(k)).join('|') : '',
+          box: visible
+            ? [rect.x, rect.y, rect.width, rect.height].map((n) => Math.round(n * 64) / 64).join(',')
+            : '',
+          assets: assets.join(' '),
+        };
+        const counts: Record<string, number> = {};
+        for (const child of node.children) {
+          if (child.matches('input[type=hidden], script, style, link, meta, template, noscript')) continue;
+          visit(child, path, (counts[child.localName] = (counts[child.localName] ?? 0) + 1));
+        }
+      }
+      visit(document.body, '', 1);
+      return {
+        nodes,
+        css,
+        theme: document.documentElement.dataset.theme || getComputedStyle(document.documentElement).colorScheme,
+        width: innerWidth,
+        title: normalize(document.title),
+      };
+    },
+    { prefix },
+  );
+  const aria = (await page.locator('body').ariaSnapshot())
+    .replaceAll(page.url().split('/').slice(0, 3).join('/'), '')
+    .replaceAll(prefix || '\u0000', '');
+  return { ...regions, aria };
+}
+
+export interface Difference {
+  path: string;
+  field: string;
+  web: string;
+  design: string;
+}
+type Sample = Awaited<ReturnType<typeof inspect>>;
+export function compare(web: Sample, design: Sample) {
+  const differences: Difference[] = [];
+  function record(path: string, field: string, a: string, b: string) {
+    if (a === b) return;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    const clip = (s: string) => s.slice(Math.max(i - 48, 0), i + 120);
+    differences.push({ path, field, web: clip(a), design: clip(b) });
+  }
+  for (const field of ['aria', 'theme', 'width', 'title'] as const)
+    record('document', field, String(web[field]), String(design[field]));
+  for (const path of new Set([...Object.keys(web.nodes), ...Object.keys(design.nodes)])) {
+    const a = web.nodes[path],
+      b = design.nodes[path];
+    if (!a || !b) {
+      record(path, 'structure', a?.structure ?? 'absent', b?.structure ?? 'absent');
+      continue;
+    }
+    for (const field of ['structure', 'controls', 'text', 'assets', 'box'] as const)
+      record(path, field, a[field], b[field]);
+    if (a.style && b.style && a.style !== b.style) {
+      const x = a.style.split('|'),
+        y = b.style.split('|');
+      web.css.forEach((key, i) => record(path, 'css.' + key, x[i]!, y[i]!));
+    }
+  }
+  return differences;
+}
