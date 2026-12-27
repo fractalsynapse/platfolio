@@ -166,7 +166,8 @@ const rollbackWitness = z.strictObject({
 export const ReviewedImageRollbackSchema = z.strictObject({
   target: HostingTargetSchema, plan: InfraPlanSchema, previous: ImageSwitchPinSchema,
   probe: MarketplaceRecoveryDeclarationSchema.optional(), witness: rollbackWitness.optional(),
-  update: z.strictObject({ bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)) }).optional(),
+  update: z.strictObject({ bindingVariables: z.record(appSecretName, z.array(appSecretName).max(100)),
+    provisionerService: z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional() }).optional(),
   readOnly: z.enum(['check', 'verify']).optional(),
 }).refine(({ update, probe, witness, readOnly }) => (!update || !probe) && (readOnly === 'check' || witness !== undefined));
 export const ImageRollbackResultSchema = z.strictObject({ snapshot: StateSnapshotSchema, witness: rollbackWitness });

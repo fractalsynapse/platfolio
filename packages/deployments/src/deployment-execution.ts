@@ -9,7 +9,7 @@ import type { SpokeAcquiredRelease } from '../../contracts/src/spoke-acquisition
 import type { CheckVolumes } from './app-environments.ts';
 import { acquiredDeployment } from './acquired-release.ts';
 import type { DeploymentReview, ReadConnection } from './deployment-reviews.ts';
-import { compileAcquiredPlan, matchesApprovedPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
+import { compileAcquiredPlan, credentialProviderUpgrade, matchesApprovedPlan, nameDeploymentDomains, sameDeploymentRecipe } from './hosting-plan.ts';
 import type { DependencyCapabilities } from './deployment-dependencies.ts';
 import type { DependencyPlacement } from '../../contracts/src/deployment-dependency-placement.ts';
 import { applyLocalDependencyReview, approvedDependencyRequest, previewLocalDependencyReview, type LocalIdentityReadiness } from './dependency-request.ts';
@@ -285,7 +285,7 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       if (!promotion) return 'settings_changed';
     }
     if (action === 'deploy' && review.imageUpdate) {
-      const { previousRevision, previousPlanHash, witness } = review.imageUpdate;
+      const { previousRevision, previousPlanHash, provisionerService, witness } = review.imageUpdate;
       if (!prior || prior.revision !== previousRevision || plan.provider !== 'railway' || review.firstAdministrator ||
           review.localDependencyReviews?.length || app.kind === 'starter_template' || Boolean(candidate) !== Boolean(review.artifactReceiptId)) return 'pin_changed';
       const found = await store.readAppDeploymentEvidence({ ...prior, personId: actorId });
@@ -294,20 +294,22 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const previous = former && switchEvidence(prior, former);
       if (!previous || !applied || former?.planHash !== previousPlanHash || applied.providerTarget !== workspace ||
           applied.plan.targetConnection !== targetConnection || applied.plan.proposed?.digest !== review.plan.expected?.digest ||
-          !sameDeploymentRecipe(former.environments[0], plan.environments[0]) ||
+          (provisionerService
+            ? !candidate || provisionerService !== credentialProviderUpgrade(former.environments[0], plan.environments[0])
+            : !sameDeploymentRecipe(former.environments[0], plan.environments[0])) ||
           !isDeepStrictEqual(applied.dependencyPlacements, review.dependencyPlacements)) return 'pin_changed';
       const bindingVariables: { [service: string]: string[] } = Object.create(null);
       for (const dependency of review.dependencyPlacements ?? []) {
-        const { placement, capability, inputs } = dependency;
+        const { placement, capability, inputs, credentialOutputs } = dependency;
         if (placement.mode === 'shared') {
           const { mode: _mode, omittedImage: _image, ...saved } = placement;
           const latest = await approvedDependencyRequest(store, { installationId: scope.installationId, teamId,
-            appId: scope.appId, environment: scope.environment }, placement.requestId, capability, saved);
+            appId: scope.appId, environment: scope.environment }, placement.requestId, capability, saved, Boolean(credentialOutputs));
           if (!isDeepStrictEqual(latest, saved)) return 'settings_changed';
         }
         for (const { service, input } of inputs) (bindingVariables[service] ??= []).push(input);
       }
-      change = { origin: 'image-update', previous, update: { bindingVariables }, ...(witness ? { witness } : {}) };
+      change = { origin: 'image-update', previous, update: { bindingVariables, ...(provisionerService ? { provisionerService } : {}) }, ...(witness ? { witness } : {}) };
     } else if (action === 'deploy' && prior) {
       if (scope.environment !== 'staging' || app.acquisition) return 'settings_changed';
       const found = await store.readAppDeploymentEvidence({ teamId, appId: app.id, environment: 'staging', id: prior.id, personId: actorId });
@@ -490,11 +492,11 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
         return;
       }
     }
-    for (const { capability, placement } of review.dependencyPlacements ?? []) {
+    for (const { capability, placement, credentialOutputs } of review.dependencyPlacements ?? []) {
       if (placement.mode !== 'shared') continue;
       const saved = await approvedDependencyRequest(store, {
         installationId: review.plan.scope.installationId, teamId, appId: current.appId, environment: current.environment,
-      }, placement.requestId, capability);
+      }, placement.requestId, capability, undefined, Boolean(credentialOutputs));
       const { mode: _, omittedImage: _image, ...grant } = placement;
       if (!isDeepStrictEqual(grant, saved)) {
         await write(applying, { state: 'failed', attempts: applying.attempts, reason: 'settings_changed' });

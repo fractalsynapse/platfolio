@@ -1,3 +1,4 @@
+import { sharedCredentialProvisionerInput } from './deployment-dependency.ts';
 import { templateReference } from './railway-template-service.ts';
 import { reconcileWorkloads, verifiedWorkload } from './workload-evidence.ts';
 import { namedRailwayHostnames } from './railway-hostname.ts';
@@ -1055,6 +1056,14 @@ export class RailwayInfraProvider implements InfraProvider {
     });
   }
 
+  switchCredentialProviderImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
+    bindingVariables: Readonly<Record<string, string[]>>, provisioner: { service: string; credential(): Promise<string | undefined> },
+    readOnly?: 'check' | 'verify') {
+    return this.switchReleaseImages(instanceId, previous, candidate, bindingVariables, undefined, {
+      reviewedUpdate: true, provisioner, strictPrevious: true, reuseUnchanged: true, ...(readOnly ? { readOnly } : {}),
+    });
+  }
+
   private async releaseHealthy(service: InstanceInfo, healthPath?: string): Promise<boolean> {
     // Only probe provider-generated public domains. Custom domains and redirect destinations are owner-controlled.
     const host = service.domainHosts.find((domain) => /^[a-z0-9-]+\.up\.railway\.app$/.test(domain));
@@ -1278,9 +1287,10 @@ export class RailwayInfraProvider implements InfraProvider {
   private async switchReleaseImages(instanceId: string, previous: ImageSwitchPin, candidate: readonly ServicePlan[],
     bindingVariables: Readonly<Record<string, string[]>>,
     staging?: { pin: ImageSwitchPin; services: readonly ServicePlan[]; bindingVariables: Readonly<Record<string, string[]>> },
-    { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false }:
+    { recovery = false, beforeRecoveryWrite, strictPrevious = false, readOnly, reuseUnchanged = false, rollback = false, reviewedUpdate = false, allowPublicImages = false, provisioner }:
       { recovery?: boolean; beforeRecoveryWrite?: () => Promise<void>; strictPrevious?: boolean;
-        readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean; rollback?: boolean; reviewedUpdate?: boolean; allowPublicImages?: boolean } = {}): Promise<StateSnapshot> {
+        readOnly?: 'check' | 'verify'; reuseUnchanged?: boolean; rollback?: boolean; reviewedUpdate?: boolean; allowPublicImages?: boolean;
+        provisioner?: { service: string; credential(): Promise<string | undefined> } } = {}): Promise<StateSnapshot> {
     const environmentName = previous.environment;
     const unhealthy = () => new ReleaseSwitchBlocked(rollback ? 'rollback-unhealthy' :
       (staging || recovery || reviewedUpdate) && environmentName === 'production' ? 'production-unhealthy' : 'staging-unhealthy');
@@ -1327,7 +1337,8 @@ export class RailwayInfraProvider implements InfraProvider {
     for (const job of jobs) {
       if (!job.required.length) continue;
       const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
-      if (job.required.some((name) => !configured.includes(name))) {
+      if (job.required.some((name) => !configured.includes(name) &&
+          !(job.name === provisioner?.service && name === sharedCredentialProvisionerInput && readOnly !== 'verify'))) {
         throw rollback ? new ReleaseSwitchBlocked('rollback-changed') : staging || reviewedUpdate
           ? new ReleaseSwitchBlocked('production-configuration') : new Error('The staging service is missing required configuration.');
       }
@@ -1382,6 +1393,17 @@ export class RailwayInfraProvider implements InfraProvider {
         continue;
       }
       const placement = { environmentId: environment.id, serviceId: job.id };
+      if (job.name === provisioner?.service) {
+        try {
+          const token = await provisioner.credential();
+          if (!token || !/^[A-Za-z0-9_-]{43}$/.test(token)) throw new Error('Missing provisioner credential.');
+          await this.upsertVariable(project.id, environment.id, job.id, sharedCredentialProvisionerInput, token, credential, true);
+          const configured = await this.configVariableNames(project.id, environment.id, job.id, true);
+          if (!configured.includes(sharedCredentialProvisionerInput)) throw new Error('Missing provisioner credential.');
+        } catch {
+          throw new ReleaseSwitchBlocked('production-configuration');
+        }
+      }
       let observed = job.observed;
       if (job.observed.image !== job.image) {
         if (recovery) await verifyStoppedWriter(job, job.observed.image);

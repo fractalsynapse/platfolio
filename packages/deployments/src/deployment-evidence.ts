@@ -1,3 +1,4 @@
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import { serverHostname } from '../../contracts/src/app-provider-integrations.ts';
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
@@ -93,7 +94,7 @@ function managedDatabaseEvidence(environment: InfraPlan['environments'][number],
   }).slice(0, 100);
 }
 
-type DeploymentObservation = Pick<Record, 'providerHostname' | 'serverHostname' | 'placement' | 'managedDatabases'> & {
+type DeploymentObservation = Pick<Record, 'providerHostname' | 'providerService' | 'providerIssuesCredentials' | 'serverHostname' | 'placement' | 'managedDatabases'> & {
   observed: NonNullable<Record['observed']>;
   projectId: string;
 };
@@ -115,11 +116,15 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   if (plan.provider === 'server' && publicServices.size && !issuedHostname) return;
   const verifiedPlacement = placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
+  const providerIssuesCredentials = Boolean(issuedHostname && plan.provider === 'railway' &&
+    placement?.services.find(entry => entry.name === service)?.secrets.some(
+      secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held'));
   const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
   return {
     observed, projectId: snapshot.projectExternalId,
     ...(issuedHostname && plan.provider === 'server' ? { serverHostname: issuedHostname } : {}),
-    ...(issuedHostname && plan.provider === 'railway' ? { providerHostname: issuedHostname } : {}),
+    ...(issuedHostname && plan.provider === 'railway' ? { providerHostname: issuedHostname, providerService: service } : {}),
+    ...(providerIssuesCredentials ? { providerIssuesCredentials: true as const } : {}),
     ...(verifiedPlacement ? { placement: verifiedPlacement } : {}),
     ...(managedDatabases.length ? { managedDatabases } : {}),
   };

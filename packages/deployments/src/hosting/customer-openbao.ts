@@ -2,7 +2,7 @@ import { appProviderScope, r2Grant, type AppProviderScope } from '../../../contr
 import { privateIntegrationNpmGrant } from '../../../contracts/src/private-integration-npm.ts';
 import { cloudflareGrant, type CloudflareGrant, type CloudflareTarget } from '../../../contracts/src/cloudflare-domain-integration.ts';
 import type { PendingMarketplacePairing } from './spoke-marketplace-pairing.ts';
-import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
+import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, randomBytes, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +10,8 @@ import type { RailwayWorkspaceGrant } from './customer-railway-workspace-token.t
 import type { GithubGrantRecord } from './customer-github-connection.ts';
 import type { ServiceRelayKeyPair } from '../../../contracts/src/service-relay-crypto.ts';
 import type { createServiceBindingSigningKey } from '../../../contracts/src/service-binding-peer.ts';
+
+import { sharedCredentialProvisionerInput } from '../../../contracts/src/deployment-dependency.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
@@ -322,6 +324,26 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
     recoveryFile: () => readRecoveryFile()?.recovery,
     appSecrets: {
+      async provisioner({ appId, environment }: Pick<AppSecretAddress, 'appId' | 'environment'>, service: string) {
+        const key = appSecretKey({ appId, environment, name: sharedCredentialProvisionerInput });
+        const scoped = (grant: VaultAppSecret | undefined) => grant?.services.length === 1 &&
+          grant.services[0] === service && /^[A-Za-z0-9_-]{43}$/.test(grant.value) ? grant.value : undefined;
+        const current = await read<VaultAppSecret>(key);
+        if (current.grant) {
+          const saved = scoped(current.grant);
+          if (!saved) throw new Error('The provider credential is already reserved for another service.');
+          return saved;
+        }
+        const value = randomBytes(32).toString('base64url');
+        try {
+          await write(key, { services: [service], value }, current.version);
+          return value;
+        } catch (error) {
+          const saved = scoped((await read<VaultAppSecret>(key)).grant);
+          if (saved) return saved;
+          throw error;
+        }
+      },
       async save(address: AppSecretAddress, secret: VaultAppSecret) {
         const key = appSecretKey(address);
         const { version } = await read<VaultAppSecret>(key);

@@ -370,10 +370,10 @@ or team-owned releases can offer an additional Staging deployment. Hosting adapt
 these fixed environment names to their equivalent provider targets. In **Workspace services**,
 the owner pairs each declared requirement with an enabled compatible deployment or repository.
 Keycloak choices include spoke identity and deployed Shared Identity. GitHub requirements list
-repositories granted to the workspace integration. TreeSeed’s TreeDX choice supplies book storage.
+repositories granted to the workspace integration.
 The form shows what each connection sets up. Platfolio registers the app with the chosen
-identity service, and the owner can enter a first administrator to invite. The selected
-TreeDX service gives the app a private repository and a scoped credential in the spoke Vault.
+identity service, and the owner can enter a first administrator to invite. A compatible
+shared service can create a resource and issue credentials for the approved app environment.
 The release supplies the app’s automatic provisioning, input mappings, and readiness check.
 Platfolio runs that check during deployment verification. Compatible saved choices stay selected. When
 several services qualify and no saved choice applies, the owner chooses one. A missing
@@ -391,8 +391,10 @@ The review shows the app and environment, exact release, service connections and
 and optional first administrator. Each group links back to its configuration tab. Changes return
 to review with a fresh plan. A combined approval pins the workspace service’s published
 contract and running deployment. The worker rechecks them before granting access. The private
-worker stages, verifies, and
-delivers the provider's binding outputs before the consumer starts. Retry uses the same saved
+worker uses the approved service's verified HTTPS origin and its provisioner credential from
+the spoke Vault. The provider decides which resources and permissions it issues. The worker
+retains the scoped response in Vault and delivers only the declared outputs before the
+consumer starts. Retry uses the same saved
 intent and reconciles the same provider records. A ready result requires observed app and service
 health. If selected, the invitation is queued after that verification. Email delivery and
 recipient acceptance have their own states. The recipient uses the app's linked team identity
