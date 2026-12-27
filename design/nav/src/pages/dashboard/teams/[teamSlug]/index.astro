@@ -1,0 +1,21 @@
+---
+import View from '@platfolio/ui/views/TeamOverview.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { readSpokeTeamOverview } from '../../../../../../../apps/web/src/server/team-overview.ts';
+import { sessionUnavailable } from '../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const gateway = Astro.locals.gateway;
+const action = gateway.teamOverview.action;
+const launches = gateway.has('workspace-launch');
+const spokes = launches ? await client.GET('/teams/{teamId}/spokes', { params: { path: { teamId: team.id } } }).catch(() => null) : null;
+const overview = gateway.has('app-hosting') ? await readSpokeTeamOverview(client, team.id) : undefined;
+---
+<Workspace title={team.displayName} team={team} teams={teams}>
+  <View {team} {base} description={gateway.teamOverview.description} {action} {launches} spokes={spokes?.data?.items} {overview} />
+</Workspace>

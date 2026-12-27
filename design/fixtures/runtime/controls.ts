@@ -11,6 +11,8 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
     start: string,
     initial: { query?: string; scope?: string },
   ) {
+    if (state==='managed-public' && start.endsWith('?verification=1') && location.pathname+location.search===base+start)
+      document.addEventListener('DOMContentLoaded',()=>document.querySelector<HTMLDetailsElement>('details.release-verification')?.setAttribute('open',''));
     if (state.startsWith('priorities-') && location.pathname + location.search === base + start) {
       const observer = new MutationObserver(() => {
         const ballot = document.querySelector<HTMLElement>('[data-priority-workspace]');

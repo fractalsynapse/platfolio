@@ -1432,6 +1432,26 @@ Use the impact report to select affected previews and comparison screens. It fol
 
 ### Investigate UI parity
 
+The **Page files** tab and `page-files.csv` compare every relative path under
+`apps/web/src/pages` and `design/nav/src/pages`. The gate rejects missing or
+extra files and directories, symlinks, differing endpoint methods and Astro
+source drift. The only generated adjustment is the path to a relative import.
+A rendered screen, injected route or baseline entry cannot satisfy this check.
+
+After editing an Astro handler, review its dependencies, register new page paths
+in `design/nav/routes.mjs` and the design index, then run `pnpm run design:sync`.
+This replaces the design copies of the listed Astro files. Review the diff. Remove
+retired files explicitly. Keep fixture behavior in the design transport, middleware
+or server adapters. Pair new TypeScript endpoints manually so production credentials,
+callbacks and remote calls stay out of the viewer.
+
+For identity comparisons, have Docker running with the exact image from
+`apps/identity/Dockerfile` available locally. The test uses Bash, a JDK supporting
+Java 21, and `zip`. It runs an isolated loopback Keycloak realm with a test-only
+forms provider, the production theme and synthetic challenge contexts. It compares
+fresh renderings against the stored offline documents. Missing prerequisites fail
+the comparison. Ordinary viewer sessions require no running Keycloak service.
+
 Start with `pnpm run ui:check` and open `test-results/ui-check/report.html`. Use
 `pnpm run ui:parity --workflow 1.4` or `pnpm run ui:parity --component ScopeHeader` to
 compare selected pages. The commands also accept `--screen`, `--page` and `--changed`.
@@ -1454,8 +1474,8 @@ against the ordinary web build. **Inputs** runs those same web handlers in
 inputs, outcomes, or synthetic capture. Each side loads its own records. The
 test build cannot enable features in production. Recorded decisions, proposals
 and external handoffs still require separate live acceptance. **Direct** uses
-the original comparisons. **Outside** identifies documents without paired
-routes. An incomplete or differing replay fails both `ui:parity` and
+the original comparisons. An unpaired screen, unexpected HTTP error or
+incomplete or differing replay fails both `ui:parity` and
 `ui:report`. Keep the `states/` evidence alongside the entry captures.
 Use `--no-build` only when all three builds match the current sources.
 
@@ -1471,9 +1491,9 @@ Use `--no-build` only when all three builds match the current sources.
    preserve the intended destination and render the same signed-in gateway page as
    the design build. Check the external document against its own scenario. A gateway
    match gives no evidence of pixel equality with an external application.
-   Consider proposals, managed prototypes and external identity documents separately.
-   Screens without a production counterpart have no pixel comparison. Check identity
-   examples using the design catalog and theme tests. Direct route probes borrow the
+   Workflow 3.5 compares the actual web handlers. Keycloak comparisons cover
+   challenge presentation only. Third-party consent, mail delivery and provider
+   execution still need independent acceptance. Direct route probes borrow the
    parent fixture and do not add new catalog screens.
 4. Use Handlers to compare resolved dependencies and slots. Source findings identify
    individual occurrences, including existing issues shared by both applications.

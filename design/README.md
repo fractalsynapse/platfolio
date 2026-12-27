@@ -124,7 +124,9 @@ shows recovery guidance and hides the form.
 
 The identity examples use offline HTML from the pinned Keycloak theme. Regenerate with
 `sh design/fixtures/identity/render.sh` using a local copy of the pinned image and a JDK.
-Fields show read-only synthetic values. Submissions simulate local transitions without sending credentials.
+The design server blocks typing and handles submissions locally without sending credentials.
+Use `pnpm run ui:parity --workflow 1.3` to compare the offline examples with independently
+rendered challenges. See [UI parity](../docs/MAINTAINING.md#investigate-ui-parity) for prerequisites.
 The local session keeps HTTP and MCP audit records separately at its `trace` path. For a simulated tool call,
 POST JSON with `name` and `arguments` to the sibling `mcp` path in that session.
 Product read tools use the path and query bindings declared in [mcp.yaml](mcp.yaml) and the
@@ -135,14 +137,13 @@ user approves it in the web form. Unsupported actions return a local diagnostic.
 For a queued change, try **Review exact-image production promotion**. The production page polls
 the local operation, advancing from queued to applying, verifying and succeeded. Cancel before
 apply or open the uncertain scenario to exercise reconciliation. An ordinary refresh preserves the record.
-Use **3.5** to configure TreeSeed, review a deployment, and manage app access. These proposed pages
-use the shared catalog, release, deployment and access views. The review and completion screens
-retain the two-column summary and the deployment checklist. The shell uses the current product
-navigation and spacing. Edit the app name, environment and services, then return from review to
-check the saved choices. A completed install adds the app to the local inventory. The app access
-form reads its grants through the fixture SDK. Recovery uses example inputs and sends no email.
-The original **Send reset link** opens a review now labelled **Review sign-in recovery**.
-The confirmation still names the selected recipient.
+Use **3.5** to inspect the TreeSeed or TreeDX releases, configure a prepared app and
+review deployment using the platform pages. The public release and private installation
+are separate fixture contexts. Choose **App and target** in the installation to begin
+a deployment, then select workspace services and optionally invite a first administrator.
+Approval and verification update the simulated operation and app access records.
+The mail relay, provider actions and recovery are simulated. Check the selected recipient
+before requesting a recovery email. Proposed scenarios remain labelled in the viewer.
 In App access, inviting a user records a pending grant for one app environment. A separate
 Workbench invitation scenario lets the reviewer register, verify their example address and
 explicitly accept the role. An existing account without an invitation remains outside the

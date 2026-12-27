@@ -28,7 +28,7 @@ export const scenarios = {
   'private-marketplace': {world:'spoke'}, 'browse-releases': {world:'spoke'},
   'email-verified': {world:'hub'}, unverified: {world:'hub'}, 'relay-unavailable': {world:'spoke'},
   'hub-linked': {world:'spoke'}, 'hub-disabled': {world:'spoke'},
-  managed: {world:'spoke'},
+  managed: {world:'spoke'}, 'managed-public': {world:'public'},
   'endpoint-down': {world:'spoke'}, 'health-overdue': {world:'spoke'},
   'source-built': {world:'spoke'}, 'source-running': {world:'spoke'},
   'upload-failed': {world:'spoke'}, 'upload-retried': {world:'spoke'}, 'source-applied': {world:'spoke'},

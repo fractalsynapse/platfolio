@@ -1,0 +1,30 @@
+---
+import View from '@platfolio/ui/views/Invitations.astro';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../apps/web/src/server/session.ts';
+import { resumeTeamTask } from '../../../../../apps/web/src/server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const values = await Astro.request.formData().catch(() => null);
+  const invitationId = String(values?.get('invitation') ?? '');
+  const key = String(values?.get('idempotency') ?? '');
+  const accepted = await client.POST('/account/invitations/{invitationId}/acceptance', {
+    params: { path: { invitationId }, header: { 'Idempotency-Key': key } },
+  }).catch(() => null);
+  if (accepted?.data) return redirect(resumeTeamTask(Astro.url.searchParams.get('next'), accepted.data.slug));
+  Astro.response.status = accepted?.response.status ?? 503;
+  error = accepted?.error?.title ?? 'Platfolio couldn’t accept this invitation. Try again in a moment.';
+}
+const invitations = await client.GET('/account/invitations').catch(() => null);
+const selected = Astro.url.searchParams.get('invitationId');
+const incoming = invitations?.data?.items.filter((item) => selected ? item.id === selected : item.status === 'pending') ?? [];
+if (selected && invitations?.data && incoming.length === 0) Astro.response.status = 404;
+---
+<Workspace title="Invitations">
+  <View next={Astro.url.searchParams.get('next')} {incoming} loaded={Boolean(invitations?.data)} {selected} verified={Boolean(identity.session.verifiedPrimaryEmail)} {error} />
+</Workspace>

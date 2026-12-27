@@ -1,10 +1,7 @@
-import { installedApp } from '../../fixtures/managed/access.ts';
-import { otherUser } from '../../fixtures/managed/states.ts';
-import { gatewayDecision } from '../../fixtures/scenarios/decisions.ts';
+import { projection } from './server/projection.ts';
 import { integrationMarketplace } from '../../fixtures/scenarios/index.ts';
 import { entryOutcome } from './server/outcome.ts';
 import { entryPath } from '../../fixtures/operations/enrollment.ts';
-import { providerPath } from '../../fixtures/operations/providers.ts';
 import { advance,settleDomain } from '../../fixtures/operations/domains.ts';
 import { settleConnection } from '../../fixtures/operations/connections.ts';
 import { settle } from '../../fixtures/operations/commerce.ts';
@@ -18,13 +15,9 @@ import { templates, identityAsset, identityPage } from './server/identity.ts';
 import { presentation } from '../../../apps/web/src/server/presentation.ts';
 import { defineMiddleware } from 'astro:middleware';
 import { composeWebGateway } from '../../../apps/web/src/server/gateway.ts';
-import { GET as search } from '../../../apps/web/src/pages/dashboard/search.json.ts';
 import { catalog } from '../../viewer/catalog/index.ts';
 import { context, reset, session } from '../../fixtures/runtime/session.ts';
-import { controls } from './managed/controls.ts';
-import { route, edit } from '../../fixtures/managed/draft.ts';
 import { bridge } from './server/preview.ts';
-import { feedback } from './server/feedback.ts';
 
 export const onRequest = defineMiddleware(async (ctx,next) => {
   const { pathname, search: query, origin } = ctx.url;
@@ -52,29 +45,8 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
   }
   if (path === '/chat') return new Response('<h2>Chat</h2><p>Design example</p><label>Message <textarea></textarea></label>',
     {headers:{'Content-Type':'text/html'}});
-  if (path === '/sign-out') return ctx.redirect('/viewer#public-home');
   if (path === '/handoff') return new Response('External handoff simulated. Return to the previous page to continue.');
   if (path === '/viewer' || path.startsWith('/preview/')) return new Response(null,{status:404});
-  if (path.startsWith(route) && ctx.request.method==='POST') {
-    const form=await ctx.request.clone().formData();
-    const intent=form.get('intent');
-    if (intent==='draft' || intent==='review-memory' || intent==='recover' || intent==='revoke' || intent==='remove') {
-      if (intent==='recover'||intent==='revoke'||intent==='remove') {
-        const record=installedApp(w,run.managed,path.slice(route.length));
-        const grant=record.grants.find(item=>intent==='remove'
-          ? item.address===(run.managed.selected ?? otherUser) : item.id===form.get('grantId'));
-        if (!grant?.address || grant.status==='revoked' || (intent==='recover' && grant.status!=='active')) {
-          return new Response('This app grant is unavailable.',{status:409});
-        }
-        run.managed.selectedRole=grant.role;
-        form.set('address',grant.address);
-        if (intent==='remove') grant.status='revoked';
-      }
-      const target = edit(run.managed,form);
-      if (!target) return new Response('This draft action is unavailable. Go back to continue.',{status:422});
-      return ctx.redirect(base+route+target,303);
-    }
-  }
   const url = new URL(origin);
   url.pathname = path;
   url.search = query;
@@ -103,7 +75,6 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
       const job = await productClient().GET('/operations/{operationId}',{params:{path:{operationId:w.fleet.job.id}}});
       if (job.data?.state==='succeeded') return ctx.redirect(base+new URL(job.data.link.href).pathname,303);
     }
-    if (path === '/dashboard/search.json') return search({ ...ctx, url });
     if (path.startsWith('/priority-credits/feedback/')) {
       ctx.locals.gateway=composeWebGateway({PLATFOLIO_DEPLOY_PROFILE:'hub'});
       const intent=w.intents.get(path.slice('/priority-credits/feedback/'.length));
@@ -111,14 +82,6 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
         url.pathname='/feedback-result';
         url.searchParams.set('id',intent.id);
       }
-    }
-    if (path.startsWith('/dashboard/teams/fractalsynapse/support/platfolio/feedback/') && path.endsWith('/files/note')) {
-      const entry=w.triage.queue.find(item=>item.report.id===path.split('/').at(-3));
-      if (!entry?.report.attachments?.length || !w.teams.some(t=>t.id==='fractalsynapse' && t.role==='owner')) return new Response(null,{status:404});
-      return new Response(w.triage.file,{headers:{'Content-Type':'text/plain','Cache-Control':'no-store'}});
-    }
-    if (path === '/feedback-handoff' || path === '/embed/support/platfolio/transport') {
-      return feedback(new Request(url,ctx.request),w);
     }
     if (path.startsWith('/dashboard/operations/') && ctx.request.method==='GET' && ctx.request.headers.get('accept')==='application/json') {
       advanceCheckpoint(w,path.slice('/dashboard/operations/'.length));
@@ -145,32 +108,14 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     const receiptLogin = w.scenario==='edition-sign-in' && url.searchParams.get('authenticate')==='1' &&
       path==='/dashboard/teams/product-engineering/marketplace/acquisitions/field-021';
     const identity = receiptLogin || linking || Object.hasOwn(templates,path);
-    // A pinned redeploy uses the web gateway's review and progress pages.
-    // The fixture decision still owns the approval and simulated completion.
-    const pinnedRestart=w.change?.plan.action==='redeploy' && w.change.plan.expected;
-    if (w.change?.decision && !pinnedRestart && !gatewayDecision(w.scenario)) {
-      const id = w.change.plan.id;
-      if (path==='/dashboard/changes/'+id || path==='/dashboard/operations/'+id) {
-        url.pathname=path.startsWith('/dashboard/changes/') ? '/decision' : '/operation-decision';
-      }
-    }
-    if (path.startsWith('/integrations/') && url.searchParams.has('choose') && w.scenario.startsWith('store-')) {
-      url.pathname='/integration-destination';
-      url.searchParams.set('id',path.split('/')[2]!);
-    }
     if (w.scenario==='report-external' && path==='/external/starter-web/domains') url.pathname='/report-host';
-    if (path==='/dashboard/teams/fractalsynapse/development' && url.searchParams.has('invoice') &&
-      (w.scenario.startsWith('commerce-development-invoice') || w.scenario==='commerce-development-payment-due')) url.pathname='/billing';
-    if (path==='/dashboard/teams/product-engineering/settings' && url.searchParams.has('agent')) url.pathname='/agents';
-    if (path.startsWith('/dashboard/administration') && url.searchParams.has('inspect') && w.owner) url.pathname=path.endsWith('/recovery') ? '/recovery-check' : '/inspection';
     if (w.enrollment && (path===entryPath || path===screen.gateway) && url.searchParams.has('enroll')) url.pathname='/enroll';
-    if (path===providerPath && url.searchParams.has('grant') && w.scenario.startsWith('provider-')) url.pathname='/grant';
-    const provider=/^\/dashboard\/teams\/([^/]+)\/connections\/server$/.exec(path);
-    if (provider && url.searchParams.has('step')) {
-      url.pathname='/provider';
-      url.searchParams.set('team',provider[1]!);
-    }
-    const response = identity ? identityPage(linking || receiptLogin ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke',receiptLogin ? path : undefined) : await next(url);
+    const inputs = await projection(ctx,url);
+    if (inputs && !(inputs instanceof Response)) Object.assign(ctx.locals.pageInputs!,inputs);
+    // Projected actions have already processed the request. A validation error
+    // renders the GET of the same page, without submitting the action twice.
+    const entry = inputs && ctx.request.method==='POST' ? new Request(url) : url;
+    const response = inputs instanceof Response ? inputs : identity && path!=='/sign-in' ? identityPage(linking || receiptLogin ? '/sign-in' : path as keyof typeof templates,base,linking,url.searchParams.get('step') ?? '',w.installation.role==='spoke',receiptLogin ? path : undefined) : await next(entry);
     const location = response.headers.get('location');
     if (location) {
       const target = new URL(location,url);
@@ -205,7 +150,7 @@ export const onRequest = defineMiddleware(async (ctx,next) => {
     headers.delete('set-cookie');
     headers.set('cache-control','no-store');
     headers.set('content-security-policy', "connect-src 'self' ws://127.0.0.1:*; frame-src 'self'; form-action " + (identity ? "'none'" : "'self'") + "; img-src 'self' data: blob:; font-src 'self' data:");
-    return new Response(isolated.replace('<head>', () => '<head>' + (path.startsWith(route) ? controls(base) : '') + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
+    return new Response(isolated.replace('<head>', () => '<head>' + bridge(base,w.scenario,screen.url!)).replace('</body>',notice + '</body>'),
       {status:response.status,headers});
   });
 });

@@ -1,7 +1,0 @@
----
-import IntegrationPage from '@platfolio/ui/views/pages/IntegrationPage.astro';
-import { selectionInputs } from '../server/integration-destination.ts';
-const view = await selectionInputs(Astro);
-if (view instanceof Response) return view.status === 404 ? Astro.rewrite('/404') : view;
----
-<IntegrationPage {...view} />

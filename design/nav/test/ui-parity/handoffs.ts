@@ -56,7 +56,7 @@ export async function verifyHandoff(
         document.documentElement.dataset.theme = value;
       }, theme);
       await page.locator(selector).first().waitFor({ state: 'visible', timeout: 3000 });
-      assert.equal(await page.locator('main').count(), 1);
+      assert.equal(await page.locator(receipt ? '#kc-content' : 'main').count(), 1);
       assert.equal(await page.locator('[data-region="scope"]').count(), 0);
       assert.ok(
         await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),

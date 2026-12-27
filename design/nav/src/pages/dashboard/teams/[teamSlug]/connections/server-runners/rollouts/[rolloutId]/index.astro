@@ -1,0 +1,21 @@
+---
+import RolloutView from '@platfolio/ui/views/pages/RolloutView.astro';
+import { readTeamPage } from '../../../../../../../../../../../apps/web/src/server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, rolloutId: Astro.params.rolloutId! };
+const result = await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const rollout = result.data;
+const states = { waiting_wave: 'Held for earlier wave', eligible: 'Ready to install', installer_prepared: 'Installer prepared',
+  pending_approval: 'Pending approval', checking: 'Checking host', ready: 'Ready', failed: 'Failed', rejected: 'Rejected', revoked: 'Revoked' };
+
+const pageProps = { team, teams, base, rollout, states } as const;
+---
+<RolloutView {...pageProps} />

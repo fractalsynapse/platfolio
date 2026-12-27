@@ -2,41 +2,57 @@
 const release = '/marketplace/starter-web/releases/0.1.0';
 const owner = '/dashboard/setup';
 export const identityStudies = {
-  verified: {path:'/identity/action-result',heading:'Email verified',next:release,action:'Continue to Starter Web'},
-  separate: {path:'/identity/action-result',heading:'Email verified',next:'/sign-in?step=resume',action:'Sign in to continue'},
-  expired: {path:'/identity/auth-error',heading:'This reset link has expired',message:'Request a fresh link to reset your password.',next:'/identity/forgot-password?step=recovery',action:'Request a new reset link'},
-  error: {path:'/identity/auth-error',message:'Sign-in could not finish. Sign in again to resume your task.'},
-  first: {path:'/sign-in',heading:'Sign in to Studio Sandbox',message:'Use the owner email and temporary password shown on your launch record.',next:'/identity/update-password?step=required'},
-  invalid: {path:'/sign-in',message:'Sign-in failed. Check your email and password or request a reset link.',next:release},
-  timeout: {path:'/identity/session-expired'},
-  register: {path:'/identity/register',next:'/identity/verify-email?step=verify'},
-  updated: {path:'/identity/action-result',next:'/sign-in',action:'Back to sign in'},
-  update: {path:'/identity/update-password',next:'/identity/action-result?step=updated'},
-  required: {path:'/identity/update-password',message:'Choose a new password for Studio Sandbox before continuing setup.',next:owner},
-  verify: {path:'/identity/verify-email',message:'Open the verification link in this browser or sign in again on another device.',action:'Open verification link',next:'/identity/action-result?step=verified'},
-  sent: {path:'/identity/action-result',heading:'Check your email',action:'Open reset link',next:'/identity/update-password?step=update'},
-  recovery: {path:'/identity/forgot-password',next:'/identity/action-result?step=sent'},
-  unavailable: {path:'/identity/auth-error',heading:'Password recovery unavailable',message:'This workspace cannot send recovery mail. Contact the local owner to restore mail delivery.',next:'/sign-in?step=private',action:'Back to sign in'},
-  resume: {path:'/sign-in',message:'Returning to Starter Web · 0.1.0',next:release},
-  retry: {path:'/sign-in',github:true,message:'GitHub sign-in could not finish. Try GitHub again or use your local Platfolio account.'},
-  github: {path:'/sign-in',github:true},
-  linked: {path:'/identity/action-result',heading:'GitHub account verified',action:'Continue to integrations',next:'/integrations'},
-  private: {path:'/sign-in',heading:'Sign in to Studio Platform'},
-  provider: {path:'/sign-in',github:true,heading:'Sign in to Studio Platform'},
-  hub: {path:'/sign-in',hub:true,heading:'Sign in to Studio Platform'},
+  verified: { path: '/identity/action-result', next: release },
+  separate: { path: '/identity/action-result', next: '/sign-in?step=resume' },
+  expired: { path: '/identity/auth-error', next: '/identity/forgot-password?step=recovery' },
+  error: { path: '/identity/auth-error' },
+  first: { path: '/sign-in', next: '/identity/update-password?step=required' },
+  invalid: { path: '/sign-in', next: release },
+  timeout: { path: '/identity/session-expired' },
+  register: { path: '/identity/register', next: '/identity/verify-email?step=verify' },
+  updated: { path: '/identity/action-result', next: '/sign-in' },
+  update: { path: '/identity/update-password', next: '/identity/action-result?step=updated' },
+  required: { path: '/identity/update-password', next: owner },
+  verify: { path: '/identity/verify-email', next: '/identity/action-result?step=verified' },
+  sent: { path: '/identity/action-result', next: '/identity/update-password?step=update' },
+  recovery: { path: '/identity/forgot-password', next: '/identity/action-result?step=sent' },
+  unavailable: { path: '/identity/auth-error', next: '/sign-in?step=private' },
+  resume: { path: '/sign-in', next: release },
+  retry: { path: '/sign-in' },
+  github: { path: '/sign-in' },
+  linked: { path: '/identity/action-result', next: '/integrations' },
+  private: { path: '/sign-in' },
+  provider: { path: '/sign-in' },
+  hub: { path: '/sign-in', hub: true },
 } as const;
 
 export interface Example {
-  path:string;
-  next?:string;
-  heading?:string;
-  action?:string;
-  message?:string;
-  github?:boolean;
-  hub?:boolean;
+  path: string;
+  next?: string;
+  hub?: boolean;
 }
-export function identityExample(step:string,path:string): Example | undefined {
-  if (!Object.hasOwn(identityStudies,step)) return;
+export function identityExample(step: string, path: string): Example | undefined {
+  if (!Object.hasOwn(identityStudies, step)) return;
   const example = identityStudies[step as keyof typeof identityStudies];
-  if (example.path===path) return example;
+  if (example.path === path) return example;
+}
+
+// Each named document maps to a concrete Keycloak form context. The same
+// context can be entered at the start of a workflow or via a continuation.
+export const initialIdentity = {
+  '/sign-in': 'login',
+  '/identity/register': 'register',
+  '/identity/verify-email': 'verify',
+  '/identity/forgot-password': 'recovery',
+  '/identity/update-password': 'update',
+  '/identity/action-result': 'updated',
+  '/identity/session-expired': 'timeout',
+  '/identity/auth-error': 'error',
+} as const;
+export const contexts = {
+  ...initialIdentity,
+  ...Object.fromEntries(Object.keys(identityStudies).map((step) => [step, step])),
+};
+export function formContext(path: keyof typeof initialIdentity, step: string) {
+  return identityExample(step, path) ? step : initialIdentity[path];
 }

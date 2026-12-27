@@ -1,0 +1,80 @@
+---
+import DashboardView from '@platfolio/ui/views/pages/DashboardView.astro';
+import { backupAttention } from '@platfolio/ui/regions/backup-attention.ts';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+import { sessionUnavailable } from '../../../../../apps/web/src/server/session.ts';
+import { readWorkspaceTeams } from '../../../../../apps/web/src/server/team.ts';
+import { readCriticalNotifications } from '../../../../../apps/web/src/server/notification-inbox.ts';
+import { readRecentEnvironments } from '../../../../../apps/web/src/server/recent-environments.ts';
+import { marketplaceSelection, recalledMarketplaceSelection, rememberMarketplaceSelection } from '../../../../../apps/web/src/server/marketplace-deployment.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const { dashboard, has } = Astro.locals.gateway;
+const notifications = has('notifications');
+const sdk = productClient(Astro.request, identity.access);
+const selectedRelease = marketplaceSelection(Astro.url.searchParams);
+const launchWithRelease = dashboard.explicitLaunch && Astro.url.searchParams.get('launch') === 'private';
+const release = selectedRelease ?? (launchWithRelease ? recalledMarketplaceSelection(Astro.cookies) : undefined);
+const setup = Astro.locals.privateSetup;
+const connectMarketplace = dashboard.showLocalInstallation && Boolean(setup && setup.marketplace !== 'connected');
+const deploymentTeams = release ? await readWorkspaceTeams(sdk) : undefined;
+const deploymentOwners = deploymentTeams?.filter(({ role }) => role === 'owner') ?? [];
+if ((launchWithRelease || connectMarketplace) && selectedRelease) rememberMarketplaceSelection(Astro.cookies, Astro.locals.browserOrigin, selectedRelease);
+if (release && !deploymentTeams) return sessionUnavailable();
+const [list, invites, notices, critical, backup, installation] = await Promise.all([
+  deploymentTeams ?? readWorkspaceTeams(sdk),
+  sdk.GET('/account/invitations').catch(() => null),
+  notifications ? sdk.GET('/account/notifications', { params: { query: { limit: 1 } } }).catch(() => null) : null,
+  notifications ? readCriticalNotifications(sdk) : undefined,
+  setup && !setup.required ? sdk.GET('/recovery/backup-status').catch(() => null) : undefined,
+  dashboard.showLocalInstallation ? sdk.GET('/system').catch(() => null) : undefined,
+]);
+const recoveryNotice = backupAttention(backup?.data);
+const teams = list ?? [];
+const pairingId = dashboard.pairing ? Astro.url.searchParams.get('marketplacePairing') : null;
+const pairingTeams = pairingId && /^[A-Za-z0-9_-]{43}$/.test(pairingId) ? teams.filter(({ role }) => role === 'owner') : undefined;
+const recent = dashboard.showRecentEnvironments && list && identity.recentEnvironments
+  ? await readRecentEnvironments(sdk, list, identity.recentEnvironments) : [];
+const pending = invites?.data?.items.filter(({ status }) => status === 'pending') ?? [];
+const teamPath = (slug: string) => '/dashboard/teams/' + encodeURIComponent(slug);
+const deploymentTeam = dashboard.showAppDeployment && teams.length === 1 && teams[0]?.role === 'owner' ? teams[0] : undefined;
+const dashboardTeamLimit = 4;
+const workspaceLists = dashboard.listWorkspaces ? await Promise.all(teams.slice(0, dashboardTeamLimit).map(async (team) => {
+  const response = await sdk.GET('/teams/{teamId}/spokes', { params: {
+    path: { teamId: team.id }, query: { limit: 5 },
+  } }).catch(() => null);
+  return { team, result: response?.data };
+})) : [];
+const workspaces = workspaceLists.flatMap(({ team, result }) => (result?.items ?? []).map((spoke) => ({ team, spoke })));
+const incomplete = workspaceLists.some(({ result }) => !result);
+const moreWorkspaces = teams.length > dashboardTeamLimit || workspaceLists.some(({ result }) => result?.nextCursor);
+if (!list) Astro.response.status = 503;
+
+const pageProps = {
+  teams,
+  list,
+  pending,
+  notices,
+  notifications,
+  critical,
+  recent,
+  deploymentTeam,
+  release,
+  workspaces,
+  incomplete,
+  moreWorkspaces,
+  dashboard,
+  installation,
+  pairingTeams,
+  pairingId,
+  setup,
+  recoveryNotice,
+  launchWithRelease,
+  connectMarketplace,
+  deploymentOwners,
+  teamPath,
+  email: identity.session.verifiedPrimaryEmail,
+} as const;
+---
+<DashboardView {...pageProps} />

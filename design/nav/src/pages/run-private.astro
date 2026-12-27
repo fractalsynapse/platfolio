@@ -1,0 +1,34 @@
+---
+import RunPrivateView from '@platfolio/ui/views/pages/RunPrivateView.astro';
+import { marketplaceDeploymentHref, marketplaceSelection } from '../../../../apps/web/src/server/marketplace-deployment.ts';
+
+const release = marketplaceSelection(Astro.url.searchParams);
+const deployPrivate = release
+  ? '/sign-in?' + new URLSearchParams({ next: '/dashboard?' + new URLSearchParams({ launch: 'private', ...release }) })
+  : '/sign-in?intent=launch-private';
+
+const services = [
+  ['Platfolio', 'Manage apps and deployments'],
+  ['Keycloak', 'Local accounts and sign-in'],
+  ['Vault', 'Private app secrets'],
+];
+const benefits = [
+  { title: 'Bring the Compose file you already use', preview: ['compose.yaml', 'Deployment plan'], description: 'Review services, inputs, and public ports in a deployment plan. Keep using the same Compose definition as you develop.' },
+  { title: 'Test changes before they reach users', preview: ['Staging 0.1.2', 'Production 0.1.1'], description: 'Give your apps separate staging and production environments. Review what you tested before promoting an app release.' },
+  { title: 'Connect apps to services you already run', preview: ['Shared sign-in', 'Team portal · Notes'], description: 'Reuse shared services across apps. Your app inventory, local accounts, and secrets stay in your private workspace.' },
+  { title: 'Keep a way back when a change fails', preview: ['Pinned release 0.1.1', 'Restore point 09:40 UTC'], description: 'Keep track of the version you deployed and choose a restore point from your configured backups.' },
+];
+const prerequisites = [
+  ['Platfolio account', 'Use a team you own or create one during setup.'],
+  ['Railway workspace', 'Choose where to create the project. Review what Railway requests. Railway bills your account for what you run.'],
+  ['SMTP relay', 'Have your mail settings ready for password recovery and notifications.'],
+];
+const next = [
+  ['Review and approve the launch', 'Name the workspace and review its pinned Platfolio release for production.'],
+  ['Open your private workspace', 'Use the one-time owner password, choose a new password, and finish mail and secret storage setup.'],
+  ['Deploy your first app', 'Bring an existing Compose project or connect the marketplace to use a catalog release.'],
+];
+
+const pageProps = { deployPrivate, release, marketplaceDeploymentHref, services, benefits, prerequisites, next } as const;
+---
+<RunPrivateView {...pageProps} />

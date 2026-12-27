@@ -1,11 +1,11 @@
-import { alternatePage,applicationHost,routePattern,specificity } from './targets.ts';
-import { screens as managed } from '../../fixtures/managed/states.ts';
+import { pageDifferences } from '../../nav/pages.mjs';
+import { applicationHost,routePattern,specificity } from './targets.ts';
 import { strict as assert } from 'node:assert';
 import { existsSync, readFileSync, mkdirSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, resolve, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { identityExample, identityStudies } from '../../fixtures/scenarios/identity.ts';
+import { identityExample, identityStudies, initialIdentity } from '../../fixtures/scenarios/identity.ts';
 import { templates } from '../../nav/src/server/identity.ts';
 import { adapters } from '../../nav/routes.mjs';
 import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
@@ -47,13 +47,6 @@ for (const {reason,states} of catalog.comparisons) {
   comparisons.push('');
 }
 assert.equal(compared.size,190,'Keep every previously matching screen in the regression review');
-const managedPage = readDesign('nav/src/pages/dashboard/mockup-managed-app/[state].astro');
-for (const view of ['DeploymentSetup','WorkspaceCatalog','PlatformDetails','GuidedDeployment']) {
-  assert.ok(managedPage.includes('@platfolio/ui/views/deployment/'+view+'.astro'),view);
-}
-for (const source of [managedPage,...['catalog','configuration','platform'].map(name=>readDesign('nav/src/managed/'+name+'.ts'))]) {
-  assert.doesNotMatch(source,/<(?:style|section|form|input|button|div|h[1-6])\b/);
-}
 assert.deepEqual([...order].sort(),Object.keys(workflows).sort());
 for (const {workflow,screen} of Object.values(landings)) assert.ok(workflows[workflow]?.screens.includes(screen),screen);
 const byPage: Record<string,string[]> = {};
@@ -177,30 +170,24 @@ for (const [id,s] of Object.entries(screens)) {
     const url = new URL(s.url!,'http://localhost');
     const step = url.searchParams.get('step')!;
     const example = identityExample(step,url.pathname);
-    assert.ok(example && s.page==='design-library',id);
+    assert.ok(example,id);
     const template = templates[url.pathname as keyof typeof templates];
-    assert.ok(template && Object.values(identities).some((entry:any)=>entry.template===template+'.ftl'),id);
-    const local = s.scenario!=='identity-hub' && ['login','login-update-password'].includes(template);
-    const file = template+(local?'-private':'')+(example.github?'-github':'');
-    assert.ok(!readDesign('fixtures/identity/'+file+'.html').includes('<script'),id);
+    assert.equal(identities[s.page]?.template,template+'.ftl',id);
+    assert.ok(!readDesign('fixtures/identity/'+step+'.html').includes('<script'),id);
     continue;
   }
   if (s.scenario==='identity') {
     const template = templates[s.url! as keyof typeof templates];
     assert.equal(identities[s.page]?.template,template+'.ftl',id);
-    assert.ok(!readDesign('fixtures/identity/'+template+'.html').includes('<script'),id);
+    assert.ok(!readDesign('fixtures/identity/'+initialIdentity[s.url! as keyof typeof initialIdentity]+'.html').includes('<script'),id);
     continue;
-  }
-  if (s.scenario==='managed') {
-    assert.ok(managed.some(screen=>screen.id===id),id);
-    assert.equal(s.url,'/dashboard/mockup-managed-app/'+id);
   }
   const host = applicationHost(s);
   assert.equal(Boolean(host), Boolean(s.gateway), 'Invalid companion gateway for '+id);
   if (host) assert.equal(s.gateway,host==='enroll'
     ? '/dashboard/teams/product-engineering/apps/workbench/environments/staging'
     : '/dashboard/teams/product-engineering/apps/studio-workbench/environments/staging/domains',id);
-  const route = s.scenario==='managed' ? {file: resolve(root,'design/nav/src/pages/dashboard/mockup-managed-app/[state].astro')} : routes.find(r=>r.pattern.test(s.gateway ?? s.url!.split('?')[0]!));
+  const route = routes.find(r=>r.pattern.test(s.gateway ?? s.url!.split('?')[0]!));
   assert.ok(route,id+' '+s.url);
   if (Object.hasOwn(decisionScenarios,s.scenario)) {
     const seed = decisionScenarios[s.scenario as keyof typeof decisionScenarios];
@@ -209,14 +196,15 @@ for (const [id,s] of Object.entries(screens)) {
     assert.ok(s.actions?.length && s.evidence?.length,id);
   }
   const local = resolve(root,'design/nav/src/pages',relative(web,route.file));
-  const adapter = alternatePage(s);
-  const source = adapter ? resolve(root,'design/nav/src/pages/'+adapter+'.astro') : existsSync(local) ? local : route.file;
-  const sources = host ? [source,existsSync(local) ? local : route.file] : [source];
+  const adapter = host;
+  const source = adapter ? resolve(root,'design/nav/src/review/'+adapter+'.astro') : local;
+  const sources = host ? [source,local] : [source];
   for (const dep of new Set(sources.flatMap(file=>[...dependencies(file)]))) if (dep.startsWith(ui+'/')) (impact[relative(root,dep)] ??= []).push(id);
 }
 for (const [step,entry] of Object.entries(identityStudies)) {
   assert.ok(Object.values(screens).some(s=>s.url===entry.path+'?step='+step),'Missing identity study '+step);
 }
+assert.deepEqual(pageDifferences(), [], 'Product page trees differ');
 const allPages = readdirSync(web,{recursive:true,encoding:'utf8'}).filter(p=>p.endsWith('.astro'));
 const views = new Set(Object.values(pages).flatMap(p=>p.views ?? []));
 assert.deepEqual([...views].sort(),[...allPages].sort(),'Every web page must be mapped in design/index.yaml');

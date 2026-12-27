@@ -1,0 +1,20 @@
+---
+import FabricView from '@platfolio/ui/views/pages/FabricView.astro';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const path = { teamId: team.id, fabricId: Astro.params.fabricId! };
+const detail = await client.GET('/teams/{teamId}/server-fabrics/{fabricId}', { params: { path } }).catch(() => null);
+if (detail?.response.status === 404) return Astro.rewrite('/404');
+if (!detail?.data) return sessionUnavailable();
+const { fabric, members } = detail.data;
+const bytes = (size: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(size / 1024 ** 3) + ' GiB';
+
+const pageProps = { fabric, team, teams, base, members, bytes } as const;
+---
+<FabricView {...pageProps} />

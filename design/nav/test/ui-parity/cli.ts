@@ -94,6 +94,8 @@ function main() {
   }
   const a = audit();
   const scope = select(a, filters);
+  if (values['record-baseline'] && a.tree.issues.length)
+    throw Error('Page tree differences must be fixed before recording a baseline.');
   const file = 'design/ui-baseline.json';
   if (values['record-baseline']) {
     // Keep the baseline reviewable by grouping signatures under their rule and file.
@@ -171,6 +173,7 @@ function main() {
       summary.probes +
       ' supplemental routes',
   );
+  console.log(summary.peers+' page file pairs · '+summary.endpoints+' endpoints · '+summary.treeErrors+' tree differences');
   console.log('Source findings', summary.rules);
   console.log(summary.newErrors + ' new source errors · ' + summary.stale + ' obsolete baseline entries');
   for (const f of focused.findings.filter((f) => added.has(f.id) || values.strict).slice(0, 15))
@@ -184,6 +187,7 @@ function main() {
   }
   console.log('Report · ' + join(output, 'report.html'));
   if (
+    a.tree.issues.length ||
     added.size ||
     debt.stale.length ||
     (values.strict && summary.severity.error) ||

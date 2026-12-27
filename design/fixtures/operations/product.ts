@@ -69,6 +69,8 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
   if (path.planId || (path.operationId && operation!=='downloadVaultRecovery')) {
     if (!owner || !change || !plan || (path.planId ? path.planId!==plan.id : path.operationId!==job?.id)) return missing;
     if (operation==='getPlan') return ok(plan);
+    if (operation==='getAppReviewRecipient' && w.scenario==='managed')
+      return owner.role!=='owner' ? denied : ok(w.appRecords.reviewRecipient ? { address:w.appRecords.reviewRecipient } : {});
     if (operation==='getOperation') return ok(job,202);
     if (owner.role!=='owner') return denied;
     const conflict = problem(409,'The reviewed change is unavailable in this state.');
@@ -77,7 +79,9 @@ function handle(w: World, operation: string, path: Record<string,string>, query:
       if (plan.blockers.length || body.digest!==plan.digest) return conflict;
       if (operation==='approvePlan') return ok(approve(change));
       if (!change.approval || change.approval.id!==body.approvalId) return denied;
-      return ok(job ?? transition(change,'queued'),202);
+      // App access actions finish in the apply request. Their receipt does not poll.
+      const immediate = w.scenario==='managed' && ['recover_app_account','revoke_app_grant','change_enrollment'].includes(plan.action);
+      return ok(job ?? transition(change, immediate ? 'succeeded' : 'queued'),202);
     }
     if (operation==='cancelOperation') return job?.cancellable ? ok(transition(change,'cancelled'),202) : conflict;
     if (operation==='retryOperation') return job?.retryable ? ok(transition(change,'verifying'),202) : conflict;

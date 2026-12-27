@@ -1,10 +1,13 @@
 import { strict as assert } from 'node:assert';
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer, type Server } from 'node:http';
 import { expect } from '@playwright/test';
 
 const host = '127.0.0.1';
+// A stopped comparison must not leave isolated gateways listening on loopback.
+const running = new Set<ChildProcess>();
+process.once('exit', () => { for (const child of running) child.kill(); });
 export async function listen(server: Server) {
   server.listen(0,host);
   await once(server,'listening');
@@ -24,6 +27,8 @@ export async function start(entry: string, api: string | undefined, ready: strin
     PLATFOLIO_WEB_SESSION_KEY:'e'.repeat(64), PLATFOLIO_INTERNAL_API_ORIGIN:api,
     PLATFOLIO_INTERNAL_IDENTITY_ORIGIN:api, PLATFOLIO_IDENTITY_ISSUER:(localIssuer?origin:api)+'/realms/platfolio'}),
   }});
+  running.add(child);
+  child.once('exit', () => running.delete(child));
   try {
     await expect.poll(async()=> (await fetch(origin+ready).catch(()=>null))?.status,{timeout:15000}).toBe(200);
     return {origin,stop:()=>child.kill()};

@@ -1,0 +1,35 @@
+---
+import View from '@platfolio/ui/views/CreateTeam.astro';
+import { randomUUID } from 'node:crypto';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../apps/web/src/server/session.ts';
+import { resumeTeamTask } from '../../../../../apps/web/src/server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const description = Astro.url.searchParams.get('next') === '/proposals/guided-custom-domains'
+  ? 'Create a team to allocate priority credits. After setup, return to the proposal to review your ballot.'
+  : Astro.locals.gateway.teamCreation;
+let displayName = '';
+let slug = '';
+let key: string = randomUUID();
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const values = await Astro.request.formData().catch(() => null);
+  displayName = String(values?.get('displayName') ?? '').trim().slice(0, 120);
+  slug = String(values?.get('slug') ?? '').slice(0, 63);
+  const submittedKey = String(values?.get('idempotency') ?? '');
+  if (/^[a-f0-9-]{36}$/.test(submittedKey)) key = submittedKey;
+  const result = await productClient(Astro.request, identity.access).POST('/teams', {
+    params: { header: { 'Idempotency-Key': key } }, body: { displayName, slug },
+  }).catch(() => null);
+  if (result?.data) return redirect(resumeTeamTask(Astro.url.searchParams.get('next'), result.data.slug));
+  Astro.response.status = result?.response.status ?? 503;
+  if (result?.response.status === 409) key = randomUUID();
+  error = result?.error?.title ?? 'Platfolio couldn’t create this team. Try again in a moment.';
+}
+---
+<Workspace title="Create team">
+  <View {description} {displayName} {slug} {key} {error} />
+</Workspace>

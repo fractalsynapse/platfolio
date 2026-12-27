@@ -1,0 +1,44 @@
+---
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import FeedbackCredits from '@platfolio/ui/views/FeedbackCredits.astro';
+import { productClient } from '../../../../../../apps/web/src/server/product.ts';
+import { feedbackProject } from '../../../../../../apps/web/src/server/feedback.ts';
+import { redirect, sessionUnavailable } from '../../../../../../apps/web/src/server/session.ts';
+
+const intentId = Astro.params.intentId;
+const identity = Astro.locals.identity;
+if (Astro.locals.gateway.role !== 'hub' || !intentId) return Astro.rewrite('/404');
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let error: string | undefined;
+let confirmed = false;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const result = await client.POST('/priority-credits/feedback/{intentId}/approval', {
+    params: { path: { intentId }, header: { 'Idempotency-Key': String(form.get('requestId') ?? '') } },
+    body: { teamId: String(form.get('teamId') ?? ''), reviewDigest: String(form.get('reviewDigest') ?? '') },
+  }).catch(() => undefined);
+  confirmed = result?.data?.state === 'confirmed';
+  if (confirmed && result?.data?.continuation) {
+    const project = await feedbackProject(Astro.request);
+    const destination = URL.parse(result.data.continuation.href);
+    if (project && destination?.origin === project.intakeOrigin &&
+        destination.pathname === '/embed/support/' + encodeURIComponent(project.id) + '/feedback' &&
+        destination.searchParams.get('intent') === intentId) return redirect(destination);
+  }
+  if (!confirmed) {
+    error = result?.error?.title ?? 'Platfolio couldn’t confirm the reservation. Review the current budget and try again.';
+    Astro.response.status = result?.response.status ?? 503;
+  }
+}
+const result = confirmed ? undefined : await client.GET('/priority-credits/feedback/{intentId}', { params: { path: { intentId } } }).catch(() => undefined);
+if (!confirmed && result?.response.status === 404) return Astro.rewrite('/404');
+const review = result?.data;
+if (!review && !confirmed && !error) {
+  Astro.response.status = result?.response.status ?? 503;
+  error = result?.error?.title;
+}
+---
+<Workspace title="Review feedback credits">
+  <FeedbackCredits {confirmed} {review} {error} />
+</Workspace>

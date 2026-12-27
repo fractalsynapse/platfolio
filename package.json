@@ -52,6 +52,7 @@
     "product:check": "tsx scripts/check-product-contracts.ts",
     "test:browser": "playwright test --config apps/web/test/playwright.config.ts",
     "design": "pnpm --filter @platfolio/design dev",
+    "design:sync": "node design/nav/pages.mjs",
     "design:check": "tsx design/viewer/catalog/check.ts && tsc -p design/nav/tsconfig.test.json",
     "design:test": "tsx --test design/nav/test/*.test.ts",
     "design:replay": "tsx design/nav/test/replay.ts",

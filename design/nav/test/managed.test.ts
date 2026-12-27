@@ -1,39 +1,64 @@
-import {world} from '../../fixtures/entities/world.ts';
-import {installedApp} from '../../fixtures/managed/access.ts';
-import {test} from 'node:test';
-import {strict as assert} from 'node:assert';
-import {id,screens} from '../../fixtures/managed/states.ts';
-import {draft,edit,materialize} from '../../fixtures/managed/draft.ts';
+import { world } from '../../fixtures/entities/world.ts';
+import { startManaged } from '../../fixtures/managed/install.ts';
+import { appOperation } from '../../fixtures/operations/apps.ts';
+import { transition } from '../../fixtures/operations/lifecycle.ts';
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
 
-test('skipping the optional first administrator omits the invitation from progress and the receipt',()=>{
-  const record=draft(id('install'));
-  const input=new FormData();
-  for (const [key,value] of Object.entries({intent:'draft',target:id('review'),platform:'app',administrator:'','app-name':'Library $&'})) input.set(key,value);
-  assert.equal(edit(record,input),id('review'));
-  const screen=(name:string)=>screens.find(row=>row.id===id(name))!;
-  const ready=materialize(screen('ready'),record,'app');
-  assert.equal(ready.notice?.title,'Library $& is ready');
-  assert.equal(ready.sections.some(section=>section.title==='First administrator'),false);
-  for (const stage of [ready,materialize(screen('progress'),record,'app')]) {
-    const progress=stage.sections.flatMap(section=>section.children).find(block=>block.kind==='progress');
-    assert.ok(progress && progress.stages.length===4);
-    assert.equal(progress.stages.some(([label])=>label.includes('invitation')),false);
+function managed(screen: string) {
+  const w = world('managed', 'http://127.0.0.1:4328');
+  startManaged(w, 'managed-app-' + screen);
+  return w;
+}
+const path = {
+  teamId: 'product-engineering',
+  appId: 'product-engineering-research-library',
+  environment: 'production',
+};
+const key = path.appId + '/' + path.environment;
+
+test('the optional first administrator is invited once and only on verified deployment', () => {
+  for (const firstAdministrator of ['', 'reviewer@example.test']) {
+    const w = managed('install');
+    const grants = w.appRecords.settings.get(key)!.grants;
+    const body: Record<string, string> = { action: 'deploy' };
+    if (firstAdministrator) body.firstAdministrator = firstAdministrator;
+    appOperation(
+      w,
+      'planEnvironmentChange',
+      path,
+      body,
+      new URLSearchParams(),
+      new Request('http://localhost', { method: 'POST' }),
+    );
+    const change = w.change!;
+    assert.equal(!!change.plan.firstAdministratorRequested, !!firstAdministrator);
+    assert.equal(w.appRecords.reviewRecipient, firstAdministrator || undefined);
+    assert.doesNotMatch(JSON.stringify(change.plan), /reviewer@example/);
+    assert.equal(
+      transition(change, 'applying').firstAdministrator,
+      firstAdministrator ? 'pending' : undefined,
+    );
+    assert.equal(grants.length, 0);
+    assert.equal(transition(change, 'succeeded').firstAdministrator, firstAdministrator ? 'sent' : undefined);
+    transition(change, 'succeeded');
+    assert.deepEqual(
+      grants.map((row) => [row.address, row.role]),
+      firstAdministrator ? [[firstAdministrator, 'admin']] : [],
+    );
   }
-  assert.equal(screen('ready').sections.length,2);
 });
 
-test('a managed deployment contributes a single app and linked access records to the team',()=>{
-  const w=world('managed','http://127.0.0.1:4328');
-  const record=draft(id('install'));
-  record.fields['app:app-name']={value:'Studio library',label:'Studio library'};
-  record.fields['app:environment']={value:'production-staging',label:'Staging and Production'};
-  const settings=installedApp(w,record,id('ready'));
-  assert.equal(installedApp(w,record,id('access')),settings);
-  const apps=w.apps.filter(app=>app.displayName==='Studio library');
-  assert.equal(apps.length,1);
-  const app=apps[0]!;
-  assert.equal(settings.access.scope.appId,app.id);
-  assert.equal(settings.access.scope.teamId,app.teamId);
-  assert.deepEqual(w.deployments.environments.get(app.id)?.map(row=>row.name),['production','staging']);
-  assert.equal(settings.grants.length,2);
+test('the managed app, binding, deployment and grant share the reviewed environment', () => {
+  const w = managed('remove-review');
+  const record = w.appRecords.settings.get(key)!;
+  assert.equal(w.apps.filter((a) => a.id === path.appId).length, 1);
+  assert.deepEqual(w.services.bindings[0]!.consumer, record.access.scope);
+  assert.equal(w.change!.plan.scope.appId, path.appId);
+  assert.equal(w.deployments.environments.get(path.appId)![0], w.change!.environment);
+  assert.equal(record.grants[0]!.status, 'active');
+  transition(w.change!, 'succeeded');
+  assert.equal(record.grants[0]!.status, 'revoked');
+  assert.equal(record.grants[1]!.status, 'active');
+  assert.equal(managed('access').appRecords.settings.get(key)!.grants[0]!.status, 'active');
 });

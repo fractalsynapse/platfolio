@@ -10,7 +10,7 @@ export async function selectScreen(page:Page,id:string) {
   await expect(page.locator('#product')).toHaveAttribute('src',new RegExp('/'+id+'/'));
   await expect.poll(()=>page.locator('#product').evaluate(el=>(el as HTMLIFrameElement).contentWindow?.location.pathname ?? ''),
     {message:'The selected preview must load '+id,timeout:15000}).toContain('/'+id+'/');
-  await expect(product.locator('main')).toBeVisible();
+  await expect(product.locator('main, #kc-content').first()).toBeVisible();
   // Wait for interactive controls before navigating away from the server-rendered page.
   await expect(product.locator('astro-island[client="load"][ssr]')).toHaveCount(0);
   const scenario=catalog.screens[id]?.scenario??'';
@@ -56,13 +56,13 @@ export async function matrix(browser:Browser,origin:string,output:string,errors:
             await page.goto(origin+'/viewer?matrix='+theme+'-'+count+'#reviewed/'+id);
           }
           await selectScreen(page,id);
-          await expect(product.locator('main h1').first(),id).toBeVisible();
+          await expect(product.locator('main h1, #kc-page-title').first(),id).toBeVisible();
           // A progress update can replace the preview between assertions. Take a
           // single snapshot from the stable viewer, including the screen identity.
           await expect.poll(()=>page.locator('#product').evaluate((frame,id)=>{
             const doc=(frame as HTMLIFrameElement).contentDocument;
             if (!doc || doc.readyState==='loading' || !doc.location.pathname.includes('/'+id+'/') ||
-              !doc.querySelector('main h1')) return null;
+              !doc.querySelector('main h1, #kc-page-title')) return null;
             const root=doc.documentElement;
             return {theme:root.dataset.theme,width:root.clientWidth,
               overflow:root.scrollWidth>root.clientWidth+1 ? root.scrollWidth : 0};

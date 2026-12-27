@@ -17,14 +17,15 @@ export function services(scenario:string) {
   const catalog:Model['ServiceContract'][]=[contract,{...contract,id:'successor',name:'Northline Identity 2',version:'2.0.0'}];
   const requests:Model['ServiceRequest'][]=[];
   const bindings:Model['Binding'][]=[];
-  function request(service:Model['ServiceContract'],state:Model['Binding']['state']) {
-    const row:Model['Binding']={id:'access',consumer,serviceId:service.id,state,contractVersion:service.version,
+  function request(service:Model['ServiceContract'],state:Model['Binding']['state'],scope=consumer) {
+    const library=scope.appId==='product-engineering-research-library';
+    const row:Model['Binding']={id:'access',consumer:scope,serviceId:service.id,state,contractVersion:service.version,
       ...(state==='ready'?{credentialPresence:{name:'OIDC_CLIENT_SECRET',status:'set',destination:'Railway · web'},environmentUrl:'https://workbench.studio.example',
         evidence:[{source:'application',observedAt:time,result:'verified',freshness:'current',reference:'Sign-in and callback verified.'}]}:{})};
     bindings.push(row);
-    requests.push({id:'workbench',consumer,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
-      consumerDisplay:{appName:'Workbench',teamName:'Product Engineering',workspaceName:'Studio Sandbox'},callback:'https://workbench.studio.example/auth/callback',
-      evidence:{source:'platfolio',observedAt:time,result:state==='requested'?'pending':'verified',freshness:'current',reference:'Workbench staging only'}});
+    requests.push({id:library?'library':'workbench',consumer:scope,serviceId:service.id,contractVersion:service.version,state:state==='requested'?'requested':'approved',
+      consumerDisplay:{appName:library?'Research Library':'Workbench',teamName:'Product Engineering',workspaceName:'Studio Sandbox'},callback:library?'https://library.studio.example/auth/callback':'https://workbench.studio.example/auth/callback',
+      evidence:{source:'platfolio',observedAt:time,result:state==='requested'?'pending':'verified',freshness:'current',reference:library?'Research Library production only':'Workbench staging only'}});
     return row;
   }
   if (scenario.startsWith('service-') && !['overview','discover','request','draft'].includes(mode)) {
@@ -69,7 +70,7 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
   if (!operations.has(op)) return;
   const item=catalog.find(s=>s.id===(path.serviceId??body.serviceId));
   const provided=path.teamId===provider.teamId && path.appId===provider.appId;
-  const managed=path.teamId===consumer.teamId && path.appId===consumer.appId && path.environment===consumer.environment;
+  const managed=(w.scenario==='managed' && path.appId==='product-engineering-research-library') || path.teamId===consumer.teamId && path.appId===consumer.appId && path.environment===consumer.environment;
   const owner=w.teams.some(t=>t.id===path.teamId&&t.role==='owner');
   if (op==='getService') return ok(item);
   if (op==='discoverServices') return ok({items:catalog.filter(v=>v.publicationState==='published'&&(!query.get('capability')||query.get('capability')===v.capability))});
@@ -87,7 +88,8 @@ export function serviceOperation(w:World,op:string,path:Record<string,string>,bo
   if (op==='requestBinding') {
     if (!managed||!item || item.version!==body.contractVersion||item.publicationState!=='published') return missing;
     if (bindings.some(row=>row.serviceId===item.id)) return problem(409,'This request already exists.');
-    return ok(request(item,'requested'),201);
+    const scope=w.appRecords.settings.get(path.appId+'/'+path.environment)?.scope;
+    return ok(request(item,'requested',scope),201);
   }
   if (op==='decideBindingRequest') {
     const row=requests.find(r=>r.id===path.requestId && r.serviceId===item?.id);

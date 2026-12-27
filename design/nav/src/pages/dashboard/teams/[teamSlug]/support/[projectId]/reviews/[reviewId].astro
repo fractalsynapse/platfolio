@@ -1,0 +1,51 @@
+---
+import SupportReviewView from '@platfolio/ui/views/pages/SupportReviewView.astro';
+import { randomUUID } from 'node:crypto';
+import type { components } from '@platfolio/api-contract/product-types';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const { projectId, reviewId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId || !reviewId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, projectId, reviewId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+let error: string | undefined;
+let draft: FormData | undefined;
+if (Astro.request.method === 'POST') {
+  draft = await Astro.request.formData();
+  const value = (key: string) => String(draft?.get(key) ?? '').trim();
+  const key = value('key');
+  const action = value('action');
+  const result = action === 'decision' ? await client.PUT('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}', {
+    params: { path, header: { 'Idempotency-Key': key, 'If-Match': value('etag') } },
+    body: { decision: value('decision') as components['schemas']['ReviewWrite']['decision'],
+      rationale: value('rationale'), feasibility: value('feasibility'), cost: value('cost'), risk: value('risk') },
+  }).catch(() => undefined) : await client.PUT('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}/delivery', {
+    params: { path, header: { 'Idempotency-Key': key } },
+    body: { state: action as components['schemas']['DeliveryWrite']['state'],
+      ...Object.fromEntries(['pullRequest', 'candidateDeploymentId', 'listingId', 'releaseId', 'reason']
+        .flatMap(field => value(field) ? [[field, value(field)]] : [])) },
+  }).catch(() => undefined);
+  if (result?.data) return redirect(Astro.url.pathname);
+  error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t verify this change.';
+  Astro.response.status = result?.response.status ?? 503;
+}
+const result = await client.GET('/teams/{teamId}/support/projects/{projectId}/review-queue/{reviewId}', { params: { path } }).catch(() => undefined);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data && !error) Astro.response.status = result?.response.status ?? 503;
+const info = result?.data;
+const evidence = info?.evidence ?? [];
+const name = evidence[0]?.reference;
+const stage = evidence.find(item => item.link?.rel === 'staging');
+const release = evidence.find(item => item.link?.rel === 'release');
+const status = info?.state;
+const nextKey = String(draft?.get('key') ?? randomUUID());
+const etag = result?.response.headers.get('ETag');
+
+const pageProps = { team, teams, base, name, error, info, etag, status, nextKey, draft, stage, release } as const;
+---
+<SupportReviewView {...pageProps} />

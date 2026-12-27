@@ -1,0 +1,36 @@
+---
+import NotificationsView from '@platfolio/ui/views/pages/NotificationsView.astro';
+import { productClient } from '../../../../../apps/web/src/server/product.ts';
+import { filteredInbox, inboxFilters, readCriticalNotifications, submitInboxAction } from '../../../../../apps/web/src/server/notification-inbox.ts';
+import { siteOrigin } from '../../../../../apps/web/src/server/oidc.ts';
+import { sessionUnavailable } from '../../../../../apps/web/src/server/session.ts';
+import { readWorkspaceTeams } from '../../../../../apps/web/src/server/team.ts';
+
+const identity = Astro.locals.identity;
+if (identity.state !== 'authenticated') return sessionUnavailable();
+const client = productClient(Astro.request, identity.access);
+let failure: string | undefined;
+let filters = inboxFilters(Astro.url.searchParams);
+const read = () => client.GET('/account/notifications', { params: { query: { limit: 30, ...filters } } }).catch(() => null);
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const result = form && await submitInboxAction(client, form, filteredInbox(filters), siteOrigin());
+  if (result) return result;
+  failure = 'Platfolio couldn’t update that notification. Check the inbox and try again.';
+}
+const [teams, critical, first] = await Promise.all([readWorkspaceTeams(client), readCriticalNotifications(client), read()]);
+let page = first;
+if (filters.cursor && first?.response.status === 400) {
+  filters = inboxFilters(new URLSearchParams({ ...(filters.event ? { event: filters.event } : {}), view: filters.view }));
+  page = await read();
+}
+const filter = (view: 'all' | 'unread') => filteredInbox({ view, ...(filters.event ? { event: filters.event } : {}) });
+const active = (critical ?? []).filter(({ event, read }) => (!filters.event || event.type === filters.event) && (filters.view === 'all' || !read));
+const updates = page?.data?.items.filter(({ alertState }) => alertState !== 'open') ?? [];
+const next = page?.data?.nextCursor;
+if (!page?.data || !critical) Astro.response.status = 503;
+const gateway = Astro.locals.gateway;
+
+const pageProps = { teams, gateway, filter, filters, failure, page, critical, active, updates, next, filteredInbox } as const;
+---
+<NotificationsView {...pageProps} />

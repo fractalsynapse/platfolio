@@ -6,7 +6,9 @@ export async function inspect(page: Page, prefix: string) {
   const regions = await page.evaluate(
     ({ prefix }) => {
       const normalize = (value: string) =>
-        value
+        (document.body.classList.contains('platfolio-auth') ? value
+          .replace(/(\btab_id=)[\w-]+/g,'$1fixture')
+          .replace(/\/resources\/[^/]+\/login\/platfolio\//g,'/identity-assets/') : value)
           .replaceAll(encodeURIComponent(location.origin), '')
           .replaceAll(location.origin, '')
           .replaceAll(prefix || '\u0000', '')
@@ -148,7 +150,8 @@ export async function inspect(page: Page, prefix: string) {
   const aria = (await page.locator('body').ariaSnapshot())
     .replaceAll(page.url().split('/').slice(0, 3).join('/'), '')
     .replaceAll(prefix || '\u0000', '');
-  return { ...regions, aria };
+  return { ...regions, aria: await page.locator('body.platfolio-auth').count()
+    ? aria.replace(/(\btab_id=)[\w-]+/g,'$1fixture') : aria };
 }
 
 export interface Difference {

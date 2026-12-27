@@ -1,0 +1,35 @@
+---
+import MarketplacePairingView from '@platfolio/ui/views/pages/MarketplacePairingView.astro';
+import { redirect, sessionUnavailable, startSignIn } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+
+if (!/^[A-Za-z0-9_-]{43}$/.test(Astro.params.pairingId ?? '')) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const path = { teamId: team.id, pairingId: Astro.params.pairingId! };
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('action') === 'confirm-sign-in') {
+    return startSignIn(Astro.cookies, Astro.locals.browserOrigin, Astro.url.pathname, true);
+  }
+  if (form?.get('action') === 'approve') {
+    const approved = await client.POST('/teams/{teamId}/marketplace-pairings/{pairingId}', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { reviewDigest: String(form.get('reviewDigest') ?? '') },
+    }).catch(() => null);
+    if (approved?.data) return redirect(Astro.url.pathname);
+    error = approved?.error?.detail ?? 'Platfolio couldn’t approve this pairing. Check the request and try again.';
+  }
+}
+const response = await client.GET('/teams/{teamId}/marketplace-pairings/{pairingId}', { params: { path } }).catch(() => null);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+const review = response?.data;
+if (!review) return sessionUnavailable();
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+
+const pageProps = { team, teams, base, review, error } as const;
+---
+<MarketplacePairingView {...pageProps} />

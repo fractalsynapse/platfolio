@@ -1,0 +1,21 @@
+---
+import ReleaseHistoryView from '@platfolio/ui/views/pages/ReleaseHistoryView.astro';
+import { productClient } from '../../../../../../../apps/web/src/server/product.ts';
+
+const listingId = Astro.params.listingId!;
+const sdk = productClient(Astro.request);
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const [record, releases] = await Promise.all([
+  sdk.GET('/platforms/{listingId}', { params: { path: { listingId } } }).catch(() => null),
+  sdk.GET('/platforms/{listingId}/releases', { params: { path: { listingId }, query: cursor ? { cursor } : {} } }).catch(() => null),
+]);
+if (!record?.data) {
+  Astro.locals.catalogUnavailable = record?.response.status !== 404;
+  return Astro.rewrite('/404');
+}
+const listing = record.data;
+if (!releases?.data) Astro.response.status = 503;
+
+const pageProps = { listing, releases } as const;
+---
+<ReleaseHistoryView {...pageProps} />

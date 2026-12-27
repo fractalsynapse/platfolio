@@ -1,7 +1,0 @@
----
-import DevelopmentPage from '@platfolio/ui/views/pages/DevelopmentPage.astro';
-import { invoiceInputs } from '../server/billing.ts';
-const view = await invoiceInputs(Astro);
-if (view instanceof Response) return view.status === 404 ? Astro.rewrite('/404') : view;
----
-<DevelopmentPage {...view} />

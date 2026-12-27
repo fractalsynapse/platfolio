@@ -248,7 +248,6 @@ workflows:
       - owner-setup
       - account-emails
       - account-password
-      - design-library
     entry: keycloak-sign-in
     screens:
       - keycloak-sign-in
@@ -1769,6 +1768,23 @@ workflows:
       - applyPlan
       - getOperation
       - retryOperation
+      - acquireRelease
+      - getReceipt
+      - requestBinding
+      - listServiceRequests
+      - decideBindingRequest
+      - planServicePublication
+      - listProvidedServices
+      - setRailwayWorkspaceToken
+      - getIdentityProviderSetup
+      - configureIdentityProvider
+      - planEnvironmentChange
+      - getDeployment
+      - getAppAccess
+      - listAppAccessGrants
+      - inviteAppUser
+      - getAppRecoveryDelegation
+      - planAppAccessChange
     tools:
       - platfolio_list_platforms
       - platfolio_get_platform
@@ -1786,6 +1802,10 @@ workflows:
       - platfolio_prepare_app_draft
       - platfolio_apply_approved_change
       - platfolio_retry_operation
+      - platfolio_get_receipt
+      - platfolio_plan_service_publication
+      - platfolio_plan_deployment
+      - platfolio_get_deployment
     acceptance: The selected platform, target and service selections persist across the configuration tabs and a return from review. The deployed app opens with the reviewed access policy.
     handoffs:
       - managed-app-review
@@ -6287,10 +6307,6 @@ pages:
     acceptance: "The app membership is distinct from operator access and requires the app’s own authorization."
     layout: identity
     surface: App user identity
-  design-library:
-    acceptance: "The identity action stays within the intended installation and offers a safe continuation."
-    layout: identity
-    surface: Design library
   feedback-dock:
     acceptance: "The original page remains mounted with unsaved edits while the reviewer works in the dock."
     layout: embedded
@@ -26036,7 +26052,7 @@ screens:
       desktop-dark: proposals/team-credits-draft/no-results/dark.webp
       desktop-light: proposals/team-credits-draft/no-results/light.webp
   realms-platfolio-login-actions-action-token-email-verified-b83dcbd1:
-    page: design-library
+    page: keycloak-action-result
     title: Email verified · same session
     review: historical
     implementation: interactive
@@ -26053,7 +26069,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/action-token/email-verified/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/email-verified/light.webp
   realms-platfolio-login-actions-action-token-email-verified-sign-in-required-2f6f98b1:
-    page: design-library
+    page: keycloak-action-result
     title: Email verified · different session
     review: historical
     implementation: interactive
@@ -26070,7 +26086,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/action-token/email-verified/sign-in-required/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/email-verified/sign-in-required/light.webp
   realms-platfolio-login-actions-action-token-expired-link-9482839a:
-    page: design-library
+    page: keycloak-auth-error
     title: Expired reset link
     review: historical
     implementation: interactive
@@ -26087,7 +26103,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/action-token/expired-link/dark.webp
       desktop-light: realms/platfolio/login-actions/action-token/expired-link/light.webp
   realms-platfolio-login-actions-authenticate-authorization-error-f85f7199:
-    page: design-library
+    page: keycloak-auth-error
     title: Sign-in could not finish
     review: historical
     implementation: interactive
@@ -26104,7 +26120,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/authenticate/authorization-error/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/authorization-error/light.webp
   realms-platfolio-login-actions-authenticate-first-owner-49daabd2:
-    page: design-library
+    page: keycloak-sign-in
     title: Private Keycloak first sign-in
     review: historical
     implementation: interactive
@@ -26123,7 +26139,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/authenticate/first-owner/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/first-owner/light.webp
   realms-platfolio-login-actions-authenticate-invalid-credentials-8b9c1bfe:
-    page: design-library
+    page: keycloak-sign-in
     title: Invalid sign-in
     review: historical
     implementation: interactive
@@ -26140,7 +26156,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/authenticate/invalid-credentials/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/invalid-credentials/light.webp
   realms-platfolio-login-actions-authenticate-session-expired-326e43da:
-    page: design-library
+    page: keycloak-session-expired
     title: Sign-in session expired
     review: historical
     implementation: interactive
@@ -26157,7 +26173,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/authenticate/session-expired/dark.webp
       desktop-light: realms/platfolio/login-actions/authenticate/session-expired/light.webp
   realms-platfolio-login-actions-registration-d783ff62:
-    page: design-library
+    page: keycloak-register
     title: Create an account
     review: historical
     implementation: interactive
@@ -26176,7 +26192,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/registration/dark.webp
       desktop-light: realms/platfolio/login-actions/registration/light.webp
   realms-platfolio-login-actions-required-action-password-updated-18ed3ea6:
-    page: design-library
+    page: keycloak-action-result
     title: Password updated
     review: historical
     implementation: interactive
@@ -26193,7 +26209,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/required-action/password-updated/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/password-updated/light.webp
   realms-platfolio-login-actions-required-action-update-password-8fa064d7:
-    page: design-library
+    page: keycloak-update-password
     title: Choose a new password from the recovery link
     review: historical
     implementation: interactive
@@ -26210,7 +26226,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/required-action/update-password/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/update-password/light.webp
   realms-platfolio-login-actions-required-action-update-password-first-owner-bffa00b0:
-    page: design-library
+    page: keycloak-update-password
     title: Required first password change
     review: historical
     implementation: interactive
@@ -26229,7 +26245,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/required-action/update-password/first-owner/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/update-password/first-owner/light.webp
   realms-platfolio-login-actions-required-action-verify-email-f3683cf5:
-    page: design-library
+    page: keycloak-verify-email
     title: Verify your email
     review: historical
     implementation: interactive
@@ -26246,7 +26262,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/required-action/verify-email/dark.webp
       desktop-light: realms/platfolio/login-actions/required-action/verify-email/light.webp
   realms-platfolio-login-actions-reset-credentials-check-your-email-9dc0424b:
-    page: design-library
+    page: keycloak-action-result
     title: Check your email after requesting a reset
     review: historical
     implementation: interactive
@@ -26263,7 +26279,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/check-your-email/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/check-your-email/light.webp
   realms-platfolio-login-actions-reset-credentials-3c9de481:
-    page: design-library
+    page: keycloak-forgot-password
     title: Forgot password
     review: historical
     implementation: interactive
@@ -26282,7 +26298,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/light.webp
   realms-platfolio-login-actions-reset-credentials-spoke-mail-unavailable-fb531587:
-    page: design-library
+    page: keycloak-auth-error
     title: Private recovery unavailable
     review: historical
     implementation: interactive
@@ -26299,7 +26315,7 @@ screens:
       desktop-dark: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/dark.webp
       desktop-light: realms/platfolio/login-actions/reset-credentials/spoke-mail-unavailable/light.webp
   realms-platfolio-protocol-openid-connect-auth-hub-7eb0ce91:
-    page: design-library
+    page: keycloak-sign-in
     title: Hub sign-in
     review: historical
     implementation: interactive
@@ -26318,7 +26334,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/hub/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/hub/light.webp
   realms-platfolio-protocol-openid-connect-auth-hub-github-retry-538f2e56:
-    page: design-library
+    page: keycloak-sign-in
     title: GitHub callback · Retry or sign in locally
     review: historical
     implementation: interactive
@@ -26337,7 +26353,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/hub/github-retry/light.webp
   realms-platfolio-protocol-openid-connect-auth-hub-github-sign-in-ea54a006:
-    page: design-library
+    page: keycloak-sign-in
     title: Hub login · Continue with GitHub
     review: historical
     implementation: interactive
@@ -26356,7 +26372,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/hub/github-sign-in/light.webp
   realms-platfolio-protocol-openid-connect-auth-hub-github-verified-f7ae1dc6:
-    page: design-library
+    page: keycloak-action-result
     title: GitHub callback · Account verified
     review: historical
     implementation: interactive
@@ -26375,7 +26391,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/hub/github-verified/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/hub/github-verified/light.webp
   realms-platfolio-protocol-openid-connect-auth-spoke-07343792:
-    page: design-library
+    page: keycloak-sign-in
     title: Private spoke sign-in
     review: historical
     implementation: interactive
@@ -26392,7 +26408,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/light.webp
   realms-platfolio-protocol-openid-connect-auth-spoke-github-sign-in-2846b076:
-    page: design-library
+    page: keycloak-sign-in
     title: Spoke login · Continue with GitHub
     review: historical
     implementation: interactive
@@ -26411,7 +26427,7 @@ screens:
       desktop-dark: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/dark.webp
       desktop-light: realms/platfolio/protocol/openid-connect/auth/spoke/github-sign-in/light.webp
   realms-platfolio-protocol-openid-connect-auth-spoke-linked-hub-option-3306ee21:
-    page: design-library
+    page: keycloak-sign-in
     title: Private spoke with optional hub sign-in
     review: historical
     implementation: interactive
@@ -26649,7 +26665,7 @@ screens:
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-catalog
+    url: /dashboard/teams/product-engineering/marketplace?view=platforms
     evidence:
       - "The Product Engineering catalog distinguishes hosted apps, shared services and starters."
     actions:
@@ -26676,8 +26692,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treeseed-listing
+    scenario: managed-public
+    url: /marketplace/treeseed
     evidence:
       - "TreeSeed identifies the publisher, current release and available installation actions."
     actions:
@@ -26710,8 +26726,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treeseed-releases
+    scenario: managed-public
+    url: /marketplace/treeseed/releases
     evidence:
       - "The release list links to both the current and earlier TreeSeed versions."
     actions:
@@ -26750,8 +26766,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treeseed-release
+    scenario: managed-public
+    url: /marketplace/treeseed/releases/treeseed-0.1.0
     evidence:
       - "The release details pin TreeSeed 0.1.0 and describe its deployment requirements."
     actions:
@@ -26790,8 +26806,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treeseed-previous-release
+    scenario: managed-public
+    url: /marketplace/treeseed/releases/treeseed-0.0.9
     evidence:
       - "Opening TreeSeed 0.0.9 preserves that historical version through release inspection."
     actions:
@@ -26828,8 +26844,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treeseed-release-verification
+    scenario: managed-public
+    url: /marketplace/treeseed/releases/treeseed-0.1.0?verification=1
     evidence:
       - "Verification identifies the TreeSeed release and the evidence for its source and package."
     actions:
@@ -26870,8 +26886,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treedx-listing
+    scenario: managed-public
+    url: /marketplace/treedx
     evidence:
       - "TreeDX is presented as a shared service and identifies its consumer capability."
     actions:
@@ -26904,8 +26920,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treedx-releases
+    scenario: managed-public
+    url: /marketplace/treedx/releases
     evidence:
       - "Version history keeps TreeDX release details distinct from the current listing."
     actions:
@@ -26944,8 +26960,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treedx-release
+    scenario: managed-public
+    url: /marketplace/treedx/releases/treedx-0.3.0
     evidence:
       - "The selected TreeDX 0.3.0 release exposes its shared service requirements."
     actions:
@@ -26984,8 +27000,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treedx-previous-release
+    scenario: managed-public
+    url: /marketplace/treedx/releases/treedx-0.2.0
     evidence:
       - "The older TreeDX 0.2.0 remains selectable without changing the current version."
     actions:
@@ -27022,8 +27038,8 @@ screens:
       basis: composed
       finding: "Managed catalog · Keep the selected team, platform, release and verification evidence within current workspace navigation."
     implementation: interactive
-    scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-treedx-release-verification
+    scenario: managed-public
+    url: /marketplace/treedx/releases/treedx-0.3.0?verification=1
     evidence:
       - "Verification identifies the TreeDX package and selected release."
     actions:
@@ -27065,7 +27081,7 @@ screens:
       finding: "Starter deployment · Preserve source and environment selections in the two-column review."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-starter-configure
+    url: /dashboard/teams/product-engineering/apps/new?receipt=starter-web
     evidence:
       - "The starter configuration asks for a repository and shows staging and production targets."
     actions:
@@ -27087,7 +27103,7 @@ screens:
       finding: "Starter deployment · Preserve source and environment selections in the two-column review."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-starter-review
+    url: /dashboard/changes/managed-starter
     evidence:
       - "The review retains the chosen repository and Starter Web 0.1.0."
     actions:
@@ -27102,7 +27118,7 @@ screens:
       compact-light: composed/managed-app-starter-review-compact-light.webp
       compact-dark: composed/managed-app-starter-review-compact-dark.webp
   managed-app-install:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · App and target
     review: reviewed
     proposed: true
@@ -27111,7 +27127,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-install
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=target
     evidence:
       - "App name and target survive switching configuration tabs."
     actions:
@@ -27134,7 +27150,7 @@ screens:
       compact-light: composed/managed-app-install-compact-light.webp
       compact-dark: composed/managed-app-install-compact-dark.webp
   managed-app-configure-services:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Workspace services
     review: reviewed
     proposed: true
@@ -27143,7 +27159,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-configure-services
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=services
     evidence:
       - "Workspace service selections remain associated with the acquired TreeSeed release."
     actions:
@@ -27168,7 +27184,7 @@ screens:
       compact-light: composed/managed-app-configure-services-compact-light.webp
       compact-dark: composed/managed-app-configure-services-compact-dark.webp
   managed-app-storage-choice:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Workspace services · Storage approval required
     review: reviewed
     proposed: true
@@ -27177,7 +27193,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-storage-choice
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=services
     evidence:
       - "A storage choice requiring approval cannot be used before access is granted."
     actions:
@@ -27202,7 +27218,7 @@ screens:
       compact-light: composed/managed-app-storage-choice-compact-light.webp
       compact-dark: composed/managed-app-storage-choice-compact-dark.webp
   managed-app-storage-wait:
-    page: app-new
+    page: dependencies
     title: Product Engineering · Waiting for service approval
     review: reviewed
     proposed: true
@@ -27211,7 +27227,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-storage-wait
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/dependencies?binding=archives
     evidence:
       - "The pending request identifies the provider and allows a return to the deployment draft."
     actions:
@@ -27226,7 +27242,7 @@ screens:
       compact-light: composed/managed-app-storage-wait-compact-light.webp
       compact-dark: composed/managed-app-storage-wait-compact-dark.webp
   managed-app-storage-missing:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Storage service missing
     review: reviewed
     proposed: true
@@ -27235,9 +27251,9 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-storage-missing
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=services
     evidence:
-      - "An approved storage selection is available without losing earlier deployment settings."
+      - "Missing storage blocks deployment. After the provider is ready, the saved draft can select it without losing earlier settings."
     actions:
       - label: Platforms
         destination: managed-app-catalog
@@ -27260,7 +27276,7 @@ screens:
       compact-light: composed/managed-app-storage-missing-compact-light.webp
       compact-dark: composed/managed-app-storage-missing-compact-dark.webp
   managed-app-provider-configure:
-    page: app-new
+    page: configuration
     title: TreeDX 0.3.0 · Acquired release · Configure shared-service deployment
     review: reviewed
     proposed: true
@@ -27269,7 +27285,7 @@ screens:
       finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-provider-configure
+    url: /dashboard/teams/product-engineering/apps/treedx/environments/production/configuration?setup=target
     evidence:
       - "TreeDX configuration identifies the hosting connection and service the team will provide."
     actions:
@@ -27299,7 +27315,7 @@ screens:
       finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-provider-review
+    url: /dashboard/changes/managed-provide
     evidence:
       - "The review names the TreeDX version, service and production target."
     actions:
@@ -27329,7 +27345,7 @@ screens:
       finding: "Shared service · Keep the provider configuration and production readiness evidence distinct from the consumer install."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-provider-ready
+    url: /dashboard/operations/managed-provide
     evidence:
       - "The production service shows readiness and its available consumer access."
     actions:
@@ -27344,7 +27360,7 @@ screens:
       compact-light: composed/managed-app-provider-ready-compact-light.webp
       compact-dark: composed/managed-app-provider-ready-compact-dark.webp
   managed-app-hosting-blocked:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Railway grant rejected
     review: reviewed
     proposed: true
@@ -27353,7 +27369,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-hosting-blocked
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=target
     evidence:
       - "An expired Railway grant blocks deployment and links to the affected connection."
     actions:
@@ -27387,7 +27403,7 @@ screens:
       finding: "Connection repair · Preserve the selected Railway workspace and return path after repair."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-hosting-repair
+    url: /dashboard/teams/product-engineering/connections/railway?replace=1
     evidence:
       - "Repair keeps the Internal Platfolio connection and intended provider scope visible."
     actions:
@@ -27411,7 +27427,7 @@ screens:
       finding: "Connection repair · Preserve the selected Railway workspace and return path after repair."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-hosting-restored
+    url: /dashboard/teams/product-engineering/connections/railway?railway=token-saved
     evidence:
       - "A verified Railway grant returns to the same deployment configuration."
     actions:
@@ -27424,7 +27440,7 @@ screens:
       compact-light: composed/managed-app-hosting-restored-compact-light.webp
       compact-dark: composed/managed-app-hosting-restored-compact-dark.webp
   managed-app-identity-blocked:
-    page: app-new
+    page: configuration
     title: TreeSeed 0.1.0 · Acquired release · Configure deployment · Team sign-in setup required
     review: reviewed
     proposed: true
@@ -27433,7 +27449,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-identity-blocked
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?setup=services
     evidence:
       - "An unavailable sign-in service blocks deployment and identifies the required team setup."
     actions:
@@ -27467,7 +27483,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-identity-setup
+    url: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production/dependencies?identity=1
     evidence:
       - "The owner can inspect the production identity service and return to the requesting app."
     actions:
@@ -27491,7 +27507,7 @@ screens:
       finding: "Managed deployment · Keep service bindings, approval wait, provider blocker, identity requirement and final review within the same setup flow."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-review
+    url: /dashboard/changes/10000000-0000-4000-a000-000000000001
     evidence:
       - "The final review preserves the chosen TreeSeed version, app name, target and service selections."
     actions:
@@ -27525,7 +27541,7 @@ screens:
       finding: "Installation · Keep the checklist and result summary visible. Separate deploying from verified completion."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-progress
+    url: /dashboard/operations/10000000-0000-4000-a000-000000000001?progress=1
     evidence:
       - "The deployment identifies Research Library and the step currently in progress."
     actions:
@@ -27547,7 +27563,7 @@ screens:
       finding: "Installation · Keep the checklist and result summary visible. Separate deploying from verified completion."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-ready
+    url: /dashboard/operations/10000000-0000-4000-a000-000000000001
     evidence:
       - "A verified production deployment links to the running Research Library app."
     actions:
@@ -27571,7 +27587,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-access
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?view=app-access
     evidence:
       - "The access list separates application users from team membership."
     actions:
@@ -27599,7 +27615,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-invite
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?view=app-access&invite=1
     evidence:
       - "The invitation form identifies the recipient and role for this application."
     actions:
@@ -27627,7 +27643,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-invited
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/configuration?view=app-access&invited=jordan
     evidence:
       - "A sent invitation remains pending until the recipient accepts it."
     actions:
@@ -27644,7 +27660,7 @@ screens:
       compact-light: composed/managed-app-invited-compact-light.webp
       compact-dark: composed/managed-app-invited-compact-dark.webp
   managed-app-reset-review:
-    page: configuration
+    page: review-plan
     title: Research Library · Production · Configuration · Review password-reset link
     review: reviewed
     proposed: true
@@ -27653,7 +27669,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-reset-review
+    url: /dashboard/changes/managed-recover
     evidence:
       - "The confirmation identifies the app user before requesting a password reset."
     actions:
@@ -27668,7 +27684,7 @@ screens:
       compact-light: composed/managed-app-reset-review-compact-light.webp
       compact-dark: composed/managed-app-reset-review-compact-dark.webp
   managed-app-reset-sent:
-    page: configuration
+    page: operation
     title: Research Library · Production · Configuration · Password-reset request accepted
     review: reviewed
     proposed: true
@@ -27677,7 +27693,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-reset-sent
+    url: /dashboard/operations/managed-recover
     evidence:
       - "The request result confirms submission without revealing any password or recovery token."
     actions:
@@ -27703,7 +27719,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-remove-review
+    url: /dashboard/changes/managed-remove
     evidence:
       - "Removal requires confirmation of the affected account and application scope."
     actions:
@@ -27727,7 +27743,7 @@ screens:
       finding: "App access · Keep the current identity and role on the shared access panel. Preserve invitation, removal confirmation and revoked access separately."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-removed
+    url: /dashboard/operations/managed-remove
     evidence:
       - "The removed account no longer has application access. Team membership is unchanged."
     actions:
@@ -27749,7 +27765,7 @@ screens:
       finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-resize-service
+    url: /dashboard/teams/product-engineering/apps/team-keycloak/environments/production/configuration?hosting=edit
     evidence:
       - "Memory settings identify the selected service and its current resource limit."
     actions:
@@ -27771,7 +27787,7 @@ screens:
       finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-resize-review
+    url: /dashboard/changes/managed-resize
     evidence:
       - "The review compares the current and proposed service memory limits."
     actions:
@@ -27795,7 +27811,7 @@ screens:
       finding: "Memory change · Keep the service and pin visible across configuration, review and cold redeployment."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-resize-verified
+    url: /dashboard/operations/managed-resize
     evidence:
       - "The verified workload reports the changed memory limit and retained image."
     actions:
@@ -27817,7 +27833,7 @@ screens:
       finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-dependencies
+    url: /dashboard/teams/product-engineering/apps/research-library/environments/production/dependencies
     evidence:
       - "Dependencies identify the service supplying each binding without exposing credentials."
     actions:
@@ -27841,7 +27857,7 @@ screens:
       finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-rotation-review
+    url: /dashboard/changes/managed-renew?setup=renewal
     evidence:
       - "Rotation review names the affected binding and consuming application."
     actions:
@@ -27865,7 +27881,7 @@ screens:
       finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-rotation-retry
+    url: /dashboard/operations/managed-renew?attention=1
     evidence:
       - "Failed verification identifies the rotation step requiring recovery and keeps secret values hidden."
     actions:
@@ -27889,7 +27905,7 @@ screens:
       finding: "Credential rotation · Show the dependency, change review, progress and completion without exposing any credential material."
     implementation: interactive
     scenario: managed
-    url: /dashboard/mockup-managed-app/managed-app-rotation-verified
+    url: /dashboard/operations/managed-renew
     evidence:
       - "The consuming app verifies the new credential binding without exposing its value."
     actions:

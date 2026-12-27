@@ -1,0 +1,38 @@
+---
+import TeamDeployments from '@platfolio/ui/views/TeamDeployments.astro';
+import { historyState } from '@platfolio/ui/regions/deployment-history.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { readProductCollection } from '../../../../../../../apps/web/src/server/collection.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const collection = base + '/deployments';
+const query = Astro.url.searchParams;
+const appId = query.get('appId');
+const environment = query.get('environment');
+const state = historyState(query);
+const cursor = query.get('cursor');
+const filters = { ...(appId ? { appId } : {}), ...(environment ? { environment } : {}), ...(state ? { state } : {}) };
+const filtered = Boolean(appId || environment || state);
+const filtersHref = collection + (filtered ? '?' + new URLSearchParams(filters) : '');
+const [apps, response] = await Promise.all([
+  readProductCollection((cursor) => client.GET('/teams/{teamId}/apps', {
+    params: { path: { teamId: team.id }, query: { limit: 100, ...(cursor ? { cursor } : {}) } },
+  })),
+  client.GET('/teams/{teamId}/deployments', { params: { path: { teamId: team.id },
+    query: { ...filters, ...(cursor ? { cursor } : {}), limit: 30 } } }),
+]).catch(() => []);
+if (response?.response.status === 404) return Astro.rewrite('/404');
+if (cursor && response?.response.status === 400) return redirect(filtersHref);
+if (!apps || !response?.data) return sessionUnavailable();
+const { items, nextCursor } = response.data;
+const returnTo = Astro.url.pathname + Astro.url.search;
+---
+<Workspace title="Deployments" {team} {teams}>
+  <TeamDeployments {team} {items} {nextCursor} {cursor} {state} {collection} {returnTo} {apps} {base} {appId} {environment} {filters} {filtered} {filtersHref} />
+</Workspace>

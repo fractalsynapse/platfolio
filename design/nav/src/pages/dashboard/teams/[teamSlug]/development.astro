@@ -1,0 +1,82 @@
+---
+import DevelopmentPage from '@platfolio/ui/views/pages/DevelopmentPage.astro';
+import type { components } from '@platfolio/api-contract/product-types';
+import { feedbackProject } from '../../../../../../../apps/web/src/server/feedback.ts';
+import { readTeamPage } from '../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../apps/web/src/server/session.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const project = await feedbackProject(Astro.request);
+const projectId = project?.id ?? 'platfolio';
+const path = { teamId: team.id };
+const offerId = 'development-' + projectId;
+const quantity = Number(Astro.url.searchParams.get('quantity'));
+const valid = Number.isInteger(quantity) && quantity >= 1 && quantity <= 1000;
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const action = String(form.get('action') ?? '');
+  const key = String(form.get('key') ?? '');
+  if (action === 'purchase' && valid) {
+    const result = await client.POST('/teams/{teamId}/orders', {
+      params: { path, header: { 'Idempotency-Key': key } },
+      body: { offerId, offerRevision: Number(form.get('revision')), paidCreditQuantity: quantity,
+        expectedCreditPeriodStart: String(form.get('effectiveAt') ?? ''),
+        expectedPrice: { amountMinor: Number(form.get('amount')), currency: String(form.get('currency') ?? '') } },
+    }).catch(() => undefined);
+    if (result?.data) {
+      const checkout = result.data.checkout && URL.parse(result.data.checkout.href);
+      if (checkout?.origin === 'https://checkout.stripe.com' && !checkout.username && !checkout.password) return redirect(checkout);
+      return redirect('/dashboard/teams/' + encodeURIComponent(team.slug) + '/orders/' + encodeURIComponent(result.data.id));
+    }
+    error = result?.error?.detail ?? 'Platfolio couldn’t start checkout. Review the current quote and try again.';
+    Astro.response.status = result?.response.status ?? 503;
+  } else if (action === 'publish_contributor' || action === 'withdraw_contributor') {
+    const listed = action === 'publish_contributor';
+    const optional = (field: string) => String(form.get(field) ?? '').trim();
+    const [bio, website, avatarUrl] = ['bio', 'website', 'avatarUrl'].map(optional);
+    const result = await client.PUT('/teams/{teamId}/projects/{projectId}/contributor', {
+      params: { path: { ...path, projectId }, header: { 'Idempotency-Key': key } },
+      body: { listed, ...(listed ? { profile: {
+        handle: team.slug, displayName: optional('displayName'), public: true,
+        ...(bio ? { bio } : {}), ...(website ? { website } : {}), ...(avatarUrl ? { avatarUrl } : {}),
+      } } : {}) },
+    }).catch(() => undefined);
+    if (result?.data) return redirect(Astro.url.pathname + '#contributor');
+    error = result?.error?.detail ?? 'Platfolio couldn’t save the contributor preference.';
+    Astro.response.status = result?.response.status ?? 503;
+  } else if (action === 'change_next_quantity' || action === 'stop_renewal' || action === 'resume_renewal') {
+    const requested = Number(form.get('paidCreditQuantity'));
+    const command = action === 'change_next_quantity' && requested === 0 ? 'stop_renewal' : action;
+    const terms = { expectedRevision: Number(form.get('revision')), effectiveAt: String(form.get('effectiveAt') ?? '') };
+    const body: components['schemas']['SubscriptionChange'] = command === 'stop_renewal' ? { ...terms, action: command } :
+      { ...terms, action: command, offerId, offerRevision: 1, paidCreditQuantity: requested,
+        expectedPrice: { amountMinor: requested * 50, currency: 'usd' } };
+    const result = await client.POST('/teams/{teamId}/subscriptions/{subscriptionId}/plans', {
+      params: { path: { ...path, subscriptionId: String(form.get('subscriptionId') ?? '') }, header: { 'Idempotency-Key': key } },
+      body,
+    }).catch(() => undefined);
+    if (result?.data) return redirect('/dashboard/changes/' + encodeURIComponent(result.data.id));
+    error = result?.error?.detail ?? 'Platfolio couldn’t prepare the renewal review.';
+    Astro.response.status = result?.response.status ?? 503;
+  } else {
+    error = 'Choose a development credit action.';
+    Astro.response.status = 400;
+  }
+}
+const [budget, subscriptions, quote, contributor] = await Promise.all([
+  client.GET('/teams/{teamId}/projects/{projectId}/credits', { params: { path: { ...path, projectId } } }).catch(() => undefined),
+  client.GET('/teams/{teamId}/subscriptions', { params: { path } }).catch(() => undefined),
+  valid ? client.GET('/teams/{teamId}/offers/{offerId}/quote', {
+    params: { path: { ...path, offerId }, query: { paidCreditQuantity: quantity } },
+  }).catch(() => undefined) : undefined,
+  client.GET('/teams/{teamId}/projects/{projectId}/contributor', { params: { path: { ...path, projectId } } }).catch(() => undefined),
+]);
+const priorityHref = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/projects/' + encodeURIComponent(projectId) + '/priorities';
+const view = Astro.locals.pageInputs?.development ?? { teams: teams, subscriptions: { team, projectId, priorityHref, quantity, valid, budget:budget?.data, subscriptions:subscriptions?.data, quote:quote?.data, contributor:contributor?.data, error } };
+---
+<DevelopmentPage {...view} />
