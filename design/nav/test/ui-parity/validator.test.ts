@@ -407,3 +407,50 @@ test('unpaired screens, empty captures, identical unexpected error pages and dup
   item.results[0]!.label = 'another-screen-1440-light-entry';
   assert.equal(parity(item), 'failed');
 });
+
+test('a complete local checkout cannot conceal an incomplete committed path or a staging-only file', async () => {
+  const { comparePaths } = await import('./revisions.ts');
+  const candidate = new Map([
+    ['index.astro', '100644'],
+    ['teams/[slug].astro', '100644'],
+  ]);
+  const working = new Set(candidate.keys());
+  const design = new Map(candidate);
+  const staging = new Map(candidate);
+  assert.ok(comparePaths(candidate, design, staging, working).every((row) => !row.problems.length));
+  design.delete('teams/[slug].astro');
+  staging.set('status.ts', '100644');
+  const issues = comparePaths(
+    candidate,
+    design,
+    staging,
+    working,
+    new Set(['apps/web/src/pages/index.astro']),
+  );
+  assert.deepEqual(
+    issues.map((row) => row.path),
+    ['index.astro', 'status.ts', 'teams/[slug].astro'],
+  );
+  assert.deepEqual(issues[0]!.problems, ['Uncommitted handler apps/web/src/pages/index.astro']);
+  assert.deepEqual(issues[1]!.problems, [
+    'Missing from committed web pages',
+    'Missing from committed design pages',
+    'No local file pair',
+  ]);
+  assert.deepEqual(issues[2]!.problems, ['Missing from committed design pages']);
+  staging.delete('status.ts');
+  design.set('teams/[slug].astro', '120000');
+  assert.ok(
+    comparePaths(candidate, design, staging, working)[1]!.problems.includes('Expected a regular file'),
+  );
+});
+
+test('the branch audit includes the checked out revision and every committed file pair', async () => {
+  const { comparePages } = await import('../../pages.mjs');
+  const { pageRevisions } = await import('./revisions.ts');
+  const { pairs } = comparePages();
+  const comparison = pageRevisions(pairs, 'HEAD');
+  assert.equal(comparison.reference, comparison.head);
+  assert.equal(comparison.rows.length, pairs.length);
+  assert.ok(comparison.rows.every((row) => row.web && row.design && row.reference && row.working));
+});

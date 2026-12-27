@@ -1438,6 +1438,16 @@ extra files and directories, symlinks, differing endpoint methods and Astro
 source drift. The only generated adjustment is the path to a relative import.
 A rendered screen, injected route or baseline entry cannot satisfy this check.
 
+Use `pnpm run ui:check --against origin/staging` to verify a branch before merging.
+The validator checks the web and design trees in the candidate commit against the
+reference commit’s web paths and the local file pairs. It prints both revisions and
+every discrepancy, including files missing from the commit and uncommitted page edits.
+The **Page files** tab, `page-revisions.csv` and JSON include the Git comparison.
+Use the same flag with `ui:parity` or `ui:report`. The reference is resolved locally
+and never fetched or checked out by the validator. Ordinary `ui:check` reports the
+current branch and committed inventory while allowing local edits. The working tree
+comparison always runs, including for filtered reports.
+
 After editing an Astro handler, review its dependencies, register new page paths
 in `design/nav/routes.mjs` and the design index, then run `pnpm run design:sync`.
 This replaces the design copies of the listed Astro files. Review the diff. Remove

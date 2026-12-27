@@ -76,7 +76,7 @@ for(const p of pairs){
   for(const id of p.screens)if(byId.has(id))byId.get(id).deps=p.deps;
 }
 options('component',distinct(pairs.flatMap(p=>p.deps).filter(f=>/\.(astro|tsx|css)$/.test(f))).map(f=>f));
-el('revision').textContent=summary.revision;
+el('revision').textContent=summary.revision+' · '+data.revisions.label;
 el('overview').textContent=summary.peers+' file pairs · '+summary.treeErrors+' tree differences · '+summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
 if(summary.comparisons)el('overview').textContent+=' · State parity '+Object.entries(summary.parity).map(([name,n])=>n+' '+name).join(', ');
 const tabs=['Screens','Page files','Handlers','Source','Assets'];
@@ -137,6 +137,13 @@ function render(more=false){
   }else if(tab==='Page files'){
     const entries=data.tree.pairs.map(p=>({...p,issue:data.tree.issues.find(i=>i.file===p.design)}));
     for(const issue of data.tree.issues)if(!entries.some(p=>p.design===issue.file))entries.push({design:issue.file,issue});
+    for(const row of data.revisions.differences) {
+      const design='design/nav/src/pages/'+row.path;
+      const issue={rule:'tree.revision',detail:row.problems.join(' · ')};
+      const entry=entries.find(p=>p.design===design);
+      if(entry) entry.issue??=issue;
+      else entries.unshift({design,web:'apps/web/src/pages/'+row.path,issue});
+    }
     list=entries.filter(p=>(!flow&&!page&&!component||relevant(p.design))&&match([p.web,p.design,p.comparison,p.issue?.rule].join(' ')));
     format=p=>'<p>'+mark(p.issue?.rule||p.comparison,!p.issue)+esc(p.issue?.detail)+'<br><code>'+esc(p.web)+'<br>'+esc(p.design)+'</code></p>';
   }else if(tab==='Handlers'){

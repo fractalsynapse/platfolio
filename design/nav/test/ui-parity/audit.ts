@@ -1,3 +1,4 @@
+import { pageRevisions } from './revisions.ts';
 import { parse } from 'yaml';
 import { formContext, initialIdentity } from '../../../fixtures/scenarios/identity.ts';
 import { comparePages } from '../../pages.mjs';
@@ -126,7 +127,7 @@ export function fingerprint(issues: Issue[]) {
   });
 }
 
-export function audit() {
+export function audit(against?: string) {
   const issues: Issue[] = [];
   const add = (rule: string, file: string, detail: string, review = false) =>
     issues.push({ file, detail, rule, line: 1, severity: review ? 'review' : 'error' });
@@ -196,6 +197,16 @@ export function audit() {
     return result;
   }
   const tree = comparePages();
+  const revisions = pageRevisions(tree.pairs, against);
+  // Report pending paths while editing. A requested branch comparison is
+  // strict even when local, uncommitted files have repaired the checkout.
+  if (against)
+    for (const row of revisions.differences)
+      tree.issues.push({
+        file: nav + row.path,
+        rule: 'tree.revision',
+        detail: row.problems.join(' · ') + ' · ' + web + row.path,
+      });
   for (const issue of tree.issues) add(issue.rule, issue.file, issue.detail);
   const identityViews = parse(readDesign('sitemap.yaml')).identityProvider.views;
   const theme = 'apps/identity/themes/platfolio/login/';
@@ -325,6 +336,7 @@ export function audit() {
   return {
     workflows,
     tree,
+    revisions,
     screens,
     findings,
     pairs: [...pairs.values()],

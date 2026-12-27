@@ -95,6 +95,27 @@ export function report(
   const data = JSON.stringify(report);
   save('report.json', data);
   save(
+    'page-revisions.csv',
+    csv([
+      [
+        'Relative page path',
+        'Web ' + a.revisions.head,
+        'Design ' + a.revisions.head,
+        'Web ' + a.revisions.against + ' ' + a.revisions.reference,
+        'Local pair',
+        'Path result',
+      ],
+      ...a.revisions.rows.map((row) => [
+        row.path,
+        row.web ?? '',
+        row.design ?? '',
+        row.reference ?? '',
+        row.working ? 'yes' : 'no',
+        row.problems.join(' · ') || 'match',
+      ]),
+    ]),
+  );
+  save(
     'page-files.csv',
     csv([
       ['Web file', 'Design file', 'Comparison', 'Result'],
@@ -230,6 +251,8 @@ export function report(
       'Open the [interactive report](report.html) to inspect each handler, source finding and screen. The [screen inventory](screens.csv), [comparison inventory](comparisons.csv) and [source inventory](source.csv) contain individual observations.',
       '',
       '## Physical page trees',
+      '',
+      a.revisions.label + ' · [Committed page inventory](page-revisions.csv)',
       '',
       summary.peers +
         ' corresponding files including ' +
