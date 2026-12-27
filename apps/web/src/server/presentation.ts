@@ -76,7 +76,8 @@ async function account(context: Page) {
 
 async function menu(context: Page, props: Pick<WorkspaceProps, 'setup' | 'administration'>) {
   const identity = context.locals.identity;
-  const destination = safeDestination(context.url.pathname + context.url.search);
+  const url = context.locals.productUrl ?? context.url;
+  const destination = safeDestination(url.pathname + url.search);
   const signInHref =
     destination === '/dashboard' ? '/sign-in' : '/sign-in?next=' + encodeURIComponent(destination);
   const gateway = context.locals.gateway;

@@ -4,4 +4,4 @@ import { teamApps } from '../../../../../server/team-apps.ts';
 const page = await teamApps(Astro);
 if (page instanceof Response) return page;
 ---
-<AppsView {...page} work={undefined} />
+<AppsView {...page} work={Astro.locals.pageInputs?.work} />

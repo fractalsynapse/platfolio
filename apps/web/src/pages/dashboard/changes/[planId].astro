@@ -298,6 +298,6 @@ const pageProps = {
   headerLabel,
   accessRequestsLink,
 } as const;
-const view = { review: pageProps };
+const view = Astro.locals.pageInputs?.review ?? { review: pageProps };
 ---
 <ChangeReviewPage {...view} />

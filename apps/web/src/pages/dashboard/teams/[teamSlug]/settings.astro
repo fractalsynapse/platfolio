@@ -31,6 +31,6 @@ if (Astro.request.method === 'POST') {
   Astro.response.status = result?.response.status ?? 503;
   error = result?.error?.title ?? 'Platfolio couldn’t save the team settings.';
 }
-const view = { team: team, teams: teams, settings: { base, revision, profile, error, requestKey:randomUUID(), saved:Astro.url.searchParams.get('saved') === '1' } };
+const view = Astro.locals.pageInputs?.settings ?? { team: team, teams: teams, settings: { base, revision, profile, error, requestKey:randomUUID(), saved:Astro.url.searchParams.get('saved') === '1' } };
 ---
 <SettingsPage {...view} />

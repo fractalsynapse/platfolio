@@ -10,7 +10,7 @@ const gateway = Astro.locals.gateway;
 const { runnerOutcome, runnerDownloadHref, teamPath, dockSource, applications, privateProject,
   deploymentSetup, teams, profile, backups, authenticated } = await Astro.locals.presentation.workspace(Astro, Astro.props);
 const destinations = teamPath && !setup ? teamNavigation({
-  base: teamPath, pathname: Astro.props.navigationPath ?? Astro.url.pathname, project: Astro.params.projectId ?? 'platfolio',
+  base: teamPath, pathname: Astro.props.navigationPath ?? Astro.locals.productUrl?.pathname ?? Astro.url.pathname, project: Astro.params.projectId ?? 'platfolio',
   owner: team?.role === 'owner', backups, hosting: gateway.has('app-hosting'),
   marketplace: gateway.has('marketplace-spoke') || gateway.runtimeIntegrations, hub: gateway.role === 'hub',
   supportId: team?.role==='owner' && gateway.role==='spoke' ? privateProject : undefined,

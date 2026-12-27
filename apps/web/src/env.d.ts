@@ -6,6 +6,8 @@ declare namespace App {
     identity: import('./server/session.ts').RequestIdentity;
     catalogUnavailable?: boolean;
     workspaceOutcome?: string;
+    productUrl?: URL;
+    pageInputs?: import('./server/page-inputs.d.ts').PageInputs;
     privateSetup?: import('@platfolio/api-contract/product-types').components['schemas']['Setup'];
   }
 }

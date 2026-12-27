@@ -5,7 +5,7 @@ import { productClient } from '../../../fixtures/operations/product.ts';
 import { decisions } from '../../../fixtures/scenarios/decisions.ts';
 import { catalog } from '../../../viewer/catalog/index.ts';
 
-export async function decisionPage(Astro: AstroGlobal, progress: boolean) {
+export async function decisionPage(Astro: Pick<AstroGlobal, 'request' | 'redirect'>, progress: boolean) {
   const { state, screen } = current();
   const change = state.change;
   if (!change?.decision) return new Response(null, { status: 404 });

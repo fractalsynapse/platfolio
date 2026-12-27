@@ -7,5 +7,5 @@ if (view instanceof Response) return view;
 const { team, teams, props }=view;
 ---
 <Workspace title="Domains" {team} {teams}>
-  <AppDomains {...props} choice={undefined} />
+  <AppDomains {...props} choice={Astro.locals.pageInputs?.choice} />
 </Workspace>

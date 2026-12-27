@@ -29,7 +29,9 @@ if (Astro.request.method === 'POST' && config) {
     const response = await client.POST('/teams/{teamId}/support/projects/{projectId}/agent/authorization', {
       params: { path, header: { 'Idempotency-Key': key } }, body: { continuation: 'support-agent' },
     }).catch(() => undefined);
-    if (response?.data && URL.parse(response.data.href)?.origin === 'https://auth.openai.com') login = response.data;
+    if (response?.data && URL.parse(response.data.href)?.origin === 'https://auth.openai.com') {
+      login = { ...response.data, href: Astro.locals.pageInputs?.supportAuthorization ?? response.data.href };
+    }
     else {
       error = response?.error?.detail ?? 'Platfolio couldn’t open the support account sign-in.';
       Astro.response.status = response?.response.status ?? 503;

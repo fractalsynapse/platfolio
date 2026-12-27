@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readFileSync, watch, writeFileSync, rmSync } fro
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { audit, roots } from './audit.ts';
-import { baseline, compareBaseline, evidence, inputs, select, type Result } from './evidence.ts';
+import { baseline, compareBaseline, withState, parity, inputs, select, type Result } from './evidence.ts';
 import { report } from './report.ts';
 
 const { values, positionals } = parseArgs({
@@ -77,9 +77,14 @@ function main() {
         { stdio: 'inherit' },
       );
     }
-    for (const dir of [...roots, 'design', 'design/viewer', 'design/nav', 'design/fixtures', 'apps/web'].filter(
-      existsSync,
-    ))
+    for (const dir of [
+      ...roots,
+      'design',
+      'design/viewer',
+      'design/nav',
+      'design/fixtures',
+      'apps/web',
+    ].filter(existsSync))
       watch(dir, { recursive: !['design', 'apps/web', 'design/nav'].includes(dir) }, () => {
         clearTimeout(timer);
         timer = setTimeout(refresh, 200);
@@ -125,12 +130,22 @@ function main() {
     }
     const signature = inputs();
     if (mode === 'parity') {
-      if (!values['no-build'])
+      if (!values['no-build']) {
+        execute([
+          '--filter',
+          '@platfolio/web',
+          'exec',
+          'astro',
+          'build',
+          '--config',
+          '../../design/nav/test/ui-parity/state.config.mjs',
+        ]);
         for (const site of ['web', 'design']) execute(['--filter', '@platfolio/' + site, 'run', 'build']);
-      for (const dir of ['screens', 'details', 'images', 'controls'])
+      }
+      for (const dir of ['screens', 'details', 'images', 'controls', 'states'])
         rmSync(join(output, dir), { recursive: true, force: true });
       writeFileSync(manifest, JSON.stringify({ ids, signature }));
-      for (const phase of [[], ['--controls']])
+      for (const phase of [[], ['--controls'], ['--states']])
         execute([
           'exec',
           'tsx',
@@ -143,7 +158,7 @@ function main() {
     const prior = JSON.parse(readFileSync(manifest, 'utf8'));
     if (prior.signature !== inputs() || JSON.stringify(prior.ids) !== JSON.stringify(ids))
       throw Error('Comparison inputs or selection changed. Run ui:parity with this selection.');
-    for (const id of ids) results.push(evidence(output, id));
+    for (const id of ids) results.push(withState(output, id));
   }
   const summary = report(output, focused, results, debt, revision);
   console.log(
@@ -160,9 +175,10 @@ function main() {
   console.log(summary.newErrors + ' new source errors · ' + summary.stale + ' obsolete baseline entries');
   for (const f of focused.findings.filter((f) => added.has(f.id) || values.strict).slice(0, 15))
     console.log(f.file + ':' + f.line + ' ' + f.rule + ' ' + f.detail.slice(0, 115));
-  const runtime = results.filter((r) => ['different', 'unverified', 'routing', 'missing'].includes(r.status));
+  const runtime = results.filter((r) => parity(r) === 'failed');
   if (results.length) {
     console.log('Catalog comparisons', summary.statuses, summary.comparisons + ' matrix entries');
+    console.log('Parity with equivalent inputs', summary.parity);
     for (const row of runtime.slice(0, 10))
       console.log(row.status + ' · ' + row.id + ' · ' + (row.errors[0] ?? row.notes[0] ?? 'See comparison'));
   }
@@ -171,7 +187,7 @@ function main() {
     added.size ||
     debt.stale.length ||
     (values.strict && summary.severity.error) ||
-    (mode === 'parity' && runtime.length)
+    (!check && runtime.length)
   )
     process.exitCode = 1;
 }

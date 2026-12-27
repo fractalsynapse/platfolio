@@ -21,7 +21,10 @@ export async function feedback(request: Request, state: World) {
   const {action,id,payload} = await request.json();
   const report = state.reports.get(id);
   switch(action) {
-    case 'session': return state.mode==='rejected'?new Response(null,{status:403}):Response.json({sessionCredential:'s'.repeat(43)});
+    case 'session': return state.mode==='rejected'?new Response(null,{status:403}):Response.json({
+      sessionCredential:'s'.repeat(43),
+      ...(state.mode==='metadata' && {pageContext:['Domains','Studio Workbench','Staging']}),
+    });
     case 'priority': {
       const credits=payload?.credits;
       if (!report || !Number.isInteger(credits) || credits<0 || credits>100 ||

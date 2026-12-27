@@ -1,12 +1,7 @@
 ---
 import IntegrationPage from '@platfolio/ui/views/pages/IntegrationPage.astro';
-import { current } from '../../../fixtures/runtime/session.ts';
-import { productClient } from '../../../fixtures/operations/product.ts';
-const { state }=current();
-const integrationId=Astro.url.searchParams.get('id')!;
-const {data:integration}=await productClient().GET('/integrations/{integrationId}',{params:{path:{integrationId}}});
-if (!integration) return Astro.rewrite('/404');
-const teams=state.teams.filter(t=>t.id===state.store.teamId && t.role==='owner');
-const view = { selection: { integration, teams, installation: state.installation } };
+import { selectionInputs } from '../server/integration-destination.ts';
+const view = await selectionInputs(Astro);
+if (view instanceof Response) return view.status === 404 ? Astro.rewrite('/404') : view;
 ---
 <IntegrationPage {...view} />

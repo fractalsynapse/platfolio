@@ -72,6 +72,6 @@ const pageProps = {
   recovery,
   relay,
 } as const;
-const view = { settings: pageProps };
+const view = Astro.locals.pageInputs?.administration ?? { settings: pageProps };
 ---
 <AdministrationPage {...view} />

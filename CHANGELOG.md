@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Compare initialized forms, dock workflows, review records and simulated outcomes in the web and design builds. Retain separate evidence for ordinary entry and matched inputs.
+
 - Share page views, workspace layouts, components and brand assets between web and design. Compare setup, publishing, handovers, sign-in and approval states through their gateway controls and report external handoffs separately.
 
 - Let a Server Fleet runner verify an empty first app placement and close the attempt so the owner can review a fresh deployment.

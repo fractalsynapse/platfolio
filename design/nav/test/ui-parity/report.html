@@ -66,7 +66,7 @@ const mark=(value,good)=>'<mark class="'+(good?'good':'')+'">'+esc(value)+'</mar
 const {screens,pairs,findings,summary}=data;
 const added=new Set(data.debt.added);
 const byId=new Map(screens.map(s=>[s.id,s]));
-const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[])].map(v=>[v.label,v])));
+const variants=new Map(screens.flatMap(s=>[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[])].map(v=>[v.label,v])));
 const options=(id,values)=>values.forEach(v=>el(id).add(new Option(v,v)));
 const distinct=values=>[...new Set(values)].sort();
 for(const [key,value] of Object.entries(data.workflows))el('flow').add(new Option(key+' · '+value,key));
@@ -77,10 +77,11 @@ for(const p of pairs){
 }
 options('component',distinct(pairs.flatMap(p=>p.deps).filter(f=>/\.(astro|tsx|css)$/.test(f))).map(f=>f));
 el('revision').textContent=summary.revision;
-el('overview').textContent=summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' screens with differences · '+summary.newErrors+' new source errors';
+el('overview').textContent=summary.screens+' screens · '+summary.probes+' direct route checks · '+summary.comparisons+' entry comparisons · '+summary.changedScreens+' direct entry differences · '+summary.newErrors+' new source errors';
+if(summary.comparisons)el('overview').textContent+=' · State parity '+Object.entries(summary.parity).map(([name,n])=>n+' '+name).join(', ');
 const tabs=['Screens','Handlers','Source','Assets'];
 const hints=[
-  'The web build uses the local fixture API. Initializer rows matched without the preview setup script. Different rows still differed in that second run. Seeded screens include simulated decisions or a notification on arrival. Differences include fixture effects. Open a screen for all six comparisons and any additional interaction.',
+  'Direct matches use ordinary entry. Controls indicate browser replay. Inputs indicate the same web pages in an isolated build with simulated data or display capture. These checks do not establish live availability. The original comparisons remain below. Initializer rows matched without the preview setup script. Different rows still differed in that second run. Seeded screens include simulated decisions or a notification on arrival. Differences include fixture effects. Open a screen for all six comparisons and any additional interaction.',
   'Shared handlers mount the same file. Delegates wrap a production page with fixture inputs. Equivalent adapters have matching presentation trees. Alternate routes appear separately.',
   'Existing debt remains visible. Review items are candidates for inspection. A source location shared by both builds can violate ownership without changing any pixels.',
   'Product assets and SHA-256 fingerprints. References to artwork owned elsewhere appear under Source.'
@@ -91,7 +92,7 @@ function choose(name){
   el('tabs').innerHTML=tabs.map(t=>'<button aria-pressed="'+(t===name)+'" data-tab="'+t+'">'+t+'</button>').join('');
   el('note').textContent=hints[tabs.indexOf(tab)];
   el('rule').innerHTML='<option value="">All outcomes</option>';
-  options('rule',tab==='Screens'?['Has differences','Pixel difference',...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
+  options('rule',tab==='Screens'?['Has differences','Pixel difference',...distinct(screens.map(s=>'Parity · '+s.parity)),...distinct(screens.map(s=>s.status)),...distinct(screens.flatMap(s=>s.fields))]:
     tab==='Handlers'?distinct(pairs.map(p=>p.mode)):tab==='Source'?['New','error','review',...distinct(findings.map(f=>f.rule))]:[]);
   render();
 }
@@ -99,9 +100,9 @@ function expand(title,body){return '<details><summary>'+title+'</summary>'+body+
 function screen(s){
   const route=s.probe?'Parent fixture':'Viewer';
   const example=s.example?'<p><code>'+esc(s.example.path)+' · '+esc(s.example.field)+'</code><br>'+esc(s.example.web)+' → '+esc(s.example.design)+'</p>':'';
-  return expand(mark(s.status,s.status==='match')+(s.proposed?mark('proposal'):'')+esc(s.title)+'<small>'+esc(s.workflows.join(', ')+' · '+s.id+' · '+s.changed+'/'+s.variants.length+' changed')+'</small>',
-    '<p><a href="http://127.0.0.1:4328/viewer#'+esc(s.hash)+'">'+route+'</a> · '+esc(s.url)+' · '+esc(s.scenario)+'</p><code>'+esc(s.web)+'<br>'+esc(s.design)+'</code><p>'+esc([...s.notes,...s.errors].join(' · '))+'</p>'+example+[...s.variants,...(s.control?.results??[])].map(v=>
-    '<details><summary>'+esc((v.label.startsWith(s.id+'-control-')?'Control · ':'')+v.width+' · '+v.theme+' · '+v.state+' · '+v.changed+' changed pixels · '+v.examples.length+' example fields')+'</summary>'+
+  return expand(mark('Parity · '+s.parity,['direct','controls','inputs'].includes(s.parity))+mark('Entry · '+s.status,s.status==='match')+(s.proposed?mark('proposal'):'')+esc(s.title)+'<small>'+esc(s.workflows.join(', ')+' · '+s.id+' · '+s.changed+'/'+s.variants.length+' changed')+'</small>',
+    '<p><a href="http://127.0.0.1:4328/viewer#'+esc(s.hash)+'">'+route+'</a> · '+esc(s.url)+' · '+esc(s.scenario)+'</p><code>'+esc(s.web)+'<br>'+esc(s.design)+'</code><p>'+esc([...s.notes,...(s.replay?.notes??[]),...s.errors].join(' · '))+'</p>'+example+[...s.variants,...(s.control?.results??[]),...(s.replay?.results??[])].map(v=>
+    '<details><summary>'+esc((v.label.startsWith(s.id+'-state-')?'Matched inputs · ':v.label.startsWith(s.id+'-control-')?'Control · ':'')+v.width+' · '+v.theme+' · '+v.state+' · '+v.changed+' changed pixels · '+v.examples.length+' example fields')+'</summary>'+
     (v.changed?'<button data-compare="'+esc(v.label)+'">Compare images</button> ':'')+
     (v.examples.length?'<a href="details/'+esc(v.label)+'.json">All node differences</a><p>'+esc(JSON.stringify(v.counts))+'</p><table><tr><th>Path and field</th><th>Web</th><th>Design</th></tr>'+
     v.examples.map(x=>'<tr><td>'+esc(x.path+' · '+x.field)+'</td><td>'+esc(x.web)+'</td><td>'+esc(x.design)+'</td></tr>').join('')+'</table>':'')+'</details>').join(''));
@@ -129,8 +130,8 @@ function render(more=false){
   const relevant=file=>!page&&!flow&&!component||files.has(file);
   let list,format;
   if(tab==='Screens'){
-    list=subset.filter(s=>(!rule||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
-      match([s.id,s.title,s.url,s.scenario,s.web,s.design,...s.fields,...s.notes,...s.errors].join(' ')));
+    list=subset.filter(s=>(!rule||rule==='Parity · '+s.parity||s.status===rule||s.fields.includes(rule)||rule==='Has differences'&&s.changed||rule==='Pixel difference'&&s.fields.includes('pixels'))&&
+      match([s.id,s.title,s.url,s.scenario,s.web,s.design,...s.fields,...s.notes,...(s.replay?.notes??[]),...s.errors].join(' ')));
     format=screen;
   }else if(tab==='Handlers'){
     list=handlers.filter(p=>(!rule||p.mode===rule)&&match(p.deps.join(' ')));format=handler;

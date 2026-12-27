@@ -1,46 +1,7 @@
 ---
 import SettingsPage from '@platfolio/ui/views/pages/SettingsPage.astro';
-import { current } from '../../../fixtures/runtime/session.ts';
-import type {Model} from '../server/contracts.ts';
-import { productClient } from '../../../fixtures/operations/product.ts';
-const {state}=current();
-const teamId='product-engineering';
-const team=state.teams.find(t=>t.id===teamId && t.role==='owner');
-if (!team) return Astro.rewrite('/404');
-const client=productClient();
-const back='/dashboard/teams/'+teamId+'/settings';
-const view=Astro.url.searchParams.get('agent')!;
-let error:string|undefined;
-let issued:Model['AgentApiKeyIssued']|undefined;
-const grantUrl='/teams/{teamId}/agent-grants/{agentGrantId}/keys';
-const expiresAt='2027-01-25T15:24:00Z';
-const first=view==='key-issued' && !state.admin.visited.has(view);
-if (first||Astro.request.method==='POST') {
-  const form=first?new FormData():await Astro.request.formData();
-  const value=(key:string)=>String(form.get(key)??'');
-  const action=first?'issue':value('action');
-  const agentGrantId=first?'gr-061':value('grant');
-  const header={'Idempotency-Key':value('key')||crypto.randomUUID()};
-  const path={teamId,agentGrantId};
-  if (action==='issue') {
-    const response=await client.POST(grantUrl,{params:{path,header},body:{label:value('label')||'Staging review',audience:value('audience')==='rest'?'rest':'mcp',expiresAt}});
-    if (response.data && 'credential' in response.data) issued=response.data;
-    else error='This key could not be issued.';
-    state.admin.visited.add(view);
-  } else if (action==='remove') {
-    const result=await client.DELETE('/teams/{teamId}/agent-grants/{agentGrantId}/keys/{agentApiKeyId}',{params:{path:{...path,agentApiKeyId:value('id')}}});
-    if (result.response.ok) return Astro.redirect(back+'?agent=access',303);
-    error='This key could not be revoked.';
-  } else {
-    const response=await client.POST('/teams/{teamId}/agent-grant-plans',{params:{path:{teamId},header},body:action==='revoke'?{action,grantId:agentGrantId,authentication:'api_key'}:
-      {action:'authorize',clientName:value('name'),authentication:'api_key',appId:teamId+'-studio-web',environment:'staging',
-        capabilities:['listDeployments','getOperation'],expiresAt}});
-    if (response.data) return Astro.redirect('/dashboard/changes/'+response.data.id,303);
-    error='Review the requested grant scope.';
-  }
-}
-const grants=(await client.GET('/teams/{teamId}/agent-grants',{params:{path:{teamId}}})).data?.items??[];
-const keys=(await Promise.all(grants.map(async grant=>(await client.GET(grantUrl,{params:{path:{teamId,agentGrantId:grant.id}}})).data?.items??[]))).flat();
-const settingsPage = { team: team, teams: state.teams, agents: { back, grants, keys, view, issued, error } };
+import { agentInputs } from '../server/agents.ts';
+const settingsPage = await agentInputs(Astro);
+if (settingsPage instanceof Response) return settingsPage.status === 404 ? Astro.rewrite('/404') : settingsPage;
 ---
 <SettingsPage {...settingsPage} />

@@ -1,3 +1,4 @@
+import { serverInputs } from './inputs.ts';
 import { createServer } from 'node:http';
 import { listen, start } from '../server.ts';
 import { dispatch } from '../../../fixtures/operations/product.ts';
@@ -10,6 +11,8 @@ import { entryOutcome } from '../../src/server/outcome.ts';
 // identities or teams must never share a mutable API server across parallel comparisons.
 export const handle = '4'.repeat(43);
 export async function lane() {
+  let simulated = false;
+  let prepared = false;
   let handoff: string | undefined;
   let run: ReturnType<typeof session> | undefined;
   const servers = new Map<string, Awaited<ReturnType<typeof start>>>();
@@ -20,6 +23,13 @@ export async function lane() {
     if (!row) return json(null, 503);
     const { origin } = row.state.installation;
     try {
+      if (request.url === '/inputs' && request.method === 'POST' && simulated) {
+        let path = '';
+        for await (const chunk of request) path += chunk;
+        const inputs = await context.run(row, () => serverInputs(path));
+        prepared = true;
+        return json(inputs);
+      }
       if (request.url === '/internal/web-session') {
         let body = '';
         for await (const chunk of request) body += chunk;
@@ -53,23 +63,40 @@ export async function lane() {
             : row.state.scenario === 'relay-unavailable'
               ? '/api/v2/account/password-reset'
               : undefined;
-        if (request.method !== 'POST' || request.url !== write) return json({}, 405);
+        // Only the state replay can submit the catalog's local forms. The API
+        // is the in-memory operation dispatcher, with no forwarding transport.
+        if (request.method !== 'POST' || (!simulated && request.url !== write)) return json({}, 405);
         let body = '';
         for await (const chunk of request) body += chunk;
-        init.method = 'POST';
+        init.method = request.method;
         if (body) init.body = body;
-        init.headers = { 'Idempotency-Key': String(request.headers['idempotency-key'] ?? '') };
+        init.headers = Object.fromEntries(
+          ['idempotency-key', 'if-match', 'content-type'].flatMap((key) =>
+            request.headers[key] ? [[key, String(request.headers[key])]] : [],
+          ),
+        );
       }
-      const result = await context.run(row, () => dispatch(row.state, new Request(origin + request.url, init)));
+      const result = await context.run(row, () =>
+        dispatch(row.state, new Request(origin + request.url, init)),
+      );
       response.writeHead(result.status, Object.fromEntries(result.headers)).end(await result.text());
-    } catch {
+    } catch (error) {
+      console.error('Fixture transport failed', row.state.scenario, request.url, String(error));
       if (!response.headersSent) json({}, 500);
       else response.end();
     }
   });
   const url = await listen(api);
   return {
-    async prepare(id: string, scenario: Scenario, path: string) {
+    async prepare(
+      id: string,
+      scenario: Scenario,
+      path: string,
+      mode: 'entry' | 'controls' | 'inputs' = 'entry',
+    ) {
+      simulated = mode !== 'entry';
+      prepared = false;
+      const injected = mode === 'inputs';
       if (run) reset(run.id);
       const role = path.startsWith('/priority-credits/')
         ? 'hub'
@@ -77,13 +104,30 @@ export async function lane() {
           ? 'spoke'
           : 'hub';
       const enabled = integrationMarketplace(scenario);
-      const key = role + String(enabled);
+      const key = role + String(enabled) + String(injected);
       if (!servers.has(key))
-        servers.set(key, await start('apps/web/dist/server/entry.mjs', url, '/status', role, enabled, true));
+        servers.set(
+          key,
+          await start(
+            injected ? 'test-results/ui-state-web/server/entry.mjs' : 'apps/web/dist/server/entry.mjs',
+            url,
+            '/status',
+            role,
+            enabled,
+            true,
+          ),
+        );
       const { origin } = servers.get(key)!;
-      run = session(crypto.randomUUID(), id, scenario === 'report-confirmed' ? 'report-review' : scenario, origin);
+      run = session(
+        crypto.randomUUID(),
+        id,
+        scenario === 'report-confirmed' ? 'report-review' : scenario,
+        origin,
+      );
       const notes: string[] = [];
       if (entryOutcome(run.state)) notes.push('Design supplies a post-action notification on direct entry.');
+      if (run.state.mode === 'unsupported' || run.state.mode === 'unavailable')
+        notes.push('Capture capability supplied by the feedback fixture: ' + run.state.mode);
       if (run.state.change?.decision && !run.state.change.plan.expected && !gatewayDecision(scenario))
         notes.push('Design decision record');
       const signedIn =
@@ -93,7 +137,7 @@ export async function lane() {
         path.startsWith('/dashboard') ||
         path.startsWith('/embed/');
       handoff = undefined;
-      return { origin, signedIn, role, notes, run, destination: () => handoff };
+      return { origin, signedIn, role, notes, run, prepared: () => prepared, destination: () => handoff };
     },
     stop() {
       if (run) reset(run.id);

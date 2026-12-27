@@ -15,6 +15,6 @@ const releases = item ? (await client.GET('/integrations/{integrationId}/release
 }).catch(() => undefined))?.data?.items ?? [] : [];
 
 const pageProps = { item, railway, action, releases } as const;
-const view = { listing: pageProps };
+const view = Astro.locals.pageInputs?.integration ?? { listing: pageProps };
 ---
 <IntegrationPage {...view} />

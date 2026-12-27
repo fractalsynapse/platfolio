@@ -27,13 +27,6 @@ export function prepareReport(mode:string) {
         field.dispatchEvent(new Event('change'));
       }
       if (['failed','upload-retry','sent'].includes(mode)) click('button[type=submit]');
-      if (mode==='unsupported' || mode==='unavailable') {
-        document.querySelector<HTMLButtonElement>('[data-capture-host]')!.disabled=true;
-        document.querySelector<HTMLElement>('[data-feedback-dock] [role=status]')!.textContent=mode==='unsupported'
-          ? 'This browser cannot capture the page. Attach a file or continue with text.'
-          : 'Capture is unavailable. Attach a file or continue with text.';
-        return;
-      }
       if (['capture','redacted','expand','preview','dock-preview','dock-attachment'].includes(mode)) {
         if (mode==='expand') {
           const preview=document.querySelector<HTMLElement>('[data-capture-preview]')!;
@@ -51,7 +44,6 @@ export function prepareReport(mode:string) {
           requestAnimationFrame(()=>document.querySelector<HTMLButtonElement>('[data-approve-capture]')?.click());
         }
       }
-      if (mode==='metadata') get<HTMLElement>('[data-feedback-status]').textContent='Page · Domains · Studio Workbench · Staging';
       return;
     }
     const list='[data-feedback-list]';
@@ -70,5 +62,4 @@ export function prepareReport(mode:string) {
   };
   window.addEventListener('message',onReady);
   open.click();
-  if (mode==='rejected') document.querySelector<HTMLElement>('[data-feedback-dock] [role=status]')!.textContent='This origin is not authorized to report feedback.';
 }

@@ -7,6 +7,7 @@ export async function inspect(page: Page, prefix: string) {
     ({ prefix }) => {
       const normalize = (value: string) =>
         value
+          .replaceAll(encodeURIComponent(location.origin), '')
           .replaceAll(location.origin, '')
           .replaceAll(prefix || '\u0000', '')
           .replace(/\s+/g, ' ')
@@ -81,6 +82,7 @@ export async function inspect(page: Page, prefix: string) {
         let path = key;
         for (let i = 2; Object.hasOwn(nodes, path); i++) path = key + '#' + i;
         if (
+          !node.closest('[data-feedback-dock]:not([hidden])') &&
           region === null &&
           parent === '@dock' &&
           node.matches('nav[aria-label="Dock applications"]') &&
@@ -89,7 +91,11 @@ export async function inspect(page: Page, prefix: string) {
           node.querySelector('[data-dock-tab="feedback"]')
         )
           return;
-        if (node.matches('[data-dock-tab="chat"],[data-dock-app="chat"]')) return; // Registered only in the fixture dock.
+        if (
+          node.matches('[data-dock-tab="chat"],[data-dock-app="chat"]') &&
+          !node.closest('[data-feedback-dock]:not([hidden])')
+        )
+          return; // Registered only in the fixture dock.
         const rect = node.getBoundingClientRect();
         const style = getComputedStyle(node);
         const visible = !!node.getClientRects().length && style.visibility !== 'hidden';
@@ -131,7 +137,8 @@ export async function inspect(page: Page, prefix: string) {
       return {
         nodes,
         css,
-        theme: document.documentElement.dataset.theme || getComputedStyle(document.documentElement).colorScheme,
+        theme:
+          document.documentElement.dataset.theme || getComputedStyle(document.documentElement).colorScheme,
         width: innerWidth,
         title: normalize(document.title),
       };
