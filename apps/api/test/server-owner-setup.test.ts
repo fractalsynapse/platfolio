@@ -24,6 +24,8 @@ test('pinned staging Server predecessors retain their reviewed Fleet contributio
   const predecessors = [
     ['0.0.0-staging.51873337855.1', 'sha256:3e5678eb7e37d8b4cee58acdfe19bfb51fab312771e994d15ef71f9b5603edf6'],
     ['0.0.0-staging.51924299736.1', 'sha256:eaa5e899507d1f8ce69789aaca67a29285fde56f145107d6199d82702d0f928b'],
+    ['0.0.0-staging.52140527958.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
+    ['0.0.0-staging.52153894768.1', 'sha256:21e571f8b1eb16bf08d997c796d16eecb4f0b33feab428f5d294fcbcaccc732f'],
   ] as const;
   for (const [version, schemaDigest] of predecessors) {
     const manifest = runtimeIntegrationManifest.parse({ ...source, version,

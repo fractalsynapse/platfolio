@@ -24,6 +24,8 @@ change; entries describe merged intent, not aspirations.
 
 - Keep the installed staging Fleet package connected while the hub adopts the managed PostgreSQL contract.
 
+- Keep the verified staging Fleet predecessor and its rollback release connected through the Railway project removal contract change.
+
 - Keep the full signed staging workspace installer inventory within Railway’s variable size limit.
 
 - Validate compressed staging installer inventories as structured data so a coincidental placeholder token cannot stop hub deployment.
