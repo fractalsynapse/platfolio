@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Keep the installed staging Fleet package connected while the hub adopts the managed PostgreSQL contract.
+
 - Keep the full signed staging workspace installer inventory within Railway’s variable size limit.
 
 - Deploy retained Server Fleet applications with a private managed PostgreSQL service, placement-local storage, and database credentials sealed by the owning spoke.
