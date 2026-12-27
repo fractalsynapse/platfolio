@@ -188,13 +188,13 @@ export function bridge(prefix: string, scenario: Scenario, start: string) {
       }
       if (state.startsWith('triage-')) {
         const mode=state.slice(7);
-        if (['issue','pull','running','actions','templates','run','denied','tool','allowed','worker-review','worker-ok'].includes(mode)) {
-          const section=document.querySelector<HTMLDetailsElement>('main details');
-          if (section) section.open=true;
-        }
-        if (['general','acknowledged'].includes(mode)) {
-          const section=document.querySelector<HTMLDetailsElement>('main details');
-          if (section) section.open=true;
+        if (['issue','pull','running','actions','templates','run','denied','tool','allowed','worker-review','worker-ok','general','acknowledged'].includes(mode)) {
+          // The compact section menu is also a disclosure. Open the task inside the content panel.
+          const section=document.querySelector<HTMLDetailsElement>('main section.workspace-block > details');
+          if (section) {
+            section.open=true;
+            section.scrollIntoView({block:'center'});
+          }
         }
         if (mode==='authorize' && !document.querySelector('.workspace-error')) document.querySelector<HTMLButtonElement>('button[value=authorize]')?.click();
         const draft:Record<string,string>={};
