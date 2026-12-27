@@ -54,7 +54,7 @@ export type DeploymentWorker = RedeployWorker & {
   reportTarget?: Pick<NonNullable<HostingTarget['workerReport']>, 'installationId' | 'endpoint'>;
   checkVolumes: CheckVolumes;
   serverApp?(mode: 'apply' | 'observe' | 'redeploy' | 'rollback-check' | 'rollback', target: HostingTarget,
-    plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | undefined>;
+    plan: InfraPlan, review?: DeploymentReview): Promise<StateSnapshot | true | 'pending' | 'released' | undefined>;
   apply(target: HostingTarget, plan: InfraPlan, placements?: DependencyPlacement[]): Promise<ApplyResult | undefined>;
   rollback(input: ReviewedImageRollback): Promise<ImageRollbackResult | ImageChangeError | undefined>;
   restore(input: RestoreRequest): Promise<{ volumeInstanceId: string; snapshot?: StateSnapshot } | RestoreIssue | undefined>;
@@ -436,6 +436,10 @@ export function deploymentExecution(store: DeploymentStore, siteOrigin: string, 
       const asynchronous = Boolean(review.plan.serverFabricPlacement);
       const alreadyRunning = current.attempts && (asynchronous || mode !== 'redeploy')
         ? await worker.serverApp('observe', target, plan, review) : undefined;
+      if (alreadyRunning === 'released') {
+        await write(current, { state: 'cancelled', attempts: current.attempts, reason: undefined });
+        return;
+      }
       const resumed = typeof alreadyRunning === 'object' && deploymentObservation(plan, alreadyRunning, target.workspaceId);
       if (resumed) {
         await write(current, { state: 'succeeded', attempts: current.attempts, ...resumed });

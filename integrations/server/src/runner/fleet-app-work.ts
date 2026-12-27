@@ -4,7 +4,7 @@ import { pullFleetRegistryImage } from './registry-pull.ts';
 import { validateAgainst, type SpecDocument } from '@platfolio/api-contract';
 import { createServiceRelayKey, openServiceBindingCredential } from '../../../../packages/contracts/src/service-relay-crypto.ts';
 import { readFleetTransport, runnerDocumentDigest, runnerRawKey, verifyFabricAssignment, type RunnerSchemas as Model } from '../fleet/server-runner-wire.ts';
-import { executeFleetApp, reconcileFleetApp } from './app-execution.ts';
+import { emptyFleetAppPlacement, executeFleetApp, reconcileFleetApp } from './app-execution.ts';
 import { nvidiaRunnerGpus, runnerCapacity } from './capacity.ts';
 import { fleetRunnerHttp } from './http.ts';
 
@@ -66,7 +66,11 @@ export async function runFleetAppWork(spec: SpecDocument, binding: Binding, opti
     if (lease.mode !== 'execute') {
       const signal = AbortSignal.timeout(Math.max(1, Date.parse(lease.expiresAt) - Date.now()));
       const active = await reconcileFleetApp(options.root, lease, signal);
-      if (!active) { await record('uncertain'); return; }
+      if (!active) {
+        if (await emptyFleetAppPlacement(options.root, lease, signal)) await record('cleaned_up', lease.servicePlanDigest);
+        else await record('uncertain');
+        return;
+      }
       signal.throwIfAborted();
       await options.applyIngress(active.recipe, active.ports);
       signal.throwIfAborted();

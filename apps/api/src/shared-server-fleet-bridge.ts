@@ -227,9 +227,10 @@ function dispatch(name: Name, handlers: Handler, fleet: Parameters<typeof listFl
   const observation = payload as Model['SharedServerFleetObservation'];
   const deploymentAttempt = observation.deployment && Object.values(fleet.placements)
     .find(row => row.attempt?.assignment.id === observation.deployment?.assignmentId);
-  // The host-owned executor reports its separate Docker readback after completing the approved writes.
+  // The host executor reports Docker readback for the reviewed app recipe.
   const appRecipe = deploymentAttempt && fleet.workloadOperations?.[deploymentAttempt.operationId]?.execution?.recipe;
-  const verified = observation.deployment?.state === 'verified' && Boolean(appRecipe) && observation.proxy.state === 'verified';
+  const verified = Boolean(appRecipe) && observation.proxy.state === 'verified' &&
+    (observation.deployment?.state === 'verified' || observation.deployment?.state === 'cleaned_up');
   const result = handlers.observeFleetRunner(fleet, managed, runnerId, observation, verified, now);
   if (!('body' in result)) return result;
   const { deployment, ...receipt } = result.body;
