@@ -184,7 +184,7 @@ export function editionOperation(w:World,op:string,path:Record<string,string>,bo
       const version=tagged?.tag||body.version||'0.2.4';
       if (releases.some(r=>r.listingId===listing.id && r.version===version)) return conflict('Choose a new version.');
       const release:Model['Release']={id:listing.id+'-'+version,listingId:listing.id,kind:listing.kind,version,
-        delivery:body.delivery as NonNullable<Model['Release']['delivery']>,changes:body.changes??'',status:'draft',
+        delivery:body.delivery as NonNullable<Model['Release']['delivery']>,...(body.changes?{changes:body.changes}:{}),status:'draft',
         pin:body.pin as unknown as Model['Pin']??{kind:'release',digest:digest(version),recipeDigest:digest('recipe-'+version),releaseId:version}};
       releases.unshift(release);
       return ok(release,201);

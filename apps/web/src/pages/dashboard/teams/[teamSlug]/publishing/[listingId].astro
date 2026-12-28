@@ -108,7 +108,7 @@ if (!selectedRelease && Astro.request.method === 'POST') {
           ...(automation ? { automation } : {}) },
       }).catch(() => null);
       release = drafted?.data;
-      if (!release) error = drafted?.error?.detail ?? 'Platfolio couldn’t prepare this tagged release.';
+      if (!release) error = drafted?.error?.detail ?? drafted?.error?.title ?? 'Platfolio couldn’t prepare this tagged release.';
     }
   }
   if (!error && !release && !hub && deploymentId && listing.data.kind !== 'starter_template') {
