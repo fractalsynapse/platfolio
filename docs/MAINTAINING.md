@@ -1068,6 +1068,13 @@ checks that each worker rejects the other’s credential and shuts down cleanly.
 
 For design work, review linked routes, anchors, mockup assets and claims. Install Chromium
 with `pnpm exec playwright install --with-deps chromium` before running the repository gate.
+Full UI parity also requires Docker, Bash, a JDK supporting Java 21, zip and
+the pinned identity image. Prepare the image once and after a pin change.
+
+```sh
+docker pull "$(awk '/^FROM keycloak\// {print $2}' apps/identity/Dockerfile)"
+```
+
 `pnpm run mockups:verify` checks the historical image hashes, standalone preview links and
 migration review records. CI retains `test-results/design/archive.json` alongside the replay reports. [Mockup viewer audit](../design/mockups/assets/mockup-viewer/audit.md)
 For backend work, verify normal runtime construction and preserve scope,
@@ -1488,7 +1495,10 @@ The JSON, CSVs, node differences and screenshots are local
 review artifacts. Keep the directory together. Do not commit the captured pages.
 The viewer links assume the standard local viewer port.
 
-On Linux, if host network changes interrupt Chromium with
+On Linux, fresh full verification uses network isolation automatically when
+an unprivileged namespace with working loopback is available. Other hosts use
+ordinary loopback. The choice is made before capture and never retries a failed run.
+To require isolation explicitly or prevent host network changes from interrupting Chromium with
 `ERR_NETWORK_CHANGED`, run `pnpm run ui:verify --isolate-network`. Each
 browser phase runs both Astro sites, the fixture transport and Chromium on
 loopback in a temporary network namespace. The pinned Keycloak renderer
@@ -1603,7 +1613,11 @@ The report flags two clean repeats as `unstable-entry` for investigation.
    controls outside the changed graph. The existing browser journeys remain the
    acceptance evidence for real interactions and successful recovery.
 
-The regression gate in `pnpm run verify` runs the static check and validator tests.
+The repository gate runs `pnpm run ui:verify` once, including validator tests,
+static checks, fresh builds, the entire browser matrix and report verification.
+All indexed screens and supplemental routes participate. A failing comparison
+stops `pnpm run verify` without retries or reuse of recorded captures.
+Keep the previous report directory elsewhere before running the gate.
 [The baseline](../design/ui-baseline.json) is empty. Keep it empty. A validator
 test requires zero structural errors independently of the baseline. Review items
 such as shared breakpoint values remain visible. Run `pnpm run ui:check --strict`

@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Run fresh browser comparisons across every indexed screen and supplemental route during `pnpm run verify`. Unresolved differences fail the gate without retries (#288).
+
 - Let the approving Hub team owner finish an already-applied Railway workspace update from its operation after verifying the private workspace.
 
 - Encode approved Feedback screenshots in a worker so busy pages can finish attaching them. Browser checks compare the received PNG with the reviewed pixels (#288).

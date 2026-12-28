@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { routePattern, specificity } from '../../../viewer/catalog/targets.ts';
 import { analyze, type Issue } from './source.ts';
 import { compareHandlers, fingerprint } from './audit.ts';
@@ -479,4 +480,13 @@ test('the branch audit includes the checked out revision and every committed fil
   assert.equal(comparison.reference, comparison.head);
   assert.equal(comparison.rows.length, pairs.length);
   assert.ok(comparison.rows.every((row) => row.web && row.design && row.reference && row.working));
+});
+
+test('the repository gate requires one fresh full-catalog UI verification', () => {
+  const { scripts } = JSON.parse(readFileSync(new URL('../../../../package.json', import.meta.url), 'utf8'));
+  const steps = (command: string) => command.split('&&').map(step => step.trim());
+  assert.deepEqual(steps(scripts.verify).filter(step => step.includes('ui:verify')), ['pnpm run ui:verify']);
+  assert.deepEqual(steps(scripts['ui:verify']).filter(step => step.includes('ui-parity/cli.ts')), [
+    'tsx design/nav/test/ui-parity/cli.ts verify',
+  ]);
 });
