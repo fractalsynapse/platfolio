@@ -63,6 +63,7 @@ function fixture(change: 'none' | 'drift' | 'conflict' | 'public-vault' | 'after
       assert.equal(body.get('redirect_uri'), callback);
       assert.equal(createHash('sha256').update(body.get('code_verifier') ?? '').digest('base64url'), challenge);
       return Response.json({ access_token: 'fixture-oauth-grant', expires_in: 3600,
+        ...(projectScope ? { refresh_token: 'unsolicited-fixture-refresh' } : {}),
         scope: projectScope ? returnedScope : 'openid workspace:admin' });
     }
     if (String(url).endsWith('/sign-in') && namedDomains.size) {
@@ -641,6 +642,8 @@ test('Railway project consent updates the original production environment and re
   const exact = { id: projectId, name: input.name };
   const scope = 'openid email profile project:member';
   run.setProjectGrant(scope + ' workspace:admin', [exact]);
+  await assert.rejects(run.connect(raw, target), /did not authorize deployment/);
+  run.setProjectGrant(scope + ' offline_access', [exact]);
   await assert.rejects(run.connect(raw, target), /did not authorize deployment/);
   run.setProjectGrant(scope, [exact, { id: 'another-project', name: 'another' }]);
   await assert.rejects(run.connect(raw, target), /only the original Railway project/);
