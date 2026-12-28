@@ -41,8 +41,8 @@ const callback = api + installationAuthorizationCallback;
 const spokeOrigins = {
   site: 'https://staged-fixture-site.up.railway.app',
   api: 'https://staged-fixture-api.up.railway.app',
-  identity: 'https://staged-fixture-identity.up.railway.app',
-  registry: 'https://staged-fixture-registry.up.railway.app',
+  identity: 'https://staged-fixture-identity.example.test',
+  registry: 'https://staged-fixture-registry.example.test',
 };
 const domains = new Map<string, { hostname: string; checked: boolean; activationChecks?: number; endpointChecked?: boolean; providerDenied?: boolean; canonical?: boolean }>();
 const domainReconnect = candidate === 'domain-reconnect';
@@ -152,7 +152,7 @@ function authorizeFixture(target?: InstallationTarget): InstallationAuthorizatio
           current.checked = true;
         }
         return [{ id, host: current.hostname, ...(service === 'site' ? {} : {
-          service, canonical: Boolean(current.canonical), ingressOrigin: 'https://staged-fixture-' + service + '.up.railway.app',
+            service, canonical: Boolean(current.canonical), ingressOrigin: spokeOrigins[service],
         }), dnsStatus: current.checked ? 'verified' : 'pending',
           certificateStatus: current.checked ? domainSignIn ? 'issued' : 'failed' : 'pending', records: [
             { type: 'CNAME', host: 'workspace', fqdn: current.hostname, zone: 'example.com', value: 'target.up.railway.app',
