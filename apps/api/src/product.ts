@@ -68,6 +68,7 @@ import { createProductMcp } from './product-mcp.ts';
 import { spokeImagePreparationWorker } from './spoke-image-preparation.ts';
 import { releasePublications } from '@platfolio/deployments/release-publications';
 import { bindReleasePublications } from './release-publications.ts';
+import { bindTaggedPlatformAutomation, hubPlatformPublication } from './hub-platform-publication.ts';
 import { webSessionPath } from '@platfolio/web-session/protocol';
 import { webSessionGateway } from './web-session.ts';
 import { readFileSync } from 'node:fs';
@@ -392,6 +393,17 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
       const buildRoute = builds && bindProtectedOperation(contract, context, 'requestBuild', ({ operator, path, body, headers }) =>
         requestBuild(operator.person.id, path, body as BuildDispatchInput, headers.get('Idempotency-Key')!));
       const listingClient = worker ? marketplaceDecisionClient(contract, worker) : undefined;
+      const hubPublishing = hostsMarketplace && installation.role === 'hub'
+        ? hubPlatformPublication(context.store, id, undefined, undefined, async (teamId, proof) =>
+          integrationRuntime?.use({ kind: 'team', teamId }, '@platfolio/github', 'api', 'workload-identity', async (binding, pin) => {
+            const provider = binding as { verifier?: () => {
+              verify(token: string, audience: string): Promise<Record<string, unknown> | undefined>;
+            } };
+            if (!provider.verifier) return;
+            const claims = proof && await provider.verifier().verify(proof.token, proof.audience);
+            if (proof && !claims) return;
+            return { revision: pin.revision, bundleDigest: pin.bundleDigest, ...(claims ? { claims } : {}) };
+          })) : undefined;
       const releaseService = worker ? releasePublications(context.store, siteOrigin, id, {
         verifyPrivateImages,
         ...(artifactOrigin ? { hubRegistry: new URL(artifactOrigin).host } : {}),
@@ -418,7 +430,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
           const response = await worker.call('registry-check-public-image', { image });
           return response.ok && response.body === true;
         },
-      }) : undefined;
+      }) : hubPublishing ? releasePublications(context.store, siteOrigin, id, hubPublishing) : undefined;
       const publications = releaseService && bindReleasePublications(contract, context, releaseService);
       const listingDecisions = listingClient && publications ? bindMarketplaceListingDecisions(contract, context, id,
         siteOrigin, publications.execution.publishedTarget, listingClient) : undefined;
@@ -775,7 +787,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         draftRelease: publications?.draftTool, planPublication: publications?.planTool,
         planIntegrationActivation: integrations?.tool, planListingVisibility: listingDecisions?.planVisibilityTool, planCoverage: listingDecisions?.planCoverageTool };
       const setup = bind('workspace-setup', () => bindPrivateSetup(contract, context, config, siteOrigin, apiOrigin, fetchKeys, setupJournal, registry?.status));
-      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, readServerConnection);
+      const connectionReaders = bindConnectionDirectory(contract, context, id, workspace, setup, spokeRailway, spokeGithub, readServerConnection, installation.role === 'hub' && hostsMarketplace);
       const mail = bindSetupMail(contract, context, config, setupJournal, fetchKeys, () => setup?.invalidate());
       const operationReader = bindOperatorReader(contract, context, 'getOperation', async (personId, { path }, operator) => {
         const operationId = String(path.operationId);
@@ -922,7 +934,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...memberRoutes(contract, context), ...accountProfileRoutes(contract, context, profiles), ...accountEmailRoutes(contract, context, config),
         ...notificationSettings, ...(notificationInbox ? [notificationInbox.mark] : []),
         ...(providerFlow ? [providerFlow.begin, providerFlow.reauthorize] : []), ...(spokeRailway ? [spokeRailway.setToken, spokeRailway.prepareToken, spokeRailway.decideToken] : []), ...(launchesWorkspaces ? [reviews.plan, reviews.approve] : [reviews.approve]), applications.route, ...(launch?.routes ?? []),
-        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners ? [applications.retry] : []),
+        ...connectionReviewRoutes(contract, context, connectionReviews), ...integrations?.routes ?? [], ...(deploymentExecutor || appAccess || workspaceUpdates || serverRunners || publications ? [applications.retry] : []),
         ...(deploymentExecutor || serverRunners ? [applications.cancel] : []),
         ...(deploymentExecutor ? [applications.confirmRailwayAppProjectRemoval] : []),
         ...(serverRunners?.routes ?? []), ...(managedServerRunners?.routes ?? []),
@@ -936,6 +948,7 @@ export function productGateway(config: BootConfig, env: NodeJS.ProcessEnv, fetch
         ...(backups ? [backups.route] : []), ...(recovery?.routes ?? []),
         ...bootstrap, ...enrollment, ...(pairings?.browser ?? []), ...(sharedServiceBridge?.routes ?? []), ...setupRoutes, ...federation, ...(workspaceUpdates?.routes ?? [])]);
       mountRoutes(managedWorkspaceUpdates?.routes ?? [], 8192);
+      if (hubPublishing) mountRoutes([bindTaggedPlatformAutomation(contract, hubPublishing, apiOrigin)], 2048);
       if (integrations?.stagingIntake) mountRoutes([integrations.stagingIntake], stagingCatalogs ? catalogImportBodyLimit : undefined);
       mountRoutes(pairings?.bridge ?? [], 4096);
       mountRoutes(listingBridge, 12_288);

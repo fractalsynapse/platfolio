@@ -12,6 +12,7 @@ if (team.role !== 'owner') return Astro.rewrite('/404');
 const { listingId } = Astro.params;
 if (!listingId) return Astro.rewrite('/404');
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/publishing';
+const hub = Astro.locals.gateway.role === 'hub';
 const deploymentId = Astro.url.searchParams.get('deployment');
 const pinnedDeployment = Astro.url.searchParams.get('pinned') === '1';
 const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
@@ -35,7 +36,7 @@ function listingHref(changes: Record<string, string> = {}) {
 }
 const releaseList = listingHref();
 const decisionView = Astro.url.searchParams.get('view');
-const decision = listing.data.status !== 'draft' && (decisionView === 'coverage' || decisionView === 'visibility') ? decisionView : undefined;
+const decision = !hub && listing.data.status !== 'draft' && (decisionView === 'coverage' || decisionView === 'visibility') ? decisionView : undefined;
 
 const selectedRelease = releaseId && releases.data.items.find(({ id, status }) => id === releaseId && status === 'published');
 if (releaseId && !selectedRelease) return Astro.rewrite('/404');
@@ -43,11 +44,21 @@ const editUrl = listingHref({ edit: '1' });
 const etag = listing.response.headers.get('ETag');
 const canEdit = Boolean(etag) && listing.data.status === 'draft' && releases.data.items.every(({ status }) => status === 'draft');
 const edit = canEdit && Astro.url.searchParams.has('edit');
-const sourceApp = listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
+const sourceApp = !hub && listing.data.kind === 'starter_template' ? (await client.GET('/teams/{teamId}/app-addresses/{appSlug}', {
   params: { path: { teamId: team.id, appSlug: listing.data.slug } },
 }).catch(() => null))?.data : undefined;
 const starterPin = sourceApp?.source;
-let error: string | undefined;
+const composePath = listing.data.publishingSource?.composePath ?? 'compose.platfolio.yaml';
+const github = !hub && listing.data.kind !== 'starter_template' ? await client.GET('/teams/{teamId}/connections/{connectionId}', {
+  params: { path: { teamId: team.id, connectionId: 'github' } },
+}).catch(() => null) : undefined;
+const connectedRepositories = github?.data?.status === 'verified' ? github.data.allowedResources ?? [] : [];
+const repository = Astro.url.searchParams.get('repository')?.trim() ?? listing.data.publishingSource?.repository ??
+  (connectedRepositories.length === 1 ? connectedRepositories[0]! : '');
+const tagResult = repository && (hub || connectedRepositories.includes(repository)) ? await client.GET('/teams/{teamId}/connections/github/tags', {
+  params: { path: { teamId: team.id }, query: { repository, limit: 50 } },
+}).catch(() => null) : undefined;
+let error = repository && !tagResult?.data ? 'Platfolio couldn’t load GitHub tags for this repository.' : undefined;
 
 if (!selectedRelease && Astro.request.method === 'POST') {
   const form = await Astro.request.formData().catch(() => null);
@@ -81,7 +92,26 @@ if (!selectedRelease && Astro.request.method === 'POST') {
       error = saved?.error?.detail ?? 'Platfolio couldn’t save the listing.';
     } else error = 'Choose a listing type.';
   }
-  if (!error && !release && deploymentId && listing.data.kind !== 'starter_template') {
+  if (!error && !release && hub && form?.get('action') === 'review-tagged-compose') {
+    const source = { repository, tag: String(form.get('tag') ?? '').trim(),
+      composePath: String(form.get('composePath') ?? '').trim() };
+    const changes = String(form.get('changes') ?? '').trim();
+    const workflow = String(form.get('workflow') ?? '').trim();
+    const tagPrefix = String(form.get('tagPrefix') ?? '').trim();
+    const automation = workflow && tagPrefix ? { workflow, tagPrefix } : undefined;
+    if (Boolean(workflow) !== Boolean(tagPrefix)) error = 'Choose both a GitHub Actions workflow and a tag prefix for automatic publication.';
+    const worker = productClient(Astro.request, Astro.locals.identity.access, 52_000);
+    if (!error) {
+      const drafted = await worker.POST('/teams/{teamId}/release-drafts', {
+        params, body: { listingId, taggedCompose: source, delivery: 'public_upstream',
+          visibility: form.get('visibility') === 'unlisted' ? 'unlisted' : 'published', ...(changes ? { changes } : {}),
+          ...(automation ? { automation } : {}) },
+      }).catch(() => null);
+      release = drafted?.data;
+      if (!release) error = drafted?.error?.detail ?? drafted?.error?.title ?? 'Platfolio couldn’t prepare this tagged release.';
+    }
+  }
+  if (!error && !release && !hub && deploymentId && listing.data.kind !== 'starter_template') {
     const requested = form?.get('delivery');
     const version = String(form?.get('version') ?? '').trim();
     const delivery = requested === 'hub_registry' || requested === 'mixed' ? requested : 'public_upstream';
@@ -118,6 +148,11 @@ if (!selectedRelease && Astro.request.method === 'POST') {
 
 const pageProps = {
   listing,
+  hub,
+  repository,
+  composePath,
+  connectedRepositories,
+  tags: tagResult?.data?.items ?? [],
   team,
   teams,
   base,

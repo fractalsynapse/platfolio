@@ -84,7 +84,8 @@ const handled=new Set(['prepareApp','createEnvironment','getAppDeploymentDefinit
   'getConfiguration','setConfiguration','setHostingMappings','getHostingMappings','placeSecret','getAppAccess','listAppAccessGrants','inviteAppUser',
   'getAppRecoveryDelegation','setAppRecoveryDelegation','planAppAccessChange','requestBuild','planEnvironmentChange']);
 export function appOperation(w:World,op:string,path:Record<string,string>,body:Record<string,string>,query:URLSearchParams,request:Request) {
-  if (op==='listGithubRepositoryTags') return ok({items:['v0.1.0','v0.2.0']});
+  if (op==='listGithubRepositoryTags') return ok({items: query.get('repository') === 'fractalsynapse/treedx'
+    ? ['0.0.0-platfolio.63db8d5.ghcr', '0.3.0-rc.18'] : ['v0.1.0','v0.2.0']});
   if (op==='listGithubComposeFiles') return ok({items:['compose.yaml','compose.dev.yaml'],complete:true});
   const records=w.appRecords;
   const {mode,settings,sources}=records;

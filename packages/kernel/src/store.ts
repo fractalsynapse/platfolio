@@ -237,6 +237,15 @@ export class StoreService extends Service<z.infer<typeof StoreConfigSchema>> {
   changeMarketplaceCoverage(...args: Parameters<Store['changeMarketplaceCoverage']>) {
     return this.inner.changeMarketplaceCoverage(...args);
   }
+  readTaggedComposeAutomation(...args: Parameters<Store['readTaggedComposeAutomation']>) {
+    return this.inner.readTaggedComposeAutomation(...args);
+  }
+  recordApprovedHubMarketplacePublication(...args: Parameters<Store['recordApprovedHubMarketplacePublication']>) {
+    return this.inner.recordApprovedHubMarketplacePublication(...args);
+  }
+  findApprovedHubMarketplacePublication(...args: Parameters<Store['findApprovedHubMarketplacePublication']>) {
+    return this.inner.findApprovedHubMarketplacePublication(...args);
+  }
   recordApprovedMarketplacePublication(...args: Parameters<Store['recordApprovedMarketplacePublication']>) {
     return this.inner.recordApprovedMarketplacePublication(...args);
   }

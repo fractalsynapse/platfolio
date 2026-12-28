@@ -21,6 +21,8 @@ interface Props {
 const { operation, working, canRetry, revision, publishingPage, next, error, publication } = Astro.props;
 const ready = operation.state === 'succeeded';
 const source = publication?.sourceMaterials;
+const listing = operation.evidence.find(({ link }) => link?.rel === 'catalog_release');
+const automation = publication?.automation && listing && operation.scope.teamId;
 const run = operation.evidence.find(({ link }) => link?.rel === 'workflow');
 const verified = run?.result === 'verified';
 const failed = run?.result === 'failed' || operation.state === 'failed' && !verified;
@@ -33,7 +35,7 @@ const sourceSteps: ProgressMilestone[] = source ? [
 ] : [];
 const title = ready ? 'Release published' : source && !verified && !failed ? 'Waiting for publisher CI'
   : working ? 'Publishing release' : 'Publication awaiting verification';
-const description = ready ? 'The connected hub confirmed the approved release.'
+const description = ready ? publication?.taggedCompose ? 'The hub verified the recipe and published the release.' : 'The connected hub confirmed the approved release.'
   : source && !verified ? 'Platfolio checks the GitHub Actions run against the approved tag and workflow.'
   : source ? 'The hub is verifying the reviewed GitHub source.' : 'The hub is checking the exact recipe and image digests from the approved review.';
 ---
@@ -50,9 +52,17 @@ const description = ready ? 'The connected hub confirmed the approved release.'
     <h2 id="publication-evidence">Publication evidence</h2>
     <ProgressMilestones label="Publication evidence" steps={sourceSteps} />
   </section>}
+  {automation && listing && <section class="workspace-block panel">
+    <h2>GitHub Actions configuration</h2>
+    <dl>
+      <div><dt>Publisher team ID</dt><dd><code class="workspace-wrap-code">{operation.scope.teamId}</code></dd></div>
+      <div><dt>Listing ID</dt><dd><code class="workspace-wrap-code">{listing.reference}</code></dd></div>
+    </dl>
+  </section>}
   <div class="workspace-actions">
     {canRetry && <form method="post"><input type="hidden" name="requestKey" value={randomUUID()} />
       <button type="submit" class="button primary">{source && !verified ? 'Check publication status' : 'Retry publication'}</button></form>}
     {run?.link && <a href={run.link.href} rel="noreferrer" target="_blank">Open publishing workflow <span aria-hidden="true">↗</span></a>}
+    {listing?.link && <a class="button secondary" href={listing.link.href}>View Marketplace release</a>}
     <a class="button secondary" href={publishingPage}>Back to Publishing</a>
   </div>
