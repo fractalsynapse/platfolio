@@ -304,7 +304,12 @@ export function initialControls(prefix: string, scenario: Scenario, start: strin
           const field = document.querySelector<HTMLInputElement>('input[name=guided-custom-domains]');
           if (field) {
             field.value = '7';
-            field.focus();
+            // Focus scrolls the site frame. Wait for its final geometry before
+            // scrolling and leave a reviewer who has already moved focus alone.
+            window.addEventListener('load', async () => {
+              await document.fonts.ready;
+              if (document.activeElement === document.body) field.focus();
+            }, { once: true });
           }
         }
         if (details && state === 'priorities-collapsed') details.open = false;

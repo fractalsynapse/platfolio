@@ -397,6 +397,7 @@ export async function follow(page: Page, screen: Screen, steps: string[], saveBa
       await page.locator('#new-key').waitFor();
       break;
     case 'allocation':
+      await page.evaluate(async () => { await document.fonts.ready; });
       await root.locator('input[name=guided-custom-domains]').focus();
       await page.keyboard.press('Control+a');
       await page.keyboard.type('7');

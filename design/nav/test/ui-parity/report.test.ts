@@ -60,3 +60,20 @@ test('a failed supplemental route is actionable even when no catalog screen was 
   writeFileSync(previous, JSON.stringify(original));
   assert.throws(() => generate(previous), /Previous report totals/);
 });
+
+test('a clean journey cannot hide the failed matched-state sample', (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ui-render-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const a = audit();
+  const screen = a.screens.find(s => s.scenario === 'priorities-edit')!;
+  const base = { id: screen.id, notes: [], errors: [], results: [], status: 'match' };
+  const example = { path: 'main/input', field: 'box', web: '10', design: '11' };
+  const replay = { ...base, status: 'different', results: [{
+    label: 'state', theme: 'light', width: 1440, state: 'entry', changed: 1,
+    counts: { box: 1 }, examples: [example],
+  }] };
+  const review = report(dir, { ...a, screens: [screen] }, [{ ...base, replay, journey: base }],
+    { added: [], stale: [] }, 'test');
+  assert.deepEqual(review.screens[0]!.remaining, example);
+  assert.deepEqual(review.screens[0]!.remainingFields, ['box', 'pixels']);
+});

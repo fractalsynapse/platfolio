@@ -82,6 +82,12 @@ export async function feedbackReady(page: Page, scenario: string) {
 }
 
 export async function settledInputs(page: Page, scenario: string) {
+  if (scenario === 'priorities-edit') {
+    const allocation = page.locator('input[name=guided-custom-domains]');
+    await expect(allocation).toHaveValue('7');
+    await expect(allocation).toBeFocused();
+    await expect(allocation).toBeInViewport();
+  }
   if (scenario === 'admin-key-issued') await page.locator('#new-key').waitFor();
   if (scenario.startsWith('search-')) {
     const target =

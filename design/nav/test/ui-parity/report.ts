@@ -131,7 +131,10 @@ export function report(
     const resultProof = policy ? row?.control : row;
     const task = row?.journey?.results ?? [];
     const isolated = task.filter((v) => v.state === 'isolated');
+    // A successful journey must not obscure a failed paired rendering.
+    const rendering = assessment.verdict === 'rendering-failed' ? row?.replay?.results : undefined;
     const residual = (
+      rendering?.some(changed) ? rendering :
       assessment.verdict === 'control-failed'
         ? (row?.control?.results ?? [])
         : isolated.length

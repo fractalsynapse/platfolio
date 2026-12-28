@@ -87,6 +87,15 @@ runs:
         pnpm exec tsx apps/mcp/test/local-catalog.acceptance.ts
         pnpm run test:browser
 
+    - name: Retain failed UI comparisons
+      if: failure() && inputs.suite != 'light'
+      uses: actions/upload-artifact@v7
+      with:
+        name: ui-parity-${{ inputs.suite }}
+        path: test-results/ui-parity/
+        retention-days: 7
+        if-no-files-found: ignore
+
     - name: Retain design review evidence
       if: always()
       uses: actions/upload-artifact@v7
