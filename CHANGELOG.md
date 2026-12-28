@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Let the approving Hub team owner finish an already-applied Railway workspace update from its operation after verifying the private workspace.
+
 - Reconnect an existing Railway project when Railway supplies an unsolicited refresh token. The built-in installer keeps only the short-lived project access grant and still verifies the original project and production environment (#288).
 
 - Add local Demogen acceptance scenes for marketplace discovery and signed-in feedback (#752).

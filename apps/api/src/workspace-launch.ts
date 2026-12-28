@@ -5,13 +5,14 @@ import type { KernelContext } from '@platfolio/kernel';
 import { presentSpoke } from '@platfolio/workspaces';
 import type { workspaceConnections } from '@platfolio/workspaces/connections';
 import { addressFingerprint, reviewedWorkspaceAdditions, type WorkspaceReview } from '@platfolio/workspaces/plan-review';
-import { domainAction, railwayDomainAuthorization, type DomainReview } from '@platfolio/workspaces/domains';
+import { domainAction, railwayDomainAuthorization, workspaceServiceAddress, type DomainReview } from '@platfolio/workspaces/domains';
 import { journalState, leaseDeadline, runInstallation } from '@platfolio/workspaces/runner';
 import { marketplaceEnrollmentPlacement } from '@platfolio/workspaces/marketplace-enrollment';
 import { createManagedUpdateBinding, hubUpdateKey } from '@platfolio/workspaces/managed-update-proof';
 import { workspacePackages } from '@platfolio/workspaces/spoke-packages';
 import { InstallationLaunchInputSchema } from '@platfolio/contracts';
 import { replayRailwayInstaller } from '@platfolio/contracts/railway-installation';
+import { installationPublicChecks } from '../../../packages/contracts/src/installation-runtime.ts';
 import type { InstallationJournal } from '../../../packages/contracts/src/installation-journal.ts';
 import type { StoredWorkspaceReview } from '../../../packages/contracts/src/workspace-review.ts';
 import { bindProtectedOperation } from './protected-operation.ts';
@@ -25,7 +26,7 @@ type Operation = components['schemas']['Operation'];
 
 export function bindWorkspaceLaunch(contract: ProductContract, context: KernelContext, config: BootConfig,
   siteOrigin: string, apiOrigin: string, installationId: string, connections: ReturnType<typeof workspaceConnections> | undefined,
-  customDomainsEnabled: boolean, domainChecks?: Parameters<typeof workspaceDomainOperations>[3]) {
+  customDomainsEnabled: boolean, domainChecks?: Parameters<typeof workspaceDomainOperations>[3], request: typeof fetch = fetch) {
   const { store } = context;
   const secret = config.hubBootstrapKey;
   const bootstrap = secret ? installationBootstrap(secret) : undefined;
@@ -218,6 +219,66 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     return provision({ review, owner: { teamId: saved.teamId, personId: saved.actorId }, existing: saved.operation }, operator);
   });
 
+  function hubUpdateReview(saved: StoredWorkspaceReview) {
+    const review = saved.document as StoredReviewDocument;
+    if (!saved.approvalId || saved.operation?.state !== 'ready' || saved.operation.removedAt || saved.managedUpdateSubmission ||
+        'kind' in review || !('target' in review) || review.managedUpdate || review.installationId !== installationId ||
+        review.actorId !== saved.actorId || review.teamId !== saved.teamId) return;
+    return review;
+  }
+
+  function ownerCheckOperation(review: Extract<WorkspaceReview, { target: object }>, saved: StoredWorkspaceReview) {
+    const result = reply(review, saved.operation!, saved.actorId);
+    if (!('body' in result) || result.body.state !== 'succeeded') return result;
+    return { ...result, body: { ...result.body, hubWorkspaceOwnerCheck: saved.completedAt ? 'confirmed' : 'awaiting_confirmation' } } as const;
+  }
+
+  function readHubUpdate(saved: StoredWorkspaceReview, interactive: boolean) {
+    const review = hubUpdateReview(saved);
+    return review && (saved.completedAt || interactive) ? ownerCheckOperation(review, saved) : undefined;
+  }
+
+  const confirmHubUpdate = bindProtectedOperation(contract, context, 'confirmHubWorkspaceUpdate', async ({ path, operator, body }) => {
+    const saved = await store.readWorkspaceReview(String(path.operationId), operator.person.id);
+    const review = saved && hubUpdateReview(saved);
+    if (!saved?.approvalId || !review) return { status: 404 };
+    const input = body as components['schemas']['ManagedWorkspaceUpdateVerification'];
+    const { pin } = review.release;
+    if (input.packageDigest !== pin.digest) return { status: 409, reason: 'The confirmation must match the applied package.' };
+    if (saved.completedAt) {
+      const completed = ownerCheckOperation(review, saved);
+      return 'body' in completed ? { status: 200, body: completed.body } : { status: 409 };
+    }
+    const row = (await store.readTeamSpokeJournals(saved.teamId, saved.actorId))?.find(({ id }) => id === review.target.id);
+    const production = row?.environments.find(({ name }) => name === 'production');
+    if (!row || row.provider !== 'railway' || row.removedAt || row.state !== 'ready' || row.updateOperationId !== saved.id ||
+        row.packageReleaseId !== review.release.id || row.projectId !== review.target.projectId ||
+        row.workspaceId !== review.target.workspaceId || row.name !== review.target.name || !pin.sourceCommit ||
+        production?.revision !== pin.sourceCommit || saved.operation?.version !== row.version) {
+      return { status: 409, reason: 'The approved update is no longer the verified build on this workspace.' };
+    }
+    const site = workspaceServiceAddress(row, 'site')?.url;
+    const api = workspaceServiceAddress(row, 'api')?.url;
+    const identity = workspaceServiceAddress(row, 'identity')?.url;
+    if (!site || !api || !identity) return { status: 422, reason: 'Verify the workspace addresses before confirming the update.' };
+    const valid = (address: string) => {
+      const url = URL.parse(address);
+      return url?.protocol === 'https:' && url.origin === address;
+    };
+    if (![site, api, identity].every(valid)) return { status: 422, reason: 'The workspace must have verified HTTPS addresses.' };
+    const identityAliases = row.domains?.filter((domain) => domain.service === 'identity' && domain.canonical)
+      .map(({ host }) => 'https://' + host);
+    const checks = installationPublicChecks({ origins: { site, api, identity }, revision: pin.sourceCommit, role: 'private',
+      ...(identityAliases ? { identityAliases } : {}) }, request, 6000);
+    if (!(await Promise.all(checks.map(({ read }) => read()))).every(Boolean)) {
+      return { status: 422, reason: 'The spoke did not report the reviewed build and its HTTPS readiness checks. Check the workspace and retry.' };
+    }
+    const completed = await store.completeWorkspaceReview(saved.id, saved.actorId, saved.approvalId, new Date().toISOString());
+    if (!completed) return { status: 409, reason: 'The workspace changed during verification. Refresh the operation and check the running build.' };
+    const result = ownerCheckOperation(review, completed);
+    return 'body' in result ? { status: 200, body: result.body } : { status: 409 };
+  });
+
   const domainBindings = bindWorkspaceDomains(contract, context, installationId, siteOrigin, customDomainsEnabled, domains, reply);
   async function executeManaged(review: Extract<WorkspaceReview, { target: object }>, saved: StoredWorkspaceReview, retry: boolean) {
     if (!review.managedUpdate || !saved.managedUpdateSubmission || !saved.approvalId) return { status: 403 } as const;
@@ -227,7 +288,7 @@ export function bindWorkspaceLaunch(contract: ProductContract, context: KernelCo
     }
     return update(review, owner, retry && Boolean(saved.operation));
   }
-  return { executeManaged, routes: [retry, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply, removal,
+  return { executeManaged, readHubUpdate, routes: [retry, confirmHubUpdate, ...domainBindings.routes], readers: [domainBindings.reader], apply, operation: reply, removal,
     domainPreview: domainBindings.routePreview,
     close() { for (const stop of active) stop(); } };
 }
