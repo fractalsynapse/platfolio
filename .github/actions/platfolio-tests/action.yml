@@ -20,6 +20,16 @@ runs:
       shell: bash
       run: pnpm exec playwright install --with-deps chromium
 
+    # The offline issuer compiles a Java 21 provider and uses --pull=never.
+    - name: Prepare the local Keycloak renderer
+      if: inputs.suite == 'development' || inputs.suite == 'full'
+      shell: bash
+      run: |
+        echo "${JAVA_HOME_21_X64:?}/bin" >> "$GITHUB_PATH"
+        image=$(awk '/^FROM keycloak\// {print $2}' apps/identity/Dockerfile)
+        [[ "$image" == keycloak/keycloak:*@sha256:* ]]
+        docker pull "$image"
+
     - name: Check repository and contracts
       if: inputs.suite == 'light'
       shell: bash
