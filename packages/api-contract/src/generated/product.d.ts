@@ -2051,7 +2051,7 @@ export interface paths {
         put?: never;
         /**
          * Prepare a Compose import, source starter, or exact acquired release
-         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs.
+         * @description A Compose request inspects the selected source locally. With an existing app ID it saves a new definition for review on the same app, preserving the running deployment and previous definitions. Keep supplied Compose bytes intact and report separate hosting settings. No build, deployment, or marketplace submission occurs here. Source starters and acquisitions use their existing verified inputs. An acquired app with no deployment history can select another verified release from the same listing.
          */
         post: operations["prepareApp"];
         delete?: never;
@@ -2460,7 +2460,7 @@ export interface paths {
         put?: never;
         /**
          * Review deployment, configuration, release, or app lifecycle changes
-         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
+         * @description Resolve effective provider, original Compose or release pin, public exposure, inputs, and dependencies. Block unsupported capabilities, including GPU where unavailable. Use the same staged digests on promotion. Apply restore only with a verified compatible checkpoint and retained artifacts. Redeploy and restart keep the applied pin. Remove includes explicit resource and retained-data disposition in the plan. Railway removal can review the currently observed scope of a previously verified deployment even when its images changed or its journal predates release pins. Reject changes to the reviewed scope at apply. For an unused environment with no deployment work that could have reached a provider, remove the Portfolio entry through the same review without sending hosting commands. When all app environments have been removed, exclude the app from the active Portfolio and retain its operation history. A configuration-only review reads one saved nonsensitive setting. Keep the applied image, storage, domains, and all other settings. Show the prior recorded literal when known. Applying the reviewed change requires human approval. A staging schema transition must use the exact current acquired release and a verified compatible checkpoint of its staging data. Only a candidate declaring the current schema as its predecessor can qualify. Preview the transition and checkpoint in the same review. After approval, verify the retained image, placement, new schema, and original data before recording the candidate as applied. Use a separate approved restore if recovery is needed. A file-based staging update can replace exact private images on the same Server fleet when its reviewed hosting recipe matches the applied recipe and the current pin matches expectedAppliedDigest.
          */
         post: operations["planEnvironmentChange"];
         delete?: never;
@@ -3873,6 +3873,26 @@ export interface paths {
          * @description Use the same operation and durable request intent. Resolve uncertain provider outcomes first. If authority, target, expected state or approved inputs changed, require a new plan. Server workspace job retries require an interactive hub owner and reconciliation on the original runner and placement. Spoke-initiated workspace update retries require an interactive local owner. Server runner rollout retries require an interactive owner at the original issuer. Reconcile affected targets with the same authorized pins and preserve ready targets. Keep later waves closed until the current wave is verified. Automatic placement retries are interactive and retain the reviewed candidate set. Reconcile uncertain starts before a new round.
          */
         post: operations["retryOperation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/operations/{operationId}/railway-project-removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Confirm permanent removal of a dedicated Railway app project
+         * @description An interactive spoke owner confirms the exact project name on the existing approved app removal. The app project must contain only the reviewed environment and resources. Recheck ownership, inventory, and the original connection before dispatch. Journal the confirmation on the same operation and verify project absence before completing it. Ordinary verification never initiates whole-project removal.
+         */
+        post: operations["confirmRailwayAppProjectRemoval"];
         delete?: never;
         options?: never;
         head?: never;
@@ -5971,6 +5991,11 @@ export interface components {
             descriptorDigest: components["schemas"]["Digest"];
             publisherKeyId: components["schemas"]["Id"];
             appExecutionProfiles?: components["schemas"]["ServerFleetAppExecutionProfile"][];
+            /**
+             * @description The signed native distribution supports managed PostgreSQL.
+             * @constant
+             */
+            managedPostgres?: true;
             /** @description Capabilities advertised in the verified native distribution descriptor for this exact package. */
             workspaceFeatures?: ("attested_workspace_manifest" | "shared_workspace_ingress" | "floating_workspace_ingress")[];
             /** @description A credential-free OCI coordinate from the same signed descriptor. Require the exact digest and compatible proxy configuration protocol before fleet activation. */
@@ -6773,6 +6798,11 @@ export interface components {
             desiredRelease: components["schemas"]["SharedServerFleetRelease"];
             /** @description Profiles supported by the exact admitted fleet release and its eligible verified runners. */
             appExecutionProfiles?: components["schemas"]["ServerFleetAppExecutionProfile"][];
+            /**
+             * @description The admitted fleet release supports managed PostgreSQL.
+             * @constant
+             */
+            managedPostgres?: true;
             /** @description Verified shared private suffix for exposed app routes. */
             appIngressDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             candidates: components["schemas"]["ServerFabricPlacementPlan"]["candidates"];
@@ -6845,6 +6875,16 @@ export interface components {
             /** @description The verified shared fleet ingress suffix bound into this reviewed application recipe. */
             appIngressDomain?: components["schemas"]["ServerRunnerHost"]["workspaceDomain"];
             privateRegistryServices?: components["schemas"]["SharedServerPrivateRegistryServices"];
+            /** @description One private PostgreSQL service with a stable placement volume. Bind named outputs to approved consumers on the same network. The owning spoke seals its Vault-managed database password for this lease. */
+            managedPostgres?: {
+                service: components["schemas"]["Slug"];
+                bindings: {
+                    service: components["schemas"]["Slug"];
+                    variable: string;
+                    /** @enum {string} */
+                    output: "DATABASE_URL" | "PGHOST" | "PGPORT" | "POSTGRES_DB" | "POSTGRES_USER" | "POSTGRES_PASSWORD";
+                }[];
+            };
             services: {
                 name: components["schemas"]["Slug"];
                 image: string;
@@ -6865,6 +6905,11 @@ export interface components {
                 ref: components["schemas"]["Id"];
                 service: components["schemas"]["Slug"];
                 variable: string;
+                /**
+                 * @description An optional Vault input is omitted when absent.
+                 * @constant
+                 */
+                required?: false;
             }[];
         };
         /** @description The exact set of reviewed service names requiring a pull from the originating spoke’s managed registry. */
@@ -8364,11 +8409,15 @@ export interface components {
          * @enum {string}
          */
         AppDependencyMode: "managed" | "shared" | "bundled";
-        /** @description A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs must be unique within their scope. Capability output names are resolved by a registered adapter. Release metadata contains names and requirements only. */
+        /** @description A required dependency with a versioned Cordis capability contract. IDs, bindings and target inputs must be unique within their scope. Capability output names are resolved by a registered adapter. Release metadata contains names and requirements only. A shared dependency may also declare provider-issued outputs. */
         AppDependency: {
             id: components["schemas"]["AppDependencyId"];
             capability: string;
             modes: components["schemas"]["AppDependencyMode"][];
+            /** @description Outputs issued by an approved running service in the same workspace, including at least one secret. */
+            credentialOutputs?: {
+                [key: string]: "value" | "secret";
+            };
             /** @description A companion service in the exact release image map with its own reviewed storage and runtime settings. */
             bundledService?: components["schemas"]["ComposeServiceName"];
             /** @description For an OIDC dependency, exact rooted redirect paths on the reviewed consumer HTTPS origin. */
@@ -8378,7 +8427,7 @@ export interface components {
                 input: string;
                 output: components["schemas"]["AppDependencyId"];
             }[];
-        } & unknown;
+        } & (unknown & unknown);
         AppDependencySelection: {
             id: components["schemas"]["AppDependencyId"];
             mode: components["schemas"]["AppDependencyMode"];
@@ -8423,7 +8472,7 @@ export interface components {
             slug?: components["schemas"]["Slug"];
             displayName?: string;
             source: components["schemas"]["AppSource"];
-            /** @description For a new Compose definition on an existing app. Reuse the existing team, name, URL and environments. */
+            /** @description For a revised Compose definition or a same-listing acquisition on an undeployed app. Reuse the existing team, name, URL and environments. */
             appId?: components["schemas"]["Id"];
         } & unknown;
         Artifact: {
@@ -9017,9 +9066,18 @@ export interface components {
             observed?: components["schemas"]["Pin"];
             definitionDigest?: components["schemas"]["Digest"];
             workspaceUpdate?: components["schemas"]["WorkspaceUpdateProgress"];
+            railwayAppRemoval?: components["schemas"]["RailwayAppRemovalProgress"];
             /** @description Scoped live evidence for each needed container service. A verified entry has an exact spoke registry image and current readback evidence. */
             imagePreparation?: components["schemas"]["PreparedServiceImage"][];
         } & (unknown & unknown & unknown & unknown & unknown);
+        RailwayAppRemovalProgress: {
+            disksHeldForDeletion: number;
+            project?: {
+                name: string;
+                /** @description The owner's explicit confirmation was journaled on this operation. */
+                confirmedAt?: components["schemas"]["Timestamp"];
+            };
+        };
         PreparedServiceImage: {
             service: components["schemas"]["ComposeServiceName"];
             /** @enum {string} */
@@ -18454,6 +18512,44 @@ export interface operations {
             404: components["responses"]["Hidden"];
             409: components["responses"]["Conflict"];
             422: components["responses"]["Semantic"];
+            429: components["responses"]["Throttled"];
+            503: components["responses"]["Unavailable"];
+        };
+    };
+    confirmRailwayAppProjectRemoval: {
+        parameters: {
+            query?: never;
+            header: {
+                "Idempotency-Key": components["parameters"]["Idempotency"];
+            };
+            path: {
+                operationId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    projectName: string;
+                };
+            };
+        };
+        responses: {
+            /** @description The same journaled removal with the accepted confirmation */
+            202: {
+                headers: {
+                    Location?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Operation"];
+                };
+            };
+            400: components["responses"]["Invalid"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["Hidden"];
+            409: components["responses"]["Conflict"];
             429: components["responses"]["Throttled"];
             503: components["responses"]["Unavailable"];
         };

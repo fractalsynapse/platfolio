@@ -85,7 +85,8 @@ test('failed app applies record the Railway operation without provider inputs or
   ]);
 });
 
-test('source deployment sends scoped credentials only for the exact verified images', async () => {
+test('source deployment corrects a rejected readiness path on the same scoped placement', async (t) => {
+  const warning = t.mock.method(console, 'warn', () => {});
   const driver = new RailwayMock({ allowWorkspaceServiceActions: true, settleAfter: 0 });
   const plan = samplePlan({ provider: 'railway' });
   const production = plan.environments.find(({ name }) => name === 'production')!;
@@ -102,9 +103,12 @@ test('source deployment sends scoped credentials only for the exact verified ima
   const credentials: { image?: string; username: string }[] = [];
   const execute = driver.graphql.bind(driver);
   driver.graphql = async (input) => {
-    const body = input.variables?.input as { registryCredentials?: { username: string }; source?: { image?: string } } | undefined;
+    const body = input.variables?.input as { registryCredentials?: { username: string }; source?: { image?: string }; healthcheckPath?: string } | undefined;
     if (body?.registryCredentials) credentials.push({ username: body.registryCredentials.username,
       ...(body.source?.image ? { image: body.source.image } : {}) });
+    if (input.operation === 'serviceInstanceUpdate' && body?.healthcheckPath === '/realms/master/protocol/openid-connect/certs') {
+      throw new Error('railway serviceInstanceUpdate: Error in healthcheckPath - Invalid input [BAD_USER_INPUT]');
+    }
     return execute(input);
   };
   const execution = privateRailwayExecution(plan.teamId, async () => ({ token: 'fixture', workspaceId: 'ws-1' }), {
@@ -125,7 +129,18 @@ test('source deployment sends scoped credentials only for the exact verified ima
   await assert.rejects(instance.applyPlan(plan), /Railway could not apply the plan/);
   assert.deepEqual(driver.operations, []);
   available = true;
+  const rejected = await instance.applyPlan({ ...plan, planHash: '1'.repeat(64), environments: [
+    { ...production, services: [{ ...service, healthPath: '/realms/master/protocol/openid-connect/certs' }] },
+  ] });
+  assert.equal(rejected.verified, false);
+  assert.deepEqual(rejected.failures.map(({ code }) => code), ['readiness-path-rejected']);
+  assert.equal(driver.deploys, 0);
+  assert.deepEqual(warning.mock.calls.at(-1)?.arguments,
+    ['Private hosting Railway apply failed. Stage: provider-apply. Last request: serviceInstanceUpdate (rejected).']);
+  const [projectId] = driver.projects.keys();
+  service.healthPath = '/realms/master';
   assert.equal((await instance.applyPlan(plan)).verified, true);
+  assert.deepEqual([...driver.projects.keys()], [projectId]);
   assert.ok(credentials.some(({ image, username }) => image === privatePin && username === 'build-pull-fixture'));
   const before = (await instance.readState(plan.instanceId)).services.find(({ image }) => image === privatePin);
   const storage = structuredClone(driver.volumes);

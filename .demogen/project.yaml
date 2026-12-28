@@ -1,0 +1,8 @@
+version: 1
+name: Platfolio
+environment: hub
+interaction:
+  pause: 500ms
+  typing: 62ms
+  hover: 250ms
+  seed: 752

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-fractalsynapse-apps-new-hosting-defaults-71483fb8">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "": "hosting-defaults-start.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

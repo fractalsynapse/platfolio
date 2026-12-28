@@ -1,8 +1,6 @@
 ---
+import FleetAccessView from '@platfolio/ui/views/pages/FleetAccessView.astro';
 import { confirmRunnerAction } from '../../../../../../../../../integrations/server/web/runner-sign-in.ts';
-import Workspace from '../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../features/account/WorkspaceHeading.astro';
-import FleetAccess from '../../../../../../../../../integrations/server/web/FleetAccess.astro';
 import { downloadFleetInstaller } from '../../../../../../../../../integrations/server/web/download-fleet-installer.ts';
 import { readTeamPage } from '../../../../../../server/team.ts';
 import { redirect, sessionUnavailable } from '../../../../../../server/session.ts';
@@ -71,12 +69,7 @@ if (Astro.request.method === 'POST') {
   }
 }
 Astro.response.headers.set('Cache-Control', 'no-store');
+
+const pageProps = { team, teams, base, error, incoming, outgoing, owned, canOffer, recipient, ownScope, received } as const;
 ---
-<Workspace title="Fleet access" {team} {teams} navigationPath={base}>
-  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet access</span></nav>
-  <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
-    configureIngress={Boolean(owned?.desiredRelease)} servers={owned?.servers ?? []} {canOffer} {recipient} {ownScope} />
-  {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
-</Workspace>
+<FleetAccessView {...pageProps} />

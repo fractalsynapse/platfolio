@@ -1,0 +1,31 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import FleetAccess from '@platfolio/ui/components/fleet/FleetAccess.astro';
+
+interface Props {
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  error: undefined | string;
+  incoming: Array<Model['SharedServerFleetDelegationOffer']>;
+  outgoing: Array<Model['SharedServerFleetDelegation']>;
+  owned: undefined | Model['SharedServerFleet'];
+  canOffer: boolean;
+  recipient: { installationId: string; teamId: string };
+  ownScope: undefined | { installationId: string; teamId: string };
+  received:
+    undefined | ReadResult<{ items: Array<Model['SharedServerFleetDelegationOffer']>; nextCursor?: string }>;
+}
+const { team, teams, base, error, incoming, outgoing, owned, canOffer, recipient, ownScope, received } =
+  Astro.props;
+---
+<Workspace title="Fleet access" {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base}>Server runners</a> / <span aria-current="page">Fleet access</span></nav>
+  <WorkspaceHeading title="Fleet access" description="Review which installations can use this fleet and the offers your team has received." />
+  {error && <p class="workspace-error" role="alert">{error}</p>}
+  <FleetAccess {incoming} {outgoing} {base} revision={owned?.revision} enrollment={owned?.desiredRelease && owned.enrollment} ingress={owned?.workspaceIngress}
+    configureIngress={Boolean(owned?.desiredRelease)} servers={owned?.servers ?? []} {canOffer} {recipient} {ownScope} />
+  {received?.data?.nextCursor && <a href={base + '/access?cursor=' + encodeURIComponent(received.data.nextCursor)}>Next offers</a>}
+</Workspace>

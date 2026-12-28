@@ -1,0 +1,37 @@
+---
+import SupportEmbedView from '@platfolio/ui/views/pages/SupportEmbedView.astro';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+
+const { projectId } = Astro.params;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const access = await readTeamPage(Astro);
+if (access.state === 'hidden' || access.state === 'ready' && access.team.role !== 'owner') return Astro.rewrite('/404');
+if (access.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = access;
+const path = { teamId: team.id, projectId };
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+let error: string | undefined;
+if (Astro.request.method === 'POST') {
+  const form = await Astro.request.formData();
+  const saved = await client.PUT('/teams/{teamId}/support/projects/{projectId}/embed', {
+    params: { path, header: { 'Idempotency-Key': String(form.get('key') ?? '') } },
+    body: { allowedOrigins: form.getAll('origin').map(String), registrationRequired: true, revision: Number(form.get('revision')) },
+  }).catch(() => undefined);
+  if (saved?.data) return redirect(Astro.url.pathname);
+  error = saved?.error?.detail ?? 'Platfolio couldn’t update the allowed origins.';
+  Astro.response.status = saved?.response.status ?? 503;
+}
+const current = await client.GET('/teams/{teamId}/support/projects/{projectId}/embed', { params: { path } }).catch(() => undefined);
+if (current?.response.status === 404) return Astro.rewrite('/404');
+const view = current?.data;
+const required = view?.requiredOrigins ?? [];
+function iframe(origin: string) {
+  const url = new URL(view!.embedUrl);
+  url.searchParams.set('origin', origin);
+  return '<iframe title="Platfolio feedback" src="' + url.href + '" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer"></iframe>';
+}
+
+const pageProps = { team, teams, base, error, view, required, iframe } as const;
+---
+<SupportEmbedView {...pageProps} />

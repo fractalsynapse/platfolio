@@ -1,0 +1,107 @@
+---
+import type { ComponentProps } from 'astro/types';
+import Public from './Public.astro';
+import type { teamNavigation } from '../regions/team-navigation.ts';
+import LinkDisclosure from '@platfolio/ui/regions/LinkDisclosure.astro';
+import MenuLinks from '@platfolio/ui/regions/MenuLinks.astro';
+import ScopeHeader from '@platfolio/ui/regions/ScopeHeader.astro';
+import SectionNavigation from '@platfolio/ui/regions/SectionNavigation.astro';
+import SearchControl from '@platfolio/ui/regions/SearchControl.tsx';
+import LineIcon from '@platfolio/ui/components/LineIcon.tsx';
+import { inboxHref } from '@platfolio/ui/regions/options.ts';
+import type { components } from '@platfolio/api-contract/product-types';
+import Body from '@platfolio/ui/layouts/Workspace.astro';
+import '@platfolio/ui/styles/inbox.css';
+
+type Team = components['schemas']['Team'];
+type PublicProps = ComponentProps<typeof Public>;
+interface Props {
+  title:string;
+  gateway:PublicProps['gateway'];
+  dockSource:PublicProps['dockSource'];
+  applications:PublicProps['applications'];
+  authenticated:boolean;
+  hub:boolean;
+  notifications:boolean;
+  publicTeamProfile:boolean;
+  installation:string;
+  teamScope:string;
+  badge?:string | undefined;
+  setup?:boolean | undefined;
+  accountLayout?:boolean | undefined;
+  team?:Team | undefined;
+  teams:Team[];
+  destinations:ReturnType<typeof teamNavigation>;
+  runnerOutcome?:string | undefined | null;
+  runnerDownloadHref?:string | undefined;
+  deploymentSetup?:{pathname:string; href:string; label:string} | undefined;
+}
+const {title,gateway,dockSource,applications,authenticated,hub,notifications,publicTeamProfile,installation,
+  teamScope,badge,setup,accountLayout,team,teams,destinations,runnerOutcome,runnerDownloadHref,deploymentSetup}=Astro.props;
+const section = team ? (Astro.locals.productUrl ?? Astro.url).pathname.split('/').slice(4).join('/') : '';
+const runnerMessages: Record<string, string> = {
+  updated: 'Runner action completed.',
+  cancelled: 'Sign-in was cancelled. Submit the action again when you are ready.',
+  account: 'Sign in with the account that submitted the runner action.',
+  access: 'Confirm your owner access and review the current runner action.',
+  changed: 'The runner or enrollment grant changed while you signed in. Review the current state before making a change.',
+  uncertain: 'Platfolio could not verify the result. Review the current state before retrying.',
+  'download-unavailable': 'Platfolio could not deliver the installer. Download the current installer from Server runners.',
+};
+const runnerMessage = runnerOutcome && Object.hasOwn(runnerMessages, runnerOutcome) ? runnerMessages[runnerOutcome] : undefined;
+const searchableTeams = teams.map(({ id, slug, displayName }) => ({ id, slug, displayName }));
+const searchTeam = searchableTeams.find(({ id }) => id === team?.id);
+const teamHref = (item: Team) => {
+  const path = '/dashboard/teams/' + encodeURIComponent(item.slug);
+  if (hub && /^projects\/[^/]+\/(proposals|priorities)$/.test(section)) {
+    const target = item.role === 'owner' ? section : section.replace(/priorities$/, 'proposals');
+    return path + '/' + target + Astro.url.search;
+  }
+  if (section === 'members') return path + '/members';
+  if (item.role === 'owner' && (section === 'connections' || section.startsWith('connections/'))) return path + '/connections';
+  if (item.role === 'owner' && (section === 'settings' || section === 'members/invitations')) return path + '/' + section;
+  return path;
+};
+const teamLinks = [
+  ...teams.map((item) => ({ name: item.displayName, href: teamHref(item), match: item.id === team?.id })),
+  { name: 'Create team', href: '/dashboard/create-team', match: false },
+];
+---
+<Public {title} workspace {setup} {gateway} {dockSource} {applications}>
+  <slot name="identity" slot="identity" />
+  <Fragment slot="workspace-tools">
+    {!setup && authenticated && <SearchControl client:load installation={installation} teams={searchableTeams}
+      {...(searchTeam ? { team: searchTeam } : {})} />}
+    {!setup && authenticated && notifications && <a class="header-utility" href={inboxHref} aria-label="Notifications" title="Notifications"
+      aria-current={Astro.url.pathname === inboxHref ? 'page' : undefined}><LineIcon name="bell" /></a>}
+  </Fragment>
+  <Fragment slot="workspace-menu">
+    {!setup && team && <MenuLinks label={team.displayName} links={destinations} />}
+    {!setup && authenticated && <div class="compact-team-picker">
+      <MenuLinks label="Switch team" links={teamLinks} />
+    </div>}
+  </Fragment>
+  <Fragment slot="workspace-navigation">
+    {authenticated && <div class="workspace-scope">
+      {badge && <span class="workspace-hub-label">{badge}</span>}
+      <LinkDisclosure variant="header" label={team?.displayName ?? 'Select team'}
+        accessibleLabel={team ? 'Switch team, current team ' + team.displayName : 'Select team'}
+        destinations={teamLinks} current={teamLinks.find(({ match }) => match)?.href} />
+    </div>}
+  </Fragment>
+  {team && !setup ? <ScopeHeader name={team.displayName} home={'/dashboard/teams/' + encodeURIComponent(team.slug)}
+    avatar={team.profile.avatarUrl} description={teamScope + ' · ' + (team.role === 'owner' ? 'Owner' : 'Member')}
+    profileLink={publicTeamProfile && team.profile.public ? '/teams/' + encodeURIComponent(team.slug) : undefined} /> : <slot name="scope" />}
+  <Body withRail={Boolean(team && !setup)} accountLayout={accountLayout}>
+    {team && !setup && <SectionNavigation slot="sidebar" label="Team navigation" selector="Team section" {destinations} />}
+      {runnerDownloadHref && <div class="workspace-notice" role="status">
+        Your installer download has started. <a href={runnerDownloadHref}>Download installer</a>
+        <iframe src={runnerDownloadHref} title="Runner installer download" hidden></iframe>
+      </div>}
+      {runnerMessage && <p class="workspace-notice" role="status">{runnerMessage}</p>}
+      {deploymentSetup && deploymentSetup.pathname !== Astro.url.pathname && <p class="workspace-notice">
+        <a href={deploymentSetup.href}>{deploymentSetup.label}</a>
+      </p>}
+      <slot />
+  </Body>
+</Public>

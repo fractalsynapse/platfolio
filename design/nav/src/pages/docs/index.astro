@@ -1,0 +1,11 @@
+---
+import DocumentationView from '@platfolio/ui/views/pages/DocumentationView.astro';
+import { articles, helpGroups } from '@platfolio/catalog/help';
+
+const query = Astro.url.searchParams.get('q')?.slice(0, 140).trim() ?? '';
+const filtered = Object.entries(articles).filter(([, article]) =>
+  (article.title + ' ' + article.summary).toLowerCase().includes(query.toLowerCase()));
+
+const pageProps = { query, filtered, helpGroups, articles } as const;
+---
+<DocumentationView {...pageProps} />

@@ -1,0 +1,63 @@
+import { test } from 'node:test';
+import { strict as assert } from 'node:assert';
+import { world } from '../../fixtures/entities/world.ts';
+import { invokeTool } from '../../fixtures/operations/mcp.ts';
+import { tick } from '../../fixtures/operations/lifecycle.ts';
+import { dispatch } from '../../fixtures/operations/product.ts';
+import { decisionScenarios } from '../../fixtures/scenarios/decisions.ts';
+import { createProductClient } from '../src/server/contracts.ts';
+
+function example(key:keyof typeof decisionScenarios) {
+  const base = 'http://127.0.0.1:4328';
+  const state = world(key,base);
+  const client = createProductClient({baseUrl:base+'/api/v2',fetch:req=>dispatch(state,req)});
+  const change = state.change!;
+  const {id:planId,digest} = change.plan;
+  const params = {path:{planId},header:{'Idempotency-Key':crypto.randomUUID()}};
+  const approve = () => client.POST('/plans/{planId}/approvals',{params,body:{digest}});
+  return {state,client,change,approve,digest,params,planId};
+}
+
+test('each indexed review and operation resolves through the product contract and respects membership', async () => {
+  for (const key of Object.keys(decisionScenarios) as (keyof typeof decisionScenarios)[]) {
+    const {client,state,change,approve,params,digest,planId} = example(key);
+    const plan = await client.GET('/plans/{planId}',{params:{path:{planId}}});
+    assert.deepEqual(plan.data,change.plan,key);
+    if (change.operation) {
+      const job = await client.GET('/operations/{operationId}',{params:{path:{operationId:planId}}});
+      assert.deepEqual(job.data,change.operation,key);
+    } else if (change.plan.blockers.length || change.decision?.phase==='member') {
+      assert.equal((await approve()).response.status,change.plan.blockers.length?409:403,key);
+      assert.equal(change.approval,undefined);
+    } else {
+      const approval = await approve();
+      assert.ok(approval.data,key);
+      const body = {digest,approvalId:approval.data.id};
+      const applied = await client.POST('/plans/{planId}/applications',{params,body});
+      assert.equal(applied.data?.state,'queued',key);
+      const mismatch = await client.POST('/plans/{planId}/applications',{params,body:{...body,approvalId:'another'}});
+      assert.equal(mismatch.response.status,409);
+    }
+    assert.deepEqual(state.traces.filter(row=>row.issue),[],key);
+  }
+});
+
+test('only a human can unlock the reviewed agent action and a readiness retry keeps its identity', async () => {
+  const {state,approve,digest,planId,change} = example('review-mcp-redeploy-studio-web-staging');
+  const apply = (approvalId:string) => invokeTool(state,'platfolio_apply_approved_change',{
+    planId,requestKey:crypto.randomUUID(),input:{approvalId,digest},
+  });
+  assert.equal((await apply('unapproved')).status,403);
+  assert.equal(change.operation,undefined);
+  const approval = await approve();
+  assert.equal((await apply(approval.data!.id)).status,202);
+  assert.equal(state.change?.operation?.state,'queued');
+  const blocked = example('job-mcp-redeploy-studio-web-staging-blocked');
+  const operationId = blocked.change.operation!.id;
+  const retry = await invokeTool(blocked.state,'platfolio_retry_operation',{operationId,requestKey:crypto.randomUUID()});
+  assert.equal(retry.status,202);
+  assert.equal(blocked.change.operation?.state,'verifying');
+  tick(blocked.change,operationId);
+  assert.equal(blocked.change.operation?.id,operationId);
+  assert.equal(blocked.change.operation?.state,'succeeded');
+});

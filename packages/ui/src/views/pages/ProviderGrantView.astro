@@ -1,0 +1,29 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import AccessReview from '@platfolio/ui/views/AccessReview.astro';
+
+interface Props {
+  title: string;
+  team: Model['Team'];
+  task: { changes: readonly [string, string]; resource: string };
+  error: boolean;
+  guidance: string;
+  providerPath: string;
+  teams: Model['Team'][];
+}
+const { title, team, task, error, guidance, providerPath, teams } = Astro.props;
+---
+<Workspace {title} {team} {teams}>
+  <AccessReview {title} description={task.changes[0]} {error}
+    evidence={error?'The selected resource does not match this task. Select '+task.resource+'.':guidance}
+    next="review" label="Verify access and continue" back={providerPath} backLabel="Back to configuration">
+    <label>Authorized resource
+      <select name="resource" required>
+        <option value="">Choose a resource</option>
+        <option selected={error} value="other">Another project</option>
+        <option value={task.resource}>{task.resource}</option>
+      </select>
+    </label>
+  </AccessReview>
+</Workspace>

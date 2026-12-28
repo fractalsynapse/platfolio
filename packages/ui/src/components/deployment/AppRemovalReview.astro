@@ -1,0 +1,48 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import RemovalReviewLayout from './RemovalReviewLayout.astro';
+
+interface Props { plan: components['schemas']['Plan']; team: string; app: string; environment: string }
+const { plan, team, app, environment } = Astro.props;
+const blocked = plan.blockers.length > 0;
+const unused = !plan.targetConnection;
+const resources = [
+  ...(plan.services ?? []).map(({ service, kind, imageDigest }) => ({ label: service, detail: kind === 'storage' ? 'Database workload' : 'App workload', imageDigest })),
+  ...plan.changes.slice(2).map((effect) => ({ label: effect, detail: undefined, imageDigest: undefined })),
+];
+---
+{blocked ? <>
+  <h2>Removal target</h2>
+  <WorkspaceFacts stacked>
+    <div><dt>Team</dt><dd>{team}</dd></div>
+    <div><dt>App</dt><dd>{app}</dd></div>
+    <div><dt>Environment</dt><dd>{environment}</dd></div>
+  </WorkspaceFacts>
+</> : <>
+  <RemovalReviewLayout warning={unused ? 'Remove this unused environment from Portfolio' : `This removes ${environment.toLowerCase()} and its attached storage`} detail={plan.changes[0]} danger>
+    <section aria-labelledby="remove-resources">
+      <h2 id="remove-resources">Remove</h2>
+      <ul class="panel workspace-list">
+        {unused && <li><div><strong>{app} · {environment}</strong><span>There are no deployed workloads or disks to delete.</span></div></li>}
+        {resources.map(({ label, detail, imageDigest }) => <li>
+          <div>{detail ? <><strong>{label}</strong><span>{detail}</span>{imageDigest && <small class="workspace-wrap-code"><code>{imageDigest}</code></small>}</> : label}</div>
+          <span class="delete-chip"><StatusChip tone="danger">Delete</StatusChip></span>
+        </li>)}
+      </ul>
+    </section>
+    <section slot="aside" aria-labelledby="retain-resources">
+      <h2 id="retain-resources">Retain</h2>
+      <WorkspaceFacts stacked>
+        <div><dt>Other environments</dt><dd>Outside this removal scope</dd></div>
+        <div><dt>Release history and operation record</dt><dd>Available in this workspace</dd></div>
+        <div><dt>Separate exports</dt><dd>Previously exported copies are outside this removal scope.</dd></div>
+      </WorkspaceFacts>
+    </section>
+  </RemovalReviewLayout>
+</>}
+
+<style>
+  .delete-chip { margin-inline-start: auto; align-self: start; }
+</style>

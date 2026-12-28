@@ -9,7 +9,7 @@ type DTO = components['schemas'];
 type Plan = DTO['Plan'];
 export type ServiceRetirementReview = { kind: 'service-retirement'; serviceId: string; publicationPlanId: string; plan: Plan };
 type Reviews = Pick<Store, 'serviceDrafts' | 'serviceRequests' | 'getTeamMember' | 'readTeamDirectory' | 'findAppDraft' |
-  'findWorkspaceReviewByRequest' | 'readWorkspaceReview' | 'reserveWorkspaceReview' | 'withAppDeploymentExecution'>;
+  'findWorkspaceReviewByRequest' | 'readWorkspaceReview' | 'reserveWorkspaceReview' | 'withAppDeploymentExecution' | 'latestAppDeployment'>;
 type Withdraw = (teamId: string, serviceId: string, requestKey: string) => Promise<boolean>;
 const hash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const stale = { status: 409, reason: 'The service or its consumers changed. Review retirement again.' } as const;
@@ -24,6 +24,19 @@ export function serviceRetirements(store: Reviews, installationId: string, siteO
   }
 
   const clients = (draft: ServiceDraft) => store.serviceRequests.list({ ...draft, direction: 'incoming', serviceId: draft.id });
+
+  async function dispositions(draft: ServiceDraft, records: SpokeServiceRequest[]) {
+    const required = records.filter(requiresService);
+    const checked = await Promise.all(required.map(async record => {
+      const { consumer, placement } = record;
+      if (placement || consumer.installationId !== draft.installationId || consumer.teamId !== draft.teamId) return;
+      const deployment = await store.latestAppDeployment(consumer);
+      return deployment?.action === 'remove' && deployment.state === 'succeeded' ? record.id : undefined;
+    }));
+    const removed = new Set(checked.filter(id => id !== undefined));
+    return { consumers: required.filter(record => !removed.has(record.id)),
+      removed: required.filter(record => removed.has(record.id)) };
+  }
 
   function operation(review: ServiceRetirementReview, draft: ServiceDraft) {
     const { plan } = review;
@@ -67,7 +80,7 @@ export function serviceRetirements(store: Reviews, installationId: string, siteO
       const [records, app, teams] = await Promise.all([clients(draft), store.findAppDraft(scope.teamId, { id: scope.appId }), store.readTeamDirectory(personId)]);
       const team = teams.find((entry) => entry.team.id === scope.teamId)?.team;
       if (!app || !team) return { status: 404 } as const;
-      const consumers = records.filter(requiresService);
+      const { consumers, removed } = await dispositions(draft, records);
       const revoked = records.filter(({ placement }) => placement === 'revoked');
       const display = (prefix: string, { appName, consumer }: SpokeServiceRequest) => prefix + ' · ' + appName + ' · ' + consumer.environment;
       const blockers: Plan['blockers'] = [];
@@ -80,7 +93,8 @@ export function serviceRetirements(store: Reviews, installationId: string, siteO
       const observedAt = new Date(now()).toISOString();
       const changes = ['Service · ' + draft.input.name, 'Contract · ' + draft.input.capability + ' ' + draft.input.version,
         'Required consumers · ' + consumers.length, ...[...consumers.map((record) => display('Consumer', record)).sort(),
-          ...revoked.map((record) => display('Revoked consumer', record)).sort()].slice(0, 97)];
+          ...revoked.map((record) => display('Revoked consumer', record)).sort(),
+          ...removed.map((record) => display('Removed consumer', record)).sort()].slice(0, 97)];
       const plan: Plan = { id, scope, action: 'retire_service', approval: 'human', expiresAt, blockers, changes,
         evidence: [{ source: 'platfolio', freshness: 'current', observedAt, result: 'verified',
           link: { rel: 'dependencies', href: new URL(deps, siteOrigin).href } },
@@ -104,7 +118,7 @@ export function serviceRetirements(store: Reviews, installationId: string, siteO
         if (!draft || retry && !draft.retirement) return { status: 404 } as const;
         if (draft.retirement && draft.retirement.planId !== saved.id) return stale;
         if (draft.retirement?.retiredAt) return operation(review, draft);
-        if (review.plan.blockers.length || (await clients(draft)).some(requiresService)) return stale;
+        if (review.plan.blockers.length || (await dispositions(draft, await clients(draft))).consumers.length) return stale;
         const external = draft.input.audience !== 'workspace';
         if (external && !withdraw) return { status: 503 } as const;
         const proof = { ...address, serviceId: draft.id, publicationPlanId: review.publicationPlanId, planId: saved.id, approvalId, digest: saved.digest };

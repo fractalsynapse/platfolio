@@ -2,6 +2,8 @@ import { z } from 'zod';
 import { RailwayRetainedPlacementSchema } from './railway-retained-lifecycle.ts';
 
 const id = z.string().min(1).max(160);
+const projectName = id.regex(/^[a-z0-9][a-z0-9-]*$/);
+const projectRemoval = z.strictObject({ name: projectName, confirmedAt: z.iso.datetime().optional() });
 export const RailwayEnvironmentRemovalSchema = z.strictObject({
   placement: RailwayRetainedPlacementSchema,
   hostnames: z.array(z.string().min(1).max(253)).max(100),
@@ -13,6 +15,7 @@ export const RailwayEnvironmentRemovalResultSchema = z.strictObject({
   workloadsRemaining: z.array(id).max(100),
   volumesRemaining: z.array(id).max(100),
   volumesPendingDeletion: z.array(id).max(100),
+  projectRemoval: projectRemoval.optional(),
 });
 export type RailwayEnvironmentRemovalResult = z.infer<typeof RailwayEnvironmentRemovalResultSchema>;
 
@@ -67,12 +70,12 @@ export function scopedRemovalEvidence(saved: RailwayEnvironmentRemoval, inventor
 
   for (const [id, workload] of inventory.workloads) {
     const expected = placement.workloads.find(({ serviceId }) => serviceId === id);
-    // Railway can replace a deployment when it detaches that service's disk.
+    // Disk detachment can replace a deployment. Stopping it can also expose an older terminal record.
     const diskRemovalObserved = placement.volumes.some(({ serviceId, volumeId }) =>
       serviceId === id && deletingDisks.has(volumeId));
     if (!expected || workload.instanceId !== expected.instanceId || workload.hasRepository ||
         ![expected.sourceImage, expected.image].includes(workload.image) ||
-        (!diskRemovalObserved && workload.deploymentId !== expected.deploymentId && (workload.deploymentId || !workload.deploymentsStopped)) ||
+        (!diskRemovalObserved && workload.deploymentId !== expected.deploymentId && !workload.deploymentsStopped) ||
         workload.domainHosts.some((host) => !hostnames.includes(host))) throw invalid();
   }
   return RailwayEnvironmentRemovalResultSchema.parse({

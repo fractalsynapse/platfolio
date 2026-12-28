@@ -34,7 +34,7 @@ else
 fi
 install -m 0755 integrations/server/runner/packaging/platfolio-cli.sh "$root/usr/bin/platfolio"
 install -m 0644 integrations/server/runner/packaging/*.service integrations/server/runner/packaging/*.timer "$root/usr/lib/systemd/system/"
-install -m 0644 docs/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
+install -m 0644 design/openapi.yaml "$root/usr/share/platfolio-server-runner/openapi.yaml"
 case "$architecture" in
   x86_64) gh_arch=amd64; gh_checksum=3ff57ee1d323cf8ccb836f8fa4e59b9490aec0ebf596478e90f2ddd796bbb270 ;;
   arm64) gh_arch=arm64; gh_checksum=2aa49071b5cc4665ae6f3af7d513f874fa9a648daf0aa4107f0630444ffbca1f ;;

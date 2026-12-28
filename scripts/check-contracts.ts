@@ -3,7 +3,7 @@
  * Contract drift gate for `packages/contracts`.
  *
  * The public surface of the contracts package is what third-party providers compile against, so a
- * change to it is a version decision (docs/design/10: "version bumps are derived from the contracts
+ * change to it is a version decision (design/reference/10: "version bumps are derived from the contracts
  * diff, not from a reviewer's memory"). This emits the declaration file, normalizes it, and compares
  * against the committed baseline.
  *

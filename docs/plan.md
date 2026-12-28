@@ -4,7 +4,7 @@ See the [Server fleet and release plan](server-fleet-delivery-plan.md) for the M
 
 Build the reviewed Platfolio site locally with Docker Compose, then prove the same workflows on staging. The finished platform lets a visitor discover a release, sign in, launch and enroll a private workspace, and deploy and operate applications there. It also lets publishers ship releases, run support, and offer eligible paid benefits in the sandbox. The browser, API, and authorized MCP clients must agree on scope, approval, and observed results.
 
-Start from the current staging head containing design baseline `54d8c13`. Use the locked `0.1.0` [sitemap](sitemap.yaml), [OpenAPI contract](openapi.yaml), and [MCP command language](mcp.yaml) together. The [design index](design-index.md) maps each workflow to routes, operations, tools, and specific [mockups](design/mockups/README.md). Use the [product design](design.md), [palette](design/platfolio-color-palette.png), and [UI architecture](ui-architecture.md) for composition, and the [workflow guide](workflows.md) and [application architecture](architecture.md) for behavior and ownership. Track completion and handoffs in the [implementation checklist](checklist.md).
+Start from the current staging head containing design baseline `54d8c13`. Use the locked `0.1.0` [sitemap](../design/sitemap.yaml), [OpenAPI contract](../design/openapi.yaml), and [MCP command language](../design/mcp.yaml) together. The [design index](../design/history.md) maps each workflow to routes, operations, tools, and specific [mockups](../design/mockups/README.md). Use the [product design](../design/README.md), [palette](../design/palette.png), and [UI architecture](ui-architecture.md) for composition, and the [workflow guide](../design/workflows.md) and [application architecture](architecture.md) for behavior and ownership. Track completion and handoffs in the [implementation checklist](checklist.md).
 
 ## Build and verification model
 
@@ -25,7 +25,7 @@ Start from the current staging head containing design baseline `54d8c13`. Use th
 
 ### Repeat for each slice
 
-1. Use the design index to name the actor, scope, entry point, normal outcome, and first blocker. Record the relevant routes, operations and tools, reused code and mockups, and current primary technical sources. Resolve contract discrepancies in the same change as implementation and validate the matched interfaces under the [staging review policy](sitemap.yaml#L4).
+1. Use the design index to name the actor, scope, entry point, normal outcome, and first blocker. Record the relevant routes, operations and tools, reused code and mockups, and current primary technical sources. Resolve contract discrepancies in the same change as implementation and validate the matched interfaces under the [staging review policy](../design/sitemap.yaml#L4).
 2. Write the acceptance checks and see the expected behavior failure before implementation. Build or reuse the Cordis capability, connect the applicable Astro/React, Hono, and MCP surfaces, and add unit and integration tests in their owning packages for behavior, schema, permissions, durable retry, and adapter boundaries.
 3. Run the task through its real entry in local Compose. Use Playwright against the assembled site for UI acceptance. Compare light, dark, and compact screens to the indexed references and check keyboard and focus behavior, continuations, denials, and evidence of completion. Test HTTP and MCP against their actual listening endpoints, with the authorized identities and expected errors. Exercise concurrent writes, restarts, expired authority, and provider interruptions where the action can encounter them. [Playwright web server](https://playwright.dev/docs/test-webserver) · [MCP Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)
 4. Record the commit, environment, checks, evidence, and pending work in the checklist. Integrate and run the assigned staging checkpoint when the local outcomes are ready. Attach results to the affected tasks before declaring the phase complete.
@@ -73,7 +73,7 @@ Use disposable local databases or schemas for rebuild and reset tests. A hosted 
 | P1.3 | Build the shared shells, tokens, responsive primitives and common status/form/record components as the first public pages need them. Deliver the public home, private-workspace introduction, marketplace filters and listing/changelog/release detail, help and 404. Verify the signed-in route handoff as the session baseline becomes available. |
 | P1.4 | Prove catalog discovery end to end. Start at the UI, read the corresponding REST operation and the grant-filtered MCP read with a scoped rehearsal grant, and compare the same listing and exact release. Verify unreadable resource, unavailable release, and cross-audience credential denial. |
 
-**Gate.** A real read travels through all applicable gateways over one capability. UI uses the shared components and preserves exact release scope. [Discovery workflows](design-index.md#1-discover-platfolio-and-get-access) · [Runtime rules](ui-architecture.md#runtime-rules)
+**Gate.** A real read travels through all applicable gateways over one capability. UI uses the shared components and preserves exact release scope. [Discovery workflows](../design/history.md#1-discover-platfolio-and-get-access) · [Runtime rules](ui-architecture.md#runtime-rules)
 
 ## P2 · Accounts, teams, and sign-in
 
@@ -84,7 +84,7 @@ Use disposable local databases or schemas for rebuild and reset tests. A hosted 
 | P2.3 | Implement account profile, optional avatar, verification of primary and secondary addresses, primary change, password recovery, and appearance. Build public team and person profile projections and privacy controls, with public follows and activity filled in as their owning slices deliver data. Confirm private fields are excluded. |
 | P2.4 | Run the P1/P2 staging checkpoint on the existing hub. Verify matching build, issuer, HTTPS, public routes, registration and recovery mail, dashboard and team access, callback continuity, and compact recovery. Exercise spoke local sign-in where the authorized target is available. |
 
-**Gate.** Users reach the intended team and action through the UI with the correct identity and role. Browser, API, and MCP grant checks stay consistent. [Keycloak views](design-index.md#sign-in-and-keycloak) · [Manage accounts and people](design-index.md#46-manage-people-and-account-settings)
+**Gate.** Users reach the intended team and action through the UI with the correct identity and role. Browser, API, and MCP grant checks stay consistent. [Keycloak views](../design/history.md#sign-in-and-keycloak) · [Manage accounts and people](../design/history.md#46-manage-people-and-account-settings)
 
 ## P3 · Workspace launch and connections
 
@@ -94,7 +94,7 @@ Use disposable local databases or schemas for rebuild and reset tests. A hosted 
 | P3.2 | Deliver first-owner setup, SMTP administration, OpenBao initialization and locally owned auto-unseal/recovery, and optional marketplace enrollment. Rehearse startup and restart. Confirm credentials stay in their designated installation and that a partially completed handoff resumes the same record. |
 | P3.3 | Deliver the integration catalog and detail, per-role connections, reuse, reconnect and reviewed disconnection. Cover Railway, GitHub, marketplace, and the shared registry entry. Show scope and affected apps or actions, restore interrupted navigation, and verify revocation or continued operation as the contract requires. |
 
-**Gate.** A supportable local hub launch reaches a usable independent spoke. Provider setup is reusable and changes have clear impacts and verifiable outcomes. [Workspace setup](design-index.md#2-create-and-prepare-a-private-workspace) · [Hub and spoke roles](architecture.md#hub-and-spoke-roles)
+**Gate.** A supportable local hub launch reaches a usable independent spoke. Provider setup is reusable and changes have clear impacts and verifiable outcomes. [Workspace setup](../design/history.md#2-create-and-prepare-a-private-workspace) · [Hub and spoke roles](architecture.md#hub-and-spoke-roles)
 
 ## P4 · App launch, CI, and release artifacts
 
@@ -105,7 +105,7 @@ Use disposable local databases or schemas for rebuild and reset tests. A hosted 
 | P4.3 | Implement environment configuration and deployment review, CI validation, worker apply and operation read-back. Exercise boot, failed build and retry, exact current-pin redeploy, staging a candidate, and promoting the already verified images to the app’s production environment. Check the reported pin and actual health or worker readiness. |
 | P4.4 | Run the P3/P4 staging checkpoint. Verify the pinned spoke setup and enrollment, provider consent return, CI and registry delivery, and an exact-release deployment through the UI on approved targets. Compare provider, registry, app and Platfolio evidence. Preserve the original deployed Starter Web pin if present. |
 
-**Gate.** All three platform variants reach an authorized outcome. Build, acquired release, verification, and app runtime are separate observations. [App launch](design-index.md#3-choose-a-platform-and-get-an-app-running) · [Build and artifacts](design-index.md#6-build-retain-artifacts-and-ship-changes)
+**Gate.** All three platform variants reach an authorized outcome. Build, acquired release, verification, and app runtime are separate observations. [App launch](../design/history.md#3-choose-a-platform-and-get-an-app-running) · [Build and artifacts](../design/history.md#6-build-retain-artifacts-and-ship-changes)
 
 For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication from its original staging registry digest and pinned recipe. Verify both before committing the listing and release records together. Exercise the product catalog, acquisition and deployment through the existing spoke. Keep self-service publishing, visibility management, and coverage in P7.
 
@@ -117,7 +117,7 @@ For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication fro
 | P5.2 | Deliver variables, secrets, app-specific settings, app and workspace custom domains, and notifications. Verify secret delivery without read-back of values, action-specific verification, independent DNS phases, and notification rules including verified recipients, digests, critical inbox/dashboard states, and public follows. Show an actionable email warning when a chosen address loses verification. |
 | P5.3 | Deliver lifecycle, backup policy, continuous checkpoints, restore, rollback, retained storage, handover and removal. Rehearse compatible image rollback, data restore and independent spoke recovery with hub unavailable, retained stop/resume, registry-first handover with named recipient verification, and removal blocked by dependants. Verify selected provider resources and known app data for each supported outcome. |
 
-**Gate.** An operator can diagnose, fix, recover, or exit from the selected environment while preserving approved pins and data. [Operate](design-index.md#4-operate-a-portfolio-day-to-day) · [Recover, move, or leave](design-index.md#7-recover-move-or-leave)
+**Gate.** An operator can diagnose, fix, recover, or exit from the selected environment while preserving approved pins and data. [Operate](../design/history.md#4-operate-a-portfolio-day-to-day) · [Recover, move, or leave](../design/history.md#7-recover-move-or-leave)
 
 ## P6 · Shared services and application identity
 
@@ -127,7 +127,7 @@ For P4.4, restore the approved first-party Starter Web OCI 0.1.1 publication fro
 | P6.2 | Deliver optional spoke hub sign-in, automatic Keycloak client registration, linking and unlinking. Deliver app-scoped invitations, verified opt-in public registration, and app-role revocation in the intended environment. Verify a hub account alone grants no spoke access, local owner sign-in survives hub loss, and app enrollment grants only the scoped app role. |
 | P6.3 | Run the P5/P6 staging checkpoint with the approved spoke and apps. Verify provider connectivity and OpenBao placement, app sign-in and revocation, notification delivery, and scoped domain or settings read-back. Rehearse recovery on the authorized target with known data and artifacts, including the hub-unavailable case and restoration of service access after the run. |
 
-**Gate.** Role and credential boundaries survive cross-project operations and hub interruption. [Shared services and identity](design-index.md#5-connect-apps-into-a-larger-system) · [App-owned identity](design-index.md#app-user-identity)
+**Gate.** Role and credential boundaries survive cross-project operations and hub interruption. [Shared services and identity](../design/history.md#5-connect-apps-into-a-larger-system) · [App-owned identity](../design/history.md#app-user-identity)
 
 ### Private platform production pilot
 
@@ -163,16 +163,16 @@ Keep `compose.yaml` and `compose.dev.yaml` standard Docker Compose. Move the fir
 | Task | Work and completion evidence |
 | --- | --- |
 | HE.1 · Declare each service once | Take container definitions, image sources, dependencies and mounts from Compose. Key hosting mappings by Compose service name and use the external file for profile inclusion, public exposure, managed resources, hosted readiness overrides and update policy. Compile one plan per approved environment. Derive image requirements, installer projection, update selection, and readiness checks from that plan. Keep physical names and adoption of existing resource IDs in the provider adapter. A local test adds an existing pinned workload through the two source files and verifies its inclusion in the selected profile without editing another service list. Verify current recipe replay and equivalent hub and spoke plans against the staging baseline before removing superseded lists. |
-| HE.1a · Import maintainer hosting defaults | Accept the optional same-format `.platfolio/hosting.yaml` alongside an imported Compose project. Read repository inputs at the same resolved tag and support an explicit repository-relative selection for monorepos. Let operators attach the file separately with a direct Compose upload. Use the shared parser and planner from HE.1. Prepopulate the existing settings, show their source and the effective values at review, and preserve workspace overrides across source updates. Save the exact source, config and effective settings with the reviewed plan. Cover repository import, direct upload, missing or invalid files, override precedence, review invalidation and secret isolation in local browser, live API and MCP acceptance. [Draft import contract](design-index.md#proposed-maintainer-hosting-defaults) |
+| HE.1a · Import maintainer hosting defaults | Accept the optional same-format `.platfolio/hosting.yaml` alongside an imported Compose project. Read repository inputs at the same resolved tag and support an explicit repository-relative selection for monorepos. Let operators attach the file separately with a direct Compose upload. Use the shared parser and planner from HE.1. Prepopulate the existing settings, show their source and the effective values at review, and preserve workspace overrides across source updates. Save the exact source, config and effective settings with the reviewed plan. Cover repository import, direct upload, missing or invalid files, override precedence, review invalidation and secret isolation in local browser, live API and MCP acceptance. [Draft import contract](../design/history.md#proposed-maintainer-hosting-defaults) |
 | HE.2 · Put provider selection at the composition boundary | Evolve the existing installation provider and reconciliation contracts where they lack required operations. Route CI and the hub launcher through the same registered Cordis capability. Keep Railway templates, provider IDs, API calls, and OAuth and token exchange in the Railway integration. Select the app hosting adapter by the authorized connection and its supported operations. Use the same target binding, checkpoints, and verification for placement, retry and update. Preserve separate approval scopes for app environments and whole workspaces. Boot both entry points with a stateful local provider that places services differently from Railway. Run the same conformance cases against both providers for placement, updates, domains, retained storage, and scoped removal. Verify that incompatible providers, unsupported operations, and wrong targets fail before a write. |
 | HE.3 · Prove the extension is local | Use the existing managed PostgreSQL runtime as the conformance example. Trace the declared database and its dependent connection references through validation, the provider, and browser, REST, and MCP plan inspection. Exercise both providers with the same schema and route bindings, with secret values staying in the adapter or installation Vault. An adapter without this runtime reports a clear blocker before approval. Keep capability schemas and package specs in sync, with explicit contract versions and startup validation. Document the actual files touched by the service, capability, and provider exercises. |
 | HE.4 · Verify the exact candidate on staging | Run the repository gate, scoped package conformance and assembled Compose checks. Exercise the launch and update workflows in Playwright and check plan, progress, retry, and readback through live test API and MCP sessions. Update the existing staging hub through CI. Launch one approved Platfolio staging spoke through the hub, finish setup and first sign-in, then update it in place. Verify pinned images, the Site-to-API data path, health, Keycloak, Vault, registry access, custom addresses, and stable service and volume IDs across the update. Test interrupted writes and sibling-environment isolation locally and confirm the hosted inventory before and after the run. Account for the rehearsal's resources and close the checklist with evidence. |
 
 For interrupted placement, prove recovery after the provider accepts the request but the response is lost. Retry observes the original project and workload placements. A reapply with an unchanged plan performs no duplicate placement or redeploy. Existing approved recipes remain resumable against their original digests. Replacing storage, renaming an installed service, or removing an installed workload requires an explicit reviewed change. Verify existing pins, domains, and credential references after adoption and update.
 
-Use the stateful local provider to prove the seam before committing to another commercial host. The supported rollout provider remains Railway. Keep trusted extension registration in Cordis and use the existing out-of-process trust boundary for tenant-authored capabilities. If this work requires a change to the locked browser, HTTP, or MCP contract, record it for exact review before implementing the affected behavior. [Cordis seams](design/10-cordis-kernel-and-extension-seams.md) · [Installation architecture](architecture.md#installation-template-plan-and-reconciliation) · [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) · [Railway service and environment operations](https://docs.railway.com/integrations/api/manage-services)
+Use the stateful local provider to prove the seam before committing to another commercial host. The supported rollout provider remains Railway. Keep trusted extension registration in Cordis and use the existing out-of-process trust boundary for tenant-authored capabilities. If this work requires a change to the locked browser, HTTP, or MCP contract, record it for exact review before implementing the affected behavior. [Cordis seams](../design/reference/10-cordis-kernel-and-extension-seams.md) · [Installation architecture](architecture.md#installation-template-plan-and-reconciliation) · [Compose profiles](https://docs.docker.com/compose/how-tos/profiles/) · [Railway service and environment operations](https://docs.railway.com/integrations/api/manage-services)
 
-[Extensibility checklist](checklist.md#hosting-extensibility-before-production) · [Spoke launch workflow](design-index.md#21-launch-or-resume-a-spoke-from-the-hub) · [Compose import](design-index.md#32-bring-an-existing-compose-project) · [First app verification](design-index.md#34-review-deploy-and-verify-the-first-environment) · [Release rehearsal](design-index.md#103-release-the-hub-and-rehearse-a-deployment-before-promotion)
+[Extensibility checklist](checklist.md#hosting-extensibility-before-production) · [Spoke launch workflow](../design/history.md#21-launch-or-resume-a-spoke-from-the-hub) · [Compose import](../design/history.md#32-bring-an-existing-compose-project) · [First app verification](../design/history.md#34-review-deploy-and-verify-the-first-environment) · [Release rehearsal](../design/history.md#103-release-the-hub-and-rehearse-a-deployment-before-promotion)
 
 ## P7 · Marketplace publishing and delivery
 
@@ -181,7 +181,7 @@ Use the stateful local provider to prove the seam before committing to another c
 | P7.1 | Implement spoke publisher listing, release draft, artifact review and hub publication. Verify source starters carry approved source and CI material and OCI releases carry approved recipe and digests. Check preview and exact pin, then confirm an unpublished private build and its source access remain private. |
 | P7.2 | Deliver listing visibility, release notes, buyer coverage grants, acquisition and delivery evidence on both sides. Verify free acquisition, public upstream, approved private upstream, and retained offline delivery. Show how withdrawal and ended coverage affect future access while receipts and pins stay valid in the documented cases. |
 
-**Gate.** Platfolio and the approved projects prove the publishing path. Onboard TreeDX through the same workflow as the first planned external catalog offering when its reviewed release is available. Keep its scheduling and external setup distinct from proving the Platfolio workflow. [Publish and access workflows](design-index.md#8-publish-platforms-and-manage-marketplace-access)
+**Gate.** Platfolio and the approved projects prove the publishing path. Onboard TreeDX through the same workflow as the first planned external catalog offering when its reviewed release is available. Keep its scheduling and external setup distinct from proving the Platfolio workflow. [Publish and access workflows](../design/history.md#8-publish-platforms-and-manage-marketplace-access)
 
 ### Organization-backed starter repositories
 
@@ -189,7 +189,7 @@ Reuse the team-owned GitHub connection and verified installation. Bind repositor
 
 Add repository name and visibility to the starter form. Default to private and display the mapped organization in the form and review. Review the acquired source pin, Compose and workflow materials before writes. During apply, verify the current GitHub installation, create the empty repository under the reviewed organization, and issue a short-lived source-writing token for that exact numeric repository ID. Reuse the starter seed and read-back. Recover an interrupted create only from the matching provider record for the saved review. Return collisions and scoped grant or policy failures with a path back to the existing review.
 
-[Workflow](workflows.md#start-a-new-source-project-from-a-starter-template) · [Acceptance](checklist.md#organization-backed-starter-repositories) · [GitHub repository creation permission](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management/)
+[Workflow](../design/workflows.md#start-a-new-source-project-from-a-starter-template) · [Acceptance](checklist.md#organization-backed-starter-repositories) · [GitHub repository creation permission](https://github.blog/changelog/2026-10-13-github-app-improvements-for-least-privilege-and-management/)
 
 ## P8 · Agent access and support
 
@@ -199,7 +199,7 @@ Add repository name and visibility to the starter form. Default to private and d
 | P8.2 | Deliver the shared feedback iframe and host dock in Platfolio first, then in approved Starter Web. Verify desktop and compact host preservation, feedback types, metadata, file attachments, redacted screenshot preview, private tracker, status and replies. Test same-site use, authorized embed origin, and capture or upload failure. |
 | P8.3 | Connect the opted-in spoke Cordis agent runner to Codex App Server through device authorization and private, scoped tools. Verify durable runs, restart and retry, concurrency, standards and template drafts, clarifications, and clustering into one candidate issue and proposal for review. Exercise the reviewed severity and age order with verified credit boosts, fallback when the hub is unavailable, and local prioritization with voting disabled. Keep original reports and source access scoped to their spoke. |
 
-**Gate.** The same operation is visible and auditable to browser and authorized agents, and a project can process private feedback with or without the opted-in worker. [Agent delegation](design-index.md#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [Feedback and support](design-index.md#support-and-feedback)
+**Gate.** The same operation is visible and auditable to browser and authorized agents, and a project can process private feedback with or without the opted-in worker. [Agent delegation](../design/history.md#102-let-an-authorized-agent-carry-out-a-reviewed-workflow) · [Feedback and support](../design/history.md#support-and-feedback)
 
 ## P9 · Proposals, voting, and delivery
 
@@ -209,7 +209,7 @@ Add repository name and visibility to the starter form. Default to private and d
 | P9.2 | Implement spoke technical review, issue and PR links, candidate and release tracking, and implementation and delivery notifications. Show the public progress next to the reviewed Markdown, and link each public result to its authorized release. Prove that private report data stays private. |
 | P9.3 | Run the P7–P9 staging checkpoint. Publish from the authorized spoke, verify the paid paths are still gated at this checkpoint, submit and track a synthetic report, run the opted-in real worker, and verify review, ranking, PR/release and delivery evidence. Prove the same workflow with the approved Starter Web iframe. |
 
-**Gate.** A report traces from private intake through justified public proposal and verified release or local resolution. Paid credit capacity is verified in P10. [Feedback and development workflows](design-index.md#9-give-feedback-and-guide-development)
+**Gate.** A report traces from private intake through justified public proposal and verified release or local resolution. Paid credit capacity is verified in P10. [Feedback and development workflows](../design/history.md#9-give-feedback-and-guide-development)
 
 ## P10 · Commerce and paid credits
 
@@ -220,11 +220,11 @@ Add repository name and visibility to the starter form. Default to private and d
 | P10.3 | Complete Stripe Connect sandbox onboarding, restricted seller states, connected checkout, service fulfillment, fees, payouts, refunds/disputes and seller separation. Prove signed event verification, duplicate/out-of-order retries and exact-account read-back on the appropriate endpoints. Use reviewed plans for consequential actions. |
 | P10.4 | Run all three commerce milestones on staging with sandbox-only credentials and event destinations. Spend credits from a confirmed staging sandbox invoice through the UI using its test clock where needed. Record selected sandbox, buyer and seller scope, provider-confirmed records, receipts and immutable pins, replay outcomes and all still-gated live operations. |
 
-**Gate.** Payment, acquisition, access, credits and seller settlement reconcile to their own verified records. Sandbox acceptance does not activate live payments. [Orders and seller workflows](design-index.md#8-publish-platforms-and-manage-marketplace-access) · [Local Stripe setup](MAINTAINING.md#stripe-checkout-on-a-local-hub) · [Production commerce gate](design/24-production-commerce-rollout.md)
+**Gate.** Payment, acquisition, access, credits and seller settlement reconcile to their own verified records. Sandbox acceptance does not activate live payments. [Orders and seller workflows](../design/history.md#8-publish-platforms-and-manage-marketplace-access) · [Local Stripe setup](MAINTAINING.md#stripe-checkout-on-a-local-hub) · [Production commerce gate](../design/reference/24-production-commerce-rollout.md)
 
 ### Team priority credits migration
 
-**Approved for staging implementation under #288.** The candidate covers P8.2–P9.3 and all of P10. Implement proposals, priorities, development subscriptions, billing reviews and maintainer support in the existing Platfolio web app. Preserve its shared navigation, identity, forms, reviews and route continuations. Keep two standalone integration surfaces, the opt-in support worker and the feedback iframe. Manage the worker in the existing project Support section. Use the same iframe in Platfolio's dock and in approved hosted apps. [Review record](design-index.md#proposed-team-priority-credits-and-support)
+**Approved for staging implementation under #288.** The candidate covers P8.2–P9.3 and all of P10. Implement proposals, priorities, development subscriptions, billing reviews and maintainer support in the existing Platfolio web app. Preserve its shared navigation, identity, forms, reviews and route continuations. Keep two standalone integration surfaces, the opt-in support worker and the feedback iframe. Manage the worker in the existing project Support section. Use the same iframe in Platfolio's dock and in approved hosted apps. [Review record](../design/history.md#proposed-team-priority-credits-and-support)
 
 The candidate includes the free ballot, proposal tracker, immutable editions, private report credit
 handoff and invoice-backed settlement and reversal. Native Support includes feedback and scoped
@@ -293,7 +293,7 @@ hosting extensibility gate if the rollout includes production spoke launch and a
 Keep production Stripe off and checkout paused. An attended first-party live purchase needs
 separate approval after provider, seller and operational controls are verified. Public checkout,
 subscriptions and Connect each have their own go-live decision.
-[Production commerce rollout](design/24-production-commerce-rollout.md)
+[Production commerce rollout](../design/reference/24-production-commerce-rollout.md)
 
 ## P11 · Integrated release rehearsal
 
@@ -304,7 +304,7 @@ subscriptions and Connect each have their own go-live decision.
 | P11.3 | Ship the reviewed candidate to staging through the existing CI workflow. Verify exact commit, image digests, migration, hub/spoke readiness, and representative staged UI workflows on the authorized targets. Rehearse rollback or recovery while keeping intended pins. Verify the affected Stripe paths remain sandbox-only. |
 | P11.4 | Record the final local and staging evidence, known limits, clean target inventory, and rollback reference. Reconcile checklist outcomes against the coverage map and route-based mockups. Mark the local/staging build complete only after all applicable tasks and hosted checkpoints have evidence. |
 
-**Gate.** The platform works across local Compose and staging for the reviewed scope. The separate production segment of workflow 10.3 remains outside this plan. [Acceptance walkthroughs](design-index.md#acceptance-walkthroughs) · [Hub release rehearsal](design-index.md#103-release-the-hub-and-rehearse-a-deployment-before-promotion)
+**Gate.** The platform works across local Compose and staging for the reviewed scope. The separate production segment of workflow 10.3 remains outside this plan. [Acceptance walkthroughs](../design/history.md#acceptance-walkthroughs) · [Hub release rehearsal](../design/history.md#103-release-the-hub-and-rehearse-a-deployment-before-promotion)
 
 ## Workflow coverage
 
@@ -312,13 +312,13 @@ Each workflow below has a primary implementation phase. Where a journey crosses 
 
 | Design-index workflows | Primary work |
 | --- | --- |
-| [1 · Discovery and access](design-index.md#1-discover-platfolio-and-get-access) | 1.1–1.2 P1, 1.3–1.4 P2 |
-| [2 · Private workspace](design-index.md#2-create-and-prepare-a-private-workspace) | 2.1–2.6 P3, staged at P4 |
-| [3 · App launch](design-index.md#3-choose-a-platform-and-get-an-app-running) | 3.1–3.4 P4 |
-| [4 · Daily operations](design-index.md#4-operate-a-portfolio-day-to-day) | 4.1–4.5 P5, 4.6 P2 |
-| [5 · Shared services and identity](design-index.md#5-connect-apps-into-a-larger-system) | 5.1–5.6 P6 |
-| [6 · Builds and artifacts](design-index.md#6-build-retain-artifacts-and-ship-changes) | 6.1–6.5 P4 |
-| [7 · Recovery and handover](design-index.md#7-recover-move-or-leave) | 7.1–7.6 P5, staged at P6 |
-| [8 · Publishing and purchase](design-index.md#8-publish-platforms-and-manage-marketplace-access) | 8.1–8.3 P7, 8.4–8.6 P10 |
-| [9 · Feedback and development](design-index.md#9-give-feedback-and-guide-development) | 9.1–9.2 P8, 9.3 P10, 9.4–9.5 P9 |
-| [10 · Repeat and automate](design-index.md#10-repeat-and-automate-the-same-work-safely) | 10.1 P5, 10.2 P8, 10.3 local/staging portion P11 |
+| [1 · Discovery and access](../design/history.md#1-discover-platfolio-and-get-access) | 1.1–1.2 P1, 1.3–1.4 P2 |
+| [2 · Private workspace](../design/history.md#2-create-and-prepare-a-private-workspace) | 2.1–2.6 P3, staged at P4 |
+| [3 · App launch](../design/history.md#3-choose-a-platform-and-get-an-app-running) | 3.1–3.4 P4 |
+| [4 · Daily operations](../design/history.md#4-operate-a-portfolio-day-to-day) | 4.1–4.5 P5, 4.6 P2 |
+| [5 · Shared services and identity](../design/history.md#5-connect-apps-into-a-larger-system) | 5.1–5.6 P6 |
+| [6 · Builds and artifacts](../design/history.md#6-build-retain-artifacts-and-ship-changes) | 6.1–6.5 P4 |
+| [7 · Recovery and handover](../design/history.md#7-recover-move-or-leave) | 7.1–7.6 P5, staged at P6 |
+| [8 · Publishing and purchase](../design/history.md#8-publish-platforms-and-manage-marketplace-access) | 8.1–8.3 P7, 8.4–8.6 P10 |
+| [9 · Feedback and development](../design/history.md#9-give-feedback-and-guide-development) | 9.1–9.2 P8, 9.3 P10, 9.4–9.5 P9 |
+| [10 · Repeat and automate](../design/history.md#10-repeat-and-automate-the-same-work-safely) | 10.1 P5, 10.2 P8, 10.3 local/staging portion P11 |

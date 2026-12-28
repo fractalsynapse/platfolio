@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { approvedInstallBundle, buildPlan, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
-import { planIssues } from '@platfolio/contracts';
+import { approvedInstallBundle, buildPlan, installRecipeDigest, marketplaceBundleManifest, portableInstallRecipe } from '@platfolio/manifest';
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
+import { planIssues, samplePlan } from '@platfolio/contracts';
 import { hashComposeDefinition, type AppDraft } from '../../contracts/src/app-draft.ts';
 import { AppHostingMappingsSchema, type AppEnvironmentDraft } from '../../contracts/src/app-environment.ts';
-import { compileHostingPlan, matchesApprovedPlan, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { compileAcquiredPlan, compileHostingPlan, credentialProviderUpgrade, matchesApprovedPlan, optionalSecretUpgrade, sameDeploymentRecipe } from '../src/hosting-plan.ts';
+import { acquiredDeployment } from '../src/acquired-release.ts';
+import { retainedPublicationInstaller } from '../../contracts/src/marketplace-publication.ts';
+import { isNewerPlatformVersion } from '../src/stage-release-review.ts';
 import { configurationInputs, withDiscoveredInputs } from '../src/configuration-inputs.ts';
 import { configurationChange } from '../src/app-configuration-review.ts';
 import { maintainerHosting, validateMaintainerHosting } from '../src/maintainer-hosting.ts';
@@ -22,6 +26,63 @@ const source = [
   'volumes:', '  assets:', '  data:', '',
 ].join('\r\n');
 const definitionDigest = 'sha256:' + createHash('sha256').update(source).digest('hex');
+
+test('a retained service carries its exact startup and reviewed managed PostgreSQL bindings', async () => {
+  const { app, environment } = fixture();
+  const text = [
+    'services:', '  web:', '    image: ghcr.io/platfolio-fixtures/web:1.0.0@' + imageDigest,
+    '    entrypoint: [/opt/service/bin/server]', '    command: [start]', '    expose: [8080]',
+    '    environment: { DB_HOST: null, DB_PASSWORD: null }',
+    '  db:', '    image: postgres:17',
+  ].join('\n');
+  const definition = { filename: 'compose.yaml', text };
+  app.compose = { ...definition, digest: hashComposeDefinition(definition) };
+  environment.mappings = { definitionDigest: app.compose.digest, services: [
+    { service: 'web', runtime: 'container', exposure: 'https', containerPort: 8080, healthPath: '/readyz', volumes: [], inputs: [
+      { input: 'DB_HOST', source: 'resource', service: 'db', output: 'host' },
+      { input: 'DB_PASSWORD', source: 'resource', service: 'db', output: 'password' },
+    ] },
+    { service: 'db', runtime: 'managed_postgres', exposure: 'private', volumes: [], inputs: [] },
+  ] };
+  const compiled = compileHostingPlan(app, environment);
+  assert.deepEqual(compiled.issues, []);
+  const plan = compiled.plan!.environments[0]!;
+  assert.equal(plan.services[0]!.command, '/opt/service/bin/server start');
+  assert.equal(plan.databases[0]!.name, 'db');
+  const images = [{ service: 'web', repository: 'ghcr.io/platfolio-fixtures/web', digest: imageDigest }];
+  const meta = { name: 'fixture-web', title: 'Fixture', version: '1.0.0', summary: 'Fixture' };
+  const recipe = portableInstallRecipe(text, plan, images, meta);
+  const bundle = approvedInstallBundle(recipe, images);
+  const acquired = marketplaceBundleManifest(bundle, [images[0]!.repository + '@' + imageDigest], 'shared-service', '1.0.0', true);
+  assert.equal(acquired.manifest.spec.services.web!.start, plan.services[0]!.command);
+  assert.equal(acquired.manifest.spec.services.web!.healthPath, '/readyz');
+  assert.deepEqual(acquired.dependencies, [{ id: 'db', capability: 'postgresql@1', modes: ['managed'], inputs: [
+    { service: 'web', input: 'DB_HOST', output: 'host' }, { service: 'web', input: 'DB_PASSWORD', output: 'password' },
+  ] }]);
+  assert.deepEqual(acquired.inventory, []);
+  const release = acquiredDeployment({
+    receipt: { releaseId: 'fixture-release', pin: { kind: 'release', digest: imageDigest, recipeDigest: recipe.digest, images } },
+    acquisition: { variant: 'shared-service', release: { platformId: 'fixture-web', version: meta.version,
+      installer: retainedPublicationInstaller, images: [images[0]!.repository + '@' + imageDigest], bundle } },
+  } as Parameters<typeof acquiredDeployment>[0]);
+  await withHosting({}, async ({ deploymentDependencies }) => {
+    const buyer = compileAcquiredPlan({ ...app, acquisition: {
+      releaseId: 'fixture-release', receiptId: 'fixture-receipt', recipeDigest: recipe.digest,
+    } }, { ...environment, mappings: {
+      definitionDigest: recipe.digest, dependencies: [{ id: 'db', mode: 'managed' }],
+      services: [{ service: 'web', runtime: 'container', exposure: 'https', volumes: [], inputs: [] }],
+    } }, release, 'railway', deploymentDependencies);
+    assert.deepEqual(buyer.issues, []);
+    assert.equal(buyer.plan?.environments[0]?.services[0]?.command, plan.services[0]!.command);
+    assert.deepEqual(buyer.plan?.environments[0]?.services[0]?.references, plan.services[0]!.references);
+  });
+  const modified = structuredClone(plan);
+  modified.services[0]!.command = '/opt/service/bin/server different';
+  assert.throws(() => portableInstallRecipe(text, modified, images, meta), /startup/);
+  const shell = recipe.compose.replace('    command:\n      - start', '    command:\n      - start; echo private');
+  assert.notEqual(shell, recipe.compose);
+  assert.throws(() => approvedInstallBundle({ ...recipe, compose: shell, digest: installRecipeDigest(shell, recipe.inputs) }, images), /startup/);
+});
 
 test('a pinned dependency owns its input and provisions managed PostgreSQL through the Cordis capability', async () => {
   const { app, environment } = fixture();
@@ -581,4 +642,79 @@ test('reviewed hosted defaults bind the Compose file and prefer saved workspace 
   const error = validateMaintainerHosting(credential, source);
   assert.match(error ?? '', /named Vault input/);
   assert.equal(error?.includes('unreviewed-value'), false);
+});
+
+test('a reviewed image update can add just the managed provisioner credential to its public service', () => {
+  const before = samplePlan().environments[0]!;
+  const service = before.services[0]!;
+  const candidate = structuredClone(before);
+  candidate.services[0]!.digest = 'sha256:' + 'ae'.repeat(32);
+  candidate.services[0]!.secrets.push({ name: sharedCredentialProvisionerInput, source: 'customer-held' });
+  assert.equal(credentialProviderUpgrade(before, candidate), service.name);
+  assert.equal(credentialProviderUpgrade(candidate, candidate), undefined);
+  const privateService = { ...candidate, domains: [] };
+  assert.equal(credentialProviderUpgrade(before, privateService), undefined);
+  const changedConfiguration = structuredClone(candidate);
+  changedConfiguration.services[0]!.secrets.push({ name: 'UNREVIEWED_VALUE', source: 'customer-held' });
+  assert.equal(credentialProviderUpgrade(before, changedConfiguration), undefined);
+});
+
+test('an acquired stable update can replace a retained prerelease through the normal release review', () => {
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.0.0-rehearsal.6f4f644.oci'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0', '0.1.0-rc.12'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0-rc.2'), true);
+  assert.equal(isNewerPlatformVersion('0.1.0-rc.12', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0+rebuilt', '0.1.0'), false);
+  assert.equal(isNewerPlatformVersion('0.1.0', 'custom-version'), false);
+});
+
+test('a retained portable release adds only the managed credential to an already deployed service', () => {
+  const { app, environment } = fixture();
+  const compile = (version: string, digest: string, managed: boolean, publicService = true, optional = false) => {
+    const extra = optional ? '    environment: { EXCHANGE_SECRET: "${EXCHANGE_SECRET:-}" }\n' : '';
+    const compose = `services:\n  web:\n    image: ghcr.io/example/provider:${version}@${digest}\n    expose: [9090]\n${extra}    x-platfolio: { public: true, healthPath: /readyz }\n`;
+    const definition = { filename: 'compose.yaml', text: compose };
+    const composeApp = { ...app, compose: { ...definition, digest: hashComposeDefinition(definition) } };
+    const mapping = { service: 'web', runtime: 'container' as const, exposure: 'https' as const, containerPort: 9090,
+      volumes: [], inputs: [{ input: 'APP_SECRET', name: 'APP_SECRET', source: 'secret' as const },
+        ...(managed ? [{ input: sharedCredentialProvisionerInput, name: sharedCredentialProvisionerInput, source: 'secret' as const }] : [])] };
+    const raw = compileHostingPlan(composeApp, { ...environment,
+      mappings: { definitionDigest: composeApp.compose.digest, services: [mapping] } }, undefined, false, 'railway');
+    assert.deepEqual(raw.issues, []);
+    const repository = 'registry.example.com/approved/provider/web';
+    const images = [{ service: 'web', repository, digest }];
+    const recipe = portableInstallRecipe(compose, raw.plan!.environments[0]!, images,
+      { name: 'provider', title: 'Provider', version, summary: 'Sample provider' });
+    const releaseId = 'fixture-' + version;
+    const receiptId = 'receipt-' + version;
+    const release = acquiredDeployment({
+      receipt: { id: receiptId, releaseId, pin: { kind: 'release', digest, recipeDigest: recipe.digest, images } },
+      acquisition: { variant: 'shared-service', release: { platformId: 'provider', version, installer: retainedPublicationInstaller,
+        images: [repository + '@' + digest], bundle: approvedInstallBundle(recipe, images) } },
+    } as Parameters<typeof acquiredDeployment>[0]);
+    return compileAcquiredPlan({ ...app, acquisition: { releaseId, receiptId, recipeDigest: recipe.digest } }, { ...environment,
+      mappings: { definitionDigest: recipe.digest, services: [{ ...mapping, inputs: [], exposure: publicService ? 'https' : 'private' }] } }, release, 'railway');
+  };
+  const previous = compile('0.1.0', imageDigest, false);
+  const nextDigest = 'sha256:' + 'ad'.repeat(32);
+  const next = compile('0.2.0', nextDigest, true);
+  assert.deepEqual(previous.issues, []);
+  assert.deepEqual(next.issues, []);
+  assert.deepEqual(next.plan?.environments[0]?.services[0]?.secrets, [
+    { name: sharedCredentialProvisionerInput, source: 'customer-held' }, { name: 'APP_SECRET', source: 'preserve' },
+  ]);
+  assert.equal(credentialProviderUpgrade(previous.plan?.environments[0], next.plan?.environments[0]), 'web');
+  assert.equal(compile('0.2.0', nextDigest, true, false).plan, undefined);
+
+  const optional = compile('0.3.0', nextDigest, false, true, true);
+  assert.deepEqual(optional.issues, []);
+  assert.ok(optional.plan);
+  const placement = optional.plan.environments[0]!;
+  assert.deepEqual(placement.services[0]?.secrets, [
+    { name: 'EXCHANGE_SECRET', source: 'preserve', required: false }, { name: 'APP_SECRET', source: 'preserve' },
+  ]);
+  assert.deepEqual(optionalSecretUpgrade(previous.plan?.environments[0], placement), [{ service: 'web', name: 'EXCHANGE_SECRET' }]);
+  assert.equal(optionalSecretUpgrade(placement, previous.plan?.environments[0]), undefined);
+  delete placement.services[0]!.secrets[0]!.required;
+  assert.equal(optionalSecretUpgrade(previous.plan?.environments[0], placement), undefined);
 });

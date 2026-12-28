@@ -1,0 +1,28 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+import Tracker from '@platfolio/ui/views/proposals/Tracker.astro';
+
+interface Props {
+  query: {
+    cursor?: string;
+    limit?: number;
+    projectId?: string;
+    delivery?: Model['ProposalDeliveryGroup'];
+    state?: Model['ProposalState'];
+    q?: string;
+    sort?: Model['ProposalSort'];
+    topic?: string;
+    changedSince?: string;
+    votable?: boolean;
+  };
+  result: null | ReadResult<Model['ProposalPage']>;
+}
+const { query, result } = Astro.props;
+---
+<Public title="Proposals">
+  <div class="wrap section-band">
+    <h1 class="public-title">Proposals</h1>
+    <Tracker base="/proposals" {query} page={result?.data} />
+  </div>
+</Public>

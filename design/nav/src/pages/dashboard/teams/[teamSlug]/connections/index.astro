@@ -1,0 +1,61 @@
+---
+import ConnectionsView from '@platfolio/ui/views/pages/ConnectionsView.astro';
+import { connectionLabels, readConnections } from '../../../../../../../../apps/web/src/features/account/connections.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { rememberDeploymentSetup } from '../../../../../../../../apps/web/src/server/deployment-setup-return.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const gateway = Astro.locals.gateway;
+if (gateway.role === 'spoke') rememberDeploymentSetup(Astro, base, 'target');
+const includedServices = gateway.has('local-connections');
+const [items, registry, runnerFabrics] = await Promise.all([
+  readConnections(client, team.id),
+  includedServices ? client.GET('/teams/{teamId}/registry', { params: { path: { teamId: team.id } } })
+    .then(({ data }) => data).catch(() => undefined) : undefined,
+  client.GET('/teams/{teamId}/server-fabrics', { params: { path: { teamId: team.id }, query: { limit: 1 } } })
+    .then(({ data }) => data).catch(() => undefined),
+]);
+if (!items) Astro.response.status = 503;
+const providers = items?.filter(({ integrationId }) => integrationId !== 'marketplace') ?? [];
+const marketplace = items?.find(({ integrationId }) => integrationId === 'marketplace');
+const connected = marketplace?.status === 'verified';
+const registryReady = registry?.evidence?.some(({ reference, result }) => reference === 'Registry storage endpoint' && result === 'verified');
+const tones = { pending: 'info', verified: 'success', expired: 'attention', revoked: 'neutral', failed: 'danger' } as const;
+const providerItems = providers.map((item) => {
+  const name = item.label ?? item.integrationId;
+  const { integrationId, status } = item;
+  const description = integrationId === 'railway' ? gateway.railwayDescription
+    : integrationId === 'github' ? 'Source and build access for selected repositories' : 'Provider access for this team';
+  return { name, glyph: integrationId === 'github' ? '⌘' : '↔', description, status: connectionLabels[status], tone: tones[status],
+    ...(item.evidence?.observedAt ? { checked: item.evidence.observedAt } : {}),
+    href: base + '/connections/' + encodeURIComponent(item.id), action: status === 'verified' ? 'View connection' : 'Review access',
+    accessibleAction: `Review ${name} access` };
+});
+providerItems.push({
+  name: 'Server', glyph: '▣',
+  description: gateway.role === 'hub' ? 'Private Linux hosts for this team’s workspaces' : 'Private Linux hosts for this workspace’s apps',
+  status: runnerFabrics ? 'Available' : 'Setup required', tone: runnerFabrics ? 'success' : 'attention',
+  href: base + '/connections/server-runners', action: 'Manage server runners', accessibleAction: 'Manage server runners',
+});
+
+const pageProps = {
+  team,
+  teams,
+  gateway,
+  items,
+  base,
+  providerItems,
+  includedServices,
+  registryReady,
+  registry,
+  connected,
+  marketplace,
+  connectionLabels,
+} as const;
+---
+<ConnectionsView {...pageProps} />

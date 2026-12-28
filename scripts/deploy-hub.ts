@@ -25,6 +25,7 @@ import { checkR2Registry } from './check-r2-registry.ts';
 import { parseRailwayUpdateScope } from '../apps/api/src/railway-workspace-update.ts';
 import { railwayIsWorkspaceToken, railwayWorkspaceTokenHasScope } from '../packages/contracts/src/railway-workspace-token.ts';
 import { publishStagingServerWorkspace, serverWorkspaceRelease } from './server-workspace-release.ts';
+import { encodeStagingInstallerInventory } from '../packages/manifest/src/server-installer-inventory.ts';
 import { stripeCheckoutConfig } from '../apps/control-plane/src/stripe-checkout.ts';
 
 const root = new URL('../', import.meta.url);
@@ -187,6 +188,7 @@ async function main() {
       await databaseTemplate(), 'staging', crossSpokeServices, artifacts ? 'https://' + hubHostname(artifacts) : undefined) : undefined;
   // Omit this variable from the merge-only Railway update so the current inventory survives.
   let runnerInstallers = values['hub-only'] ? undefined : process.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS;
+  let compressedInstallers: string | undefined;
   if (stageWorkspaces) {
     if (!installer || !candidate.pluginProfileDigest) throw new Error('Prepare the reviewed Railway installer and plugin profile before Server publication.');
     const bundle = serverWorkspaceRelease(installer, candidate.pluginProfileDigest, candidate.sourceCommit);
@@ -199,11 +201,20 @@ async function main() {
     if (!attested || !provenancePath) throw new Error('The staging hub deployment requires the workspace attestation.');
     const { published, inventory } = await publishStagingServerWorkspace(bundle, readFileSync(join(attested, 'manifest.json')),
       JSON.parse(readFileSync(provenancePath, 'utf8')) as object, candidate.sourceCommit, process.env);
-    runnerInstallers = JSON.stringify(inventory);
+    const encoded = encodeStagingInstallerInventory(inventory);
+    if (encoded.startsWith('gzip:')) {
+      // Keep the last readable JSON inventory on Railway for rollback to an older hub.
+      runnerInstallers = undefined;
+      compressedInstallers = encoded;
+    } else {
+      runnerInstallers = encoded;
+      compressedInstallers = '';
+    }
     console.log('Verified the attested Server workspace manifest ' + published.packageReleaseId + ' (' + published.installerDigest + ').');
   }
   const serverRunner = runtimeIntegrations === 'on' && runnerBootstrap
-    ? { bootstrap: runnerBootstrap, ...(runnerInstallers ? { installers: runnerInstallers } : {}), ...(dnsOAuth ? { dnsOAuth } : {}) } : undefined;
+    ? { bootstrap: runnerBootstrap, ...(runnerInstallers ? { installers: runnerInstallers } : {}),
+      ...(compressedInstallers !== undefined ? { compressedInstallers } : {}), ...(dnsOAuth ? { dnsOAuth } : {}) } : undefined;
   const r2 = registry?.r2 ?? artifactR2Config(process.env);
   const stripe = stripeCheckoutConfig(process.env, 'https://' + hubHostname(site));
   const mail = target === 'preview' ? undefined : hubMail(process.env);

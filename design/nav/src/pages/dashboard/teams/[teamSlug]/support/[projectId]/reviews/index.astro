@@ -1,0 +1,22 @@
+---
+import SupportReviewsView from '@platfolio/ui/views/pages/SupportReviewsView.astro';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const projectId = Astro.params.projectId;
+if (Astro.locals.gateway.role !== 'spoke' || !projectId) return Astro.rewrite('/404');
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/support/' + encodeURIComponent(projectId);
+const cursor = Astro.url.searchParams.get('cursor');
+const queue = await client.GET('/teams/{teamId}/support/projects/{projectId}/review-queue', {
+  params: { path: { teamId: team.id, projectId }, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (queue?.response.status === 404) return Astro.rewrite('/404');
+if (!queue?.data) Astro.response.status = queue?.response.status ?? 503;
+
+const pageProps = { team, teams, base, queue } as const;
+---
+<SupportReviewsView {...pageProps} />

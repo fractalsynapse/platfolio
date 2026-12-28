@@ -1,0 +1,70 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import EnvironmentNavigation from '@platfolio/ui/regions/EnvironmentNavigation.astro';
+import ObservationTime from '@platfolio/ui/regions/ObservationTime.astro';
+import DeploymentStatusFilter from '@platfolio/ui/regions/DeploymentStatusFilter.astro';
+import WorkspaceCollectionFilters from '@platfolio/ui/regions/WorkspaceCollectionFilters.astro';
+import { describeHistoryRow, withDeploymentReturn } from '@platfolio/ui/regions/deployment-history.ts';
+import { type appRoutes, deploymentPin, environmentName } from '@platfolio/ui/regions/app-overview.ts';
+type Model = components['schemas'];
+interface Props {
+  team: Model['Team'];
+  items: Model['Deployment'][];
+  nextCursor: string | undefined;
+  cursor: string | null;
+  state: Model['DeploymentHistoryState'] | undefined;
+  collection: string;
+  returnTo: string;
+  app: Model['App'];
+  environment: string;
+  path: string;
+  routes: ReturnType<typeof appRoutes>;
+  filters: Record<string, string>;
+  filteredHref: string;
+  active: string | undefined;
+}
+const { team, items, nextCursor, cursor, state, collection, returnTo, app, environment, path, routes, filters, filteredHref, active } = Astro.props;
+const description = app.displayName + ' · ' + environmentName(environment);
+---
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={routes.apps}>Apps</a> / <a href={routes.app}>{app.displayName}</a> /
+    <a href={path}>{environmentName(environment)}</a> / <span aria-current="page">Deployments</span></nav>
+  <WorkspaceHeading title="Deployments" {description} />
+  <EnvironmentNavigation {path} lifecycle={team.role === 'owner'} />
+  <section aria-labelledby="recent-deployments">
+    <h2 id="recent-deployments">Recent deployments</h2>
+    <WorkspaceCollectionFilters action={collection} label="Deployment filters">
+      <DeploymentStatusFilter {state} />
+    </WorkspaceCollectionFilters>
+    {items.length ? <ul class="panel workspace-list deployment-history">
+      {items.map((item) => {
+        const { id, desired, applied, review, summary } = item;
+        const revision = applied ?? desired;
+        const { status, attribution, at, action, build } = describeHistoryRow(item);
+        const target = (review ? '/dashboard/changes/' : collection + '/') + encodeURIComponent(id);
+        return <li>
+          <div><strong>{revision ? deploymentPin(revision) : build ? 'Source build' : 'Deployment'}</strong>
+            <span>{id === active ? 'Applied deployment' : attribution}</span></div>
+          <div><StatusChip tone={status.tone}>{status.label}</StatusChip>
+            {summary?.blocker && <span>{summary.blocker}</span>}
+            {at && <span><ObservationTime value={at} /></span>}</div>
+          <a href={withDeploymentReturn(target, cursor || state || review ? returnTo : undefined)}>
+            {review || action === 'Open blocker' ? action : build ? 'View build' : 'View deployment'}</a>
+        </li>;
+      })}
+    </ul> : <p>{state ? 'No deployments match this status.' : 'No builds or deployments have been recorded for this environment.'}
+      {state && <> <a href={collection}>Clear status filter</a>.</>}</p>}
+  </section>
+  {(cursor || nextCursor) && <nav class="workspace-actions" aria-label="Deployment pages">
+    {cursor && <a href={filteredHref}>First page</a>}
+    {nextCursor && <a href={collection + '?' + new URLSearchParams({ ...filters, cursor: nextCursor })}>Next page</a>}
+  </nav>}
+
+<style>
+  h2 { margin-block: 0 .5rem; }
+  .workspace-list.deployment-history li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .deployment-history span { color: var(--muted); font-size: .875rem; }
+  .workspace-actions { margin-block-start: .8rem; }
+  @container (width < 30rem) { .workspace-list.deployment-history li { grid-template-columns: minmax(0, 1fr) auto; } }
+</style>

@@ -1,0 +1,36 @@
+---
+import AcquisitionReceipt from '@platfolio/ui/views/AcquisitionReceipt.astro';
+import { receiptLabel } from '../../../../../../../../../apps/web/src/features/deployment/receipt-label.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { redirect, sessionUnavailable } from '../../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../../apps/web/src/server/team.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const owner = team.role === 'owner';
+const path = { teamId: team.id, receiptId: Astro.params.receiptId! };
+const result = await client.GET('/teams/{teamId}/receipts/{receiptId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const receipt = result.data;
+const title = receiptLabel(receipt);
+const imageRelease = receipt.pin.kind === 'release';
+let error: string | undefined;
+if (Astro.request.method === 'POST' && owner && imageRelease) {
+  const form = await Astro.request.formData().catch(() => null);
+  const saved = await client.POST('/teams/{teamId}/receipts/{receiptId}/retention', {
+    params: { path, header: { 'Idempotency-Key': String(form?.get('requestKey') ?? '') } },
+    body: { registryMode: 'active_registry' },
+  }).catch(() => null);
+  if (saved?.data) return redirect('/dashboard/operations/' + encodeURIComponent(saved.data.id));
+  error = saved?.error?.detail ?? 'Platfolio couldn’t start the registry copy. Try again.';
+}
+const retained = imageRelease ? (await client.GET('/teams/{teamId}/receipts/{receiptId}/retention',
+  { params: { path } }).catch(() => null))?.data : undefined;
+---
+<Workspace {title} {team} {teams}>
+  <AcquisitionReceipt {receipt} {retained} {title} {team} {teamPath} {error}/>
+</Workspace>

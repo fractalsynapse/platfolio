@@ -1,12 +1,9 @@
 ---
-import { randomUUID } from 'node:crypto';
+import AccountProfileView from '@platfolio/ui/views/pages/AccountProfileView.astro';
 import { avatarInputType, avatarLimit, readBoundedBody } from '@platfolio/api-contract/avatars';
-import { ThemeControl } from '@platfolio/ui/components/ThemeControl.tsx';
 import { productClient } from '../../../server/product.ts';
 import { redirect, sessionUnavailable } from '../../../server/session.ts';
 import { readPlatformFollows } from '../../../server/notification-settings.ts';
-import ProfileEditor from '../../../features/account/ProfileEditor.tsx';
-import Account from '../../../layouts/Account.astro';
 
 const identity = Astro.locals.identity;
 if (identity.state !== 'authenticated') return sessionUnavailable();
@@ -56,22 +53,15 @@ if (Astro.request.method === 'POST' && Astro.request.headers.get('Content-Type')
   error = saved?.error?.detail ?? saved?.error?.title ?? 'Platfolio couldn’t save your profile.';
 }
 const saved = Astro.url.searchParams.get('saved');
+
+const pageProps = {
+  profile,
+  error,
+  saved,
+  revision,
+  follows,
+  loaded,
+  upload: Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data'),
+} as const;
 ---
-<Account title="Profile" name={profile.displayName} {...(profile.avatarUrl ? { avatar: profile.avatarUrl } : {})}>
-  <header class="workspace-heading">
-    <h1 class="workspace-title">Profile</h1>
-    <p>Manage your name, avatar, and public profile.</p>
-  </header>
-  {error && <p class="workspace-error" role="alert">{error}</p>}
-  {!error && (saved === '1' || saved === 'avatar') && <p class="account-saved" role="status">{saved === 'avatar' ? 'Avatar saved.' : 'Profile saved.'}</p>}
-  <ProfileEditor client:load {profile} {revision} request={randomUUID()} {...(follows ? { follows } : {})}
-    {...(loaded.data.public ? { savedHandle: loaded.data.handle } : {})}
-    {...(saved === 'avatar' ? { avatarDisclosure: 'upload' as const } :
-      error ? { avatarDisclosure: Astro.request.headers.get('Content-Type')?.startsWith('multipart/form-data') ? 'upload' as const : 'link' as const } : {})} />
-  <form method="post" enctype="multipart/form-data" id="upload-avatar">
-    <input type="hidden" name="idempotency" value={randomUUID()} />
-  </form>
-  <section class="account-appearance" id="appearance">
-    <div class="workspace-actions"><h2>Appearance</h2><ThemeControl client:load /></div>
-  </section>
-</Account>
+<AccountProfileView {...pageProps} />

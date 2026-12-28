@@ -28,6 +28,8 @@ export const AppDeploymentRecordSchema = z.strictObject({
   attempts: z.number().int().min(0),
   projectId: z.string().min(1).max(160).optional(),
   placement: HostingPlacementSchema.optional(),
+  providerIssuesCredentials: z.literal(true).optional(),
+  providerService: z.string().max(63).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   providerHostname: z.string().max(253).refine(railwayIngress).optional(),
   serverHostname: serverHostname.optional(),
   previous: z.uuid().optional(),

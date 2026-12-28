@@ -2,7 +2,7 @@ import { appProviderScope, r2Grant, type AppProviderScope } from '../../../contr
 import { privateIntegrationNpmGrant } from '../../../contracts/src/private-integration-npm.ts';
 import { cloudflareGrant, type CloudflareGrant, type CloudflareTarget } from '../../../contracts/src/cloudflare-domain-integration.ts';
 import type { PendingMarketplacePairing } from './spoke-marketplace-pairing.ts';
-import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, privateDecrypt, publicEncrypt } from 'node:crypto';
+import { constants, createDecipheriv, createHash, createPublicKey, generateKeyPairSync, randomBytes, privateDecrypt, publicEncrypt } from 'node:crypto';
 import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -10,6 +10,8 @@ import type { RailwayWorkspaceGrant } from './customer-railway-workspace-token.t
 import type { GithubGrantRecord } from './customer-github-connection.ts';
 import type { ServiceRelayKeyPair } from '../../../contracts/src/service-relay-crypto.ts';
 import type { createServiceBindingSigningKey } from '../../../contracts/src/service-binding-peer.ts';
+
+import { sharedCredentialProvisionerInput } from '../../../contracts/src/deployment-dependency.ts';
 
 interface Recovery { shares: string[]; bootstrap: string }
 export interface RailwayGrant { access: string; refresh: string; expires: number }
@@ -158,8 +160,11 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     }
     throw new Error('OpenBao storage is not ready. Wait for an active server and try again');
   }
+  function workerLogin() {
+    return request<{ auth?: { client_token?: string } }>('auth/approle/login', { role_id: policy, secret_id: secretId });
+  }
   async function serviceToken() {
-    const reply = await request<{ auth?: { client_token?: string } }>('auth/approle/login', { role_id: policy, secret_id: secretId });
+    const reply = await workerLogin();
     return reply.ok ? reply.data?.auth?.client_token : undefined;
   }
   async function workerPolicyReady(token: string) {
@@ -188,13 +193,36 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
     return true;
   }
 
-  async function status(): Promise<BaoState> {
+  async function workerAccess(): Promise<{ state: BaoState; token?: string }> {
     try {
       const state = await health();
-      if (!state || typeof state.initialized !== 'boolean' || typeof state.sealed !== 'boolean') return 'unreachable';
-      if (!state.initialized) return 'uninitialized';
-      if (state.sealed) return 'sealed';
-      return await serviceToken() ? 'ready' : 'setup-required';
+      if (!state || typeof state.initialized !== 'boolean' || typeof state.sealed !== 'boolean') return { state: 'unreachable' };
+      if (!state.initialized) return { state: 'uninitialized' };
+      if (state.sealed) return { state: 'sealed' };
+      const login = await workerLogin();
+      const token = login.ok && login.data?.auth?.client_token;
+      if (token) return { state: 'ready', token };
+      return { state: [400, 403, 404].includes(login.status) ? 'setup-required' : 'unreachable' };
+    } catch { return { state: 'unreachable' }; }
+  }
+
+  async function status(): Promise<BaoState> {
+    return (await workerAccess()).state;
+  }
+
+  async function fleetPostgresPolicy(): Promise<BaoState | 'stale'> {
+    const { state, token } = await workerAccess();
+    if (!token) return state;
+    try {
+      const probe = dependencyPlacementPath + '_policy_check/' + randomBytes(24).toString('hex');
+      const read = await request(probe, undefined, token);
+      if (read.status === 403) return 'stale';
+      if (read.status !== 404) return 'unreachable';
+      // A fresh reserved path has version zero. OpenBao must reject this CAS before storing any data.
+      const create = await request<{ errors?: string[] }>(probe, { options: { cas: 1 }, data: {} }, token);
+      if (create.status === 403) return 'stale';
+      return create.status === 400 &&
+        create.data?.errors?.includes('check-and-set parameter did not match the current version') ? 'ready' : 'unreachable';
     } catch { return 'unreachable'; }
   }
 
@@ -319,9 +347,49 @@ export function customerOpenBao(origin: string, secretId: string, directory: str
   }
 
   return {
-    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff,
+    publicKey, status, autoUnseal, initialize, unlock, openEnvelope, recover, decryptHandoff, fleetPostgresPolicy,
     recoveryFile: () => readRecoveryFile()?.recovery,
+    async fleetPostgresPassword({ appId, environment, id }: DependencyAddress) {
+      const key = dependencyPlacementPath + dependencyKey(['server-postgresql@1', appId, environment, id]);
+      const scoped = (grant?: { password?: string }) => grant?.password && /^[A-Za-z0-9_-]{43}$/.test(grant.password)
+        ? grant.password : undefined;
+      const current = await read<{ password?: string }>(key);
+      if (current.grant) {
+        const password = scoped(current.grant);
+        if (!password) throw new Error('The stored PostgreSQL credential is invalid.');
+        return password;
+      }
+      const password = randomBytes(32).toString('base64url');
+      try {
+        await write(key, { password }, current.version);
+        return password;
+      } catch (error) {
+        const saved = scoped((await read<{ password?: string }>(key)).grant);
+        if (saved) return saved;
+        throw error;
+      }
+    },
     appSecrets: {
+      async provisioner({ appId, environment }: Pick<AppSecretAddress, 'appId' | 'environment'>, service: string) {
+        const key = appSecretKey({ appId, environment, name: sharedCredentialProvisionerInput });
+        const scoped = (grant: VaultAppSecret | undefined) => grant?.services.length === 1 &&
+          grant.services[0] === service && /^[A-Za-z0-9_-]{43}$/.test(grant.value) ? grant.value : undefined;
+        const current = await read<VaultAppSecret>(key);
+        if (current.grant) {
+          const saved = scoped(current.grant);
+          if (!saved) throw new Error('The provider credential is already reserved for another service.');
+          return saved;
+        }
+        const value = randomBytes(32).toString('base64url');
+        try {
+          await write(key, { services: [service], value }, current.version);
+          return value;
+        } catch (error) {
+          const saved = scoped((await read<VaultAppSecret>(key)).grant);
+          if (saved) return saved;
+          throw error;
+        }
+      },
       async save(address: AppSecretAddress, secret: VaultAppSecret) {
         const key = appSecretKey(address);
         const { version } = await read<VaultAppSecret>(key);

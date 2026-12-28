@@ -1,3 +1,4 @@
+import { sharedCredentialProvisionerInput } from '../../contracts/src/deployment-dependency.ts';
 import { fleetRegistryProfile } from '../../contracts/src/fleet-registry-pull.ts';
 import { serverHostname } from '../../contracts/src/app-provider-integrations.ts';
 import { ImageSwitchPinSchema, physicalServiceName, type InfraPlan, type StateSnapshot, type Store } from '@platfolio/contracts';
@@ -23,8 +24,13 @@ export function deploymentEvidence(record: Record, review?: DeploymentReview): O
   const { action, state, updatedAt: observedAt } = record;
   const verified = { source: 'provider', freshness: 'current', result: 'verified', observedAt } as const;
   if (action === 'stop_keep_data' && state === 'succeeded') return [{ ...verified, reference: 'Workloads stopped and storage retained' }];
+  if (action === 'remove' && review?.unusedEnvironmentRemoval) {
+    return [{ ...verified, source: 'platfolio', result: state === 'succeeded' ? 'verified' : 'pending',
+      reference: state === 'succeeded' ? 'Unused environment removed from Portfolio' : 'Unused environment removal' }];
+  }
   if (action === 'remove' && record.removal) {
-    if (state === 'succeeded') return [{ ...verified, reference: 'Railway verified the reviewed workloads and volumes are gone' }];
+    if (state === 'succeeded') return [{ ...verified, reference: record.removal.projectRemoval?.confirmedAt
+      ? 'Railway verified the project is gone' : 'Railway verified the reviewed workloads and volumes are gone' }];
     const { workloadsRemaining, volumesRemaining, volumesPendingDeletion } = record.removal;
     return [{ ...verified, result: 'pending', reference: `Remaining workloads ${workloadsRemaining.length} · ` +
       `Remaining volumes ${volumesRemaining.length} · Volumes pending deletion ${volumesPendingDeletion.length}` }];
@@ -80,10 +86,10 @@ function serviceEvidence(plan: InfraPlan, result: StateSnapshot): Record['observ
   if (observed.length && observed.length <= 100 && observed.every((entry) => entry !== undefined)) return observed;
 }
 
-function managedDatabaseEvidence(environment: InfraPlan['environments'][number], snapshot: StateSnapshot) {
+function managedDatabaseEvidence(environment: InfraPlan['environments'][number], snapshot: StateSnapshot, provider: string) {
   const services = snapshot.services.filter((service) => service.environment === environment.name);
   return environment.databases.flatMap(({ name, kind }) => {
-    const physical = physicalServiceName(name, environment.name);
+    const physical = provider === 'server' ? name : physicalServiceName(name, environment.name);
     const matches = services.filter((service) => service.name === physical);
     const service = matches[0];
     if (matches.length !== 1 || service?.status !== 'live' || service.numReplicas < 1 ||
@@ -93,7 +99,7 @@ function managedDatabaseEvidence(environment: InfraPlan['environments'][number],
   }).slice(0, 100);
 }
 
-type DeploymentObservation = Pick<Record, 'providerHostname' | 'serverHostname' | 'placement' | 'managedDatabases'> & {
+type DeploymentObservation = Pick<Record, 'providerHostname' | 'providerService' | 'providerIssuesCredentials' | 'serverHostname' | 'placement' | 'managedDatabases'> & {
   observed: NonNullable<Record['observed']>;
   projectId: string;
 };
@@ -115,11 +121,17 @@ export function deploymentObservation(plan: InfraPlan, snapshot: StateSnapshot, 
   if (plan.provider === 'server' && publicServices.size && !issuedHostname) return;
   const verifiedPlacement = placement && workspaceId && snapshot.placement?.workspaceId === workspaceId
     ? snapshot.placement : undefined;
-  const managedDatabases = plan.provider === 'railway' && placement ? managedDatabaseEvidence(placement, snapshot) : [];
+  const providerIssuesCredentials = Boolean(issuedHostname && plan.provider === 'railway' &&
+    placement?.services.find(entry => entry.name === service)?.secrets.some(
+      secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held'));
+  const managedDatabases = placement && (plan.provider === 'railway' || plan.provider === 'server')
+    ? managedDatabaseEvidence(placement, snapshot, plan.provider) : [];
+  if (plan.provider === 'server' && placement && managedDatabases.length !== placement.databases.length) return;
   return {
     observed, projectId: snapshot.projectExternalId,
     ...(issuedHostname && plan.provider === 'server' ? { serverHostname: issuedHostname } : {}),
-    ...(issuedHostname && plan.provider === 'railway' ? { providerHostname: issuedHostname } : {}),
+    ...(issuedHostname && plan.provider === 'railway' ? { providerHostname: issuedHostname, providerService: service } : {}),
+    ...(providerIssuesCredentials ? { providerIssuesCredentials: true as const } : {}),
     ...(verifiedPlacement ? { placement: verifiedPlacement } : {}),
     ...(managedDatabases.length ? { managedDatabases } : {}),
   };

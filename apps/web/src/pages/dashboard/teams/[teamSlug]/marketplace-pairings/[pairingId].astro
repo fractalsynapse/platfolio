@@ -1,7 +1,5 @@
 ---
-import { randomUUID } from 'node:crypto';
-import Workspace from '../../../../../layouts/Workspace.astro';
-import WorkspaceFacts from '../../../../../features/account/WorkspaceFacts.astro';
+import MarketplacePairingView from '@platfolio/ui/views/pages/MarketplacePairingView.astro';
 import { redirect, sessionUnavailable, startSignIn } from '../../../../../server/session.ts';
 import { readTeamPage } from '../../../../../server/team.ts';
 
@@ -31,33 +29,7 @@ if (response?.response.status === 404) return Astro.rewrite('/404');
 const review = response?.data;
 if (!review) return sessionUnavailable();
 const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
----
-<Workspace title="Connect private workspace to marketplace" {team} {teams}>
-  <div class="workspace-heading">
-    <a href={base + '/connections'}>Connections</a>
-    <h1 class="workspace-title">Connect private workspace to marketplace</h1>
-    <p>Approve marketplace access for this private workspace and team.</p>
-  </div>
-  <section class="workspace-block pairing-review">
-    <WorkspaceFacts>
-    {[
-      { label: 'Private workspace', value: review.workspaceName },
-      { label: 'Hub team', value: team.displayName },
-      { label: 'Access', value: 'Marketplace only' },
-      { label: 'Deployment control', value: 'Repository CI' },
-    ].map(({ label, value }) => <div><dt>{label}</dt><dd>{value}</dd></div>)}
-      <div><dt>Key fingerprint</dt><dd><code title={review.keyFingerprint}>{review.keyFingerprint.slice(0, 23)}…</code></dd></div>
-    </WorkspaceFacts>
-    {error && <p role="alert" class="workspace-error">{error}</p>}
-    {review.state === 'pending' ? <form method="post" class="workspace-actions">
-      <input type="hidden" name="reviewDigest" value={review.reviewDigest} />
-      <input type="hidden" name="requestKey" value={randomUUID()} />
-      <button class="button primary" name="action" value="approve">Approve marketplace access</button>
-      {error && <button class="button secondary" name="action" value="confirm-sign-in">Confirm hub sign-in</button>}
-    </form> : <p class="workspace-notice" role="status">Marketplace access approved. Return to the private workspace tab.</p>}
-  </section>
-</Workspace>
 
-<style>
-  .pairing-review .workspace-actions, .pairing-review .workspace-notice { margin-block-start: 1rem; }
-</style>
+const pageProps = { team, teams, base, review, error } as const;
+---
+<MarketplacePairingView {...pageProps} />

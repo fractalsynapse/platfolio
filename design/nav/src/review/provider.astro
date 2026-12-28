@@ -1,0 +1,7 @@
+---
+import ConnectionPage from '@platfolio/ui/views/pages/ConnectionPage.astro';
+import { providerInputs } from '../server/provider.ts';
+const view = await providerInputs(Astro);
+if (view instanceof Response) return view.status === 404 ? Astro.rewrite('/404') : view;
+---
+<ConnectionPage {...view} />

@@ -1303,6 +1303,13 @@ variables:
     environments: [development]
     deployedTo: ci:env
     note: "Railway workspace selected by repository CI or passed to the managed action."
+  - name: SHARED_SERVICE_PROVISIONER_TOKEN
+    kind: secret
+    secret: true
+    environments: [staging, production]
+    required: false
+    deployedTo: railway:variable
+    note: "Generated in the spoke Vault and supplied only to the approved provider service."
   - name: STRIPE_WEBHOOK_SECRET
     kind: secret
     secret: true
@@ -1546,6 +1553,12 @@ variables:
     environments: [staging]
     deployedTo: railway:variable
     note: "Exact Server-compatible installer inventory, with package release IDs, artifact addresses and verified installer and profile digests."
+  - name: PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP
+    kind: value
+    secret: false
+    environments: [staging]
+    deployedTo: railway:variable
+    note: "Staging-generated compressed Server installer inventory. The older JSON value stays available to hubs that predate this format."
   - name: PLATFOLIO_SERVER_RUNNER_BOOTSTRAP
     kind: value
     secret: false

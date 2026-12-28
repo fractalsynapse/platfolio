@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { parse, validateManifest } from '../src/index.ts';
 import type { Manifest } from '../src/index.ts';
+import { encodeStagingInstallerInventory } from '../src/server-installer-inventory.ts';
 
 const root = path.resolve(new URL('.', import.meta.url).pathname, '../../..');
 const base = parse(fs.readFileSync(path.join(root, 'packages/manifest/test/fixtures/web-app-manifest.yaml'), 'utf8')).manifest!;
@@ -36,5 +38,30 @@ test('both shipped fixtures resolve cleanly with no placeholder in them', () => 
     // Check *values*, not raw text: prose in a comment is allowed to mention the word.
     const values = Object.values(r.manifest!.spec.services).flatMap((s) => Object.values(s.env));
     assert.deepEqual(values.filter((v) => /stand-in|not-set/i.test(v)), [], `${p} has an unresolved env value`);
+  }
+});
+
+
+test('the compressed staging installer inventory is decoded before classifying placeholder-like text', () => {
+  const fingerprint = (label: string) => createHash('sha256').update(label).digest('hex');
+  const entries = Array.from({ length: 64 }, (_, index) => {
+    const id = '383:' + index;
+    const release = 'spoke-' + fingerprint('source-' + id).slice(0, 40) + '-' + fingerprint('recipe-' + id);
+    return { packageReleaseId: release, artifact: 'https://example.test/manifests/' + release + '.json',
+      profileDigest: 'sha256:' + fingerprint('profile-' + id), installerDigest: 'sha256:' + fingerprint('installer-' + id),
+      provenance: { kind: 'github_actions_attestation', sourceRef: 'refs/heads/staging' } };
+  });
+  const inventory = encodeStagingInstallerInventory(entries);
+  assert.ok(inventory.startsWith('gzip:'));
+  assert.match(inventory, /[-_]xxx[-_]/i);
+  const manifest = structuredClone(base) as Manifest;
+  const env = manifest.spec.services.api!.env;
+  env.PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP = inventory;
+  assert.deepEqual(validateManifest(manifest).map(({ path, code }) => ({ path, code })), []);
+  for (const invalid of ['TODO', 'gzip:bm90LWd6aXA']) {
+    env.PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP = invalid;
+    assert.deepEqual(validateManifest(manifest).map(({ path, code }) => ({ path, code })), [
+      { path: 'spec.services.api.env.PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP', code: 'invalid-installer-inventory' },
+    ]);
   }
 });

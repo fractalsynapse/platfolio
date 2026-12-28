@@ -7,7 +7,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { readProductContract } from '@platfolio/api-contract/product';
 import { withStagingArtifactTimeout } from '../src/staging-artifact-http.ts';
 
-const read = (file: string) => readFileSync(new URL('../../../docs/' + file, import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL('../../../design/' + file, import.meta.url), 'utf8');
 
 test('staging review and enrolled download stay connected beyond the ordinary socket deadline', async t => {
   const contract = readProductContract({ openapi: read('openapi.yaml'), mcp: read('mcp.yaml'), sitemap: read('sitemap.yaml') });

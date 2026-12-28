@@ -1,0 +1,44 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import { trackerHref } from '@platfolio/ui/views/proposals/tracker.ts';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import Detail from '@platfolio/ui/views/proposals/Detail.astro';
+import Tracker from '@platfolio/ui/views/proposals/Tracker.astro';
+
+interface Props {
+  detail: null | ReadResult<Model['Proposal']>;
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  proposalId: null | string;
+  base: string;
+  query: {
+    cursor?: string;
+    limit?: number;
+    projectId?: string;
+    delivery?: Model['ProposalDeliveryGroup'];
+    state?: Model['ProposalState'];
+    q?: string;
+    sort?: Model['ProposalSort'];
+    topic?: string;
+    changedSince?: string;
+    votable?: boolean;
+  };
+  priorityAccess: null | ReadResult<Model['Credits']>;
+  priorities: string;
+  list: null | ReadResult<Model['ProposalPage']>;
+}
+const { detail, team, teams, proposalId, base, query, priorityAccess, priorities, list } = Astro.props;
+---
+<Workspace title={detail?.data?.title ?? 'Proposals'} {team} {teams}>
+  {proposalId ? <>
+    <a href={trackerHref(base, query)}>Back to proposals</a>
+    <WorkspaceHeading title={detail?.data?.title ?? 'Proposal'} />
+    {detail?.data ? <Detail proposal={detail.data} /> : <p role="status">Platfolio couldn’t load the proposal.</p>}
+  </> : <>
+    <WorkspaceHeading title="Proposals">
+      {priorityAccess?.data && <a class="button secondary" href={priorities}>Proposal priorities</a>}
+    </WorkspaceHeading>
+    <Tracker {base} {query} page={list?.data} />
+  </>}
+</Workspace>

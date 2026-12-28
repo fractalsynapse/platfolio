@@ -4,6 +4,8 @@ import { validateResponse } from '@platfolio/api-contract';
 import type { ProductContract } from '@platfolio/api-contract/product';
 import type { KernelContext } from '@platfolio/kernel';
 import type { HostingTarget, InfraPlan } from '@platfolio/contracts';
+import type { PrivateRegistryReleaseStatus } from '../../../packages/contracts/src/customer-hosting-commands.ts';
+import type { MarketplacePlatformAcquisition } from '../../../packages/contracts/src/marketplace-release.ts';
 import type { MarketplaceExtensionRequest } from '@platfolio/workspaces/marketplace-enrollment';
 import type { DeploymentReview } from '../../../packages/deployments/src/deployment-reviews.ts';
 import { fleetAppHostname } from '../../../integrations/server/src/fleet/app-recipe.ts';
@@ -12,15 +14,40 @@ import type { ManagedServerRunners } from '../../../integrations/server/src/flee
 import { runnerDocumentDigest, signFleetTransport, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
 
 type Exchange = (input: MarketplaceExtensionRequest) => Promise<{ status: number; body?: unknown }>;
+type RetainedImages = Extract<PrivateRegistryReleaseStatus, { state: 'ready' }>;
 const equal = (left: unknown, right: unknown) => runnerDocumentDigest(left) === runnerDocumentDigest(right);
 
 export function createDelegatedFleetApps(contract: ProductContract, { store }: KernelContext,
   scope: Model['ServerRunnerIssuerScope'], api: string, signingKey: KeyObject, exchange: Exchange,
-  verifyRegistry?: (images: string[]) => Promise<string | undefined>) {
-  function recipeFor(plan: InfraPlan, origin?: string): Model['SharedServerFleetAppRecipe'] | undefined {
+  verifyRegistry?: (images: string[]) => Promise<string | undefined>,
+  readRetained?: (acquisition: MarketplacePlatformAcquisition) => Promise<PrivateRegistryReleaseStatus | undefined>) {
+  async function retainedImages(receiptId: string): Promise<RetainedImages | undefined> {
+    const record = await store.readSpokeAcquisition(scope.teamId, receiptId);
+    if (record?.receipt.pin.kind !== 'release') return;
+    const status = await readRetained?.(record.acquisition);
+    return status?.state === 'ready' ? status : undefined;
+  }
+
+  function recipeFor(plan: InfraPlan, origin?: string, retained?: RetainedImages): Model['SharedServerFleetAppRecipe'] | undefined {
     const recipe = fleetRecipeFor(scope, plan);
     if (!recipe || !origin) return recipe;
     try {
+      if (retained) {
+        if (retained.registry !== origin) return;
+        const services: typeof recipe.services = [];
+        const privateRegistryServices: string[] = [];
+        for (const service of recipe.services) {
+          if (service.name === recipe.managedPostgres?.service) {
+            services.push(service);
+            continue;
+          }
+          const [match, duplicate] = retained.images.filter(image => image.published === service.image);
+          if (!match || duplicate || fleetRegistryImageAt(origin, scope.teamId, match.retained)?.digest !== service.image.slice(service.image.lastIndexOf('@') + 1)) return;
+          services.push({ ...service, image: match.retained });
+          privateRegistryServices.push(service.name);
+        }
+        return { ...recipe, services, privateRegistryServices };
+      }
       const selected = recipe.services.filter(service => fleetRegistryImageAt(origin, scope.teamId, service.image));
       return selected.length ? { ...recipe, privateRegistryServices: selected.map(service => service.name) } : recipe;
     } catch { return; }
@@ -60,7 +87,9 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
     const profiled = review.plan.serverFabricPlacement?.appExecutionProfile === fleetRegistryProfile;
     const origin = profiled ? await verifyRegistry?.([]) : undefined;
     if (profiled && !origin) return;
-    const source = recipeFor(review.providerPlan, origin);
+    const retained = profiled && review.artifactReceiptId ? await retainedImages(review.artifactReceiptId) : undefined;
+    if (profiled && review.artifactReceiptId && !retained) return;
+    const source = recipeFor(review.providerPlan, origin, retained);
     const host = profiled && review.appIntegrations?.server?.ingress?.hostname;
     const suffix = host && host.split('.').slice(1).join('.');
     const recipe = source && suffix ? { ...source, appIngressDomain: suffix } : source;
@@ -84,15 +113,22 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       return view && (view.desiredRelease.bundleDigest === bundleDigest ||
         view.appExecutionProfiles?.includes(fleetRegistryProfile) && await verifyRegistry?.([])) ? grant.fleet : undefined;
     },
-    async review(grant: Grant, target: HostingTarget, plan: InfraPlan, bundleDigest: string, revision: number) {
+    async review(grant: Grant, target: HostingTarget, plan: InfraPlan, bundleDigest: string, revision: number, receiptId?: string) {
       const current = await capacity(grant);
       if (!current) return;
       const profileAvailable = Boolean(current.appExecutionProfiles?.includes(fleetRegistryProfile));
       const registry = await verifyRegistry?.([]);
       if (verifyRegistry && !registry) return { blocker: { code: 'provider_unavailable',
         message: 'The spoke registry could not verify image access. Check the registry service and retry the review.' } } as const;
-      const base = recipeFor(plan, registry);
+      const retained = receiptId ? await retainedImages(receiptId) : undefined;
+      const base = recipeFor(plan, registry, retained);
+      if (receiptId && (!registry || !retained || !base)) return { blocker: { code: 'precondition_failed',
+        message: 'Verify the exact acquired images in the spoke registry from the release receipt before deploying.' } } as const;
       if (!base || base.appId !== target.id) return;
+      if (base.managedPostgres && !current.managedPostgres) {
+        return { blocker: { code: 'unsupported_capability',
+          message: 'Update the Server fleet to a release that supports managed PostgreSQL.' } } as const;
+      }
       const scopedPull = Boolean(base.privateRegistryServices?.length);
       const exposed = base.services.some(service => service.privatePort);
       const suffix = scopedPull && exposed ? current.appIngressDomain : undefined;
@@ -107,7 +143,7 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
           message: 'The spoke registry could not verify the pinned private images. Check that their manifests and layers are available.' } } as const;
       } else if (current.desiredRelease.bundleDigest !== bundleDigest) return;
       const serving = await workload(grant, fleetAppWorkloadId(recipe));
-      const candidates = serving?.placement.runnerId
+      const candidates = serving?.placement.state !== 'blocked' && serving?.placement.runnerId
         ? current.candidates.filter(row => row.runnerId === serving.placement.runnerId) : current.candidates;
       return reviewFleetAppCandidates(recipe, { ...current, candidates }, revision, suffix,
         scopedPull ? { bundleDigest, profile: fleetRegistryProfile } : undefined);
@@ -120,12 +156,13 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       const { recipe, deployment } = approved;
       const workloadId = fleetAppWorkloadId(recipe);
       const current = await workload(grant, workloadId);
-      if (current?.operationId === id) return true;
+      if (current?.operationId === id) return current.placement.state !== 'blocked';
       const prior = deployment.previous ? await approvedRecipe(deployment.previous, true) : undefined;
       const predecessor = prior?.review.plan;
       if (predecessor && (!current?.placement.placementId || current.operationId !== predecessor.id ||
           current.verifiedServicePlanDigest !== target.serverOperation.previous) ||
-          !predecessor && (target.serverOperation.previous || current)) return;
+          !predecessor && (target.serverOperation.previous || current &&
+            (current.placement.state !== 'blocked' || !current.placement.placementId || current.verifiedServicePlanDigest))) return;
       const offer: Model['SharedServerFleetOfferInput'] = { delegationId: grant.id, operationId: id, workloadId, planDigest: digest,
         servicePlanDigest: placement.servicePlanDigest, requirements: placement.resources, desiredPin: proposed,
         ...(predecessor && current?.placement.placementId ? { successor: { action: rollback ? 'rollback' : 'update',
@@ -140,7 +177,10 @@ export function createDelegatedFleetApps(contract: ProductContract, { store }: K
       const preliminary = fleetRecipeFor(scope, plan);
       if (!preliminary) return;
       const status = await workload(grant, fleetAppWorkloadId(preliminary));
-      if (!status || operation && status.operationId !== operation || status.placement.state === 'blocked') return;
+      if (!status || operation && status.operationId !== operation) return;
+      if (status.placement.state === 'blocked') {
+        return operation && status.placement.placementId ? 'released' as const : undefined;
+      }
       const saved = await approvedRecipe(status.operationId, true);
       const recipe = saved?.recipe ?? preliminary;
       if (recipe.releaseId !== preliminary.releaseId) return 'pending' as const;

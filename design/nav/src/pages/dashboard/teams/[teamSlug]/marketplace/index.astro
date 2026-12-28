@@ -1,0 +1,103 @@
+---
+import TeamMarketplaceView from '@platfolio/ui/views/pages/TeamMarketplaceView.astro';
+import { teamIntegrations } from '../../../../../../../../apps/web/src/server/integrations.ts';
+import { applyPlatformFollow, readPlatformFollows } from '../../../../../../../../apps/web/src/server/notification-settings.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { rememberDeploymentSetup } from '../../../../../../../../apps/web/src/server/deployment-setup-return.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const owner = team.role === 'owner';
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const base = teamPath + '/marketplace';
+const role = Astro.locals.gateway.role;
+if (owner && role === 'spoke') rememberDeploymentSetup(Astro, teamPath);
+const selected = Astro.url.searchParams.get('listing');
+const releaseId = Astro.url.searchParams.get('release');
+if (releaseId && !selected) return Astro.rewrite('/404');
+const search = Astro.url.searchParams.get('q')?.trim();
+const kind = Astro.url.searchParams.get('kind') === 'shared_service' ? 'shared_service' as const : undefined;
+const view = Astro.url.searchParams.get('view') ??
+  (role === 'hub' && !selected && !kind ? 'integrations' : 'platforms');
+const integration = view === 'integrations' || view === 'installed'
+  ? await teamIntegrations(Astro.request, team.id, owner, role, client) : undefined;
+if (integration?.next) return redirect(integration.next);
+const platformView = role === 'hub' ? 'view=platforms' : '';
+const catalogQuery = new URLSearchParams(platformView);
+if (kind) catalogQuery.set('kind', kind);
+const catalog = base + (catalogQuery.size ? '?' + catalogQuery : '');
+function listingHref(listing: string, release?: string) {
+  const query = new URLSearchParams(catalogQuery);
+  query.set('listing', listing);
+  if (release) query.set('release', release);
+  return base + '?' + query;
+}
+const cursor = Astro.url.searchParams.get('cursor') ?? undefined;
+const [list, listing, releases, detail, coverage] = integration ? [] : await Promise.all([
+  selected ? undefined : client.GET('/platforms', { params: { query: {
+    limit: 30, ...(cursor ? { cursor } : {}), ...(search ? { q: search } : {}), ...(kind ? { kind } : {}),
+  } } }).catch(() => null),
+  selected ? client.GET('/platforms/{listingId}', { params: { path: { listingId: selected } } }).catch(() => null) : undefined,
+  selected && !releaseId ? client.GET('/platforms/{listingId}/releases', {
+    params: { path: { listingId: selected }, query: { limit: 30, ...(cursor ? { cursor } : {}) } },
+  }).catch(() => null) : undefined,
+  selected && releaseId ? client.GET('/platforms/{listingId}/releases/{releaseId}', {
+    params: { path: { listingId: selected, releaseId } },
+  }).catch(() => null) : undefined,
+  selected ? client.GET('/teams/{teamId}/coverage/{listingId}', { params: { path: { teamId: team.id, listingId: selected } } }).catch(() => null) : undefined,
+]);
+if (listing?.response.status === 404 || detail?.response.status === 404 || detail?.data &&
+    (detail.data.listingId !== selected || detail.data.id !== releaseId || detail.data.status !== 'published')) return Astro.rewrite('/404');
+let followError: string | undefined;
+const status = listing?.data?.status;
+const retired = status === 'retired';
+const canFollow = status === 'published';
+const canAcquire = owner && (status === 'published' || status === 'unlisted');
+if (Astro.request.method === 'POST' && canFollow && listing?.data) {
+  const result = await applyPlatformFollow(client, Astro.request, listing.data.id).catch(() => undefined);
+  if (result?.response.ok) return redirect(listingHref(listing.data.id));
+  Astro.response.status = result?.response.status ?? 503;
+  followError = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t update this follow.';
+}
+const follows = canFollow && await readPlatformFollows(client);
+const unavailable = selected ? !listing?.data || (releaseId ? !detail?.data : !releases?.data) : !list?.data;
+const nextCursor = selected ? releases?.data?.nextCursor : list?.data?.nextCursor;
+const showKind = { starter_template: 'Source starter', hosted_application: 'Hosted application', shared_service: 'Shared service' };
+const next = new URLSearchParams(catalogQuery);
+if (selected) next.set('listing', selected);
+if (search) next.set('q', search);
+if (nextCursor) next.set('cursor', nextCursor);
+
+const pageProps = {
+  listing,
+  team,
+  teams,
+  integration,
+  base,
+  owner,
+  role,
+  selected,
+  catalog,
+  retired,
+  coverage,
+  unavailable,
+  detail,
+  listingHref,
+  canAcquire,
+  teamPath,
+  releases,
+  showKind,
+  follows,
+  followError,
+  search,
+  platformView,
+  kind,
+  list,
+  nextCursor,
+  next,
+} as const;
+---
+<TeamMarketplaceView {...pageProps} />

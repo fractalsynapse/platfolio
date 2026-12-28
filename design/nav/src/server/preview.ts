@@ -1,0 +1,80 @@
+import { initialControls } from '../../../fixtures/runtime/controls.ts';
+import type { Scenario } from '../../../fixtures/scenarios/index.ts';
+
+// Adapt destinations in the design document only. The real gateway always owns its own origin.
+export function bridge(prefix: string, scenario: Scenario, start: string) {
+  function install(base: string, state: string) {
+    // The HTML can become visible before deferred modules finish loading.
+    // Notify the viewer as soon as the new document takes over the frame.
+    if (window.parent !== window) window.parent.postMessage('preview-location', location.origin);
+    const local = (value: string) => {
+      const url = new URL(value, location.href);
+      if (url.origin !== location.origin) return base + '/handoff';
+      if (url.pathname.startsWith('/preview/')) return url.href;
+      // Simulate the sign-in continuation only when following the storefront CTA.
+      if (
+        state.startsWith('store-') &&
+        location.pathname.startsWith(base + '/integrations/') &&
+        url.pathname === '/sign-in' &&
+        url.searchParams.get('next') === '/dashboard'
+      )
+        return location.pathname + '?choose=1';
+      return base + url.pathname + url.search + url.hash;
+    };
+    const fetch = window.fetch.bind(window);
+    window.fetch = (input, init) => {
+      if (
+        input instanceof URL &&
+        input.origin === location.origin &&
+        input.pathname.startsWith('/dashboard/')
+      )
+        input = local(input.href);
+      if (
+        typeof input === 'string' &&
+        /^\/(dashboard\/search|dashboard\/operations\/|feedback-handoff|embed\/support)/.test(input)
+      )
+        input = local(input);
+      return fetch(input, init);
+    };
+    document.addEventListener(
+      'click',
+      (e) => {
+        const link = e.target instanceof Element && e.target.closest('a');
+        if (
+          link &&
+          (!link.download || link.pathname === '/dashboard/setup') &&
+          link.getAttribute('href') &&
+          !link.getAttribute('href')!.startsWith('#')
+        ) {
+          link.href = local(link.href);
+          link.target = '_self';
+        }
+      },
+      true,
+    );
+    document.addEventListener(
+      'submit',
+      (e) => {
+        if (e.target instanceof HTMLFormElement) e.target.target = '_self';
+        if (e.target instanceof HTMLFormElement)
+          e.target.setAttribute('action', local(e.target.getAttribute('action') || location.href));
+      },
+      true,
+    );
+    document.addEventListener('DOMContentLoaded', () => {
+      if (window.parent !== window) window.parent.postMessage('preview-ready', location.origin);
+    });
+  }
+  return (
+    '<script>(' +
+    install.toString() +
+    ')(' +
+    JSON.stringify(prefix) +
+    ',' +
+    JSON.stringify(scenario) +
+    ')</script>' +
+    '<script>' +
+    initialControls(prefix, scenario, start) +
+    '</script>'
+  );
+}

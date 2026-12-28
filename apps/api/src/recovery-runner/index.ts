@@ -18,7 +18,7 @@ const pointId = SpokeRecoveryIndexSchema.shape.id;
 const assets = new Map([
   ['palette.css', { location: new URL('../../../../packages/ui/src/styles/palette.css', import.meta.url), type: 'text/css; charset=utf-8' }],
   ['recovery.css', { location: new URL('./recovery.css', import.meta.url), type: 'text/css; charset=utf-8' }],
-  ['wordmark.png', { location: new URL('../../../identity/themes/platfolio/login/resources/img/platfolio-wordmark.png', import.meta.url), type: 'image/png' }],
+  ['wordmark.png', { location: new URL('../../../../packages/ui/src/assets/platfolio-wordmark.png', import.meta.url), type: 'image/png' }],
   ['instrument-sans.woff2', { location: new URL('../../../../packages/ui/node_modules/@fontsource-variable/instrument-sans/files/instrument-sans-latin-wght-normal.woff2', import.meta.url), type: 'font/woff2' }],
 ]);
 const safeReasons = new Set([

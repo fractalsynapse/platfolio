@@ -1,0 +1,165 @@
+---
+import ConnectionPage from '@platfolio/ui/views/pages/ConnectionPage.astro';
+import { deploymentSetupReturn, readDeploymentSetup } from '../../../../../../../../apps/web/src/server/deployment-setup-return.ts';
+import { githubBrowserRegistration } from '@platfolio/workspaces/github-connection';
+import type { components } from '@platfolio/api-contract/product-types';
+import { hostingReadTimeout, productClient } from '../../../../../../../../apps/web/src/server/product.ts';
+import { connectionLabels } from '../../../../../../../../apps/web/src/features/account/connections.ts';
+import { readTeamPage } from '../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../apps/web/src/server/session.ts';
+import { siteOrigin } from '../../../../../../../../apps/web/src/server/oidc.ts';
+import { openProviderFlow } from '../../../../../../../../apps/web/src/server/provider-flow.ts';
+
+const scope = await readTeamPage(Astro, hostingReadTimeout);
+if (scope.state === 'hidden' || (scope.state === 'ready' && scope.team.role !== 'owner')) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { team, teams, client } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const path = { teamId: team.id, connectionId: Astro.params.connectionId! };
+const result = await client.GET('/teams/{teamId}/connections/{connectionId}', { params: { path } }).catch(() => null);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) return sessionUnavailable();
+const item = result.data;
+const name = item.label ?? item.integrationId;
+const railway = item.integrationId === 'railway';
+const localConnections = Astro.locals.gateway.has('local-connections');
+const github = localConnections && item.integrationId === 'github';
+const githubRegistered = github && Boolean(item.evidence?.reference);
+const editGithubScope = githubRegistered && item.status !== 'pending';
+const importCookie = 'platfolio-github-app-import';
+const connectionPath = base + '/connections/github';
+const normalizeImport = (value: string | undefined | null) =>
+  value === 'compose' || value && /^starter:[a-zA-Z0-9][a-zA-Z0-9._~-]{0,159}$/.test(value) ? value : undefined;
+const importSelection = Astro.url.searchParams.get('import');
+const importReceipt = Astro.url.searchParams.get('receipt');
+const requestImport = normalizeImport(importSelection === 'starter' && importReceipt ? 'starter:' + importReceipt : importSelection);
+if (github && requestImport && Astro.request.method === 'GET') {
+  Astro.cookies.set(importCookie, requestImport, { path: connectionPath, maxAge: 20 * 60,
+    httpOnly: true, sameSite: 'lax', secure: Astro.url.protocol === 'https:' });
+}
+const savedImport = github && (requestImport ?? normalizeImport(Astro.cookies.get(importCookie)?.value));
+const returnToImport = savedImport && base + '/apps/new?' + (savedImport === 'compose'
+  ? 'source=github' : new URLSearchParams({ receipt: savedImport.slice('starter:'.length) }).toString());
+if (returnToImport && Astro.request.method === 'GET' && Astro.url.searchParams.get('manage') !== '1' && item.status === 'verified' && item.allowedResources?.length) {
+  Astro.cookies.delete(importCookie, { path: connectionPath });
+  return redirect(returnToImport);
+}
+const privateRailway = railway && localConnections;
+const workspaceToken = privateRailway && item.railwayAccess?.method === 'workspace_token';
+const showTokenForm = privateRailway && (!workspaceToken || item.status !== 'verified' || Astro.url.searchParams.get('replace') === '1');
+const workerKey = showTokenForm
+  ? (await client.GET('/setup/vault').catch(() => null))?.data?.workerPublicKey : undefined;
+const reauthorize = github || railway && (!localConnections || item.railwayAccess?.method === 'oauth');
+
+function railwayReturn(value: string) {
+  const setup = deploymentSetupReturn(value, base);
+  if (setup?.step === 'target') return setup.href;
+  const appBase = base + '/apps/';
+  if (!value.startsWith(appBase)) return;
+  const path = value.slice(appBase.length);
+  if (/^[a-z0-9][a-z0-9-]*\/environments\/[a-z0-9][a-z0-9-]*\/configuration(?:\?hosting=edit)?$/.test(path)) return value;
+}
+const returnToRailwayTask = privateRailway
+  ? railwayReturn(Astro.url.searchParams.get('from') ?? readDeploymentSetup(Astro, base, 'target')?.href ?? '') : undefined;
+const tokenSaved = privateRailway && Astro.url.searchParams.get('railway') === 'token-saved';
+const marketplace = item.integrationId === 'marketplace';
+const disconnect = githubRegistered || (railway || marketplace) && (item.status === 'verified' || item.status === 'expired');
+const start = github ? !githubRegistered : railway && localConnections && (item.status === 'pending' || item.status === 'failed');
+const renewal = Astro.url.searchParams.get(item.integrationId);
+let registration: ReturnType<typeof githubBrowserRegistration>;
+let error: string | undefined;
+let review: components['schemas']['RailwayWorkspaceTokenReview'] | undefined;
+let task = returnToRailwayTask;
+const installationId = Astro.locals.identity.state === 'authenticated' ? Astro.locals.identity.session.installationId : undefined;
+if (privateRailway) Astro.response.headers.set('Cache-Control', 'no-store');
+if ((reauthorize || marketplace || privateRailway) && Astro.request.method === 'POST') {
+  const form = await Astro.request.formData().catch(() => null);
+  const header = { 'Idempotency-Key': String(form?.get('requestKey') ?? '') };
+  const action = form?.get('action');
+  if ((action === 'check-workspace-token' || action === 'decide-workspace-token') &&
+      privateRailway && Astro.locals.identity.state === 'authenticated') {
+    const railwayClient = productClient(Astro.request, Astro.locals.identity.access, 45_000);
+    task = railwayReturn(String(form?.get('returnTo') ?? ''));
+    if (action === 'check-workspace-token') {
+      const result = await railwayClient.POST('/teams/{teamId}/connections/railway/workspace-token/reviews', {
+        params: { path: { teamId: team.id }, header },
+        body: { action: form?.get('intent') === 'replace' ? 'replace' : 'connect',
+          encryptedHandoff: String(form?.get('encryptedHandoff') ?? '') },
+      }).catch(() => null);
+      review = result?.data;
+      if (!review) error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t check the workspace token. Try again.';
+    } else {
+      const decision = form?.get('decision');
+      const result = decision === 'confirm' || decision === 'cancel' ? await railwayClient.POST('/teams/{teamId}/connections/railway/workspace-token/reviews/{reviewId}/decision', {
+        params: { path: { teamId: team.id, reviewId: String(form?.get('reviewId') ?? '') }, header },
+        body: { decision, digest: String(form?.get('digest') ?? '') },
+      }).catch(() => null) : null;
+      if (result?.data && decision === 'confirm') return redirect(task ?? Astro.url.pathname + '?railway=token-saved');
+      if (result?.response.status === 204 && decision === 'cancel') {
+        return redirect(Astro.url.pathname + (task ? '?' + new URLSearchParams({ from: task }) : ''));
+      }
+      error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t confirm the review. Check the connection and try again.';
+    }
+  } else if (form?.get('action') === 'disconnect' && disconnect) {
+    const plan = marketplace ? await client.POST('/teams/{teamId}/marketplace-connection/disconnection-plans', {
+      params: { path: { teamId: team.id }, header },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connection-plans', {
+      params: { path: { teamId: team.id }, header }, body: { action: 'disconnect', connectionId: item.id },
+    }).catch(() => null);
+    if (plan?.data) return redirect('/dashboard/changes/' + encodeURIComponent(plan.data.id));
+    error = plan?.error?.detail ?? 'Platfolio couldn’t prepare the disconnection review.';
+  } else if (reauthorize) {
+    const resource = github && start ? String(form?.get('kind') ?? '') + ':' + String(form?.get('account') ?? '').trim() : undefined;
+    const consent = start ? await client.POST('/teams/{teamId}/connections', {
+      params: { path: { teamId: team.id }, header }, body: { integrationId: item.integrationId, label: name, continuation: 'connection-detail', ...(resource ? { resource } : {}) },
+    }).catch(() => null) : await client.POST('/teams/{teamId}/connections/{connectionId}/reauthorization', {
+      params: { path, header }, body: { continuation: 'connection-detail' },
+    }).catch(() => null);
+    const href = consent?.data?.href;
+    if (href && resource) {
+      const api = process.env.PLATFOLIO_URL;
+      if (api) registration = githubBrowserRegistration(href, resource, siteOrigin(), api, base + '/connections/github');
+      if (registration) {
+        Astro.response.headers.set('Cache-Control', 'no-store');
+        Astro.response.headers.set('Referrer-Policy', 'no-referrer');
+      }
+    } else {
+      const handoff = openProviderFlow(href);
+      if (handoff) return handoff;
+    }
+    if (!registration) error = consent?.error?.detail ?? `Platfolio couldn’t open ${name} authorization.`;
+  }
+}
+
+const pageProps = {
+  name,
+  team,
+  teams,
+  base,
+  connectionLabels,
+  item,
+  error,
+  privateRailway,
+  tokenSaved,
+  workspaceToken,
+  review,
+  task,
+  showTokenForm,
+  workerKey,
+  installationId,
+  railway,
+  localConnections,
+  renewal,
+  marketplace,
+  github,
+  githubRegistered,
+  editGithubScope,
+  returnToImport,
+  registration,
+  reauthorize,
+  disconnect,
+  start,
+} as const;
+const view = Astro.locals.pageInputs?.connection ?? { connection: pageProps };
+---
+<ConnectionPage {...view} />

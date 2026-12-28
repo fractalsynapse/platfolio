@@ -1,0 +1,487 @@
+---
+import EnvironmentConfigurationPage from '@platfolio/ui/views/pages/EnvironmentConfigurationPage.astro';
+import { appRoutes, lastProviderDeployment } from '@platfolio/ui/regions/app-overview.ts';
+import { createHash, randomUUID } from 'node:crypto';
+import { readGithubTags } from '../../../../../../../../../../../apps/web/src/server/github-tags.ts';
+import { marketplaceHostingConnections, marketplaceRequirements, submittedRequirements } from '../../../../../../../../../../../apps/web/src/features/deployment/marketplace-setup.ts';
+import { releaseHref } from '@platfolio/ui/components/catalog.ts';
+import { hostingForm } from '@platfolio/ui/components/deployment/hosting-form.ts';
+import { appInvitationPage, canInviteAppUser } from '../../../../../../../../../../../apps/web/src/features/deployment/app-invitations.ts';
+import { readAppPage } from '../../../../../../../../../../../apps/web/src/server/app.ts';
+import { hostingReadTimeout, productClient } from '../../../../../../../../../../../apps/web/src/server/product.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../../apps/web/src/server/session.ts';
+import { clearDeploymentSetup } from '../../../../../../../../../../../apps/web/src/server/deployment-setup-return.ts';
+
+const scope = await readAppPage(Astro, hostingReadTimeout);
+const environment = Astro.params.environment;
+if (scope.state === 'hidden' || !environment) return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { app, team, teams, client } = scope;
+const owner = team.role === 'owner';
+const routes = appRoutes(team.slug, app.slug);
+const teamPath = '/dashboard/teams/' + encodeURIComponent(team.slug);
+const environmentPath = routes.environment(environment);
+const railwayConnection = teamPath + '/connections/railway?from=' +
+  encodeURIComponent(Astro.url.pathname + '?hosting=edit');
+const appPath = { teamId: team.id, appId: app.id };
+const path = { ...appPath, environment };
+const appAccessAddress = Astro.url.pathname + '?view=app-access';
+const setupValue = Astro.url.searchParams.get('setup');
+const setup = setupValue === 'target' || setupValue === 'services' ? setupValue : undefined;
+const showAppAccess = !setup && Astro.url.searchParams.get('view') === 'app-access';
+if (showAppAccess && (!owner || app.kind === 'shared_service')) return Astro.rewrite('/404');
+const accessClient = showAppAccess && Astro.locals.identity.state === 'authenticated'
+  ? productClient(Astro.request, Astro.locals.identity.access, 18000) : undefined;
+const mappingsPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/hosting-mappings' as const;
+const configurationPath = '/teams/{teamId}/apps/{appId}/environments/{environment}/configuration' as const;
+const [read, definitionResult, original, connections, loadedEnvironment, configuration, appAccess, verifiedHosting] = await Promise.all([
+  client.GET(mappingsPath, { params: { path } }),
+  client.GET('/teams/{teamId}/apps/{appId}/deployment-definition', { params: { path: appPath } }),
+  owner && !setup ? client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/compose', { params: { path: appPath } }) : undefined,
+  owner && !setup ? Promise.all(['railway', 'server'].map(integrationId => client.GET('/teams/{teamId}/connections', {
+    params: { path: { teamId: team.id }, query: { integrationId } },
+  }).catch(() => null))) : undefined,
+  client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}', { params: { path } }).catch(() => null),
+  client.GET(configurationPath, { params: { path } }).catch(() => null),
+  accessClient?.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/app-access', { params: { path } }).catch(() => null),
+  owner && setup ? marketplaceHostingConnections(client, team.id) : undefined,
+]).catch(() => []);
+if (read?.response.status === 404) return Astro.rewrite('/404');
+if (!read?.data || !definitionResult?.data || owner && !setup && definitionResult.data.compose && !original?.data) return sessionUnavailable();
+const invitations = appAccess?.data && Astro.locals.identity.state === 'authenticated'
+  ? await appInvitationPage(productClient(Astro.request, Astro.locals.identity.access, 52000), path, Astro.request, Astro.url, appAccess.data) : undefined;
+if (invitations && 'redirectTo' in invitations) return redirect(invitations.redirectTo);
+const definition = definitionResult.data;
+if (setupValue && (!setup || !owner || definition.sourceKind !== 'acquisition')) {
+  return Astro.rewrite('/404');
+}
+const defaultsSource = owner && definition.hostingDefaults ? (await client.GET(
+  '/teams/{teamId}/apps/{appId}/deployment-definition/compose', {
+    params: { path: appPath, query: { path: definition.hostingDefaults.filename, definitionDigest: definition.definitionDigest } },
+  }).catch(() => null))?.data : undefined;
+const sourceCommit = definition.compose?.commit;
+const applied = loadedEnvironment?.data && lastProviderDeployment(loadedEnvironment.data);
+const activePin = loadedEnvironment?.data?.applied;
+let buildTag = definition.compose?.tag ?? '';
+let workflowRef = 'build.yaml';
+const hostingOptions = connections?.flatMap(result => result?.data?.items ?? [])
+  .filter(connection => connection.status === 'verified' || connection.integrationId === 'server' && connection.status === 'pending') ?? [];
+const savedHosting = hostingOptions.find(({ id }) => id === read.data.mappings.connectionId);
+const previousStagingPin = environment === 'staging' &&
+  (sourceCommit && activePin?.kind === 'source' ||
+    definition.sourceKind === 'compose_document' && savedHosting?.integrationId === 'server' && activePin?.kind === 'release')
+  ? activePin : undefined;
+const composeUpdate = definition.sourceKind === 'compose_document' && !sourceCommit &&
+  savedHosting?.integrationId === 'railway' ? applied?.reference : undefined;
+const setupConnections = verifiedHosting ?? [];
+let setupRevision = read.data.revision;
+let setupConnectionId = read.data.mappings.connectionId;
+const setupAddress = Astro.url.pathname;
+const earlierReview = setup ? Astro.url.searchParams.get('fromPlan') : null;
+const fromPlan = earlierReview && /^[a-f0-9-]{36}$/i.test(earlierReview) ? earlierReview : undefined;
+const setupLocation = (step: 'target' | 'services') => setupAddress + '?setup=' + step +
+  (fromPlan ? '&fromPlan=' + encodeURIComponent(fromPlan) : '');
+if (setup === 'services' && verifiedHosting && !setupConnections.some(({ id }) => id === setupConnectionId)) {
+  return redirect(setupLocation('target'));
+}
+if (setup && Astro.request.method === 'GET') clearDeploymentSetup(Astro, teamPath);
+const requirements = setup === 'services' && verifiedHosting
+  ? await marketplaceRequirements(client, path, definition, read.data.mappings)
+  : undefined;
+let firstAdministrator = setup === 'services' && !loadedEnvironment?.data?.applied &&
+  app.kind !== 'shared_service' && definition.dependencies?.some(({ capability, inputs }) =>
+    capability === 'oidc@1' && inputs.some(({ output }) => output === 'app-access-key')) ? '' : undefined;
+if (fromPlan && firstAdministrator !== undefined) {
+  const planParams = { path: { planId: fromPlan } };
+  const previous = (await client.GET('/plans/{planId}', { params: planParams }).catch(() => null))?.data;
+  if (previous?.scope.appId === path.appId && previous.scope.teamId === path.teamId && previous.scope.environment === path.environment) {
+    firstAdministrator = (await client.GET('/plans/{planId}/app-access-recipient', { params: planParams }).catch(() => null))?.data?.address ?? '';
+  }
+}
+const sourceHref = routes.apps + '/new?draft=' + encodeURIComponent(app.id);
+const changeSourceHref = routes.apps + '/new?' + new URLSearchParams({
+  source: definition.compose?.repository ? 'github' : 'file', change: app.id, environment,
+}).toString();
+const preparedImageId = Astro.url.searchParams.get('images');
+const preparedOperation = preparedImageId ? await client.GET('/operations/{operationId}', {
+  params: { path: { operationId: preparedImageId } },
+}).catch(() => null) : undefined;
+const imagesReady = preparedOperation?.data?.state === 'succeeded' && preparedOperation.data.scope.appId === app.id &&
+  preparedOperation.data.scope.environment === environment && preparedOperation.data.definitionDigest === definition.definitionDigest;
+const saved = Astro.url.searchParams.get('saved') === 'hosting';
+let error = setup && !verifiedHosting ? 'Platfolio couldn’t check your hosting connections. Reload to try again.' : undefined;
+let proposed = read.data.mappings;
+let requestKey = randomUUID().toString();
+let variableError: string | undefined;
+const conflictName = owner ? Astro.url.searchParams.get('variableConflict') : null;
+let submittedName = conflictName ?? undefined;
+let secretEdit = owner ? Astro.url.searchParams.get('secret') : null;
+let secretError: string | undefined;
+let checkVault = false;
+let secretSaved = owner ? Astro.url.searchParams.get('secretSaved') : null;
+let applyError: string | undefined;
+let openAppError: string | undefined;
+
+const appliedTarget = activePin && applied?.reference && loadedEnvironment?.data?.state !== 'stopped'
+  ? { pin: activePin.digest, deployment: applied.reference, services: activePin.images?.map(({ service }) => service) ?? [] } : undefined;
+const resizeDeployment = owner && applied?.reference && savedHosting?.integrationId === 'railway' &&
+  loadedEnvironment?.data?.state !== 'stopped' ? applied.reference : undefined;
+const resizeServices = resizeDeployment ? read.data.mappings.services.filter(({ runtime, placement }) =>
+  runtime === 'container' && !placement).map(({ service }) => service) : [];
+let resizeError: string | undefined;
+let resizeService = '';
+let resizeValue = '';
+const displayNameVariable = 'UI_BRAND';
+const brand = configuration?.data?.nonsecretValues.find(({ name }) => name === displayNameVariable);
+const mappedBrand = read.data.mappings.services.some(({ service, inputs }) => service === 'web' &&
+  inputs.some((input) => input.source === 'variable' && input.name === displayNameVariable));
+const displayTarget = appliedTarget?.services.includes('web') && (brand || mappedBrand) ? { ...appliedTarget, service: 'web' } : undefined;
+const displayAddress = Astro.url.pathname + '?view=app-settings';
+const showDisplay = displayTarget && Astro.url.searchParams.get('view') === 'app-settings';
+let displayValue = brand?.value ?? '';
+let displayRevision = configuration?.response.headers.get('etag');
+
+function reviewSetting(form: FormData, name: string, afterSave = false) {
+  const key = String(form.get('requestKey') ?? '');
+  return client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+    params: { path, header: { 'Idempotency-Key': afterSave ? 'review-' + key : key } },
+    body: { action: 'apply_configuration', configurationName: name, service: String(form.get('service') ?? ''),
+      expectedAppliedDigest: String(form.get('appliedPin') ?? ''), previousDeploymentId: String(form.get('deployment') ?? '') },
+  }).catch(() => null);
+}
+
+if (Astro.request.method === 'POST' && setup) {
+  const form = await Astro.request.formData().catch(() => null);
+  const key = form?.get('requestKey');
+  const revision = form?.get('revision');
+  const newAcquisition = setup === 'target' && definition.sourceKind === 'acquisition' && !loadedEnvironment?.data?.applied &&
+    read.data.mappings.definitionDigest !== definition.definitionDigest;
+  if (!form || typeof key !== 'string' || !/^[0-9a-f-]{36}$/.test(key) ||
+      revision !== read.data.revision || !newAcquisition && read.data.mappings.definitionDigest !== definition.definitionDigest) {
+    error = 'The deployment settings changed. Review the current choices before continuing.';
+  } else {
+    const mappings = newAcquisition ? { definitionDigest: definition.definitionDigest, services: [] } as typeof read.data.mappings
+      : { ...read.data.mappings };
+    const approveWorkspaceRequests = new Set<string>();
+    if (setup === 'target') {
+      const connection = setupConnections.find(({ id }) => id === form.get('connectionId'));
+      if (connection) mappings.connectionId = setupConnectionId = connection.id;
+      else error = 'Choose a verified hosting connection.';
+    } else if (requirements) {
+      if (firstAdministrator !== undefined) firstAdministrator = String(form.get('firstAdministrator') ?? '').trim();
+      const selections = submittedRequirements(form, requirements);
+      if (!selections) error = 'Choose an available connection for each required workspace service.';
+      else {
+        mappings.dependencies = [];
+        let pending = false;
+        for (const requirement of requirements) requirement.selected = String(form.get('dependency-' + requirement.dependency.id) ?? '');
+        for (const { requirement, placement, choice } of selections) {
+          if (placement) {
+            mappings.dependencies.push(placement);
+            continue;
+          }
+          if (!choice) continue;
+          const { service } = choice;
+          if (!choice.binding) {
+            const requestKey = createHash('sha256').update(JSON.stringify([path, service.id, service.version, choice.terminalRequests])).digest('hex');
+            const requested = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/binding-requests', {
+              params: { path, header: { 'Idempotency-Key': requestKey } },
+              body: { serviceId: service.id, contractVersion: service.version },
+            }).catch(() => null);
+            if (!requested?.data) {
+              error = requested?.error?.detail ?? 'Platfolio couldn’t request access to ' + service.name + '.';
+              break;
+            }
+            choice.binding = requested.data;
+            if (requested.data.state === 'approved' || requested.data.state === 'ready') {
+              mappings.dependencies.push({ id: requirement.dependency.id, mode: 'shared', serviceRequestId: requested.data.id });
+              continue;
+            }
+          }
+          if (choice.binding?.state === 'requested' && service.workspaceProvider?.teamId === team.id) {
+            mappings.dependencies.push({ id: requirement.dependency.id, mode: 'shared', serviceRequestId: choice.binding.id });
+            approveWorkspaceRequests.add(choice.binding.id);
+          } else pending = true;
+        }
+        if (pending && !error) error = 'Wait for the service owner to approve access, then return to review this deployment.';
+      }
+    } else error = 'Try again when workspace services are available.';
+    if (!error) {
+      const result = await client.PUT(mappingsPath, {
+        params: { path, header: { 'If-Match': read.data.revision, 'Idempotency-Key': key } },
+        body: mappings,
+      }).catch(() => null);
+      if (!result?.data) error = result?.error?.detail ?? 'Platfolio couldn’t save the deployment choices.';
+      else if (setup === 'target') return redirect(setupLocation('services'));
+      else {
+        setupRevision = result.data.revision;
+        const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+          params: { path, header: { 'Idempotency-Key': 'deployment-' + key } },
+          body: { action: 'deploy', ...(firstAdministrator ? { firstAdministrator } : {}),
+            ...(approveWorkspaceRequests.size ? { approveWorkspaceRequests: [...approveWorkspaceRequests] } : {}) },
+        }).catch(() => null);
+        if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id) + '?setup=platform');
+        error = review?.error?.detail ?? 'Platfolio saved the choices and couldn’t prepare the deployment review.';
+      }
+    }
+  }
+} else if (Astro.request.method === 'POST' && !showAppAccess) {
+  if (!owner) return Astro.rewrite('/404');
+  const form = await Astro.request.formData().catch(() => null);
+  const intent = form?.get('intent');
+  if (intent === 'review-memory' && form) {
+    resizeService = String(form.get('service') ?? '');
+    resizeValue = String(form.get('memoryMiB') ?? '');
+    const memoryMiB = Number(resizeValue);
+    if (!resizeDeployment || form.get('deployment') !== resizeDeployment ||
+        !resizeServices.includes(resizeService) || !Number.isSafeInteger(memoryMiB) || memoryMiB < 1) {
+      resizeError = 'Choose a running service and a positive memory limit in MiB.';
+    } else {
+      const planner = Astro.locals.identity.state === 'authenticated'
+        ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+      const reviewed = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+        params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { action: 'redeploy', service: resizeService, memoryMiB, previousDeploymentId: resizeDeployment,
+          ...(activePin ? { expectedAppliedDigest: activePin.digest } : {}) },
+      }).catch(() => null);
+      if (reviewed?.data) return redirect('/dashboard/changes/' + encodeURIComponent(reviewed.data.id));
+      resizeError = reviewed?.error?.detail ?? 'Platfolio couldn’t review this memory change.';
+    }
+  } else if ((intent === 'open-app-save' || intent === 'open-app-clear') && form) {
+    const destination = intent === 'open-app-clear' ? null : {
+      service: String(form.get('service') ?? ''), path: String(form.get('path') ?? ''),
+    };
+    const result = await client.PUT('/teams/{teamId}/apps/{appId}/environments/{environment}/open-app', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } }, body: { destination },
+    }).catch(() => null);
+    if (result?.data) return redirect(Astro.url.pathname + '?saved=open-app#open-app-destination');
+    openAppError = result?.error?.detail ?? result?.error?.title ?? 'The Open app destination could not be saved.';
+  } else if (intent === 'place-secret' && form && Astro.locals.identity.state === 'authenticated') {
+    secretEdit = String(form.get('secretName') ?? '');
+    const result = await productClient(Astro.request, Astro.locals.identity.access, 20000).PUT(
+      '/teams/{teamId}/apps/{appId}/environments/{environment}/secrets/{name}', {
+        params: { path: { ...path, name: secretEdit }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { value: String(form.get('encryptedSecret') ?? '') },
+      }).catch(() => null);
+    if (result?.response.status === 204) return redirect(Astro.url.pathname + '?secretSaved=' + encodeURIComponent(secretEdit) + '#environment-secrets');
+    checkVault = result?.response.status === 503;
+    secretError = result?.error?.detail ?? result?.error?.title ?? 'The workspace worker could not verify the secret. Check Vault and Railway access.';
+  } else if (intent === 'review-secret' && form) {
+    const pin = loadedEnvironment?.data?.applied;
+    const review = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+      params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: pin ? { action: 'redeploy', expectedAppliedDigest: pin.digest } : { action: 'deploy' },
+    }).catch(() => null);
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    secretSaved = null;
+    error = review?.error?.detail ?? 'Platfolio couldn’t prepare the deployment review.';
+  } else if (intent === 'review-variable' && form) {
+    const review = await reviewSetting(form, String(form.get('variableName') ?? ''));
+    if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+    applyError = review?.error?.detail ?? 'Check the running deployment before reviewing this setting.';
+  } else if ((intent === 'variable' || intent === 'review-display-setting') && form) {
+    const display = intent === 'review-display-setting';
+    if (display && !displayTarget) return Astro.rewrite('/404');
+    const name = display ? displayNameVariable : String(form.get('variableName') ?? '').trim();
+    const value = String(form.get('variableValue') ?? '');
+    const revision = String(form.get('configurationRevision') ?? '');
+    const currentRevision = configuration?.response.headers.get('etag');
+    const stale = currentRevision && currentRevision !== revision;
+    submittedName = name;
+    const result = configuration?.data && !stale ? await client.PUT(configurationPath, {
+      params: { path, header: { 'If-Match': revision,
+        'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+      body: { nonsecretValues: [...configuration.data.nonsecretValues.filter((item) => item.name !== name), { name, value }] },
+    }).catch(() => null) : undefined;
+    if (result?.data) {
+      if (!display) return redirect(Astro.url.pathname + '?saved=variable&savedName=' + encodeURIComponent(name) + '#environment-variables');
+      const review = await reviewSetting(form, name, true);
+      if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+      displayValue = result.data.nonsecretValues.find((item) => item.name === name)?.value ?? displayValue;
+      displayRevision = result.response.headers.get('etag') ?? displayRevision;
+      applyError = review?.error?.detail ?? 'The label was saved. Check the running deployment before reviewing the change.';
+    }
+    if (stale || result?.response.status === 412) {
+      const savedName = configuration?.data?.nonsecretValues.find((item) => item.name === name)?.name ?? '';
+      const context = display ? '?view=app-settings&' : '?';
+      return redirect(Astro.url.pathname + context + 'variableConflict=' + encodeURIComponent(savedName) + (display ? '#app-settings' : '#environment-variables'));
+    }
+    if (!result?.data) variableError = result?.error?.detail ?? result?.error?.title ?? 'The variable could not be saved. Check the declared input and try again.';
+  } else {
+    const build = intent === 'build';
+    if (form && build && sourceCommit) {
+      buildTag = String(form.get('tag') ?? '');
+      workflowRef = String(form.get('workflow') ?? '').trim();
+      const result = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
+        params: { path, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } },
+        body: { sourceTag: buildTag, ...(workflowRef ? { workflowRef } : {}) },
+      }).catch(() => null);
+      if (result?.data) return redirect('/dashboard/operations/' + encodeURIComponent(result.data.id));
+      error = result?.error?.detail ?? 'Platfolio couldn’t request this build.';
+    } else if (build) error = 'Select a GitHub Compose source before requesting a build.';
+    const updated = !build && form && hostingForm(form, definition, read.data.mappings);
+    if (form && updated) {
+      requestKey = String(form.get('requestKey') ?? '');
+      const result = await client.PUT(mappingsPath, {
+        params: { path, header: { 'If-Match': String(form.get('revision') ?? ''), 'Idempotency-Key': requestKey } },
+        body: updated,
+      }).catch(() => null);
+      if (result?.data && form.get('intent') === 'prepare-images') {
+        const started = await client.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/builds', {
+          params: { path, header: { 'Idempotency-Key': 'images-' + requestKey } },
+          body: { definitionDigest: definition.definitionDigest, hostingRevision: result.data.revision },
+        }).catch(() => null);
+        if (started?.data) return redirect('/dashboard/operations/' + encodeURIComponent(started.data.id) + '?from=prepare-images');
+        proposed = result.data.mappings;
+        requestKey = randomUUID();
+        error = started?.error?.detail ?? 'The settings were saved. Platfolio couldn’t prepare the images.';
+      }
+      if (result?.data && form.get('intent') === 'review') {
+        const expectedAppliedDigest = String(form.get('expectedAppliedDigest') ?? '');
+        const planner = composeUpdate && Astro.locals.identity.state === 'authenticated'
+          ? productClient(Astro.request, Astro.locals.identity.access, 30_000) : client;
+        const review = await planner.POST('/teams/{teamId}/apps/{appId}/environments/{environment}/plans', {
+          params: { path, header: { 'Idempotency-Key': 'deployment-' + requestKey } },
+          body: { action: 'deploy', ...(expectedAppliedDigest ? { expectedAppliedDigest } : {}),
+            ...(composeUpdate ? { previousDeploymentId: composeUpdate, ...(activePin ? { expectedAppliedDigest: activePin.digest } : {}) } : {}) },
+        }).catch(() => null);
+        if (review?.data) return redirect('/dashboard/changes/' + encodeURIComponent(review.data.id));
+        proposed = result.data.mappings;
+        error = review?.error?.detail ?? 'Hosting settings were saved. Platfolio couldn’t prepare the deployment review.';
+      } else if (result?.data && form.get('intent') !== 'prepare-images') return redirect(Astro.url.pathname + '?saved=hosting&hosting=edit');
+      else if (!result?.data) {
+        error = result?.error?.detail ?? result?.error?.title ?? 'Platfolio couldn’t save the hosting settings.';
+        if (result?.response.status === 422) proposed = updated;
+        if (result?.response.status === 409 || result?.response.status === 412) requestKey = randomUUID().toString();
+      }
+    } else if (!build) error = form && form.get('revision') !== read.data.revision
+      ? 'Hosting settings changed. Reload before saving again.' : 'Check the hosting settings and try again.';
+  }
+}
+const mappedInputs = proposed.services.flatMap(({ service, inputs }) => inputs.map((input) => ({ service, input })));
+const suggestedNames = Array.from(new Set(mappedInputs.flatMap(({ input }) => input.source === 'variable' ? [input.name] : [])));
+const references = mappedInputs.flatMap(({ service, input }) => input.source === 'resource'
+  ? [{ name: input.input, from: input.service, to: service }] : []);
+const editHosting = Astro.url.searchParams.get('hosting') === 'edit' || Boolean(error);
+const acquired = definition.sourceKind === 'acquisition';
+const starterProduction = app.kind === 'starter_template' && environment === 'production' && !activePin;
+const pinnedRelease = definition.listingId && definition.releaseId ? releaseHref(definition.listingId, definition.releaseId) : undefined;
+const recipe = (editHosting || setup) && owner && acquired && read.data.mappings.definitionDigest === definition.definitionDigest
+  ? await client.GET('/teams/{teamId}/apps/{appId}/deployment-definition/recipe', {
+    params: { path: appPath, query: { definitionDigest: definition.definitionDigest } },
+  }).catch(() => null) : undefined;
+const databases = read.data.managedDatabases;
+const separateDatabases = databases?.filter(({ name }) => !definition.services.some((service) => service.name === name)) ?? [];
+const vault = secretEdit && configuration?.data?.secrets.some(({ name }) => name === secretEdit)
+  ? await client.GET('/setup/vault').then(({ data }) => data).catch(() => undefined) : undefined;
+const buildRepository = definition.compose?.repository;
+const canBuild = editHosting && owner && !starterProduction && buildRepository && definition.services.some(({ source }) => source === 'build');
+const approvedBindings: { id: string; capability: string; version: string; name: string }[] = [];
+if (editHosting && owner && definition.dependencies?.some(({ modes }) => modes.includes('shared'))) {
+  const approvals = new Map<string, string>();
+  let cursor: string | undefined;
+  do {
+    const result = await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/bindings',
+      { params: { path, query: { limit: 100, ...(cursor ? { cursor } : {}) } } }).catch(() => null);
+    for (const binding of result?.data?.items ?? []) {
+      if (binding.state === 'approved' || binding.state === 'ready') approvals.set(binding.id, binding.serviceId);
+    }
+    cursor = result?.data?.nextCursor;
+  } while (cursor);
+  for (const [id, serviceId] of approvals) {
+    const result = await client.GET('/shared-services/{serviceId}', { params: { path: { serviceId } } }).catch(() => null);
+    if (result?.data) approvedBindings.push({ ...result.data, id });
+  }
+}
+const buildTags = canBuild ? await readGithubTags(client, team.id, buildRepository) : undefined;
+const openAppEnvironment = loadedEnvironment?.data;
+const domains = owner && !showAppAccess && openAppEnvironment?.applied && openAppEnvironment.state !== 'stopped'
+  ? (await client.GET('/teams/{teamId}/apps/{appId}/environments/{environment}/domains', {
+      params: { path, query: { limit: 100 } },
+    }).catch(() => null))?.data : undefined;
+const addresses = domains?.activeAddresses?.filter(({ service, source }) => source === 'custom' ||
+  domains.providerAddresses?.some((entry) => entry.service === service && entry.https === 'ready')) ?? [];
+
+const pageProps = {
+  setup,
+  team,
+  teams,
+  routes,
+  app,
+  environmentPath,
+  environment,
+  showAppAccess,
+  recipe,
+  setupAddress,
+  setupConnections,
+  setupConnectionId,
+  teamPath,
+  setupLocation,
+  pinnedRelease,
+  setupRevision,
+  requestKey,
+  requirements,
+  firstAdministrator,
+  fromPlan,
+  error,
+  appAccess,
+  canInviteAppUser,
+  invitations,
+  appAccessAddress,
+  displayTarget,
+  owner,
+  displayAddress,
+  showDisplay,
+  displayRevision,
+  displayValue,
+  conflictName,
+  variableError,
+  applyError,
+  saved,
+  read,
+  definition,
+  canBuild,
+  buildRepository,
+  buildTags,
+  buildTag,
+  workflowRef,
+  editHosting,
+  resizeError,
+  resizeDeployment,
+  resizeServices,
+  resizeService,
+  resizeValue,
+  separateDatabases,
+  acquired,
+  original,
+  defaultsSource,
+  changeSourceHref,
+  imagesReady,
+  starterProduction,
+  previousStagingPin,
+  proposed,
+  hostingOptions,
+  railwayConnection,
+  approvedBindings,
+  databases,
+  composeUpdate,
+  sourceHref,
+  applied,
+  configuration,
+  suggestedNames,
+  references,
+  submittedName,
+  appliedTarget,
+  secretEdit,
+  secretSaved,
+  secretError,
+  vault,
+  checkVault,
+  path,
+  openAppEnvironment,
+  addresses,
+  openAppError,
+} as const;
+const view = Astro.locals.pageInputs?.configuration ?? { configuration: pageProps };
+---
+<EnvironmentConfigurationPage {...view} />

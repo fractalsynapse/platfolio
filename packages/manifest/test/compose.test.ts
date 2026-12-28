@@ -1,3 +1,4 @@
+import { hasInlineRecipeCredentials } from '../src/marketplace-bundle.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildPlan } from '../src/build-plan.ts';
@@ -411,4 +412,14 @@ services:
   assert.equal(manifest.spec.services.api?.port, 8080);
   assert.equal(buildPlan(manifest, { instanceId: 'test', teamId: 'test' }).environments[0]?.domains[0]?.host, 'api.example.com');
   assert.match(compose, /env_file: .env/);
+});
+
+test('provider-issued credential output classifications are portable metadata', () => {
+  const declaration = 'credentialOutputs: { repository: value, token: secret }';
+  const compose = 'x-platfolio:\n  dependencies:\n    - ' + declaration + '\n';
+  assert.equal(hasInlineRecipeCredentials(compose, { platform: { dependencies: [{
+    credentialOutputs: { repository: 'value', token: 'secret' },
+  }] } }), false);
+  assert.equal(hasInlineRecipeCredentials(compose.replace('token: secret', 'token: inline-token')), true);
+  assert.equal(hasInlineRecipeCredentials(compose + 'services: { app: { environment: { PASSWORD: inline-test-value } } }\n'), true);
 });

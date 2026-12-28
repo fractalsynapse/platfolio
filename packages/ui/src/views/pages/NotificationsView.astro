@@ -1,0 +1,69 @@
+---
+import type { Model, ReadResult } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import { eventLabels, settingsHref } from '@platfolio/ui/regions/options.ts';
+import NotificationRows from '@platfolio/ui/regions/NotificationRows.astro';
+
+interface Props {
+  teams: undefined | Array<Model['Team']>;
+  gateway: App.Locals['gateway'];
+  filter: (view: 'all' | 'unread') => string;
+  filters: { view: 'all' | 'unread'; event?: Model['NotificationEventKind']; cursor?: string };
+  failure: undefined | string;
+  page: null | ReadResult<Model['NotificationPage']>;
+  critical: undefined | Array<Model['Notification']>;
+  active: Array<Model['Notification']>;
+  updates: Array<Model['Notification']>;
+  next: undefined | string;
+  filteredInbox: (__0: {
+    view: 'all' | 'unread';
+    event?: Model['NotificationEventKind'];
+    cursor?: string;
+  }) => string;
+}
+const { teams, gateway, filter, filters, failure, page, critical, active, updates, next, filteredInbox } =
+  Astro.props;
+---
+<Workspace title="Notifications" teams={teams ?? []}>
+  <div class="inbox-page">
+    <nav class="breadcrumbs" aria-label="Breadcrumb"><a href="/dashboard">{gateway.notificationScope}</a> / <span aria-current="page">Notifications</span></nav>
+    <WorkspaceHeading title="Notifications" description={gateway.notificationDescription}>
+      <a href={settingsHref + '#notification-rules'} class="button secondary inbox-heading-button">Notification rules</a>
+    </WorkspaceHeading>
+    <div class="inbox-toolbar">
+      <nav class="inbox-views" aria-label="Read status">
+        <a href={filter('all')} aria-current={filters.view === 'all' ? 'page' : undefined}>All</a>
+        <a href={filter('unread')} aria-current={filters.view === 'unread' ? 'page' : undefined}>Unread</a>
+      </nav>
+      <form method="get" data-activity-filter>
+        {filters.view === 'unread' && <input type="hidden" name="view" value="unread" />}
+        <label for="notification-activity">Activity</label>
+        <select id="notification-activity" name="event">
+          <option value="">All activity</option>
+          {Object.entries(eventLabels).map(([event, label]) => <option value={event} selected={filters.event === event}>{label}</option>)}
+        </select>
+        <noscript><button class="button secondary" type="submit">Apply</button></noscript>
+      </form>
+    </div>
+    {failure && <p class="workspace-error" role="alert">{failure}</p>}
+    {(!page?.data || !critical) && <p class="workspace-error" role="alert">Platfolio couldn’t load your notifications. <a href={filter(filters.view)}>Try again</a></p>}
+    {active.length > 0 && <section class="inbox-section" aria-labelledby="inbox-attention"><h2 id="inbox-attention">Needs attention</h2>
+      <NotificationRows items={active} teams={teams ?? []} critical />
+    </section>}
+    {updates.length > 0 && <section class="inbox-section" aria-labelledby="inbox-updates"><h2 id="inbox-updates">Recent updates</h2>
+      <NotificationRows items={updates} teams={teams ?? []} />
+    </section>}
+    {page?.data && critical && !active.length && !updates.length && !next && <div class="panel inbox-empty inbox-section" role="status">
+      <h2>{filters.view === 'unread' ? 'You’re caught up' : 'No notifications yet'}</h2>
+      <p class="muted">{filters.event ? 'There are no notifications for that activity filter.' : 'Matching updates appear here as they happen.'}</p>
+      {(filters.event || filters.view === 'unread') && <a href="/dashboard/notifications">View all notifications</a>}
+    </div>}
+    {next && <a class="button secondary" href={filteredInbox({ ...filters, cursor: next })}>More notifications</a>}
+  </div>
+</Workspace>
+<script>
+  for (const form of document.querySelectorAll<HTMLFormElement>('[data-activity-filter]')) {
+    form.querySelector('select')?.addEventListener('change', () => form.requestSubmit());
+  }
+</script>

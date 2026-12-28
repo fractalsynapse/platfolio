@@ -1,10 +1,10 @@
 package: "@platfolio/accounts"
 version: 0.1.0
 interfaces:
-  profile: ../../../docs/openapi.yaml#/components/schemas/AccountProfile
-  publicProfile: ../../../docs/openapi.yaml#/components/schemas/PublicPersonProfile
-  email: ../../../docs/openapi.yaml#/components/schemas/EmailEntry
-  emailPage: ../../../docs/openapi.yaml#/components/schemas/EmailEntryPage
+  profile: ../../../design/openapi.yaml#/components/schemas/AccountProfile
+  publicProfile: ../../../design/openapi.yaml#/components/schemas/PublicPersonProfile
+  email: ../../../design/openapi.yaml#/components/schemas/EmailEntry
+  emailPage: ../../../design/openapi.yaml#/components/schemas/EmailEntryPage
 operations:
   [ getProfile, updateProfile, uploadAvatar, getPublicPerson, listEmails, addEmail, removeEmail,
     sendEmailVerification, confirmEmailVerification, setPrimaryEmail, sendPasswordReset ]

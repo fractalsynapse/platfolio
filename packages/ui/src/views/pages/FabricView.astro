@@ -1,0 +1,40 @@
+---
+import type { Model } from './model.ts';
+import Workspace from '@platfolio/ui/layouts/WorkspacePage.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+import WorkspaceFacts from '@platfolio/ui/regions/WorkspaceFacts.astro';
+
+interface Props {
+  fabric: Model['ServerFabric'];
+  team: Model['Team'];
+  teams: Array<Model['Team']>;
+  base: string;
+  members: Array<Model['ServerFabricMember']>;
+  bytes: (size: number) => string;
+}
+const { fabric, team, teams, base, members, bytes } = Astro.props;
+---
+<Workspace title={fabric.settings.name} {team} {teams} navigationPath={base}>
+  <nav class="breadcrumbs" aria-label="Breadcrumb"><a href={base + '/fabrics'}>Server fabrics</a> / <span aria-current="page">{fabric.settings.name}</span></nav>
+  <WorkspaceHeading title={fabric.settings.name} />
+  {fabric.scope.installationRole === 'hub' && members.some(runner => runner.state === 'ready') &&
+    <a class="button primary" href={'/dashboard/teams/' + encodeURIComponent(team.slug) + '/spokes/new?' + new URLSearchParams({
+      provider: 'server', fabric: fabric.id, revision: String(fabric.revision),
+    })}>Launch a workspace on this fabric</a>}
+  {members.length === 0 && <p class="workspace-block">No enrolled servers in this fabric.</p>}
+  {members.map(runner => <section class="workspace-block workspace-full">
+    <h2>{runner.label}</h2>
+    <WorkspaceFacts>
+      <div><dt>Status</dt><dd>{runner.state}</dd></div>
+      <div><dt>Address</dt><dd>{runner.privateAddress}</dd></div>
+      <div><dt>Hosted workloads</dt><dd>{runner.placementCount}</dd></div>
+      {runner.observedCapacity && <>
+        <div><dt>CPU</dt><dd>{runner.observedCapacity.cpuUsedMillis / 1000} / {runner.observedCapacity.cpuCores} cores</dd></div>
+        <div><dt>Memory</dt><dd>{bytes(runner.observedCapacity.memoryUsedBytes)} / {bytes(runner.observedCapacity.memoryBytes)}</dd></div>
+        <div><dt>Disk</dt><dd>{bytes(runner.observedCapacity.availableStorageBytes)} available</dd></div>
+        <div><dt>GPUs</dt><dd>{runner.observedCapacity.gpus?.map(gpu => gpu.model + ' · ' + bytes(gpu.memoryBytes)).join(', ') || (runner.observedCapacity.gpus ? 'None detected' : 'Unknown')}</dd></div>
+      </>}
+    </WorkspaceFacts>
+    <a href={base + '/' + encodeURIComponent(runner.runnerId)}>Runner settings</a>
+  </section>)}
+</Workspace>

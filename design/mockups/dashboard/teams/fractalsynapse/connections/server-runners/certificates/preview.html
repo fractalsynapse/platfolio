@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/server-fleet-certificates-preview">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "due-light": "certificates-due-light.png",
+  "due-dark": "certificates-due-light.png",
+  "all-light": "certificates-all-light.png",
+  "all-dark": "certificates-all-light.png",
+  "blocked-light": "certificates-blocked-light.png",
+  "blocked-dark": "certificates-blocked-light.png",
+  "review-light": "certificates-review-light.png",
+  "review-dark": "certificates-review-light.png",
+  "renewing-light": "certificates-renewing-light.png",
+  "renewing-dark": "certificates-renewing-light.png",
+  "verified-light": "certificates-verified-light.png",
+  "verified-dark": "certificates-verified-light.png",
+  "hub-light": "certificates-hub-light.png",
+  "hub-dark": "certificates-hub-light.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

@@ -1,10 +1,10 @@
 package: "@platfolio/accounts"
 version: 0.1.0
 interfaces:
-  preference: ../../../docs/openapi.yaml#/components/schemas/NotificationPreference
-  rule: ../../../docs/openapi.yaml#/components/schemas/NotificationRule
-  ruleWrite: ../../../docs/openapi.yaml#/components/schemas/NotificationRuleWrite
-  follows: ../../../docs/openapi.yaml#/components/schemas/ListingPage
+  preference: ../../../design/openapi.yaml#/components/schemas/NotificationPreference
+  rule: ../../../design/openapi.yaml#/components/schemas/NotificationRule
+  ruleWrite: ../../../design/openapi.yaml#/components/schemas/NotificationRuleWrite
+  follows: ../../../design/openapi.yaml#/components/schemas/ListingPage
 policy:
   ownership: Notification preferences, rules, and follows belong to a person in the current installation.
   sources: A managed source requires current team membership and scoped app access. Marketplace follows reference published listings only.

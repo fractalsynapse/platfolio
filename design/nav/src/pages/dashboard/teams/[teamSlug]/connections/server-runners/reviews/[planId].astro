@@ -1,0 +1,52 @@
+---
+import RunnerReviewView from '@platfolio/ui/views/pages/RunnerReviewView.astro';
+import { confirmRunnerAction } from '../../../../../../../../../../integrations/server/web/runner-sign-in.ts';
+import { readTeamPage } from '../../../../../../../../../../apps/web/src/server/team.ts';
+import { redirect, sessionUnavailable } from '../../../../../../../../../../apps/web/src/server/session.ts';
+
+const scope = await readTeamPage(Astro);
+if (scope.state === 'hidden' || scope.state === 'ready' && scope.team.role !== 'owner') return Astro.rewrite('/404');
+if (scope.state !== 'ready') return sessionUnavailable();
+const { client, team, teams } = scope;
+const base = '/dashboard/teams/' + encodeURIComponent(team.slug) + '/connections/server-runners';
+const planId = Astro.params.planId!;
+const [detailsResult, planResult] = await Promise.all([
+  client.GET('/extensions/server/teams/{teamId}/fleet/plans/{planId}', { params: { path: { teamId: team.id, planId } } }).catch(() => null),
+  client.GET('/plans/{planId}', { params: { path: { planId } } }).catch(() => null),
+]);
+const details = detailsResult?.data;
+const plan = planResult?.data;
+if (!details || !plan || plan.scope.teamId !== team.id || plan.integrationContribution?.detailsDigest !== details.detailsDigest) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', 'no-store');
+const gateway = details.intent.action === 'configure_ingress' && !plan.blockers.length
+  ? await client.GET('/teams/{teamId}/server-runner-rollouts/{rolloutId}', { params: { path: { teamId: team.id, rolloutId: planId } } })
+    .then(result => result.data?.targets.find(entry => entry.target.targetId === planId && entry.target.workspaceIngressRevision))
+    .catch(() => undefined)
+  : undefined;
+const record = details.workspaceIngress?.dnsRecord;
+const members = details.workspaceIngress?.failover?.members;
+const inventory = members ? await client.GET('/extensions/server/teams/{teamId}/fleet', {
+  params: { path: { teamId: team.id }, query: { limit: 100 } },
+}).then(result => result.data?.servers).catch(() => undefined) : undefined;
+const gatewayLink = base + '/rollouts/' + encodeURIComponent(planId) + '/targets/' + encodeURIComponent(planId);
+let error: string | undefined;
+if (Astro.request.method === 'POST' && !plan.blockers.length) {
+  const form = await Astro.request.formData().catch(() => null);
+  if (form?.get('digest') === plan.digest) {
+    const params = { path: { planId }, header: { 'Idempotency-Key': String(form.get('requestKey') ?? '') } };
+    const approval = await client.POST('/plans/{planId}/approvals', { params, body: { digest: plan.digest } }).catch(() => null);
+    if (approval?.error?.code === 'verification_required') {
+      return confirmRunnerAction(Astro, team.id, 'approvePlan', params.path, params.header['Idempotency-Key'], { digest: plan.digest },
+        details.workspaceIngress ? 'rollout' : 'operation');
+    }
+    if (approval?.data) {
+      const applied = await client.POST('/plans/{planId}/applications', { params, body: { digest: plan.digest, approvalId: approval.data.id } }).catch(() => null);
+      if (applied?.data) return redirect(details.workspaceIngress ? gatewayLink : '/dashboard/operations/' + encodeURIComponent(applied.data.id));
+      error = applied?.error?.detail ?? 'Platfolio could not apply the reviewed change.';
+    } else error = approval?.error?.detail ?? 'Platfolio could not record the approval.';
+  }
+}
+
+const pageProps = { team, teams, base, plan, details, record, members, inventory, error, gateway, gatewayLink } as const;
+---
+<RunnerReviewView {...pageProps} />

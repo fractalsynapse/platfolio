@@ -1,0 +1,48 @@
+---
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+
+interface Props {
+  code: undefined | string;
+  project: {
+    id: string;
+    role: 'hub' | 'private';
+    title: string;
+    intakeOrigin: string;
+    hubOrigin: string;
+    allowedOrigins: string[];
+  } & { applications?: Array<{ id: string; label: string; src: string }> };
+  nonce: string;
+  origin: string;
+  error: undefined | string;
+  frameNonce: string;
+}
+const { code, project, nonce, origin, error, frameNonce } = Astro.props;
+---
+<Public title="Connect feedback">
+  <section class="wrap section-band"><div class="panel panel-body connect">
+    <h1>Connect feedback</h1>
+    {code ? <p data-feedback-code={code} data-feedback-target={project.intakeOrigin} data-feedback-nonce={nonce}>
+      Feedback is connected. You can close this window.
+    </p> : <>
+      <p>Use your Platfolio account to send private feedback to {project.title} from {origin}.</p>
+      {error && <p role="alert">{error}</p>}
+      <form method="post" class="workspace-form">
+        <input type="hidden" name="origin" value={origin} />
+        <input type="hidden" name="nonce" value={nonce} />
+        <input type="hidden" name="frameNonce" value={frameNonce} />
+        <input type="hidden" name="project" value={project.id} />
+        <button type="submit" class="button primary">Connect feedback</button>
+      </form>
+    </>}
+  </div></section>
+</Public>
+<script>
+  const relay = document.querySelector<HTMLElement>('[data-feedback-code]');
+  if (relay && window.opener) {
+    window.opener.postMessage({ type: 'platfolio-feedback-hub-grant', code: relay.dataset.feedbackCode,
+      nonce: relay.dataset.feedbackNonce }, relay.dataset.feedbackTarget!);
+    delete relay.dataset.feedbackCode;
+    window.close();
+  }
+</script>
+<style> .connect { max-width: 36rem; margin-inline: auto; overflow-wrap: anywhere; } </style>

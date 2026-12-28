@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { components } from '@platfolio/api-contract/product-types';
-import { launchMilestones } from '../src/features/setup/launch-milestones.ts';
+import { launchMilestones } from '@platfolio/ui/components/setup/launch-milestones.ts';
 
 type Operation = components['schemas']['Operation'];
 type Observation = components['schemas']['Observation'];

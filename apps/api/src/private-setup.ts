@@ -35,10 +35,14 @@ export function bindPrivateSetup(contract: ProductContract, context: KernelConte
     const observed = value?.openBao;
     const state = observed === 'uninitialized' || observed === 'sealed' || observed === 'ready' ? observed : 'degraded';
     const initialized = actorId ? await context.store.latestSetupOperation(actorId, 'initialize_vault') : undefined;
-    const workerPublicKey = showWorkerKey && value?.workerKey;
-    return { state, autoUnseal: value?.openBaoAutoUnseal === 'configured', ...(workerPublicKey ? { workerPublicKey } : {}),
-      ...(value?.openBaoAutoUnseal === 'migration-required' ? { evidence: { source: 'worker', freshness: 'current', result: 'pending', reference: 'seal-migration' } } : {}),
-      ...(initialized ? { recovery: { rel: 'download', href: new URL(contract.base + '/setup/vault/recovery/' + initialized.id, apiOrigin).href } } : {}) };
+    const autoUnseal = value?.openBaoAutoUnseal === 'configured';
+    const reference = value?.openBaoAutoUnseal === 'migration-required' ? 'seal-migration' :
+      state === 'degraded' ? observed === 'setup-required' ? 'vault-worker-access' : 'vault-unavailable' : undefined;
+    const waiting = reference === 'vault-unavailable' || state === 'sealed' && autoUnseal;
+    const workerPublicKey = !waiting && showWorkerKey && value?.workerKey;
+    return { state, autoUnseal, ...(workerPublicKey ? { workerPublicKey } : {}),
+      ...(reference ? { evidence: { source: 'worker', freshness: 'current', result: 'pending', reference } } : {}),
+      ...(initialized && !waiting ? { recovery: { rel: 'download', href: new URL(contract.base + '/setup/vault/recovery/' + initialized.id, apiOrigin).href } } : {}) };
   }
   const teamId = customer.teamId;
   const marketplaceHref = new URL(contract.base + '/teams/' + encodeURIComponent(teamId) + '/marketplace-connection', apiOrigin).href;

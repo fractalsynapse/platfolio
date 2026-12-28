@@ -98,3 +98,44 @@ test('the fleet seals only the reviewed version of an R2 grant for its authorize
   assert.deepEqual(opened.values, { [ref]: association.secretAccessKey });
   assert.equal(opened.assignmentId, body.assignmentId);
 });
+
+test('the fleet seals a Vault-managed PostgreSQL password only for the reviewed database service', async () => {
+  const { createServiceRelayKey, openServiceBindingCredential } =
+    await import('../../../packages/contracts/src/service-relay-crypto.ts');
+  const { registerHosting } = await import('../src/commands/hosting.ts');
+  const { installationCommands } = await import('../src/commands.ts');
+  const recipient = await createServiceRelayKey();
+  const commands = installationCommands();
+  const database = 'keycloak-db';
+  const password = 'fixture-managed-postgres-password';
+  let requests = 0;
+  commands.register(on => registerHosting(on, { team: scope.teamId, bao: {
+    async fleetPostgresPassword(address: { appId: string; environment: string; id: string }) {
+      requests++;
+      assert.deepEqual(address, { appId: scope.appId, environment: scope.environment, id: database });
+      return password;
+    },
+    appSecrets: { async read(_address: unknown, service: string) { assert.equal(service, 'keycloak'); } },
+  } } as never, undefined as never));
+  const ref = 'input-' + 'a'.repeat(64);
+  const body = { ...scope, assignmentId: randomUUID(), operationId: randomUUID(), placementId: randomUUID(), servicePlanDigest: digest,
+    expiresAt: new Date(Date.now() + 60_000).toISOString(), ephemeralPublicKey: recipient.public.publicKey, managedPostgres: database,
+    inputs: [{ ref, service: database, variable: 'POSTGRES_PASSWORD' },
+      { ref: 'input-' + 'b'.repeat(64), service: 'keycloak', variable: 'KC_BOOTSTRAP_ADMIN_PASSWORD', required: false as const }] };
+  async function dispatch(input: typeof body) {
+    let status: number | undefined;
+    let value: unknown;
+    await commands.dispatch({ action: 'hosting-fleet-sealed-inputs', body: input }, (code, result) => { status = code; value = result; });
+    return { status, value };
+  }
+  assert.equal((await dispatch({ ...body, managedPostgres: 'another-db' })).status, 422);
+  assert.equal((await dispatch({ ...body, teamId: 'another-team' })).status, 404);
+  assert.equal(requests, 0);
+  const sealed = await dispatch(body);
+  assert.equal(sealed.status, 200);
+  assert.ok(!JSON.stringify(sealed).includes(password));
+  const opened = await openServiceBindingCredential((sealed.value as { sealedInputs: string }).sealedInputs, recipient) as
+    { values: Record<string, string> };
+  assert.deepEqual(opened.values, { [ref]: password });
+  assert.equal(requests, 1);
+});

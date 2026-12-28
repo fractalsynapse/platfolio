@@ -91,6 +91,7 @@ export const SecretRefSchema = z.object({
   name: NameSchema,
   /** Where the value is resolved from; never a platfolio-held value. */
   source: z.enum(['preserve', 'shared-variable', 'resource', 'platform-internal', 'customer-held']),
+  required: z.literal(false).optional(),
 });
 
 /**

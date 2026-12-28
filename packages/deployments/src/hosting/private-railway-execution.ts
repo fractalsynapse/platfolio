@@ -561,6 +561,11 @@ export function privateRailwayExecution(team: string, readGrant: () => Promise<W
             return applied;
           }, upstream, false, evidence.transport).catch(() => {
             evidence.report();
+            if (evidence.readinessPathRejected()) {
+              return { instanceId: plan.instanceId, planHash: plan.planHash, verified: false, noop: false, services: [], domains: [],
+                failures: [{ step: 'healthPath', code: 'readiness-path-rejected',
+                  message: 'Railway rejected the HTTP readiness path. Edit the path in Configuration, then review the deployment again.' }] };
+            }
             throw new Error('Railway could not apply the plan.');
           });
         },

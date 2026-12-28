@@ -1,3 +1,5 @@
+import { serviceChoice, type Choice, type Requirement } from '@platfolio/ui/views/deployment/requirements.ts';
+export { serviceChoice, type Requirement };
 import type { components } from '@platfolio/api-contract/product-types';
 import type { productClient } from '../../server/product.ts';
 import { serviceMatchesDependency } from '../../../../../packages/contracts/src/deployment-dependency.ts';
@@ -6,16 +8,10 @@ type Types = components['schemas'];
 type Client = ReturnType<typeof productClient>;
 type EnvironmentScope = { teamId: string; appId: string; environment: string };
 type SharedService = Types['ServiceContract'];
-type Choice = { service: SharedService; binding: Types['Binding'] | undefined; terminalRequests: string[] };
-export type Requirement = { dependency: Types['AppDependency']; choices: Choice[]; selected: string };
 
 export function matchesDependency(service: SharedService, capability: string) {
   return service.publicationState === 'published' && service.availability === 'connect_running' &&
     serviceMatchesDependency(service.capability, service.version, capability);
-}
-
-export function serviceChoice(service: SharedService) {
-  return JSON.stringify([service.id, service.version]);
 }
 
 async function collect<T>(read: (cursor?: string) => Promise<{ items: T[]; nextCursor?: string } | undefined>) {

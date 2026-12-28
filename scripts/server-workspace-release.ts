@@ -13,6 +13,7 @@ import type { renderRailwayInstaller } from '../packages/deployments/src/hosting
 import { customerInstallationNames } from '../packages/contracts/src/customer-installation-services.ts';
 import { templateResourceId } from '../packages/contracts/src/railway-template-service.ts';
 import { digestOnlySpokePin } from '../packages/workspaces/src/spoke-pin.ts';
+import { parseInstallerInventory } from '../packages/manifest/src/server-installer-inventory.ts';
 import { spokePackage } from '../packages/workspaces/src/spoke-package.ts';
 
 type Installer = Omit<RunnerSchemas['ServerSpokeInstaller'], 'pin'>;
@@ -192,7 +193,7 @@ export async function publishStagingServerWorkspace(bundle: Bundle, payload: Buf
   const trustedKeys = runnerNativeTrust(env.PLATFOLIO_SERVER_RUNNER_BOOTSTRAP)?.publishers.map(publisher => publisher.key) ?? [];
   const trustedRoot = fileURLToPath(new URL('../integrations/server/runner/packaging/workspace-trusted-root.jsonl', import.meta.url));
   await verifyWorkspaceAttestation(payload, attestation, stagingWorkspaceRef, sourceCommit, stagingWorkspaceApi, 'gh', trustedRoot);
-  const preserved = JSON.parse(env.PLATFOLIO_SERVER_RUNNER_INSTALLERS || '[]') as Installer[];
+  const preserved = parseInstallerInventory(env.PLATFOLIO_SERVER_RUNNER_INSTALLERS) as Installer[];
   const { published, inventory, bytes, retainedAttestations } = storeServerWorkspaceRelease({
     remote: 'https://github.com/' + repository + '.git',
     readOrigin: (commit, path) => 'https://raw.githubusercontent.com/' + repository + '/' + commit + '/' + path,

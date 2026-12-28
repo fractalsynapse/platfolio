@@ -1,0 +1,12 @@
+---
+import type { ComponentProps } from 'astro/types';
+import Public from '../../layouts/PublicPage.astro';
+import IntegrationDestinations from '../IntegrationDestinations.astro';
+import '../../styles/catalog.css';
+import '../../styles/integrations.css';
+
+type Props = ComponentProps<typeof IntegrationDestinations>;
+---
+<Public title={Astro.props.integration.name}>
+  <IntegrationDestinations {...Astro.props} />
+</Public>

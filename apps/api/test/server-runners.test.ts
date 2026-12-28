@@ -1,4 +1,5 @@
 import { build } from 'esbuild';
+import { gzipSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import { approvedProductContribution, readProductContract } from '@platfolio/api-contract/product';
 import { serverProxyImage } from '../../../integrations/server/src/runner/compose-proxy.ts';
@@ -24,6 +25,7 @@ import { newSharedServerFleet } from '../../../integrations/server/src/fleet/sha
 import { runnerLedger, serverRunnerState } from '../../../integrations/server/src/fleet/server-runner-state.ts';
 import { runnerDigest, runnerDiscoveryPlatforms, runnerDiscoveryProtocol, runnerFingerprint, runnerDocumentDigest, runnerRawKey, signFleetDelegationDecision, signFleetTransport, verifyFabricAssignment, verifyFleetDelegationDecision, verifyFleetUpdate, verifyRunnerDiscoveryProfile,
   verifyRunnerInstallProfile, verifyRunnerJob, writeFleetRunnerProof, writeInstallationRunnerProof, writeRunnerProof, type RunnerSchemas as Model } from '../../../integrations/server/src/fleet/server-runner-wire.ts';
+import { encodeStagingInstallerInventory } from '../../../packages/manifest/src/server-installer-inventory.ts';
 import { runnerInstallers } from '../src/server-spoke-reviews.ts';
 import { verifyNativeDistribution } from '../src/server-native-release.ts';
 import { productGateway } from '../src/product.ts';
@@ -34,9 +36,9 @@ async function serverAdapter(publisher: string, launcher?: string, artifactDiges
     const name = '@platfolio/server';
     const version = '1.0.0';
     const productContribution = launcher ? approvedProductContribution(readProductContract({
-      sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
-      openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
-      mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+      sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+      openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+      mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
     }), name) : undefined;
     await writeFile(join(directory, 'package.json'), JSON.stringify({ name, version, platfolioIntegration: {
       format: 1, sdk: '1.0.0', entry: './index.mjs', ...(productContribution ? { productContribution } : {}), nativeDistribution: {
@@ -56,6 +58,28 @@ async function serverAdapter(publisher: string, launcher?: string, artifactDiges
     return inspectIntegrationTarball({ name, version }, tarball, integrationTarballIntegrity(tarball));
   } finally { await rm(directory, { recursive: true, force: true }); }
 }
+
+test('the hub reads all retained installers from a Railway-sized staging inventory', async () => {
+  const contract = readProductContract({
+    sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
+  });
+  const entries = Array.from({ length: 100 }, (_, index) => {
+    const sourceCommit = runnerDigest('source-' + index).slice(7, 47);
+    const release = 'spoke-' + sourceCommit + '-' + runnerDigest('recipe-' + index).slice(7);
+    return { packageReleaseId: release, artifact: 'https://artifacts.example.test/' +
+      runnerDigest('archive-' + index).slice(7, 47) + '/manifests/' + release + '.json',
+      profileDigest: runnerDigest('profile-' + index), installerDigest: runnerDigest('installer-' + index),
+      provenance: { kind: 'github_actions_attestation', sourceRef: 'refs/heads/staging' } };
+  });
+  assert.ok(Buffer.byteLength(JSON.stringify(entries)) > 32_768);
+  const encoded = encodeStagingInstallerInventory(entries);
+  assert.ok(encoded.startsWith('gzip:') && Buffer.byteLength(encoded) <= 32_768);
+  assert.deepEqual([...runnerInstallers(contract, encoded).values()], entries);
+  assert.deepEqual([...runnerInstallers(contract, JSON.stringify(entries.slice(0, 1))).values()], entries.slice(0, 1));
+  assert.throws(() => runnerInstallers(contract, encodeStagingInstallerInventory([...entries.slice(0, 99), entries[0]])), /duplicate release/);
+});
 
 test('assembled hub enrolls by discovery, verifies fleet placement, and retains enrolled runner compatibility', async t => {
   const identity = createIdentityFixture();
@@ -82,8 +106,10 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
     PLATFOLIO_SERVER_RUNNER_SIGNING_KEY: signingKey.privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
     PLATFOLIO_SERVER_RUNNER_BOOTSTRAP: JSON.stringify({ releaseOrigin: 'https://fixtures.example.test/runner',
       releaseKey: publisher, jobKey: publisher }),
-    PLATFOLIO_SERVER_RUNNER_INSTALLERS: JSON.stringify([{ packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json',
-      installerDigest: digest, profileDigest: digest }]),
+    PLATFOLIO_SERVER_RUNNER_INSTALLERS: '[]',
+    PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP: 'gzip:' + gzipSync(JSON.stringify([
+      { packageReleaseId: releaseId, artifact: 'https://fixtures.example.test/installer.json', installerDigest: digest, profileDigest: digest },
+    ])).toString('base64url'),
   };
   const config = configFromEnv(env);
   config.installation = { returnTo: env.PLATFOLIO_SITE_ORIGIN, configuration: {
@@ -440,7 +466,7 @@ test('assembled hub enrolls by discovery, verifies fleet placement, and retains 
   assert.equal(managedJob.operationId, placement.data!.id);
   assert.equal(managedJob.id, assignment.placementId);
   assert.equal(managedJob.reviewed.installer.packageReleaseId, releaseId);
-  const spec = loadSpec(await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'));
+  const spec = loadSpec(await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'));
   const localEngine = { installationId: env.PLATFOLIO_INSTALLATION_ID, targetId: binding.targetId,
     installProfileDigest: binding.installProfileDigest,
     privateKey: discoveryKey.export({ type: 'pkcs8', format: 'der' }).toString('base64url'),
@@ -1028,9 +1054,9 @@ test('a spoke owner approves one exact batch and observes both signed certificat
 
 test('installer inventory retains attested workspace provenance for the exact immutable release', async () => {
   const contract = readProductContract({
-    sitemap: await readFile(new URL('../../../docs/sitemap.yaml', import.meta.url), 'utf8'),
-    openapi: await readFile(new URL('../../../docs/openapi.yaml', import.meta.url), 'utf8'),
-    mcp: await readFile(new URL('../../../docs/mcp.yaml', import.meta.url), 'utf8'),
+    sitemap: await readFile(new URL('../../../design/sitemap.yaml', import.meta.url), 'utf8'),
+    openapi: await readFile(new URL('../../../design/openapi.yaml', import.meta.url), 'utf8'),
+    mcp: await readFile(new URL('../../../design/mcp.yaml', import.meta.url), 'utf8'),
   });
   const digest = runnerDigest('workspace-fixture');
   const entry = { packageReleaseId: 'spoke-' + 'a'.repeat(40) + '-' + 'b'.repeat(64),

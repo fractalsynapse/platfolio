@@ -4,6 +4,8 @@ import { MarketplaceRecoveryBlocked, ReleaseSwitchBlocked, type HostingTarget, t
 import { buildImageName, buildImagesMatchPlan } from '../../../contracts/src/spoke-registry-key.ts';
 import type { RegistryCredential, ReleaseSources, RetainedSource } from './private-railway-execution.ts';
 
+import { sharedCredentialProvisionerInput } from '../../../contracts/src/deployment-dependency.ts';
+
 type Artifact = NonNullable<HostingTarget['artifact']>;
 type Dependencies = {
   sources: ReleaseSources;
@@ -35,6 +37,19 @@ export function railwayImageRollback(team: string, dependencies: Dependencies) {
       (target.build && !buildImagesMatchPlan(plan, previous.environment, target.build.images))) {
       throw new ReleaseSwitchBlocked('rollback-changed');
     }
+    const provisionerService = update?.provisionerService;
+    if (provisionerService && (!target.artifact || !sources.appSecret ||
+        !placement.domains.length || placement.domains.some(({ service }) => service !== provisionerService) ||
+        !placement.services.some(({ name, secrets, digest }) => name === provisionerService &&
+          previous.services.some(old => old.name === name && old.digest !== digest) &&
+          secrets.some(secret => secret.name === sharedCredentialProvisionerInput && secret.source === 'customer-held')))) {
+      throw new ReleaseSwitchBlocked('rollback-changed');
+    }
+    const provisioner = provisionerService ? {
+      service: provisionerService,
+      credential: () => sources.appSecret!(target.id, { environment: previous.environment, service: provisionerService,
+        name: sharedCredentialProvisionerInput }),
+    } : undefined;
     return perform(target, async (driver, credentials) => {
       await requireBoundVolumes(driver, target, [plan]);
       let services: readonly ServicePlan[] = placement.services;
@@ -63,7 +78,9 @@ export function railwayImageRollback(team: string, dependencies: Dependencies) {
       if (!readOnly && probe && witness?.recordDigest !== await verifyRollbackData(driver, target, previous, probe, await driver.readState(target.id))) {
         throw new ReleaseSwitchBlocked('rollback-recovery-required');
       }
-      const snapshot = await (update ? driver.switchReviewedImages(target.id, previous, services, update.bindingVariables, !target.artifact, readOnly)
+      const snapshot = await (update && provisioner
+        ? driver.switchCredentialProviderImages(target.id, previous, services, update.bindingVariables, provisioner, readOnly)
+        : update ? driver.switchReviewedImages(target.id, previous, services, update.bindingVariables, !target.artifact, readOnly)
         : driver.switchRollbackImages(target.id, previous, services, readOnly));
       if (!isDeepStrictEqual(volumes, await driver.readRollbackVolumes(target.id, previous))) {
         throw new ReleaseSwitchBlocked('existing-volume-changed');

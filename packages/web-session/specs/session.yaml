@@ -9,7 +9,7 @@ interfaces:
     methods: [begin, take, create, active, revoke, remember, verify-domain]
     responsePrivacy: Opaque handle or minimum server-side result. Refresh credentials stay in the API after session creation.
     persistence: PostgreSQL connection belongs to the API. No browser or product MCP access.
-  sessionView: ../../../docs/openapi.yaml#/components/schemas/Session
+  sessionView: ../../../design/openapi.yaml#/components/schemas/Session
   browserHandoff:
     owner: Installation-local web gateway and API
     state: Single-use PKCE exchange bound to the initiating browser and exact site origin

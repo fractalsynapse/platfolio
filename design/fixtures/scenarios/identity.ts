@@ -1,0 +1,58 @@
+// Local equivalents of emailed links and broker returns. No account or token is issued.
+const release = '/marketplace/starter-web/releases/0.1.0';
+const owner = '/dashboard/setup';
+export const identityStudies = {
+  verified: { path: '/identity/action-result', next: release },
+  separate: { path: '/identity/action-result', next: '/sign-in?step=resume' },
+  expired: { path: '/identity/auth-error', next: '/identity/forgot-password?step=recovery' },
+  error: { path: '/identity/auth-error' },
+  first: { path: '/sign-in', next: '/identity/update-password?step=required' },
+  invalid: { path: '/sign-in', next: release },
+  timeout: { path: '/identity/session-expired' },
+  register: { path: '/identity/register', next: '/identity/verify-email?step=verify' },
+  updated: { path: '/identity/action-result', next: '/sign-in' },
+  update: { path: '/identity/update-password', next: '/identity/action-result?step=updated' },
+  required: { path: '/identity/update-password', next: owner },
+  verify: { path: '/identity/verify-email', next: '/identity/action-result?step=verified' },
+  sent: { path: '/identity/action-result', next: '/identity/update-password?step=update' },
+  recovery: { path: '/identity/forgot-password', next: '/identity/action-result?step=sent' },
+  unavailable: { path: '/identity/auth-error', next: '/sign-in?step=private' },
+  resume: { path: '/sign-in', next: release },
+  retry: { path: '/sign-in' },
+  github: { path: '/sign-in' },
+  linked: { path: '/identity/action-result', next: '/integrations' },
+  private: { path: '/sign-in' },
+  provider: { path: '/sign-in' },
+  hub: { path: '/sign-in', hub: true },
+} as const;
+
+export interface Example {
+  path: string;
+  next?: string;
+  hub?: boolean;
+}
+export function identityExample(step: string, path: string): Example | undefined {
+  if (!Object.hasOwn(identityStudies, step)) return;
+  const example = identityStudies[step as keyof typeof identityStudies];
+  if (example.path === path) return example;
+}
+
+// Each named document maps to a concrete Keycloak form context. The same
+// context can be entered at the start of a workflow or via a continuation.
+export const initialIdentity = {
+  '/sign-in': 'login',
+  '/identity/register': 'register',
+  '/identity/verify-email': 'verify',
+  '/identity/forgot-password': 'recovery',
+  '/identity/update-password': 'update',
+  '/identity/action-result': 'updated',
+  '/identity/session-expired': 'timeout',
+  '/identity/auth-error': 'error',
+} as const;
+export const contexts = {
+  ...initialIdentity,
+  ...Object.fromEntries(Object.keys(identityStudies).map((step) => [step, step])),
+};
+export function formContext(path: keyof typeof initialIdentity, step: string) {
+  return identityExample(step, path) ? step : initialIdentity[path];
+}

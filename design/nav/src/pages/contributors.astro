@@ -1,0 +1,17 @@
+---
+import Contributors from '@platfolio/ui/views/Contributors.astro';
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+import { feedbackProject } from '../../../../apps/web/src/server/feedback.ts';
+import { productClient } from '../../../../apps/web/src/server/product.ts';
+
+if (Astro.locals.gateway.role !== 'hub') return Astro.rewrite('/404');
+const project = await feedbackProject(Astro.request);
+const projectId = Astro.url.searchParams.get('projectId') ?? project?.id ?? 'platfolio';
+const cursor = Astro.url.searchParams.get('cursor');
+const result = await productClient(Astro.request).GET('/projects/{projectId}/contributors', {
+  params: { path: { projectId }, ...(cursor ? { query: { cursor } } : {}) },
+}).catch(() => undefined);
+if (result?.response.status === 404) return Astro.rewrite('/404');
+if (!result?.data) Astro.response.status = result?.response.status ?? 503;
+---
+<Public title="Contributors"><Contributors {projectId} home={{id:project?.id ?? 'platfolio',title:project?.title ?? 'Platfolio'}} data={result?.data} /></Public>

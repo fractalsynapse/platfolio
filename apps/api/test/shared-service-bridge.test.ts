@@ -57,7 +57,11 @@ test('live hub scope limits what a spoke worker can discover, with replay and di
     }, async (resource, init) => {
       const url = new URL(String(resource));
       assert.equal(url.origin, hub);
-      return fetch(new URL(url.pathname + url.search, base), init);
+      // Both spokes and the hub boot in this process. Synchronous startup can
+      // outlast an idle loopback socket before the client processes its close.
+      const headers = new Headers(init?.headers);
+      headers.set('Connection', 'close');
+      return fetch(new URL(url.pathname + url.search, base), { ...init, headers });
     }, proof);
     return { placement, proof, worker, registryDigest, keyWrites: () => version - 1 };
   }

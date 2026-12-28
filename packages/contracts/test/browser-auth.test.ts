@@ -270,7 +270,7 @@ test('REQUIRED_SCOPE is the value the control plane actually checks', async () =
 
 test('the smoke script exists and the identity guide documents the browser token lifecycle', () => {
   assert.ok(fs.existsSync(path.join(root, 'scripts/smoke-browser-auth.ts')), 'the running Keycloak smoke exercises the contract');
-  const guide = fs.readFileSync(path.join(root, 'docs/design/05-identity.md'), 'utf8');
+  const guide = fs.readFileSync(path.join(root, 'design/reference/05-identity.md'), 'utf8');
   const sessions = guide.match(/## Operator browser sessions\n([\s\S]+?)(?=\n## )/)?.[1] ?? '';
   const prose = sessions.toLowerCase();
   for (const topic of ['localstorage', 'in memory', 'end_session_endpoint', 'expires_in', 'refresh_expires_in', 'id_token_hint', 'd4']) {

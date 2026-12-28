@@ -234,14 +234,20 @@ export function recordFabricPlacement(placements: ServerFabricPlacements, bindin
   }
   if (record.verified || record.cancelled || Date.parse(lease.expiresAt) <= now || event.sequence !== attempt.sequence + 1) return { status: 412 };
 
+  const emptyApp = event.state === 'cleaned_up' && lease.subject.kind === 'app_environment';
   if (event.state === 'no_writes' && attempt.started || event.state === 'cleaned_up' && !observed ||
+      emptyApp && (!attempt.started || record.predecessor || lease.mode !== 'reconcile' || event.observedDigest !== lease.servicePlanDigest) ||
       event.state === 'backend_ready' && (!record.workspace || !attempt.started || !observed || event.observedDigest !== record.review.servicePlanDigest) ||
       event.state === 'verified' && (!attempt.started || !observed || event.observedDigest !== record.review.servicePlanDigest) ||
       event.state === 'started' && (attempt.started || lease.mode !== 'execute' || !eligible(record, binding, now)) ||
       event.state === 'running' && (!attempt.started || lease.mode !== 'execute')) return { status: 409 };
   attempt.sequence = event.sequence;
   attempt.lastEventDigest = digest;
-  if (event.state === 'no_writes' || event.state === 'cleaned_up') advance(record, now);
+  if (emptyApp) {
+    record.cancelled = true;
+    record.released = true;
+    lease.expiresAt = stamp(now);
+  } else if (event.state === 'no_writes' || event.state === 'cleaned_up') advance(record, now);
   else if (event.state === 'uncertain') lease.expiresAt = stamp(now);
   else if (event.state === 'verified') {
     record.verified = true;

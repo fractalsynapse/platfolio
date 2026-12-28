@@ -1,7 +1,5 @@
 ---
-import Workspace from '../../../../../../../layouts/Workspace.astro';
-import WorkspaceHeading from '../../../../../../../features/account/WorkspaceHeading.astro';
-import SupportTabs from '../../../../../../../features/support/SupportTabs.astro';
+import SupportReviewsView from '@platfolio/ui/views/pages/SupportReviewsView.astro';
 import { readTeamPage } from '../../../../../../../server/team.ts';
 import { sessionUnavailable } from '../../../../../../../server/session.ts';
 
@@ -18,17 +16,7 @@ const queue = await client.GET('/teams/{teamId}/support/projects/{projectId}/rev
 }).catch(() => undefined);
 if (queue?.response.status === 404) return Astro.rewrite('/404');
 if (!queue?.data) Astro.response.status = queue?.response.status ?? 503;
+
+const pageProps = { team, teams, base, queue } as const;
 ---
-<Workspace title="Technical review" {team} {teams} navigationPath={base}>
-  <WorkspaceHeading title="Technical review" />
-  <SupportTabs {base} active="reviews" />
-  {queue?.data ? <>
-    {queue.data.items.length ? <ul class="panel workspace-list">{queue.data.items.map(row => <li>
-      <div>
-        <a href={base + '/reviews/' + encodeURIComponent(row.id)}>{row.evidence?.[0]?.reference ?? 'Proposal review'}</a>
-        <span>Rank {row.rank} · {row.state.replaceAll('_', ' ')}</span>
-      </div>
-    </li>)}</ul> : <p>No proposals are available for review.</p>}
-    {queue.data.nextCursor && <a class="button secondary" href={'?cursor=' + encodeURIComponent(queue.data.nextCursor)}>Next page</a>}
-  </> : <p role="status">The hub ranking is unavailable. <a href={base + '/reviews'}>Refresh the queue</a></p>}
-</Workspace>
+<SupportReviewsView {...pageProps} />

@@ -1,3 +1,4 @@
+import { documentation } from './docs.mjs';
 import { defineConfig } from 'astro/config';
 import node from '@astrojs/node';
 import react from '@astrojs/react';
@@ -8,8 +9,10 @@ export default defineConfig({
   security: { checkOrigin: false },
   devToolbar: { enabled: false },
   adapter: node({ mode: 'standalone' }),
-  integrations: [react()],
+  integrations: [react(), ...documentation()],
   vite: {
+    // CI fixtures share a checkout and regenerate Astro's local metadata.
+    ...(process.env.CI === 'true' ? { server: { hmr: false, watch: null } } : {}),
     plugins: [{
       name: 'platfolio:standalone-server',
       apply: 'build',

@@ -3,6 +3,7 @@ import { DEFAULT_STAGING_PREFIX } from './environments.ts';
 import { enabledEnvironments, serviceEnvironments, stagingHost, effectiveDomains } from './environments.ts';
 import { satisfiesRange } from '@platfolio/contracts';
 import type { Manifest, ServiceSpec } from './schema.ts';
+import { parseCompressedInstallerInventory } from './server-installer-inventory.ts';
 
 export interface Issue {
   path: string;
@@ -74,14 +75,19 @@ export function validateManifest(unknown: unknown, publishedRecipe = false): Iss
       if (looksLikeCredential(key)) {
         issues.push({ path: `spec.services.${svcName}.env.${key}`, code: 'secret-value-inline', message: `"${key}" looks like a credential; declare it under secrets[] with a value source instead of assigning "${value.length > 6 ? `${value.slice(0, 3)}…` : 'a value'}"` });
       }
-        // A value we cannot resolve must not become a value we deploy. Unresolved references used to be
-      // written as placeholder strings in fixtures (see OD11); the renderer would faithfully ship them,
-      // the app would fail to start, and the controller would report an unhealthy deploy as if that were
-      // the app's fault. Reject at parse, with the path.
-      if (PLACEHOLDER_VALUE.test(value)) {
+      if (key === 'PLATFOLIO_SERVER_RUNNER_INSTALLERS_GZIP' && value) {
+        // Base64url can contain coincidental placeholder tokens. Validate the typed inventory instead.
+        try {
+          parseCompressedInstallerInventory(value);
+        } catch {
+          issues.push({ path: `spec.services.${svcName}.env.${key}`, code: 'invalid-installer-inventory',
+            message: 'Use a compressed Server installer inventory within the staging size and entry limits.' });
+        }
+      } else if (PLACEHOLDER_VALUE.test(value)) {
+        // Reject unresolved literal values before the renderer ships them (OD11).
         issues.push({ path: `spec.services.${svcName}.env.${key}`, code: 'placeholder-value', message: `"${value}" is a placeholder, not a value; resolve it from a declared resource, or supply a real value (cross-instance references are the subject of OD11)` });
       }
-    if (/^(DATABASE_URL|REDIS_URL|MONGO_URL|MYSQL_URL)$/i.test(key)) {
+      if (/^(DATABASE_URL|REDIS_URL|MONGO_URL|MYSQL_URL)$/i.test(key)) {
         issues.push({ path: `spec.services.${svcName}.env.${key}`, code: 'resource-ref-inline', message: 'connection URLs come from declared resources; remove it and reference spec.resources' });
       }
     }
@@ -347,7 +353,7 @@ export function validateManifest(unknown: unknown, publishedRecipe = false): Iss
     issues.push({ path: 'spec.environments.staging', code: 'mode-development-staging', message: 'mode: development means someone changes this platform, so staging must be enabled -- that is where a change goes before production' });
   }
   if (m.metadata.mode === 'hosted' && (m.spec.environments.staging.enabled || m.spec.environments.preview.enabled)) {
-    issues.push({ path: 'spec.environments', code: 'mode-hosted-extra-env', message: 'mode: hosted is operated, not developed: production only. A staging copy of something nobody is changing costs money and attention for no signal (docs/design/03)' });
+    issues.push({ path: 'spec.environments', code: 'mode-hosted-extra-env', message: 'mode: hosted is operated, not developed: production only. A staging copy of something nobody is changing costs money and attention for no signal (design/reference/03)' });
   }
   if (m.spec.provides !== undefined && m.metadata.kind !== 'web') {
     // Sharing is a declaration (`spec.provides`, D34), not a shape -- which is why `shared-service` stopped

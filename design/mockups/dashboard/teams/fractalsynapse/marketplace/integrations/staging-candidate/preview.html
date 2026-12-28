@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/dashboard-teams-fractalsynapse-marketplace-integrations-staging-candidate-finished-b58cba59">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "installed-light": "staging-candidate-installed-light.png",
+  "installed-dark": "staging-candidate-installed-dark.png",
+  "upgrade-light": "staging-candidate-upgrade-light.png",
+  "upgrade-dark": "staging-candidate-upgrade-dark.png",
+  "blocked-light": "staging-candidate-blocked-light.png",
+  "blocked-dark": "staging-candidate-blocked-dark.png",
+  "verified-light": "staging-candidate-verified-light.png",
+  "verified-dark": "staging-candidate-verified-dark.png",
+  "rollback-light": "staging-candidate-rollback-light.png",
+  "rollback-dark": "staging-candidate-rollback-dark.png",
+  "restored-light": "staging-candidate-restored-light.png",
+  "restored-dark": "staging-candidate-restored-dark.png",
+  "scheduled-light": "staging-candidate-scheduled-light.png",
+  "scheduled-dark": "staging-candidate-scheduled-dark.png",
+  "paused-light": "staging-candidate-paused-light.png",
+  "paused-dark": "staging-candidate-paused-dark.png",
+  "finished-light": "staging-candidate-finished-light.png",
+  "finished-dark": "staging-candidate-finished-dark.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

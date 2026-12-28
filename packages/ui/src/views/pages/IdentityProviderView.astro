@@ -1,0 +1,20 @@
+---
+import Public from '@platfolio/ui/layouts/PublicPage.astro';
+
+interface Props {
+  title: string;
+  spoke: boolean;
+}
+const { title, spoke } = Astro.props;
+---
+<Public {title}>
+  <section class="wrap panel panel-body">
+    <h1>{title}</h1>
+    <p>Local sign-in preview · No account details leave this browser.</p>
+    <p>Share your verified email with {spoke?'Studio Platform':'Platfolio'} to continue signing in.</p>
+    <form method="post" class="workspace-actions">
+      <button class="button primary" name="allow" value="yes">Continue</button>
+      <button class="button secondary">Cancel</button>
+    </form>
+  </section>
+</Public>

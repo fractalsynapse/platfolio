@@ -2,8 +2,8 @@ name: Team activity
 version: 0.1.0
 owner: installation-local team
 interfaces:
-  event: ../../../docs/openapi.yaml#/components/schemas/Event
-  page: ../../../docs/openapi.yaml#/components/schemas/EventPage
+  event: ../../../design/openapi.yaml#/components/schemas/Event
+  page: ../../../design/openapi.yaml#/components/schemas/EventPage
   http: listActivity
   mcp: platfolio_list_activity
 sources:

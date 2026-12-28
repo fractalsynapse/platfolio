@@ -1,0 +1,11 @@
+---
+import type { ComponentProps } from 'astro/types';
+import AdministrationView from './AdministrationView.astro';
+import InspectionView from './InspectionView.astro';
+
+type Props =
+  | { settings: ComponentProps<typeof AdministrationView> }
+  | { inspection: ComponentProps<typeof InspectionView> };
+const page = Astro.props;
+---
+{'inspection' in page ? <InspectionView {...page.inspection} /> : <AdministrationView {...page.settings} />}

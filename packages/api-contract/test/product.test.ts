@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { loadSpec, validateAgainst, validateRequestBody, validateResponse } from '../src/index.ts';
 import { readProductContract } from '../src/product.ts';
 
-const read = (file: string) => readFileSync(new URL(`../../../docs/${file}.yaml`, import.meta.url), 'utf8');
+const read = (file: string) => readFileSync(new URL(`../../../design/${file}.yaml`, import.meta.url), 'utf8');
 const sources = { openapi: read('openapi'), sitemap: read('sitemap'), mcp: read('mcp') };
 
 test('locked tools resolve their operations, roles and schemas', () => {

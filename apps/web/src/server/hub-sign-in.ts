@@ -4,6 +4,7 @@ import { siteOrigin } from './oidc.ts';
 import { productClient } from './product.ts';
 import { redirect, resolveRequestIdentity, sessionActionKey } from './session.ts';
 
+export function localSignIn(issuer: string) { return issuer === process.env.PLATFOLIO_IDENTITY_ISSUER; }
 export const signInMethodsPath = '/dashboard/account/sign-in-methods';
 const linkCookie = 'platfolio-link-hub';
 const cookie = (origin: string) => ({ path: '/callback', httpOnly: true, sameSite: 'lax' as const, secure: origin.startsWith('https:') });

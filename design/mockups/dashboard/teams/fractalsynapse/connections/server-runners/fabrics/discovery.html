@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Historical Platfolio preview</title>
+<a href="http://127.0.0.1:4328/viewer#reviewed/server-runner-fabrics-preview">Open the interactive workflow</a>
+<script>
+  const originals = {
+  "blocked-light": "fabrics-blocked-light.png",
+  "blocked-dark": "fabrics-blocked-light.png",
+  "download-light": "fabrics-download-light.png",
+  "download-dark": "fabrics-download-light.png",
+  "pending-light": "fabrics-pending-light.png",
+  "pending-dark": "fabrics-pending-light.png",
+  "ready-light": "fabrics-ready-light.png",
+  "ready-dark": "fabrics-ready-light.png"
+};
+  const key = location.hash.slice(1);
+  const file = Object.hasOwn(originals, key) ? originals[key] : Object.values(originals)[0];
+  const folder = location.protocol === 'file:' ? "../../../../../../../reference/standalone/" : '/history/standalone/';
+  location.replace(folder + file);
+</script>
+</html>

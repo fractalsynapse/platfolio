@@ -1,0 +1,61 @@
+---
+import type { components } from '@platfolio/api-contract/product-types';
+import { randomUUID } from 'node:crypto';
+import ConfirmationDialog from '@platfolio/ui/components/ConfirmationDialog.tsx';
+import SignInMethod from '@platfolio/ui/regions/SignInMethod.astro';
+import StatusChip from '@platfolio/ui/regions/StatusChip.astro';
+import WorkspaceHeading from '@platfolio/ui/regions/WorkspaceHeading.astro';
+type M = components['schemas'];
+interface Props {
+  federation: M['Federation'] | undefined;
+  local: boolean;
+  canonical: boolean;
+  federationAvailable: boolean;
+  showFederation: boolean;
+  signInMethodsPath: string;
+  originalAddress: string;
+  error: string | undefined;
+  verified: boolean;
+  linked: boolean;
+  confirmUnlink: boolean;
+}
+const { federation, local, canonical, federationAvailable, showFederation, signInMethodsPath, originalAddress, error, verified, linked, confirmUnlink } = Astro.props;
+---
+<WorkspaceHeading title="Sign-in methods" description="Manage how you sign in to this installation." />
+{error && !confirmUnlink && <p class="workspace-error" role="alert">{error}</p>}
+{verified && <p class="account-saved" role="status">{linked ? 'Hub account linked.' : 'Hub account unlinked.'}</p>}
+<div class="panel sign-in-methods">
+  <ul>
+    <SignInMethod kind="password" title={federationAvailable ? 'Private workspace password' : 'Platfolio Hub password'}
+      description={federationAvailable ? 'Sign in directly to this workspace, including when the hub is unavailable.' : 'Sign in to your Platfolio Hub account.'}>
+      <a slot="action" class="button secondary" href="/dashboard/account/password">Reset password</a>
+    </SignInMethod>
+    {showFederation && <SignInMethod kind="hub" title="Platfolio Hub account"
+      description={linked ? 'Hub sign-in uses your existing private account.' : federation?.enabled
+        ? 'Link your hub account to use it here.' : 'A workspace owner can enable hub sign-in.'}>
+      <StatusChip slot="status" tone={linked ? 'success' : 'neutral'}>{linked ? 'Linked' : federation?.enabled ? 'Unlinked' : 'Unavailable'}</StatusChip>
+      {linked && local && <ConfirmationDialog slot="action" client:load
+        title="Unlink hub account?" description="Your private workspace account and password still work. This hub account will stop being a sign-in option here."
+        triggerLabel="Unlink" triggerClass="button unlink-trigger" confirmLabel="Unlink hub account"
+        reviewHref={signInMethodsPath + '?confirm=unlink'} cancelHref={signInMethodsPath} initiallyOpen={confirmUnlink}
+        fields={{ requestKey: randomUUID(), action: 'unlink' }} {...(confirmUnlink && error ? { error } : {})} />}
+      {!linked && federation?.enabled && local && canonical && <form slot="action" method="post">
+        <input type="hidden" name="requestKey" value={randomUUID()} />
+        <button class="button primary" type="submit" name="action" value="link">Link hub account</button>
+      </form>}
+      {!linked && federation?.enabled && local && !canonical && <a slot="action" href={originalAddress} target="_blank" rel="noopener noreferrer">Open the workspace’s original address</a>}
+    </SignInMethod>}
+  </ul>
+  {federationAvailable && (linked || federation?.enabled) && <p class="method-note">Workspace membership controls access. Linking keeps your existing access and local password.</p>}
+</div>
+{federationAvailable && !local && <p class="workspace-notice">Sign out and use your private workspace password to change the link.</p>}
+{federationAvailable && !showFederation && <p class="workspace-error" role="status">Platfolio couldn’t check hub sign-in. <a href={signInMethodsPath}>Check again</a></p>}
+
+
+<style>
+.sign-in-methods ul { list-style: none; padding: 0; margin: 0; }
+.method-note { margin: 0; padding: .7rem 1rem; background: var(--canvas); border-top: 1px solid var(--line);
+  color: var(--muted); font-size: .875rem; line-height: 1.5; }
+.sign-in-methods :global(.unlink-trigger) { border-color: var(--danger); color: var(--danger); background: var(--surface); }
+.sign-in-methods :global(.unlink-trigger:hover) { background: var(--danger-bg); }
+</style>

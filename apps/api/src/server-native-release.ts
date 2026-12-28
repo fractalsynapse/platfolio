@@ -42,6 +42,7 @@ export function publicNativeDistribution(manifest: RuntimeIntegrationManifest): 
   if (!distribution) return;
   return { descriptorDigest: runnerDocumentDigest(distribution), publisherKeyId: distribution.publisherKeyId,
     ...(distribution.appExecutionProfiles ? { appExecutionProfiles: distribution.appExecutionProfiles } : {}),
+    ...(distribution.managedPostgres ? { managedPostgres: distribution.managedPostgres } : {}),
     ...(distribution.workspaceFeatures ? { workspaceFeatures: distribution.workspaceFeatures } : {}),
     targets: distribution.targets.map(({ platform: target, launcherDigest, artifactDigest, protocol }) =>
       ({ target, launcherDigest, artifactDigest, protocol })) };
