@@ -5,6 +5,8 @@ change; entries describe merged intent, not aspirations.
 
 ## [Unreleased]
 
+- Encode approved Feedback screenshots in a worker so busy pages can finish attaching them. Browser checks compare the received PNG with the reviewed pixels (#288).
+
 - Reconnect an existing Railway project when Railway supplies an unsolicited refresh token. The built-in installer keeps only the short-lived project access grant and still verifies the original project and production environment (#288).
 
 - Verify design fixtures through the web application's controls and saved results. The parity report separates initial differences, proven fixture states and unresolved discrepancies, and tracks changes between runs (#288).
