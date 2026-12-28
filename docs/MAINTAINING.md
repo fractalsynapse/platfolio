@@ -1488,6 +1488,16 @@ The JSON, CSVs, node differences and screenshots are local
 review artifacts. Keep the directory together. Do not commit the captured pages.
 The viewer links assume the standard local viewer port.
 
+On Linux, if host network changes interrupt Chromium with
+`ERR_NETWORK_CHANGED`, run `pnpm run ui:verify --isolate-network`. Each
+browser phase runs both Astro sites, the fixture transport and Chromium on
+loopback in a temporary network namespace. The pinned Keycloak renderer
+uses Docker's host loopback in a separate group. Both groups write to the
+same run and use the same evidence and failure rules. This option requires
+`unshare`, `ip` and permission to create an unprivileged user and network
+namespace. It fails if isolation cannot be established. For a focused
+comparison use `pnpm run ui:parity --isolate-network --screen <id>`.
+
 Retain the previous `report.json` outside the output directory before a new run.
 Run `pnpm run ui:verify --compare-run path/to/report.json` to measure all screens
 and account for every previous failure. For a change confined to grading or

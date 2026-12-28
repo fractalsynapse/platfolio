@@ -22,6 +22,7 @@ const { values, positionals } = parseArgs({
     against: { type: 'string' },
     strict: { type: 'boolean' },
     'compare-run': { type: 'string' },
+    'isolate-network': { type: 'boolean' },
     recorded: { type: 'boolean' },
     'no-build': { type: 'boolean' },
     'recheck-journeys': { type: 'boolean' },
@@ -52,20 +53,39 @@ function changed() {
     ),
   ];
 }
-function execute(args: string[]) {
-  const status = spawnSync('pnpm', args, { stdio: 'inherit' });
-  if (status.status !== 0) throw Error('Failed · pnpm ' + args.slice(0, 4).join(' '));
+function execute(args: string[], loopback = false) {
+  const [cmd, ...argv] = loopback
+    ? [
+        'unshare',
+        '--user',
+        '--map-root-user',
+        '--net',
+        '--',
+        'sh',
+        '-ec',
+        'ip link set lo up; exec "$@"',
+        'ui-loopback',
+        'pnpm',
+        ...args,
+      ]
+    : ['pnpm', ...args];
+  const status = spawnSync(cmd!, argv, { stdio: 'inherit' });
+  if (status.error) throw status.error;
+  if (status.status !== 0)
+    throw Error('Failed · ' + (loopback ? 'isolated ' : '') + 'pnpm ' + args.slice(0, 4).join(' '));
 }
 async function main() {
   if (values.help) {
     console.log(
-      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build] [--recheck-journeys | --repeat-entry]\npnpm run ui:report [--compare-run path/to/report.json]\npnpm run ui:verify [--recorded] [--compare-run path/to/report.json]\nFilters · --workflow ID --screen ID --page ID --component filename',
+      'pnpm run ui:check [--watch] [--changed --base ref] [--strict] [--against ref]\npnpm run ui:parity [--no-build] [--isolate-network] [--recheck-journeys | --repeat-entry]\npnpm run ui:report [--compare-run path/to/report.json]\npnpm run ui:verify [--recorded | --isolate-network] [--compare-run path/to/report.json]\nFilters · --workflow ID --screen ID --page ID --component filename',
     );
     return;
   }
   if (positionals.length !== 1 || !['check', 'parity', 'report'].includes(mode!))
     throw Error('Use ui:check, ui:parity or ui:report');
   if (values.recorded && command !== 'verify') throw Error('Use --recorded with ui:verify');
+  if (values['isolate-network'] && (mode !== 'parity' || process.platform !== 'linux'))
+    throw Error('Use --isolate-network with fresh Linux browser comparisons.');
   if (values['compare-run'] !== undefined && (check || !values['compare-run'].trim()))
     throw Error('Use --compare-run with a previous browser report.json');
   if (values['recheck-journeys'] && mode !== 'parity') throw Error('Use --recheck-journeys with ui:parity');
@@ -167,6 +187,26 @@ async function main() {
   if (!check) {
     const manifest = join(output, 'run.json');
     const ids = focused.screens.map((s) => s.id);
+    const issuer = new Set(focused.screens.filter((s) => s.owner === 'keycloak').map((s) => s.id));
+    function capture(dir: string, phase: string[], selection = ids) {
+      const args = ['exec', 'tsx', 'design/nav/test/ui-parity/browser.ts', dir, ...phase];
+      if (!values['isolate-network'])
+        return execute([...args, ...(filtered || selection !== ids ? selection : [])]);
+      // Keycloak is published on Docker's host loopback. Run those cases
+      // separately. All other lanes, both sites and Chromium share only lo.
+      const local = selection.filter((id) => !issuer.has(id));
+      const identity = selection.filter((id) => issuer.has(id));
+      requireInventory('Browser network groups', selection, [...local, ...identity]);
+      console.log(
+        'Network isolation · ' +
+          local.length +
+          ' loopback targets · ' +
+          identity.length +
+          ' Keycloak targets before phase selection',
+      );
+      if (identity.length) execute([...args, ...identity]);
+      if (local.length) execute([...args, ...local], true);
+    }
     if (!filtered && !ids.length) throw Error('Empty UI parity catalog');
     if (a.tree.issues.length && mode === 'parity') {
       console.log(
@@ -227,15 +267,7 @@ async function main() {
       ])
         rmSync(join(output, dir), { recursive: true, force: true });
       writeFileSync(manifest, JSON.stringify({ ids, signature }));
-      for (const phase of [[], ['--controls'], ['--states']])
-        execute([
-          'exec',
-          'tsx',
-          'design/nav/test/ui-parity/browser.ts',
-          output,
-          ...phase,
-          ...(filtered ? ids : []),
-        ]);
+      for (const phase of [[], ['--controls'], ['--states']]) capture(output, phase);
     }
     const prior = JSON.parse(readFileSync(manifest, 'utf8'));
     requireInventory('Recorded browser selection', ids, prior.ids);
@@ -250,14 +282,7 @@ async function main() {
     const journeys = journeySource();
     if (mode === 'parity' && !values['repeat-entry']) {
       rmSync(join(output, 'journeys'), { recursive: true, force: true });
-      execute([
-        'exec',
-        'tsx',
-        'design/nav/test/ui-parity/browser.ts',
-        output,
-        '--journeys',
-        ...(filtered ? ids : []),
-      ]);
+      capture(output, ['--journeys']);
       if (signature !== inputs() || journeys !== journeySource())
         throw Error('Journey inputs changed during comparison');
       writeFileSync(manifest, JSON.stringify({ ids, signature, journeys: digest(journeys) }));
@@ -275,7 +300,7 @@ async function main() {
         for (const name of ['repeat-1', 'repeat-2']) {
           const dir = join(output, name);
           rmSync(dir, { recursive: true, force: true });
-          execute(['exec', 'tsx', 'design/nav/test/ui-parity/browser.ts', dir, ...retry]);
+          capture(dir, [], retry);
         }
         if (signature !== inputs()) throw Error('Inputs changed during the repeat comparison');
       }
