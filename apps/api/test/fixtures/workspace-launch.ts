@@ -5,6 +5,7 @@ import { createServer } from 'node:https';
 import { setTimeout as wait } from 'node:timers/promises';
 import { boot, configFromEnv, installationAuthorizationCallback } from '@platfolio/control-plane';
 import { customerInstallationNames, installationWorkerReadiness, spokeRegistryPort } from '../../../../packages/contracts/src/customer-installation-services.ts';
+import type { InstallationAuthorizationRequest, InstallationTarget } from '../../../../packages/contracts/src/installation-provider.ts';
 import { railwayTemplateDigest } from '../../../../packages/contracts/src/railway-template.ts';
 import { productGateway } from '../../src/product.ts';
 
@@ -53,14 +54,15 @@ const fixtureProjectId = (id: string) => candidate === 'removal' ? id : 'fixture
 config.installation = { returnTo: site, configuration: { installer, revision, templateDigest: railwayTemplateDigest(installer),
   clientId: 'browser-fixture', templateCode: 'browser-fixture', callback } };
 config.hubBootstrapKey = 'h'.repeat(43);
-config.installationProvider = { returnTo: site, provider: { id: 'railway', revision, authorize() {
+function authorizeFixture(target?: InstallationTarget): InstallationAuthorizationRequest {
   const state = randomUUID();
   return { state, url: provider + '/authorize?state=' + state, async complete(input) {
     if (input.state !== state || input.code !== 'local-fixture-approval' || input.issuer !== provider) {
       throw new Error('Unrecognized local fixture response');
     }
     const expiredDomainReads = new Set<string>();
-    return { expires: Date.now() + 600_000, workspaces: [{ id: 'local-workspace', name: 'Local rehearsal' }],
+    return { expires: Date.now() + 600_000, workspaces: target ? [] : [{ id: 'local-workspace', name: 'Local rehearsal' }],
+      ...(target ? { project: { id: target.projectId, workspaceId: target.workspaceId, name: target.name, spokeId: target.id } } : {}),
       async launch() { throw new Error('The fixture requires a journal checkpoint'); },
       async recover(input, observe, recovery) {
         if (input.environments.join(',') !== 'production' || !recovery.firstSignIn) throw new Error('Unreviewed fixture input');
@@ -159,7 +161,9 @@ config.installationProvider = { returnTo: site, provider: { id: 'railway', revis
       },
     };
   } };
-} } };
+}
+config.installationProvider = { returnTo: site, provider: { id: 'railway', revision,
+  authorize: () => authorizeFixture(), authorizeProject: authorizeFixture } };
 
 const consent = createServer({ key: readFileSync(key), cert: readFileSync(certificate) }, (request, response) => {
   const address = new URL(request.url ?? '/', provider);

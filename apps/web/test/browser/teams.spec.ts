@@ -219,7 +219,7 @@ test('a private workspace update reviews both pins and keeps the original worksp
   await page.getByRole('button', { name: 'Review update' }).click();
   await page.getByRole('button', { name: 'Reconnect Railway' }).click();
   await page.getByRole('link', { name: 'Authorize local workspace' }).click();
-  await expect(page).toHaveURL(workspace);
+  await expect(page).toHaveURL(workspace + '?railway=connected');
   await page.getByRole('button', { name: 'Review update' }).click();
   await expect(page.getByRole('heading', { name: 'Review workspace update' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Installed package' })).toBeVisible();
